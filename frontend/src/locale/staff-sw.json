@@ -6211,5 +6211,9 @@
 "Did not finish.": "Haikukamilika.",
 "This college is not linked to its NACTVET institution record, so only students with a Form Four index number in CIMS can be found. Msingi links it in the console: Institutions › this college › Programmes from NACTVET.": "Chuo hiki hakijaunganishwa na kumbukumbu yake ya NACTVET, hivyo wanaoweza kupatikana ni wanafunzi wenye namba ya mtihani wa kidato cha nne ndani ya CIMS tu. Msingi huunganisha kwenye konsoli: Taasisi › chuo hiki › Programu kutoka NACTVET.",
 "CIMS asks NACTVET for this college's students enrolled in an academic year and intake. A student whose first name, surname and date of birth are the same in CIMS gets their NACTVET number when they have none; a weaker match (no date of birth, or different middle names) is shown for you to check and accept. Numbers already in CIMS are never changed here. The reading runs on the server: you can close this window and come back.": "CIMS inaiomba NACTVET wanafunzi wa chuo hiki waliodahiliwa katika mwaka wa masomo na muhula wa udahili. Mwanafunzi ambaye jina la kwanza, jina la ukoo na tarehe ya kuzaliwa ni sawa na CIMS hupewa namba yake ya NACTVET kama hana; mlingano dhaifu (bila tarehe ya kuzaliwa, au majina ya kati tofauti) huonyeshwa ili uhakiki na ukubali. Namba zilizoko tayari CIMS hazibadilishwi hapa. Usomaji unafanyika kwenye seva: unaweza kufunga dirisha hili na kurudi baadaye.",
-"Accept all {0} suggestions": "Kubali mapendekezo yote {0}"
+"Accept all {0} suggestions": "Kubali mapendekezo yote {0}",
+"Open Data import": "Fungua Uingizaji wa data",
+"The students not in CIMS are in a Data import file waiting to be signed off.": "Wanafunzi wasiokuwepo CIMS wamo kwenye faili ya Uingizaji wa data inayosubiri kuidhinishwa.",
+"Bring {0} students into CIMS": "Waingize wanafunzi {0} CIMS",
+"Left out: {0}": "Wameachwa: {0}"
 }

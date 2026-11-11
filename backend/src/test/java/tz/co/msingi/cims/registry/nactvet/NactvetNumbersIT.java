@@ -167,6 +167,26 @@ class NactvetNumbersIT {
         assertThat(numbers.get("OLD/21/0004")).isNull();
         assertThat(db(() -> jdbc.queryForObject("select count(*) from integration_calls where system = 'NACTVET_ENROLMENT'", Integer.class))).isEqualTo(4);
 
+        // the student NACTVET lists but CIMS does not have is brought into CIMS through Data import, signed off by someone else
+        s.call(put("/api/academic/programmes/" + inst.programmeId() + "/nactvet-programme-id"), hod,
+                "{\"nactvetProgrammeId\":\"51bb3a30123b806417c5b9407be9c33ceb2c2e4b\"}").andExpect(status().isOk());
+        JsonNode brought = s.body(s.call(post("/api/registry/nactvet-numbers/scans/" + r.get("id").asLong() + "/bring-in"), registrar, null)
+                .andExpect(status().isOk()));
+        assertThat(brought.get("rows").asInt()).isEqualTo(1);
+        assertThat(brought.get("errorRows").asInt()).isZero();
+        s.call(post("/api/registry/nactvet-numbers/scans/" + r.get("id").asLong() + "/bring-in"), registrar, null)
+                .andExpect(jsonPath("$.code").value("ALREADY_BROUGHT"));
+        JsonNode batch2 = s.body(s.call(get("/api/imports/batches/" + brought.get("batchId").asLong()), admin, null));
+        assertThat(batch2.get("notes").toString()).contains("no phone number");
+        s.call(post("/api/imports/batches/" + brought.get("batchId").asLong() + "/apply"), admin, null).andExpect(jsonPath("$.status").value("APPLIED"));
+        Map<String, Object> zawadi = db(() -> jdbc.queryForMap("select registration_no, nactvet_reg_no, phone, date_of_birth, year_of_study from students"
+                + " where nactvet_reg_no = 'NS0387/0027/2021'"));
+        assertThat(zawadi.get("registration_no")).isEqualTo("NS0387/0027/2021");
+        assertThat(zawadi.get("phone")).isNull();
+        assertThat(zawadi.get("date_of_birth").toString()).isEqualTo("2001-01-01");
+        s.call(post("/api/registry/nactvet-numbers/scans/" + r.get("id").asLong() + "/bring-in"), registrar, null)
+                .andExpect(jsonPath("$.code").value("NOTHING_TO_BRING"));
+
         // the Registrar accepts the suggestions; asking again finds them in CIMS
         for (String n : new String[]{"NS0387/0025/2021", "NS0387/0028/2021"}) {
             s.call(put("/api/registry/students/" + byNumber.get(n).get("studentId").asLong() + "/nactvet-number"), registrar,
@@ -177,6 +197,6 @@ class NactvetNumbersIT {
         s.call(post("/api/registry/nactvet-numbers/scans"), registrar, start).andExpect(status().isOk());
         JsonNode again = finished();
         assertThat(again.get("filled").asInt()).isZero();
-        assertThat(again.get("same").asInt()).isEqualTo(3);
+        assertThat(again.get("same").asInt()).isEqualTo(4);
     }
 }

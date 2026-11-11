@@ -53,7 +53,7 @@ public class Student extends BaseEntity {
     private LocalDate dateOfBirth;
     @Column(nullable = false)
     private String nationality;
-    @Column(nullable = false)
+    /** Optional since V81: a student brought in from NACTVET's list may have none yet. */
     private String phone;
     private String email;
     private String region;

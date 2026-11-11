@@ -58,6 +58,7 @@ public class NactvetNumberService {
     private final AuditService audit;
     private final tz.co.msingi.cims.academic.domain.AcademicRepositories.ProgrammeRepository programmes;
     private final NactvetCurriculumImporter curricula;
+    private final tz.co.msingi.cims.platform.imports.ImportService imports;
     private final TransactionTemplate write;
     private final TransactionTemplate read;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
@@ -68,7 +69,8 @@ public class NactvetNumberService {
 
     public NactvetNumberService(JdbcTemplate jdbc, NactvetEnrolmentClient nactvet, AcademicYearRepository years, AuditService audit,
                                 tz.co.msingi.cims.academic.domain.AcademicRepositories.ProgrammeRepository programmes, NactvetCurriculumImporter curricula,
-                                PlatformTransactionManager txm) {
+                                tz.co.msingi.cims.platform.imports.ImportService imports, PlatformTransactionManager txm) {
+        this.imports = imports;
         this.programmes = programmes;
         this.curricula = curricula;
         this.jdbc = jdbc;
@@ -97,7 +99,7 @@ public class NactvetNumberService {
 
     public record Scan(Long id, String academicYear, String intake, String status, String institutionRef, Boolean filteredByNactvet, int pageNumber,
                        Integer totalPages, Long totalRecords, int read, int ours, int filled, int same, String message, String startedByName,
-                       OffsetDateTime startedAt, OffsetDateTime finishedAt) {
+                       OffsetDateTime startedAt, OffsetDateTime finishedAt, Long importBatchId, String importStatus) {
     }
 
     /** {@code accepted}: a suggestion the Registrar has since accepted (the student now has this number). */
@@ -158,12 +160,14 @@ public class NactvetNumberService {
     }
 
     public Scan scan(Long id) {
-        return tx(read, x -> jdbc.query("select * from nactvet_number_scans where id = ?", rs -> {
+        return tx(read, x -> jdbc.query("""
+                select n.*, b.status as import_status from nactvet_number_scans n left join import_batches b on b.id = n.import_batch_id where n.id = ?""", rs -> {
             if (!rs.next()) throw new NotFoundException("NACTVET number scan", id);
             return new Scan(rs.getLong("id"), rs.getString("academic_year"), rs.getString("intake"), rs.getString("status"), rs.getString("institution_ref"),
                     (Boolean) rs.getObject("filtered_by_nactvet"), rs.getInt("page_number"), (Integer) rs.getObject("total_pages"),
                     (Long) rs.getObject("total_records"), rs.getInt("read_count"), rs.getInt("ours_count"), rs.getInt("filled"), rs.getInt("same"),
-                    rs.getString("message"), rs.getString("started_by_name"), time(rs.getTimestamp("started_at")), time(rs.getTimestamp("finished_at")));
+                    rs.getString("message"), rs.getString("started_by_name"), time(rs.getTimestamp("started_at")), time(rs.getTimestamp("finished_at")),
+                    (Long) rs.getObject("import_batch_id", Long.class), rs.getString("import_status"));
         }, id));
     }
 
@@ -186,6 +190,94 @@ public class NactvetNumberService {
         tx(write, x -> jdbc.update("update nactvet_number_scans set status = 'STOPPED', message = 'Stopped by ' || ?, finished_at = now() where id = ? and status = 'RUNNING'",
                 CurrentUser.name(), scanId));
         return scan(scanId);
+    }
+
+    // ------------------------------------------------------------------ bringing students CIMS does not have into CIMS
+
+    public record Brought(Long batchId, String batchNo, int rows, int errorRows, List<String> left) {
+    }
+
+    /**
+     * The students the scan found at NACTVET but not in CIMS, as a Students import (Administration › Data import): NACTVET's number as
+     * both the registration number and the NACTVET number, names, sex, date of birth, the CIMS programme with the same NACTVET
+     * programme id, the year of study from the NTA level, the entry year and the intake. The import is checked and signed off by
+     * someone other than the person who made it, as every import is. Students whose programme is not in CIMS are left out and listed.
+     */
+    public Brought bringIn(Long scanId) {
+        Map<String, Object> scan = tx(read, x -> jdbc.queryForMap("select academic_year, intake, status, import_batch_id from nactvet_number_scans where id = ?", scanId));
+        if (!"DONE".equals(scan.get("status"))) throw new BusinessRuleException("SCAN_NOT_DONE", "Wait for the reading of NACTVET's list to finish");
+        if (scan.get("import_batch_id") != null) {
+            String st = tx(read, x -> jdbc.queryForObject("select status from import_batches where id = ?", String.class, scan.get("import_batch_id")));
+            if ("VALIDATED".equals(st)) {
+                throw new BusinessRuleException("ALREADY_BROUGHT", "These students are already in a Data import file: sign it off or discard it there first");
+            }
+        }
+        String year = (String) scan.get("academic_year");
+        int firstYear = Integer.parseInt(year.substring(0, 4));
+        List<String> left = new ArrayList<>();
+        List<Map<String, String>> rows = tx(read, x -> {
+            Map<String, tz.co.msingi.cims.academic.domain.Programme> byNactvetId = new HashMap<>();
+            programmes.findAll().forEach(p -> curricula.nactvetIdOf(p).ifPresent(id -> byNactvetId.put(id.toLowerCase(Locale.ROOT), p)));
+            int month = "MARCH".equals(scan.get("intake")) ? 3 : 9;
+            String intakeCode = jdbc.queryForList("select code from intakes where start_month = ? and active order by id limit 1", String.class, month)
+                    .stream().findFirst().orElse(null);
+            if (intakeCode == null) {
+                throw new BusinessRuleException("NO_INTAKE", "Add the " + (month == 3 ? "March" : "September") + " intake on the academic calendar first");
+            }
+            List<Map<String, String>> out = new ArrayList<>();
+            Map<String, Integer> missingProgrammes = new java.util.TreeMap<>();
+            jdbc.query("""
+                    select l.* from nactvet_number_lines l where l.scan_id = ? and l.outcome = 'NOT_IN_CIMS' and l.student_id is null
+                      and not exists (select 1 from students s where upper(s.registration_no) = upper(l.nactvet_reg_no) or upper(s.nactvet_reg_no) = upper(l.nactvet_reg_no))
+                    order by l.nactvet_reg_no""", rs -> {
+                String pid = rs.getString("nactvet_programme_id");
+                tz.co.msingi.cims.academic.domain.Programme p = pid == null ? null : byNactvetId.get(pid.toLowerCase(Locale.ROOT));
+                if (p == null) {
+                    missingProgrammes.merge(rs.getString("programme") == null ? "a programme NACTVET did not name" : rs.getString("programme"), 1, Integer::sum);
+                    return;
+                }
+                List<String> levels = NactvetCurriculumImporter.levels(p);
+                int yos = Math.max(1, levels.indexOf(rs.getString("level")) + 1);
+                Map<String, String> r = new java.util.LinkedHashMap<>();
+                r.put("registration_no", rs.getString("nactvet_reg_no"));
+                r.put("first_name", rs.getString("first_name"));
+                r.put("middle_name", rs.getString("middle_name"));
+                r.put("surname", rs.getString("surname"));
+                r.put("sex", rs.getString("sex"));
+                r.put("date_of_birth", rs.getObject("date_of_birth", LocalDate.class) == null ? null : rs.getObject("date_of_birth", LocalDate.class).toString());
+                r.put("programme_code", p.getCode());
+                int entry = firstYear - (yos - 1);
+                r.put("entry_year", entry + "/" + (entry + 1));
+                r.put("intake_code", intakeCode);
+                r.put("year_of_study", String.valueOf(yos));
+                r.put("status", "ACTIVE");
+                r.put("nactvet_reg_no", rs.getString("nactvet_reg_no"));
+                out.add(r);
+            }, scanId);
+            missingProgrammes.forEach((name, n) -> left.add(n + (n == 1 ? " student" : " students") + " of " + name + ": the programme is not in CIMS"
+                    + " (or has no NACTVET programme ID)"));
+            return out;
+        });
+        if (rows.isEmpty()) {
+            throw new BusinessRuleException("NOTHING_TO_BRING", left.isEmpty() ? "Every student NACTVET listed is already in CIMS"
+                    : "None can be brought in: " + String.join("; ", left));
+        }
+        List<String> columns = List.of("registration_no", "first_name", "middle_name", "surname", "sex", "date_of_birth", "programme_code", "entry_year",
+                "intake_code", "year_of_study", "status", "nactvet_reg_no");
+        StringBuilder csv = new StringBuilder(String.join(",", columns)).append('\n');
+        for (Map<String, String> r : rows) {
+            csv.append(String.join(",", columns.stream().map(k -> csvCell(r.get(k))).toList())).append('\n');
+        }
+        String name = "NACTVET " + year.replace('/', '-') + " " + scan.get("intake") + ".csv";
+        tz.co.msingi.cims.platform.imports.ImportService.BatchView b = imports.upload(tz.co.msingi.cims.platform.imports.ImportService.Kind.STUDENTS,
+                name, csv.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8), null, null);
+        tx(write, x -> jdbc.update("update nactvet_number_scans set import_batch_id = ? where id = ?", b.id(), scanId));
+        return new Brought(b.id(), b.batchNo(), b.totalRows(), b.errorRows(), left);
+    }
+
+    private static String csvCell(String v) {
+        if (v == null) return "";
+        return v.contains(",") || v.contains("\"") ? "\"" + v.replace("\"", "\"\"") + "\"" : v;
     }
 
     // ------------------------------------------------------------------ the scan
@@ -312,10 +404,14 @@ public class NactvetNumberService {
     }
 
     private void line(Long scanId, Outcome outcome, String number, String nName, Enrolled e, Long studentId, String current, String reason) {
+        String sex = e.sex() == null ? null : e.sex().trim().toUpperCase(Locale.ROOT);
+        sex = sex == null || sex.isEmpty() ? null : sex.startsWith("M") ? "M" : sex.startsWith("F") ? "F" : null;
         jdbc.update("""
                 insert into nactvet_number_lines (tenant_id, scan_id, outcome, nactvet_reg_no, nactvet_name, programme, level, student_id,
-                  current_nactvet_reg_no, reason) values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, ?, ?)""", scanId, outcome.name(), cut(number, 40),
-                cut(nName, 200), cut(e.programmeName(), 200), cut(e.level(), 10), studentId, current, cut(reason, 300));
+                  current_nactvet_reg_no, reason, first_name, middle_name, surname, sex, date_of_birth, nactvet_programme_id)
+                values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", scanId, outcome.name(), cut(number, 40),
+                cut(nName, 200), cut(e.programmeName(), 200), cut(e.level(), 10), studentId, current, cut(reason, 300), cut(e.firstName(), 60),
+                cut(e.middleName(), 60), cut(e.surname(), 60), sex, e.dateOfBirth(), cut(e.programmeId(), 64));
     }
 
     // ------------------------------------------------------------------ helpers

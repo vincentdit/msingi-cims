@@ -51,6 +51,12 @@ public class NactvetNumberController {
         return service.lines(id);
     }
 
+    @Operation(summary = "Put the students NACTVET listed but CIMS does not have into a Students import, to be checked and signed off in Data import")
+    @PostMapping("/scans/{id}/bring-in")
+    public NactvetNumberService.Brought bringIn(@PathVariable Long id) {
+        return service.bringIn(id);
+    }
+
     @PostMapping("/scans/{id}/stop")
     public NactvetNumberService.Scan stop(@PathVariable Long id) {
         return service.stop(id);

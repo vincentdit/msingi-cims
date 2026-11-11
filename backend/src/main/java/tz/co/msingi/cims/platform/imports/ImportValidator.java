@@ -68,6 +68,10 @@ class ImportValidator {
             out.add(clean);
         }
         if (kind == Kind.RESULTS) consistentSemesters(c, out);
+        if (c.missingPhones > 0) {
+            c.notes.add(c.missingPhones + (c.missingPhones == 1 ? " student has" : " students have") + " no phone number: no SMS reaches them until one is"
+                    + " added (Student details import, or the student record)");
+        }
         return new Checked(out, c.errors, new ArrayList<>(c.notes));
     }
 
@@ -89,7 +93,10 @@ class ImportValidator {
             c.err(line, "date_of_birth", "Not a likely date of birth");
         }
         out.put("dateOfBirth", dob == null ? null : dob.toString());
-        out.put("phone", phone(c, line, r, true));
+        // optional: NACTVET gives no phone for students brought in from its list; a student without one gets no SMS until one is added
+        String phone = phone(c, line, r, false);
+        if (phone == null && r.get("phone") == null) c.missingPhones++;
+        out.put("phone", phone);
         String email = text(c, line, r, "email", "email", 120, false);
         if (email != null && !EMAIL.matcher(email).matches()) c.err(line, "email", "Not an email address");
         out.put("email", email);
@@ -314,6 +321,7 @@ class ImportValidator {
         final List<Problem> errors = new ArrayList<>();
         final Set<String> notes = new LinkedHashSet<>();
         final Set<String> seen = new HashSet<>();
+        int missingPhones;
 
         void err(int row, String field, String message) {
             errors.add(new Problem(row, field, message));

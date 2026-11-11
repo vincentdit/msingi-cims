@@ -4,6 +4,7 @@ import {
 } from '@mui/material';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, formatDateTime } from '../../api/client';
 import { ErrorAlert } from '../../components/common';
 import type { AcademicYear } from '../../api/types';
@@ -14,7 +15,7 @@ type Outcome = 'FILLED' | 'SUGGESTED' | 'DIFFERENT' | 'TAKEN' | 'NOT_IN_CIMS';
 interface Scan {
   id: number; academicYear: string; intake: string; status: 'RUNNING' | 'DONE' | 'FAILED' | 'STOPPED'; institutionRef?: string; filteredByNactvet?: boolean;
   pageNumber: number; totalPages?: number; totalRecords?: number; read: number; ours: number; filled: number; same: number; message?: string;
-  startedByName: string; startedAt: string; finishedAt?: string;
+  startedByName: string; startedAt: string; finishedAt?: string; importBatchId?: number; importStatus?: string;
 }
 interface Line {
   id: number; outcome: Outcome; nactvetRegNo: string; nactvetName: string; programme?: string; level?: string; studentId?: number; registrationNo?: string;
@@ -40,6 +41,9 @@ export default function NactvetNumbersDialog({ onClose }: { onClose: () => void 
   const [intake, setIntake] = useState('SEPT');
   const [error, setError] = useState<unknown>(null);
   const [accepting, setAccepting] = useState<Record<number, string>>({});
+  const [brought, setBrought] = useState<{ batchNo: string; rows: number; errorRows: number; left: string[] } | null>(null);
+  const [bringing, setBringing] = useState(false);
+  const navigate = useNavigate();
   const scan = useQuery({
     queryKey: ['staff', 'nactvet-number-scan'],
     queryFn: async () => (await api<Scan | undefined>('/api/registry/nactvet-numbers/scans/latest', staff)) ?? null,
@@ -64,6 +68,14 @@ export default function NactvetNumbersDialog({ onClose }: { onClose: () => void 
     if (!s) return;
     try { await api(`/api/registry/nactvet-numbers/scans/${s.id}/stop`, { ...staff, method: 'POST' }); await scan.refetch(); } catch (e) { setError(e); }
   };
+  const bringIn = async () => {
+    if (!s) return;
+    setError(null); setBringing(true);
+    try {
+      setBrought(await api<{ batchNo: string; rows: number; errorRows: number; left: string[] }>(`/api/registry/nactvet-numbers/scans/${s.id}/bring-in`, { ...staff, method: 'POST' }));
+      await scan.refetch();
+    } catch (e) { setError(e); } finally { setBringing(false); }
+  };
   const acceptAll = async () => {
     for (const l of (lines.data ?? []).filter((x) => x.outcome === 'SUGGESTED' && !x.accepted)) await accept(l);
   };
@@ -81,6 +93,8 @@ export default function NactvetNumbersDialog({ onClose }: { onClose: () => void 
 
   const pct = s?.totalPages ? Math.min(100, (s.pageNumber * 100) / s.totalPages) : 0;
   const toCheck = (lines.data ?? []).filter((l) => l.outcome === 'SUGGESTED' && !l.accepted).length;
+  const notInCims = (lines.data ?? []).filter((l) => l.outcome === 'NOT_IN_CIMS' && !l.studentId).length;
+  const waiting = s?.importBatchId && s.importStatus === 'VALIDATED';
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="lg" fullScreen={phone}>
       <DialogTitle>NACTVET registration numbers</DialogTitle>
@@ -121,6 +135,19 @@ export default function NactvetNumbersDialog({ onClose }: { onClose: () => void 
               {s.message && <Box component="span" sx={{ display: 'block' }}>{s.message}</Box>}
             </Alert>
           </Box>
+        )}
+        {brought && (
+          <Alert severity={brought.errorRows ? 'warning' : 'success'} sx={{ mb: 2 }}
+            action={<Button color="inherit" size="small" onClick={() => navigate('/staff/imports')}>Open Data import</Button>}>
+            {brought.rows} student{brought.rows === 1 ? '' : 's'} put in Data import file {brought.batchNo}
+            {brought.errorRows ? `; ${brought.errorRows} with problems to correct` : ''}. Someone other than you checks and signs it off there.
+            {brought.left.map((l) => <Box key={l} component="span" sx={{ display: 'block' }}>Left out: {l}</Box>)}
+          </Alert>
+        )}
+        {!brought && waiting && (
+          <Alert severity="info" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={() => navigate('/staff/imports')}>Open Data import</Button>}>
+            The students not in CIMS are in a Data import file waiting to be signed off.
+          </Alert>
         )}
         {!!lines.data?.length && (
           <Box sx={{ overflowX: 'auto' }}>
@@ -163,6 +190,9 @@ export default function NactvetNumbersDialog({ onClose }: { onClose: () => void 
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Close</Button>
+        {!running && s?.status === 'DONE' && notInCims > 0 && !waiting && (
+          <Button variant="outlined" disabled={bringing} onClick={bringIn}>{bringing ? 'Preparing…' : `Bring ${notInCims} student${notInCims === 1 ? '' : 's'} into CIMS`}</Button>
+        )}
         {!running && toCheck > 0 && <Button onClick={acceptAll} disabled={Object.values(accepting).includes('saving')}>Accept all {toCheck} suggestions</Button>}
         {running
           ? <Button color="warning" onClick={stop}>Stop</Button>
