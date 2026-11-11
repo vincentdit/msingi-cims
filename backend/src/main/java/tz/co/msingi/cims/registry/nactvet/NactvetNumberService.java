@@ -1,158 +1,323 @@
 package tz.co.msingi.cims.registry.nactvet;
 
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
-import tz.co.msingi.cims.academic.domain.AcademicRepositories.AcademicYearRepository;
 import tz.co.msingi.cims.academic.curriculum.NactvetCurriculumImporter;
-import tz.co.msingi.cims.academic.domain.AcademicRepositories.ProgrammeRepository;
-import tz.co.msingi.cims.academic.domain.Programme;
+import tz.co.msingi.cims.academic.domain.AcademicRepositories.AcademicYearRepository;
 import tz.co.msingi.cims.common.exception.BusinessRuleException;
 import tz.co.msingi.cims.common.exception.NotFoundException;
 import tz.co.msingi.cims.integration.nactvet.NactvetEnrolmentClient;
 import tz.co.msingi.cims.integration.nactvet.NactvetEnrolmentClient.Enrolled;
 import tz.co.msingi.cims.platform.audit.AuditService;
+import tz.co.msingi.cims.platform.security.CurrentUser;
+import tz.co.msingi.cims.platform.tenancy.TenantContext;
 
+import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
- * Students' NACTVET registration numbers from NACTVET's list of enrolled students (FR-REG-07), read the way NOAS pulls it: one page
- * at a time for an academic year and intake. A student found by Form Four index number gets the number when they have none; one found
- * only by name in the same programme is suggested for the Registrar to accept; a different number already in CIMS is reported, never
- * overwritten.
+ * Students' NACTVET registration numbers from NACTVET's list of enrolled students (FR-REG-07), read as NOAS reads it
+ * ({@code enrolledall}, page by page for an academic year and intake). NACTVET's list holds every enrolled student in the country,
+ * so the scan runs on the server in the background: CIMS asks for this institution's students (its NACTVET institution id) and, if
+ * NACTVET answers with everyone, keeps only the rows of this institution or of a student whose Form Four index number is in CIMS.
+ * A student found by index number gets the number when they have none; one found only by name is suggested for the Registrar to
+ * accept; a different number already in CIMS is reported, never overwritten.
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class NactvetNumberService {
 
-    public static final int PAGE_SIZE = 200;
+    public static final int PAGE_SIZE = 500;
+    /** A scan still RUNNING after this long is taken to have died with the server. */
+    private static final long STALE_HOURS = 3;
 
     private final JdbcTemplate jdbc;
     private final NactvetEnrolmentClient nactvet;
-    private final NactvetCurriculumImporter curricula;
-    private final ProgrammeRepository programmes;
     private final AcademicYearRepository years;
     private final AuditService audit;
-    private final PlatformTransactionManager txm;
+    private final TransactionTemplate write;
+    private final TransactionTemplate read;
+    private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "nactvet-numbers");
+        t.setDaemon(true);
+        return t;
+    });
 
-    public enum Outcome { FILLED, SAME, SUGGESTED, DIFFERENT, TAKEN, NOT_IN_CIMS }
-
-    /** A NACTVET student matched (or not) to a CIMS student; {@code reason} explains suggestions and conflicts. */
-    public record Line(Outcome outcome, String nactvetRegNo, String nactvetName, String programme, String level, Long studentId,
-                       String registrationNo, String name, String currentNactvetRegNo, String reason) {
+    public NactvetNumberService(JdbcTemplate jdbc, NactvetEnrolmentClient nactvet, AcademicYearRepository years, AuditService audit,
+                                PlatformTransactionManager txm) {
+        this.jdbc = jdbc;
+        this.nactvet = nactvet;
+        this.years = years;
+        this.audit = audit;
+        this.write = new TransactionTemplate(txm);
+        this.write.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.read = new TransactionTemplate(txm);
+        this.read.setReadOnly(true);
     }
 
-    public record PageResult(String academicYear, String intake, int pageNumber, int totalPages, long totalRecords, int read, int ours,
-                             int filled, int same, List<Line> lines, String message) {
+    private volatile int pageSize = PAGE_SIZE;
+
+    /** Tests read NACTVET's list in small pages to go through the paging. */
+    void pageSize(int size) {
+        this.pageSize = size;
     }
 
-    private record Ours(long id, String regNo, String first, String middle, String surname, LocalDate dob, String nactvetRegNo, long programmeId,
-                        String index, Integer indexYear) {
-        String name() {
-            return String.join(" ", java.util.stream.Stream.of(first, middle, surname).filter(Objects::nonNull).toList());
+    @PreDestroy
+    void shutdown() {
+        executor.shutdownNow();
+    }
+
+    public enum Outcome { FILLED, SUGGESTED, DIFFERENT, TAKEN, NOT_IN_CIMS }
+
+    public record Scan(Long id, String academicYear, String intake, String status, String institutionRef, Boolean filteredByNactvet, int pageNumber,
+                       Integer totalPages, Long totalRecords, int read, int ours, int filled, int same, String message, String startedByName,
+                       OffsetDateTime startedAt, OffsetDateTime finishedAt) {
+    }
+
+    /** {@code accepted}: a suggestion the Registrar has since accepted (the student now has this number). */
+    public record Line(Long id, Outcome outcome, String nactvetRegNo, String nactvetName, String programme, String level, Long studentId,
+                       String registrationNo, String name, String currentNactvetRegNo, String reason, boolean accepted) {
+    }
+
+    private record Institution(Set<String> refs, String id, String code) {
+        boolean has(String ref) {
+            return ref != null && refs.contains(ref.trim().toUpperCase(Locale.ROOT));
         }
     }
 
-    /** One page of NACTVET's enrolled students for the academic year and intake, matched to this institution's students. */
-    public PageResult pull(Long academicYearId, String intakeIn, int pageNumber) {
+    private record Ours(long id, String regNo, String first, String middle, String surname, LocalDate dob, String index, Integer indexYear) {
+    }
+
+    // ------------------------------------------------------------------ starting, following and stopping a scan
+
+    /** Starts reading NACTVET's enrolled students for the academic year and intake in the background. */
+    public Scan start(Long academicYearId, String intakeIn) {
         String intake = intakeIn == null ? "SEPT" : intakeIn.trim().toUpperCase(Locale.ROOT);
         if (!intake.equals("SEPT") && !intake.equals("MARCH")) throw new BusinessRuleException("INTAKE_INVALID", "The intake is SEPT or MARCH");
-        if (pageNumber < 1) throw new BusinessRuleException("PAGE_INVALID", "Pages start at 1");
-        String year = read(x -> NactvetCurriculumImporter.nactvetYear(years.findById(academicYearId == null ? -1L : academicYearId)
-                .orElseThrow(() -> new NotFoundException("Academic year", academicYearId))));
-        // NACTVET is asked outside any database transaction
-        NactvetEnrolmentClient.Page page = nactvet.enrolled(year, intake, pageNumber, PAGE_SIZE);
-        PageResult r = write(x -> match(year, intake, page));
-        return r;
+        TenantContext.TenantInfo tenant = TenantContext.current().orElseThrow();
+        Long userId = CurrentUser.id().orElse(null);
+        String by = CurrentUser.name();
+        Object[] made = tx(write, x -> {
+            String year = NactvetCurriculumImporter.nactvetYear(years.findById(academicYearId == null ? -1L : academicYearId)
+                    .orElseThrow(() -> new NotFoundException("Academic year", academicYearId)));
+            jdbc.update("""
+                    update nactvet_number_scans set status = 'FAILED', message = 'Stopped when the server restarted', finished_at = now()
+                    where status = 'RUNNING' and started_at < now() - make_interval(hours => ?)""", (int) STALE_HOURS);
+            if (Boolean.TRUE.equals(jdbc.queryForObject("select exists (select 1 from nactvet_number_scans where status = 'RUNNING')", Boolean.class))) {
+                throw new BusinessRuleException("SCAN_RUNNING", "CIMS is already reading NACTVET's list: wait for it to finish or stop it");
+            }
+            Institution inst = institution();
+            Long id = jdbc.queryForObject("""
+                    insert into nactvet_number_scans (tenant_id, academic_year, intake, status, institution_ref, started_by_name)
+                    values (cims_current_tenant(), ?, ?, 'RUNNING', ?, ?) returning id""", Long.class, year, intake,
+                    inst.id() != null ? inst.id() : inst.code(), by);
+            return new Object[]{id, year, inst};
+        });
+        Long scanId = (Long) made[0];
+        String year = (String) made[1];
+        Institution inst = (Institution) made[2];
+        executor.submit(() -> TenantContext.runAs(tenant, () -> run(scanId, year, intake, inst, userId, by)));
+        return scan(scanId);
     }
 
-    private PageResult match(String year, String intake, NactvetEnrolmentClient.Page page) {
-        Map<String, Long> programmeByNactvetId = new HashMap<>();
-        Map<Long, String> programmeCode = new HashMap<>();
-        for (Programme p : programmes.findAll()) {
-            programmeCode.put(p.getId(), p.getCode());
-            if (p.getAwardFamily() == Programme.AwardFamily.NTA) curricula.nactvetIdOf(p).ifPresent(id -> programmeByNactvetId.put(id.toLowerCase(Locale.ROOT), p.getId()));
+    /** The latest scan, or null when there has been none. */
+    public Scan latest() {
+        Long id = tx(read, x -> jdbc.queryForList("select id from nactvet_number_scans order by started_at desc, id desc limit 1", Long.class)
+                .stream().findFirst().orElse(null));
+        return id == null ? null : scan(id);
+    }
+
+    public Scan scan(Long id) {
+        return tx(read, x -> jdbc.query("select * from nactvet_number_scans where id = ?", rs -> {
+            if (!rs.next()) throw new NotFoundException("NACTVET number scan", id);
+            return new Scan(rs.getLong("id"), rs.getString("academic_year"), rs.getString("intake"), rs.getString("status"), rs.getString("institution_ref"),
+                    (Boolean) rs.getObject("filtered_by_nactvet"), rs.getInt("page_number"), (Integer) rs.getObject("total_pages"),
+                    (Long) rs.getObject("total_records"), rs.getInt("read_count"), rs.getInt("ours_count"), rs.getInt("filled"), rs.getInt("same"),
+                    rs.getString("message"), rs.getString("started_by_name"), time(rs.getTimestamp("started_at")), time(rs.getTimestamp("finished_at")));
+        }, id));
+    }
+
+    public List<Line> lines(Long scanId) {
+        return tx(read, x -> jdbc.query("""
+                select l.*, s.registration_no, concat_ws(' ', s.first_name, s.middle_name, s.surname) as name, s.nactvet_reg_no as now_reg_no
+                from nactvet_number_lines l left join students s on s.id = l.student_id where l.scan_id = ?
+                order by case l.outcome when 'SUGGESTED' then 0 when 'DIFFERENT' then 1 when 'TAKEN' then 2 when 'NOT_IN_CIMS' then 3 else 4 end, l.id""",
+                (rs, i) -> {
+                    String now = rs.getString("now_reg_no");
+                    Outcome o = Outcome.valueOf(rs.getString("outcome"));
+                    return new Line(rs.getLong("id"), o, rs.getString("nactvet_reg_no"), rs.getString("nactvet_name"), rs.getString("programme"),
+                            rs.getString("level"), (Long) rs.getObject("student_id", Long.class), rs.getString("registration_no"), rs.getString("name"),
+                            o == Outcome.FILLED ? rs.getString("current_nactvet_reg_no") : now, rs.getString("reason"),
+                            o == Outcome.SUGGESTED && rs.getString("nactvet_reg_no").equalsIgnoreCase(now == null ? "" : now));
+                }, scanId));
+    }
+
+    public Scan stop(Long scanId) {
+        tx(write, x -> jdbc.update("update nactvet_number_scans set status = 'STOPPED', message = 'Stopped by ' || ?, finished_at = now() where id = ? and status = 'RUNNING'",
+                CurrentUser.name(), scanId));
+        return scan(scanId);
+    }
+
+    // ------------------------------------------------------------------ the scan
+
+    private void run(Long scanId, String year, String intake, Institution inst, Long userId, String by) {
+        try {
+            Map<String, List<Ours>> byIndex = new HashMap<>();
+            Map<String, Long> byNumber = new HashMap<>();
+            List<Ours> withoutNumber = new ArrayList<>();
+            tx(read, x -> {
+                jdbc.query("""
+                        select s.id, s.registration_no, s.first_name, s.middle_name, s.surname, s.date_of_birth, s.nactvet_reg_no,
+                               a.necta_index_number, a.necta_exam_year
+                        from students s left join applicants a on a.id = s.applicant_id""", rs -> {
+                    Ours o = new Ours(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getObject(6, LocalDate.class),
+                            rs.getString(8), (Integer) rs.getObject(9, Integer.class));
+                    if (o.index() != null) byIndex.computeIfAbsent(o.index().toUpperCase(Locale.ROOT), k -> new ArrayList<>()).add(o);
+                    if (rs.getString(7) != null) byNumber.put(rs.getString(7).toUpperCase(Locale.ROOT), o.id());
+                    else withoutNumber.add(o);
+                });
+                return null;
+            });
+            Set<String> seen = new HashSet<>();
+            int page = 1;
+            while (true) {
+                if (!"RUNNING".equals(tx(read, x -> jdbc.queryForObject("select status from nactvet_number_scans where id = ?", String.class, scanId)))) return;
+                NactvetEnrolmentClient.Page p = nactvet.enrolled(year, intake, page, pageSize, inst.id(), inst.code());
+                int pageNo = page;
+                boolean last = p.students().isEmpty() || page >= p.totalPages();
+                tx(write, x -> {
+                    match(scanId, pageNo, p, inst, byIndex, byNumber, withoutNumber, seen, year, intake, userId, by);
+                    return null;
+                });
+                if (last) break;
+                page++;
+            }
+            tx(write, x -> {
+                jdbc.update("""
+                        update nactvet_number_scans set status = 'DONE', finished_at = now(),
+                          message = coalesce(message, case when ours_count = 0 then 'NACTVET listed none of this college''s students for this year and intake' end)
+                        where id = ? and status = 'RUNNING'""", scanId);
+                Map<String, Object> s = jdbc.queryForMap("select read_count, ours_count, filled from nactvet_number_scans where id = ?", scanId);
+                audit.recordAs(userId, by, "NACTVET_NUMBERS_SCANNED", "NactvetNumberScan", scanId, Map.of("academicYear", year, "intake", intake,
+                        "read", s.get("read_count"), "ours", s.get("ours_count"), "filled", s.get("filled")));
+                return null;
+            });
+        } catch (RuntimeException e) {
+            log.warn("NACTVET number scan {} failed: {}", scanId, e.getMessage());
+            String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            tx(write, x -> jdbc.update("update nactvet_number_scans set status = 'FAILED', message = ?, finished_at = now() where id = ? and status = 'RUNNING'",
+                    m.length() > 1000 ? m.substring(0, 1000) : m, scanId));
         }
-        List<Ours> students = jdbc.query("""
-                select s.id, s.registration_no, s.first_name, s.middle_name, s.surname, s.date_of_birth, s.nactvet_reg_no, s.programme_id,
-                       a.necta_index_number, a.necta_exam_year
-                from students s left join applicants a on a.id = s.applicant_id""", (rs, i) -> new Ours(rs.getLong(1), rs.getString(2), rs.getString(3),
-                rs.getString(4), rs.getString(5), rs.getObject(6, LocalDate.class), rs.getString(7), rs.getLong(8), rs.getString(9),
-                (Integer) rs.getObject(10, Integer.class)));
-        Map<String, List<Ours>> byIndex = new HashMap<>();
-        Map<String, Ours> byNumber = new HashMap<>();
-        for (Ours o : students) {
-            if (o.index() != null) byIndex.computeIfAbsent(o.index().toUpperCase(Locale.ROOT), k -> new ArrayList<>()).add(o);
-            if (o.nactvetRegNo() != null) byNumber.put(o.nactvetRegNo().toUpperCase(Locale.ROOT), o);
-        }
-        List<Line> lines = new ArrayList<>();
-        int ours = 0, filled = 0, same = 0;
-        for (Enrolled e : page.students()) {
-            String number = e.registrationNumber().toUpperCase(Locale.ROOT);
-            String nName = String.join(" ", java.util.stream.Stream.of(e.firstName(), e.middleName(), e.surname()).filter(Objects::nonNull).toList());
-            Long programmeId = e.programmeId() == null ? null : programmeByNactvetId.get(e.programmeId().toLowerCase(Locale.ROOT));
+    }
+
+    private void match(Long scanId, int pageNo, NactvetEnrolmentClient.Page p, Institution inst, Map<String, List<Ours>> byIndex,
+                       Map<String, Long> byNumber, List<Ours> withoutNumber, Set<String> seen, String year, String intake, Long userId, String by) {
+        int ours = 0, filled = 0, same = 0, rowsOfOthers = 0;
+        for (Enrolled e : p.students()) {
+            boolean ourInstitution = inst.has(e.institutionId());
+            if (e.institutionId() != null && !ourInstitution) rowsOfOthers++;
             Ours match = byIndex(e, byIndex);
-            if (match == null && programmeId == null) continue;              // another institution's student
+            if (!ourInstitution && match == null) continue;              // another institution's student
+            String number = e.registrationNumber().toUpperCase(Locale.ROOT);
+            if (!seen.add(number)) continue;
             ours++;
-            Ours holder = byNumber.get(number);
+            String nName = String.join(" ", Stream.of(e.firstName(), e.middleName(), e.surname()).filter(Objects::nonNull).toList());
+            Long holder = byNumber.get(number);
             if (match != null) {
-                Line base = line(null, number, nName, e, match, programmeCode, null);
-                if (number.equalsIgnoreCase(match.nactvetRegNo() == null ? "" : match.nactvetRegNo())) {
+                String current = jdbc.queryForObject("select nactvet_reg_no from students where id = ?", String.class, match.id());
+                if (number.equalsIgnoreCase(current == null ? "" : current)) {
                     same++;
-                    continue;
-                }
-                if (match.nactvetRegNo() != null) {
-                    lines.add(with(base, Outcome.DIFFERENT, "CIMS has " + match.nactvetRegNo() + "; NACTVET lists " + number + " for the same index number"));
-                } else if (holder != null && holder.id() != match.id()) {
-                    lines.add(with(base, Outcome.TAKEN, number + " is already the NACTVET number of " + holder.regNo()));
+                } else if (current != null) {
+                    line(scanId, Outcome.DIFFERENT, number, nName, e, match.id(), current,
+                            "CIMS has " + current + "; NACTVET lists " + number + " for the same Form Four index number");
+                } else if (holder != null && holder != match.id()) {
+                    line(scanId, Outcome.TAKEN, number, nName, e, match.id(), null, number + " is already the NACTVET number of another student in CIMS");
                 } else {
                     jdbc.update("update students set nactvet_reg_no = ?, updated_at = now() where id = ? and nactvet_reg_no is null", number, match.id());
-                    audit.record("STUDENT_NACTVET_NUMBER_SET", "Student", match.id(), Map.of("to", number, "from", "NACTVET enrolment " + year + " " + intake));
-                    byNumber.put(number, match);
+                    audit.recordAs(userId, by, "STUDENT_NACTVET_NUMBER_SET", "Student", match.id(), Map.of("to", number, "from",
+                            "NACTVET enrolment " + year + " " + intake));
+                    byNumber.put(number, match.id());
+                    withoutNumber.removeIf(o -> o.id() == match.id());
                     filled++;
-                    lines.add(with(base, Outcome.FILLED, "Same Form Four index number"));
+                    line(scanId, Outcome.FILLED, number, nName, e, match.id(), number, "Same Form Four index number");
                 }
                 continue;
             }
             if (holder != null) {
-                if (holder.programmeId() == programmeId) same++;
-                else lines.add(line(Outcome.TAKEN, number, nName, e, holder, programmeCode, number + " is the NACTVET number of " + holder.regNo()
-                        + ", in another programme"));
+                same++;
                 continue;
             }
-            // same programme and names, no index number to go by: the Registrar decides
-            List<Ours> byName = students.stream().filter(o -> o.programmeId() == programmeId && o.nactvetRegNo() == null && sameName(o, e)).toList();
+            // this institution's student with no index number to go by: the Registrar decides on a name match
+            List<Ours> byName = withoutNumber.stream().filter(o -> sameName(o, e)).toList();
             if (byName.size() == 1) {
                 Ours o = byName.get(0);
-                lines.add(line(Outcome.SUGGESTED, number, nName, e, o, programmeCode, o.index() == null
-                        ? "Same names and programme; no Form Four index number in CIMS to confirm" : "Same names and programme; index numbers differ"));
+                line(scanId, Outcome.SUGGESTED, number, nName, e, o.id(), null, o.index() == null
+                        ? "Same names; no Form Four index number in CIMS to confirm" : "Same names; Form Four index numbers differ");
             } else {
-                lines.add(line(Outcome.NOT_IN_CIMS, number, nName, e, null, programmeCode, byName.isEmpty()
-                        ? "No student in CIMS with these names in " + programmeCode.get(programmeId) : byName.size() + " students in CIMS have these names"));
+                line(scanId, Outcome.NOT_IN_CIMS, number, nName, e, null, null, byName.isEmpty()
+                        ? "No student in CIMS with these names" : byName.size() + " students in CIMS have these names");
             }
         }
-        audit.record("NACTVET_NUMBERS_PULLED", "AcademicYear", null, Map.of("academicYear", year, "intake", intake, "page", page.pageNumber(),
-                "read", page.students().size(), "ours", ours, "filled", filled));
-        return new PageResult(year, intake, page.pageNumber(), page.totalPages(), page.totalRecords(), page.students().size(), ours, filled, same, lines,
-                page.message());
+        Boolean filtered = pageNo == 1 && inst.id() != null && !p.students().isEmpty() ? rowsOfOthers == 0 : null;
+        jdbc.update("""
+                update nactvet_number_scans set page_number = ?, total_pages = ?, total_records = ?, read_count = read_count + ?, ours_count = ours_count + ?,
+                  filled = filled + ?, same = same + ?, filtered_by_nactvet = coalesce(?, filtered_by_nactvet), message = coalesce(?, message)
+                where id = ?""", pageNo, p.totalPages(), p.totalRecords(), p.students().size(), ours, filled, same, filtered,
+                p.students().isEmpty() ? p.message() : null, scanId);
     }
 
-    private static final java.util.regex.Pattern INDEX = java.util.regex.Pattern.compile("^([SP]\\d{4}/\\d{4})(?:/(\\d{4}))?$");
+    private void line(Long scanId, Outcome outcome, String number, String nName, Enrolled e, Long studentId, String current, String reason) {
+        jdbc.update("""
+                insert into nactvet_number_lines (tenant_id, scan_id, outcome, nactvet_reg_no, nactvet_name, programme, level, student_id,
+                  current_nactvet_reg_no, reason) values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, ?, ?)""", scanId, outcome.name(), cut(number, 40),
+                cut(nName, 200), cut(e.programmeName(), 200), cut(e.level(), 10), studentId, current, cut(reason, 300));
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    /** This institution as NACTVET knows it, from its link to NACTVET's catalogue (Msingi console › Institutions). */
+    private Institution institution() {
+        List<Map<String, Object>> rows = jdbc.queryForList("select nactvet_id, code, nactvet_key from nactvet_institutions where tenant_id = cims_current_tenant()");
+        Set<String> refs = new HashSet<>();
+        String id = null, code = null;
+        for (Map<String, Object> r : rows) {
+            for (String k : List.of("nactvet_id", "code", "nactvet_key")) {
+                Object v = r.get(k);
+                if (v != null && !v.toString().isBlank()) refs.add(v.toString().trim().toUpperCase(Locale.ROOT));
+            }
+            if (r.get("nactvet_id") != null) id = r.get("nactvet_id").toString().trim();
+            if (r.get("code") != null) code = r.get("code").toString().trim();
+        }
+        return new Institution(refs, id, code);
+    }
+
+    private static final Pattern INDEX = Pattern.compile("^([SP]\\d{4}/\\d{4})(?:/(\\d{4}))?$");
 
     /** The CIMS student with this Form Four index number (and year, when NACTVET gives it), as S0101/0023 or S0101/0023/2020. */
-    static Ours byIndex(Enrolled e, Map<String, List<Ours>> byIndex) {
+    private static Ours byIndex(Enrolled e, Map<String, List<Ours>> byIndex) {
         if (e.indexNumber() == null) return null;
-        java.util.regex.Matcher m = INDEX.matcher(e.indexNumber().trim().toUpperCase(Locale.ROOT).replace('-', '/').replace('.', '/'));
+        Matcher m = INDEX.matcher(e.indexNumber().trim().toUpperCase(Locale.ROOT).replace('-', '/').replace('.', '/'));
         if (!m.matches()) return null;
         Integer year = m.group(2) == null ? null : Integer.valueOf(m.group(2));
         List<Ours> same = byIndex.getOrDefault(m.group(1), List.of()).stream()
@@ -170,23 +335,15 @@ public class NactvetNumberService {
         return s == null ? "" : s.trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z]", "");
     }
 
-    private static Line line(Outcome outcome, String number, String nName, Enrolled e, Ours o, Map<Long, String> codes, String reason) {
-        return new Line(outcome, number, nName, e.programmeName(), e.level(), o == null ? null : o.id(), o == null ? null : o.regNo(),
-                o == null ? null : o.name(), o == null ? null : o.nactvetRegNo(), reason);
+    private static String cut(String s, int n) {
+        return s == null ? null : s.length() <= n ? s : s.substring(0, n);
     }
 
-    private static Line with(Line l, Outcome outcome, String reason) {
-        return new Line(outcome, l.nactvetRegNo(), l.nactvetName(), l.programme(), l.level(), l.studentId(), l.registrationNo(), l.name(),
-                l.currentNactvetRegNo(), reason);
+    private static OffsetDateTime time(Timestamp t) {
+        return t == null ? null : t.toInstant().atOffset(ZoneOffset.UTC);
     }
 
-    private <T> T read(org.springframework.transaction.support.TransactionCallback<T> work) {
-        TransactionTemplate t = new TransactionTemplate(txm);
-        t.setReadOnly(true);
+    private static <T> T tx(TransactionTemplate t, TransactionCallback<T> work) {
         return t.execute(work);
-    }
-
-    private <T> T write(org.springframework.transaction.support.TransactionCallback<T> work) {
-        return new TransactionTemplate(txm).execute(work);
     }
 }

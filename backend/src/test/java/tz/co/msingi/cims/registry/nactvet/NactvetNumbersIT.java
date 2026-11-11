@@ -28,6 +28,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -39,7 +40,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class NactvetNumbersIT {
 
     static final String OURS = "1b6c88deba258d0f16439fc782e76a5d62a9d6c0";
-    static final String OTHER = "ffffffffffffffffffffffffffffffffffffffff";
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
@@ -47,6 +47,7 @@ class NactvetNumbersIT {
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate tx;
     @Autowired NactvetEnrolmentClient client;
+    @Autowired NactvetNumberService service;
 
     String tenant, registrar, admin, hod, lecturer;
     TestData.Institution inst;
@@ -73,57 +74,83 @@ class NactvetNumbersIT {
     @AfterEach
     void tearDown() {
         nactvet.clear();
+        service.pageSize(NactvetNumberService.PAGE_SIZE);
     }
 
     private <T> T db(Supplier<T> work) {
         return TenantContext.callAs(inst.info(), () -> tx.execute(x -> work.get()));
     }
 
-    private static Enrolled at(String number, String index, String first, String surname, String programmeId) {
-        return new Enrolled(number, index, first, null, surname, "F", null, programmeId, "Technician Certificate", "NTA5", "KCHA", "Enrolled");
+    private static Enrolled at(String number, String index, String first, String surname, String institution) {
+        return new Enrolled(number, index, first, null, surname, "F", null, OURS, "Technician Certificate", "NTA5", institution, "Enrolled");
+    }
+
+    /** Waits for the background scan to finish. */
+    private JsonNode finished() throws Exception {
+        for (int i = 0; i < 100; i++) {
+            JsonNode scan = s.body(s.call(get("/api/registry/nactvet-numbers/scans/latest"), registrar, null).andExpect(status().isOk()));
+            if (!"RUNNING".equals(scan.get("status").asString())) return scan;
+            Thread.sleep(100);
+        }
+        throw new AssertionError("The scan did not finish");
     }
 
     @Test
-    void numbersAreFoundByIndexNumberSuggestedByNameAndNeverOverwritten() throws Exception {
+    void onlyThisCollegesStudentsAreKeptNumbersAreFoundByIndexNumberSuggestedByNameAndNeverOverwritten() throws Exception {
         String file = """
                 registration_no,first_name,surname,sex,date_of_birth,phone,programme_code,entry_year,intake_code,year_of_study,index_number,exam_year,nactvet_reg_no
                 OLD/21/0001,Asha,Mwinyi,F,2003-03-14,0712000011,BTCIT,2024/25,SEPTEMBER,2,S0101/0023,2020,
                 OLD/21/0002,Baraka,Said,M,2002-07-01,0712000012,BTCIT,2024/25,SEPTEMBER,2,,,
                 OLD/21/0003,Chausiku,Ali,F,2002-01-09,0712000013,BTCIT,2024/25,SEPTEMBER,2,S0101/0025,2020,NS0387/0001/2021
+                OLD/21/0004,Dotto,Juma,M,2002-05-05,0712000014,BTCIT,2024/25,SEPTEMBER,2,S0101/0026,2020,
                 """;
         var req = multipart("/api/imports/STUDENTS").file(new MockMultipartFile("file", "s.csv", "text/csv", file.getBytes(StandardCharsets.UTF_8)));
         req.header("X-Tenant", tenant).header("Authorization", "Bearer " + registrar);
         JsonNode batch = s.body(mvc.perform(req).andExpect(status().isCreated()));
         assertThat(batch.get("errorRows").asInt()).as(batch.get("errors").toString()).isZero();
         s.call(post("/api/imports/batches/" + batch.get("id").asLong() + "/apply"), admin, null).andExpect(status().isOk());
-        s.call(put("/api/academic/programmes/" + inst.programmeId() + "/nactvet-programme-id"), hod, "{\"nactvetProgrammeId\":\"" + OURS + "\"}")
-                .andExpect(status().isOk());
+        // the college as NACTVET knows it (Msingi links it in the console)
+        String me = "INST" + tenant;
+        jdbc.update("insert into nactvet_institutions (nactvet_key, nactvet_id, code, name, tenant_id) values (?, ?, ?, 'This college', ?)",
+                me, me, tenant, inst.tenant().getId());
         long yearId = db(() -> jdbc.queryForObject("select id from academic_years order by start_date desc limit 1", Long.class));
-        String pull = "{\"academicYearId\":" + yearId + ",\"intake\":\"SEPT\",\"page\":1}";
+        String start = "{\"academicYearId\":" + yearId + ",\"intake\":\"SEPT\"}";
+        service.pageSize(2);
 
-        s.call(post("/api/registry/nactvet-numbers/pull"), lecturer, pull).andExpect(status().isForbidden());
-        JsonNode empty = s.body(s.call(post("/api/registry/nactvet-numbers/pull"), registrar, pull).andExpect(status().isOk()));
-        assertThat(empty.get("message").asString()).isEqualTo("No records found");
+        s.call(get("/api/registry/nactvet-numbers/scans/latest"), registrar, null).andExpect(status().isNoContent());
+        s.call(post("/api/registry/nactvet-numbers/scans"), lecturer, start).andExpect(status().isForbidden());
+        s.call(post("/api/registry/nactvet-numbers/scans"), registrar, start).andExpect(status().isOk());
+        JsonNode empty = finished();
+        assertThat(empty.get("status").asString()).isEqualTo("DONE");
+        assertThat(empty.get("institutionRef").asString()).isEqualTo(me);
         String year = empty.get("academicYear").asString();
 
-        nactvet.give(year, "SEPT", at("NS0387/0024/2021", "S0101/0023/2020", "ASHA", "MWINYI", OURS));          // by index number
-        nactvet.give(year, "SEPT", at("NS0387/0025/2021", null, "Baraka", "Said", OURS));                        // by names only
-        nactvet.give(year, "SEPT", at("NS0387/0026/2021", "S0101-0025-2020", "CHAUSIKU", "ALI", OURS));        // CIMS has another number
-        nactvet.give(year, "SEPT", at("NS0387/0027/2021", null, "Zawadi", "Unknown", OURS));                     // not in CIMS
-        nactvet.give(year, "SEPT", at("NS9999/0001/2021", "S0909/0001/2020", "Other", "College", OTHER));        // another college's student
+        nactvet.give(year, "SEPT", at("NS9999/0001/2021", "S0909/0001/2020", "ABEID", "TAJI", "OTHER"));         // another college, same programme
+        nactvet.give(year, "SEPT", at("NS0387/0024/2021", "S0101/0023/2020", "ASHA", "MWINYI", me));             // by index number
+        nactvet.give(year, "SEPT", at("NS0387/0025/2021", null, "Baraka", "Said", me));                           // by names only
+        nactvet.give(year, "SEPT", at("NS9999/0002/2021", "S0909/0002/2020", "VICTORY", "JACKOBO", "OTHER"));   // another college
+        nactvet.give(year, "SEPT", at("NS0387/0026/2021", "S0101-0025-2020", "CHAUSIKU", "ALI", me));           // CIMS has another number
+        nactvet.give(year, "SEPT", at("NS0387/0027/2021", null, "Zawadi", "Unknown", me));                        // not in CIMS
+        nactvet.give(year, "SEPT", at("NS1111/0005/2022", "S0101/0026/2020", "DOTTO", "JUMA", "OTHER"));         // transferred: found by index
 
-        JsonNode r = s.body(s.call(post("/api/registry/nactvet-numbers/pull"), registrar, pull).andExpect(status().isOk()));
-        assertThat(r.get("read").asInt()).isEqualTo(5);
-        assertThat(r.get("ours").asInt()).isEqualTo(4);
-        assertThat(r.get("filled").asInt()).isEqualTo(1);
+        s.call(post("/api/registry/nactvet-numbers/scans"), registrar, start).andExpect(status().isOk());
+        JsonNode r = finished();
+        assertThat(r.get("status").asString()).isEqualTo("DONE");
+        assertThat(r.get("totalPages").asInt()).isEqualTo(4);
+        assertThat(r.get("read").asInt()).isEqualTo(7);
+        assertThat(r.get("ours").asInt()).isEqualTo(5);
+        assertThat(r.get("filled").asInt()).isEqualTo(2);
+        assertThat(r.get("filteredByNactvet").asBoolean()).isFalse();
         Map<String, JsonNode> byNumber = new HashMap<>();
-        r.get("lines").forEach(l -> byNumber.put(l.get("nactvetRegNo").asString(), l));
+        s.body(s.call(get("/api/registry/nactvet-numbers/scans/" + r.get("id").asLong() + "/lines"), registrar, null))
+                .forEach(l -> byNumber.put(l.get("nactvetRegNo").asString(), l));
         assertThat(byNumber.get("NS0387/0024/2021").get("outcome").asString()).isEqualTo("FILLED");
+        assertThat(byNumber.get("NS1111/0005/2022").get("outcome").asString()).isEqualTo("FILLED");
         assertThat(byNumber.get("NS0387/0025/2021").get("outcome").asString()).isEqualTo("SUGGESTED");
         assertThat(byNumber.get("NS0387/0025/2021").get("registrationNo").asString()).isEqualTo("OLD/21/0002");
         assertThat(byNumber.get("NS0387/0026/2021").get("outcome").asString()).isEqualTo("DIFFERENT");
         assertThat(byNumber.get("NS0387/0027/2021").get("outcome").asString()).isEqualTo("NOT_IN_CIMS");
-        assertThat(byNumber).doesNotContainKey("NS9999/0001/2021");
+        assertThat(byNumber).doesNotContainKeys("NS9999/0001/2021", "NS9999/0002/2021");
         Map<String, String> numbers = new HashMap<>();
         db(() -> {
             jdbc.query("select registration_no, nactvet_reg_no from students", rs -> {
@@ -134,11 +161,20 @@ class NactvetNumbersIT {
         assertThat(numbers.get("OLD/21/0001")).isEqualTo("NS0387/0024/2021");
         assertThat(numbers.get("OLD/21/0002")).isNull();                      // a name match waits for the Registrar
         assertThat(numbers.get("OLD/21/0003")).isEqualTo("NS0387/0001/2021");  // never overwritten
-        assertThat(db(() -> jdbc.queryForObject("select count(*) from integration_calls where system = 'NACTVET_ENROLMENT'", Integer.class))).isEqualTo(2);
+        assertThat(numbers.get("OLD/21/0004")).isEqualTo("NS1111/0005/2022");
+        assertThat(db(() -> jdbc.queryForObject("select count(*) from integration_calls where system = 'NACTVET_ENROLMENT'", Integer.class))).isEqualTo(5);
 
-        // the Registrar accepts the suggestion; asking again finds both already in CIMS
+        // the Registrar accepts the suggestion; when NACTVET answers with this college's students only, CIMS says so
         long baraka = byNumber.get("NS0387/0025/2021").get("studentId").asLong();
         s.call(put("/api/registry/students/" + baraka + "/nactvet-number"), registrar, "{\"nactvetRegNo\":\"NS0387/0025/2021\"}").andExpect(status().isOk());
-        s.call(post("/api/registry/nactvet-numbers/pull"), registrar, pull).andExpect(jsonPath("$.filled").value(0)).andExpect(jsonPath("$.same").value(2));
+        s.call(get("/api/registry/nactvet-numbers/scans/" + r.get("id").asLong() + "/lines"), registrar, null)
+                .andExpect(jsonPath("$[?(@.nactvetRegNo == 'NS0387/0025/2021')].accepted").value(true));
+        nactvet.filtersByInstitution(true);
+        s.call(post("/api/registry/nactvet-numbers/scans"), registrar, start).andExpect(status().isOk());
+        JsonNode again = finished();
+        assertThat(again.get("filteredByNactvet").asBoolean()).isTrue();
+        assertThat(again.get("read").asInt()).isEqualTo(4);
+        assertThat(again.get("filled").asInt()).isZero();
+        assertThat(again.get("same").asInt()).isEqualTo(2);
     }
 }

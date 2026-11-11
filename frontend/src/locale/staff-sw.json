@@ -6204,5 +6204,11 @@
 "Not found in CIMS": "Hayupo CIMS",
 "Get numbers from NACTVET": "Pata namba kutoka NACTVET",
 "Reading NACTVET…": "Inasoma NACTVET…",
-"NACTVET enrolled students": "Wanafunzi waliodahiliwa NACTVET"
+"NACTVET enrolled students": "Wanafunzi waliodahiliwa NACTVET",
+"CIMS reads NACTVET's list of students enrolled in an academic year and intake and keeps only this college's students. A student found by Form Four index number gets their NACTVET number when they have none; one found only by name is shown for you to check and accept. Numbers already in CIMS are never changed here. NACTVET's list covers the whole country, so the reading runs on the server: you can close this window and come back.": "CIMS inasoma orodha ya NACTVET ya wanafunzi waliodahiliwa katika mwaka wa masomo na muhula wa udahili, na kubakiza wanafunzi wa chuo hiki tu. Mwanafunzi anayepatikana kwa namba ya mtihani wa kidato cha nne hupewa namba yake ya NACTVET kama hana; anayepatikana kwa majina tu huonyeshwa ili uhakiki na ukubali. Namba zilizoko tayari CIMS hazibadilishwi hapa. Orodha ya NACTVET ni ya nchi nzima, hivyo usomaji unafanyika kwenye seva: unaweza kufunga dirisha hili na kurudi baadaye.",
+"Stop": "Simamisha",
+"Finished.": "Imekamilika.",
+"Stopped.": "Imesimamishwa.",
+"Did not finish.": "Haikukamilika.",
+"This college is not linked to its NACTVET institution record, so only students with a Form Four index number in CIMS can be found. Msingi links it in the console: Institutions › this college › Programmes from NACTVET.": "Chuo hiki hakijaunganishwa na kumbukumbu yake ya NACTVET, hivyo wanaoweza kupatikana ni wanafunzi wenye namba ya mtihani wa kidato cha nne ndani ya CIMS tu. Msingi huunganisha kwenye konsoli: Taasisi › chuo hiki › Programu kutoka NACTVET."
 }

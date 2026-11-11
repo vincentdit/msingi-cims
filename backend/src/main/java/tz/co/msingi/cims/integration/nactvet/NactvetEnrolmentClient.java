@@ -21,6 +21,8 @@ public interface NactvetEnrolmentClient {
      * @param academicYear for example 2025/2026
      * @param intake SEPT or MARCH
      * @param pageNumber from 1
+     * @param institutionId NACTVET's id of the institution, asking for its students only (empty: NACTVET's whole list)
+     * @param institutionCode NACTVET's code of the institution, sent with the id
      */
-    Page enrolled(String academicYear, String intake, int pageNumber, int pageSize);
+    Page enrolled(String academicYear, String intake, int pageNumber, int pageSize, String institutionId, String institutionCode);
 }

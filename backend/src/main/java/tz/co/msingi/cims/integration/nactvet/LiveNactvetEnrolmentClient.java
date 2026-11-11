@@ -63,7 +63,7 @@ public class LiveNactvetEnrolmentClient implements NactvetEnrolmentClient {
     }
 
     @Override
-    public Page enrolled(String academicYear, String intake, int pageNumber, int pageSize) {
+    public Page enrolled(String academicYear, String intake, int pageNumber, int pageSize, String institutionId, String institutionCode) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("authorization", authorization);
         body.put("api_code", apiCode);
@@ -71,6 +71,9 @@ public class LiveNactvetEnrolmentClient implements NactvetEnrolmentClient {
         body.put("page_size", pageSize);
         body.put("academic_year", academicYear);
         body.put("intake", intake);
+        // asks for this institution's students only; when NACTVET ignores it, CIMS keeps this institution's rows itself
+        if (institutionId != null) body.put("institution_id", institutionId);
+        if (institutionCode != null) body.put("institution_code", institutionCode);
         RuntimeException last = null;
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             try {
