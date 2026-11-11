@@ -6191,5 +6191,18 @@
 "NACTVET {0}": "NACTVET {0}",
 "No NACTVET number": "Hakuna namba ya NACTVET",
 "Approved curricula": "Mitaala iliyoidhinishwa",
-"Continuing students": "Wanafunzi wanaoendelea"
+"Continuing students": "Wanafunzi wanaoendelea",
+"NACTVET numbers": "Namba za NACTVET",
+"NACTVET registration numbers": "Namba za usajili za NACTVET",
+"CIMS reads NACTVET's list of students enrolled in an academic year and intake and finds this college's students in it. A student found by Form Four index number gets their NACTVET number when they have none. A student found only by name is shown for you to check and accept. Numbers already in CIMS are never changed here.": "CIMS inasoma orodha ya NACTVET ya wanafunzi waliodahiliwa katika mwaka wa masomo na muhula wa udahili, na kuwatambua wanafunzi wa chuo hiki. Mwanafunzi anayepatikana kwa namba ya mtihani wa kidato cha nne hupewa namba yake ya NACTVET kama hana. Anayepatikana kwa majina tu huonyeshwa ili uhakiki na ukubali. Namba zilizoko tayari CIMS hazibadilishwi hapa.",
+"Reading NACTVET's list… page {0} of {1}": "Inasoma orodha ya NACTVET… ukurasa {0} kati ya {1}",
+"In CIMS": "CIMS",
+"Filled in": "Imejazwa",
+"Check and accept": "Hakiki na ukubali",
+"Different number in CIMS": "Namba tofauti CIMS",
+"Number used by another student": "Namba inatumiwa na mwanafunzi mwingine",
+"Not found in CIMS": "Hayupo CIMS",
+"Get numbers from NACTVET": "Pata namba kutoka NACTVET",
+"Reading NACTVET…": "Inasoma NACTVET…",
+"NACTVET enrolled students": "Wanafunzi waliodahiliwa NACTVET"
 }

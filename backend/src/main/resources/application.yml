@@ -167,6 +167,11 @@ cims:
       mode: ${CIMS_NACTVET_MARKS_MODE:${cims.nactvet.awards.mode}}
       ca-path: /nacteapi/index.php/api-out-service/ca-components
       se-path: /nacteapi/index.php/api-out-service/se-results
+    enrolment:
+      # Students enrolled at NACTVET (api-out-service/enrolledall, as NOAS pulls them), to find students' NACTVET registration numbers.
+      # Live whenever the awards service is live, with the same NACTE credentials.
+      mode: ${CIMS_NACTVET_ENROLMENT_MODE:${cims.nactvet.awards.mode}}
+      path: /nacteapi/index.php/api-out-service/enrolledall
     submission:
       # Student registration (FR-REG-07) and results (FR-EXM-11) by API: simulated (in CIMS) or live (nactvet-mock answers them).
       # The paths are placeholders until NACTVET publishes these services; the file exports remain available either way.

@@ -33,6 +33,7 @@ public class IntegrationLogQuery {
             Map.entry(ExternalSystem.NACTVET_CATALOGUE, "NACTVET institution catalogue"),
             Map.entry(ExternalSystem.NACTVET_CURRICULUM, "NACTVET curriculum details"),
             Map.entry(ExternalSystem.NACTVET_MARKS, "NACTVET CA components and SE results"),
+            Map.entry(ExternalSystem.NACTVET_ENROLMENT, "NACTVET enrolled students"),
             Map.entry(ExternalSystem.NACTVET_SUBMISSION, "NACTVET registration and results"),
             Map.entry(ExternalSystem.GEPG, "GePG payments"),
             Map.entry(ExternalSystem.COLLECTION, "Mobile money and bank collection"),
@@ -181,6 +182,7 @@ public class IntegrationLogQuery {
             case NACTVET_CATALOGUE -> tz.co.msingi.cims.integration.nactvet.NactvetCatalogueClient.class;
             case NACTVET_CURRICULUM -> tz.co.msingi.cims.integration.nactvet.NactvetCurriculumClient.class;
             case NACTVET_MARKS -> tz.co.msingi.cims.integration.nactvet.NactvetMarksClient.class;
+            case NACTVET_ENROLMENT -> tz.co.msingi.cims.integration.nactvet.NactvetEnrolmentClient.class;
             case GEPG -> null;
             case COLLECTION -> tz.co.msingi.cims.finance.collection.CollectionGateway.class;
             case SMS -> SmsGateway.class;

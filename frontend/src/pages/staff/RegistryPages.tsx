@@ -29,6 +29,7 @@ import HealthCoverCard from '../../components/HealthCoverCard';
 import { StudentTransferCard } from './TransferPages';
 import { StaffLink } from '../../components/StaffLink';
 import { useGepg } from '../../components/HowToPay';
+import NactvetNumbersDialog from './NactvetNumbersDialog';
 
 import FamilyLinksCard from './FamilyLinksCard';
 const staff = { realm: 'staff' as const };
@@ -219,11 +220,13 @@ export function StudentsPage() {
   const [page, setPage] = useState(0);
   const [numbering, setNumbering] = useState(false);
   const [cards, setCards] = useState(false);
+  const [nactvetNumbers, setNactvetNumbers] = useState(false);
   const [dlError, setDlError] = useState<unknown>(null);
   const canRegister = useCanRegister();
   useEffect(() => { const t = setTimeout(() => { setSearch(q); setPage(0); }, 300); return () => clearTimeout(t); }, [q]);
   const programmes = useQuery({ queryKey: ['staff', 'programmes'], queryFn: () => api<Programme[]>('/api/academic/programmes', staff) });
   const seesRequests = useRoles()(['INSTITUTION_ADMIN', 'REGISTRAR', 'DEPUTY_PRINCIPAL_ACADEMIC', 'MANAGEMENT_VIEWER']);
+  const canNactvet = useRoles()(['INSTITUTION_ADMIN', 'REGISTRAR']);
   const stats = useQuery({ queryKey: ['staff', 'student-stats'], queryFn: () => api<Record<string, number>>('/api/registry/students/stats', staff) });
   const params = new URLSearchParams({ page: String(page), size: '25' });
   if (search) params.set('q', search);
@@ -238,6 +241,7 @@ export function StudentsPage() {
         action={<Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" justifyContent="flex-end" sx={{ '& .MuiButton-root': { whiteSpace: 'nowrap' } }}>
           {seesRequests && <ChangeRequestsButton canDecide={canRegister} />}
           {canRegister && <Button variant="outlined" startIcon={<BadgeIcon />} onClick={() => setCards(true)}>ID cards</Button>}
+          {canNactvet && <Button variant="outlined" onClick={() => setNactvetNumbers(true)}>NACTVET numbers</Button>}
           <Button variant="outlined" startIcon={<NumbersIcon />} onClick={() => setNumbering(true)}>Numbering</Button>
           <Button variant="outlined" startIcon={<DownloadIcon />} disabled={!programmeId}
             onClick={() => download(`/api/registry/programmes/${programmeId}/class-list`, 'staff', `class-list-${programmeName}.csv`).catch(setDlError)}>
@@ -308,6 +312,7 @@ export function StudentsPage() {
           </>
         )}
       </Card>
+      {nactvetNumbers && <NactvetNumbersDialog onClose={() => setNactvetNumbers(false)} />}
       <NumberingDialog open={numbering} onClose={() => setNumbering(false)} canEdit={canRegister} />
       {canRegister && <IdCardBatchDialog open={cards} onClose={() => setCards(false)} programmes={programmes.data ?? []} />}
     </Container>
