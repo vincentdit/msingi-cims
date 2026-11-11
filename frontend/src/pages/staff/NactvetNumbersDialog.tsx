@@ -64,6 +64,9 @@ export default function NactvetNumbersDialog({ onClose }: { onClose: () => void 
     if (!s) return;
     try { await api(`/api/registry/nactvet-numbers/scans/${s.id}/stop`, { ...staff, method: 'POST' }); await scan.refetch(); } catch (e) { setError(e); }
   };
+  const acceptAll = async () => {
+    for (const l of (lines.data ?? []).filter((x) => x.outcome === 'SUGGESTED' && !x.accepted)) await accept(l);
+  };
   const accept = async (l: Line) => {
     setAccepting((a) => ({ ...a, [l.id]: 'saving' }));
     try {
@@ -83,10 +86,10 @@ export default function NactvetNumbersDialog({ onClose }: { onClose: () => void 
       <DialogTitle>NACTVET registration numbers</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          CIMS reads NACTVET's list of students enrolled in an academic year and intake and keeps only this college's students. A student
-          found by Form Four index number gets their NACTVET number when they have none; one found only by name is shown for you to check and
-          accept. Numbers already in CIMS are never changed here. NACTVET's list covers the whole country, so the reading runs on the server:
-          you can close this window and come back.
+          CIMS asks NACTVET for this college's students enrolled in an academic year and intake. A student whose first name, surname and
+          date of birth are the same in CIMS gets their NACTVET number when they have none; a weaker match (no date of birth, or different
+          middle names) is shown for you to check and accept. Numbers already in CIMS are never changed here. The reading runs on the
+          server: you can close this window and come back.
         </Typography>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }}>
           <TextField select size="small" label="Academic year" value={year} onChange={(e) => setYearId(e.target.value)} sx={{ minWidth: 200 }} disabled={running}>
@@ -160,6 +163,7 @@ export default function NactvetNumbersDialog({ onClose }: { onClose: () => void 
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Close</Button>
+        {!running && toCheck > 0 && <Button onClick={acceptAll} disabled={Object.values(accepting).includes('saving')}>Accept all {toCheck} suggestions</Button>}
         {running
           ? <Button color="warning" onClick={stop}>Stop</Button>
           : <Button variant="contained" disabled={!year || scan.isLoading} onClick={start}>Get numbers from NACTVET</Button>}

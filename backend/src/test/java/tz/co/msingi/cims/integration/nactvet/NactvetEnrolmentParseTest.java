@@ -37,6 +37,29 @@ class NactvetEnrolmentParseTest {
     }
 
     @Test
+    void enrolmentByInstitutionAsNactvetSendsIt() throws Exception {
+        NactvetEnrolmentClient.Page p = LiveNactvetEnrolmentClient.parse(JSON.readTree("""
+                {"code":200,"message":"Success","page_number":1,"page_size":20,"total_records":330,"total_pages":17,"params":[
+                 {"registration_number":"NP0324/0053/2015","first_name":"SHABANI","second_name":"JUMA","last_name":"ABDALA","gender":"M",
+                  "date_of_birth":"28-February-1996","programme_name":"Basic Technician Certificate in Pharmaceutical Sciences",
+                  "programme_id":"51bb3a30123b806417c5b9407be9c33ceb2c2e4b","institution_id":"002da16811883cf57051ff4a42f0f4af4bb97e03",
+                  "institution_name":"Lindi College of Health and Allied Sciences","level":"NTA4","academic_year":"2024/2025","intake":"September"},
+                 {"registration_number":"NP1255/0002/2023","first_name":"SALVINA","second_name":"","last_name":"SALVATORY","gender":"F",
+                  "date_of_birth":"1988-03-10","programme_id":"51bb3a30123b806417c5b9407be9c33ceb2c2e4b",
+                  "institution_id":"002da16811883cf57051ff4a42f0f4af4bb97e03","level":"NTA4"},
+                 {"registration_number":"NS0101/0035/2014","first_name":"Alfred","second_name":"M","last_name":"Chiwangu","date_of_birth":"11-05-1997",
+                  "institution_id":"002da16811883cf57051ff4a42f0f4af4bb97e03","level":"NTA6"}]}"""), 1);
+        assertThat(p.totalRecords()).isEqualTo(330);
+        assertThat(p.totalPages()).isEqualTo(17);
+        assertThat(p.students()).extracting(NactvetEnrolmentClient.Enrolled::dateOfBirth)
+                .containsExactly(LocalDate.of(1996, 2, 28), LocalDate.of(1988, 3, 10), LocalDate.of(1997, 5, 11));
+        assertThat(p.students().get(0).institutionId()).isEqualTo("002da16811883cf57051ff4a42f0f4af4bb97e03");
+        assertThat(p.students().get(0).middleName()).isEqualTo("JUMA");
+        assertThat(p.students().get(1).middleName()).isNull();
+        assertThat(p.students().get(0).indexNumber()).isNull();
+    }
+
+    @Test
     void nothingOrRefused() throws Exception {
         NactvetEnrolmentClient.Page p = LiveNactvetEnrolmentClient.parse(JSON.readTree("{\"code\":404,\"message\":\"No records found\"}"), 1);
         assertThat(p.students()).isEmpty();

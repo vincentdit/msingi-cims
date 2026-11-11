@@ -20,9 +20,10 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * NACTVET's enrolled students: a JSON POST to {@code /nacteapi/index.php/api-out-service/enrolledall} with authorization, api_code,
- * page_number, page_size, academic_year and intake, answered with {code, page_number, page_size, total_records, total_pages, params[]}
- * as NOAS reads it. The field names of a student are read the way NOAS reads them, trying the names NACTVET has been seen to use.
+ * An institution's students enrolled at NACTVET: a JSON POST to {@code /nacteapi/index.php/api-out-service/enrollement-by-institution}
+ * with authorization, api_code, institution_id, academic_year, intake, page_number and page_size, answered with {code, page_number,
+ * page_size, total_records, total_pages, params[]}; each student has registration_number, first_name, second_name, last_name, gender,
+ * date_of_birth (written several ways), programme_name, programme_id, institution_id, institution_name, level, academic_year and intake.
  *
  * Active when {@code cims.nactvet.enrolment.mode=live}.
  */
@@ -31,7 +32,7 @@ import java.util.Map;
 @ConditionalOnProperty(prefix = "cims.nactvet.enrolment", name = "mode", havingValue = "live")
 public class LiveNactvetEnrolmentClient implements NactvetEnrolmentClient {
 
-    private static final int MAX_ATTEMPTS = 2;
+    private static final int MAX_ATTEMPTS = 3;
 
     private final RestClient http;
     private final String path;
@@ -54,7 +55,7 @@ public class LiveNactvetEnrolmentClient implements NactvetEnrolmentClient {
         }
         ReachableIpRequestFactory factory = new ReachableIpRequestFactory(host, preferIp == null || preferIp.isBlank() ? null : preferIp);
         factory.setConnectTimeout(Duration.ofSeconds(10));
-        factory.setReadTimeout(Duration.ofSeconds(60));
+        factory.setReadTimeout(Duration.ofSeconds(90));
         this.http = tz.co.msingi.cims.common.web.Json2Http.builder().baseUrl(baseUrl).requestFactory(factory).build();
         this.path = path;
         this.authorization = authorization;
@@ -63,17 +64,15 @@ public class LiveNactvetEnrolmentClient implements NactvetEnrolmentClient {
     }
 
     @Override
-    public Page enrolled(String academicYear, String intake, int pageNumber, int pageSize, String institutionId, String institutionCode) {
+    public Page enrolled(String institutionId, String academicYear, String intake, int pageNumber, int pageSize) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("authorization", authorization);
         body.put("api_code", apiCode);
+        body.put("institution_id", institutionId);
         body.put("page_number", pageNumber);
         body.put("page_size", pageSize);
         body.put("academic_year", academicYear);
         body.put("intake", intake);
-        // asks for this institution's students only; when NACTVET ignores it, CIMS keeps this institution's rows itself
-        if (institutionId != null) body.put("institution_id", institutionId);
-        if (institutionCode != null) body.put("institution_code", institutionCode);
         RuntimeException last = null;
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             try {
@@ -88,7 +87,8 @@ public class LiveNactvetEnrolmentClient implements NactvetEnrolmentClient {
                 log.warn("NACTVET enrolment page {} attempt {}/{} failed: {}", pageNumber, attempt, MAX_ATTEMPTS, e.getMessage());
             }
         }
-        throw new NactvetUnavailableException("NACTVET did not answer the enrolment request. Check that this server can reach www.nacte.go.tz.", last);
+        throw new NactvetUnavailableException("NACTVET did not answer page " + pageNumber + " of the enrolment list after " + MAX_ATTEMPTS + " tries ("
+                + (last == null ? "no answer" : last.getMessage()) + "). Try again later; if it keeps failing, check that this server can reach www.nacte.go.tz.", last);
     }
 
     static Page parse(JsonNode root, int asked) {
@@ -128,12 +128,16 @@ public class LiveNactvetEnrolmentClient implements NactvetEnrolmentClient {
         return null;
     }
 
-    private static final List<DateTimeFormatter> DATES = List.of(DateTimeFormatter.ISO_LOCAL_DATE, DateTimeFormatter.ofPattern("dd/MM/yyyy"),
-            DateTimeFormatter.ofPattern("dd-MM-yyyy"));
+    /** As NACTVET writes dates of birth: 2003-03-01, 11-05-1997, 28-February-1996, 28-Feb-1996, 11/05/1997. */
+    private static final List<DateTimeFormatter> DATES = List.of(DateTimeFormatter.ISO_LOCAL_DATE, DateTimeFormatter.ofPattern("d/M/uuuu"),
+            DateTimeFormatter.ofPattern("d-M-uuuu"), new java.time.format.DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern("d-MMMM-uuuu")
+                    .toFormatter(Locale.ENGLISH), new java.time.format.DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern("d-MMM-uuuu")
+                    .toFormatter(Locale.ENGLISH));
 
-    private static LocalDate date(String s) {
+    static LocalDate date(String s) {
         if (s == null) return null;
-        String d = s.length() > 10 ? s.substring(0, 10) : s;
+        String d = s.trim();
+        if (d.matches("\\d{4}-\\d{2}-\\d{2}[T ].*")) d = d.substring(0, 10);
         for (DateTimeFormatter f : DATES) {
             try {
                 return LocalDate.parse(d, f);

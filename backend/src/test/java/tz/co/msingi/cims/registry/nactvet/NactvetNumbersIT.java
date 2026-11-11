@@ -22,6 +22,7 @@ import tz.co.msingi.cims.support.TestData;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -81,8 +82,9 @@ class NactvetNumbersIT {
         return TenantContext.callAs(inst.info(), () -> tx.execute(x -> work.get()));
     }
 
-    private static Enrolled at(String number, String index, String first, String surname, String institution) {
-        return new Enrolled(number, index, first, null, surname, "F", null, OURS, "Technician Certificate", "NTA5", institution, "Enrolled");
+    private static Enrolled at(String number, String first, String middle, String surname, LocalDate dob, String institution) {
+        return new Enrolled(number, null, first, middle, surname, "F", dob, "51bb3a30123b806417c5b9407be9c33ceb2c2e4b", "Technician Certificate", "NTA5",
+                institution, "Enrolled");
     }
 
     /** Waits for the background scan to finish. */
@@ -96,61 +98,62 @@ class NactvetNumbersIT {
     }
 
     @Test
-    void onlyThisCollegesStudentsAreKeptNumbersAreFoundByIndexNumberSuggestedByNameAndNeverOverwritten() throws Exception {
+    void numbersAreFilledByNamesAndDateOfBirthSuggestedOnWeakerMatchesAndNeverOverwritten() throws Exception {
         String file = """
-                registration_no,first_name,surname,sex,date_of_birth,phone,programme_code,entry_year,intake_code,year_of_study,index_number,exam_year,nactvet_reg_no
-                OLD/21/0001,Asha,Mwinyi,F,2003-03-14,0712000011,BTCIT,2024/25,SEPTEMBER,2,S0101/0023,2020,
-                OLD/21/0002,Baraka,Said,M,2002-07-01,0712000012,BTCIT,2024/25,SEPTEMBER,2,,,
-                OLD/21/0003,Chausiku,Ali,F,2002-01-09,0712000013,BTCIT,2024/25,SEPTEMBER,2,S0101/0025,2020,NS0387/0001/2021
-                OLD/21/0004,Dotto,Juma,M,2002-05-05,0712000014,BTCIT,2024/25,SEPTEMBER,2,S0101/0026,2020,
+                registration_no,first_name,middle_name,surname,sex,date_of_birth,phone,programme_code,entry_year,intake_code,year_of_study,nactvet_reg_no
+                OLD/21/0001,Asha,Juma,Mwinyi,F,2003-03-14,0712000011,BTCIT,2024/25,SEPTEMBER,2,
+                OLD/21/0002,Baraka,,Said,M,2002-07-01,0712000012,BTCIT,2024/25,SEPTEMBER,2,
+                OLD/21/0003,Chausiku,,Ali,F,2002-01-09,0712000013,BTCIT,2024/25,SEPTEMBER,2,NS0387/0001/2021
+                OLD/21/0004,Dotto,Peter,Juma,M,2002-05-05,0712000014,BTCIT,2024/25,SEPTEMBER,2,
                 """;
         var req = multipart("/api/imports/STUDENTS").file(new MockMultipartFile("file", "s.csv", "text/csv", file.getBytes(StandardCharsets.UTF_8)));
         req.header("X-Tenant", tenant).header("Authorization", "Bearer " + registrar);
         JsonNode batch = s.body(mvc.perform(req).andExpect(status().isCreated()));
         assertThat(batch.get("errorRows").asInt()).as(batch.get("errors").toString()).isZero();
         s.call(post("/api/imports/batches/" + batch.get("id").asLong() + "/apply"), admin, null).andExpect(status().isOk());
-        // the college as NACTVET knows it (Msingi links it in the console)
-        String me = "INST" + tenant;
-        jdbc.update("insert into nactvet_institutions (nactvet_key, nactvet_id, code, name, tenant_id) values (?, ?, ?, 'This college', ?)",
-                me, me, tenant, inst.tenant().getId());
         long yearId = db(() -> jdbc.queryForObject("select id from academic_years order by start_date desc limit 1", Long.class));
         String start = "{\"academicYearId\":" + yearId + ",\"intake\":\"SEPT\"}";
         service.pageSize(2);
 
         s.call(get("/api/registry/nactvet-numbers/scans/latest"), registrar, null).andExpect(status().isNoContent());
         s.call(post("/api/registry/nactvet-numbers/scans"), lecturer, start).andExpect(status().isForbidden());
+        // CIMS asks NACTVET for the college's students by its NACTVET id: the college must be linked to its NACTVET record first
+        s.call(post("/api/registry/nactvet-numbers/scans"), registrar, start).andExpect(jsonPath("$.code").value("NOT_LINKED_TO_NACTVET"));
+        String me = "002da16811883cf57051ff4a42f0f4af4bb97" + tenant.substring(0, 3).toLowerCase();
+        jdbc.update("insert into nactvet_institutions (nactvet_key, nactvet_id, code, name, tenant_id) values (?, ?, ?, 'This college', ?)",
+                me, me, tenant, inst.tenant().getId());
         s.call(post("/api/registry/nactvet-numbers/scans"), registrar, start).andExpect(status().isOk());
         JsonNode empty = finished();
         assertThat(empty.get("status").asString()).isEqualTo("DONE");
         assertThat(empty.get("institutionRef").asString()).isEqualTo(me);
         String year = empty.get("academicYear").asString();
 
-        nactvet.give(year, "SEPT", at("NS9999/0001/2021", "S0909/0001/2020", "ABEID", "TAJI", "OTHER"));         // another college, same programme
-        nactvet.give(year, "SEPT", at("NS0387/0024/2021", "S0101/0023/2020", "ASHA", "MWINYI", me));             // by index number
-        nactvet.give(year, "SEPT", at("NS0387/0025/2021", null, "Baraka", "Said", me));                           // by names only
-        nactvet.give(year, "SEPT", at("NS9999/0002/2021", "S0909/0002/2020", "VICTORY", "JACKOBO", "OTHER"));   // another college
-        nactvet.give(year, "SEPT", at("NS0387/0026/2021", "S0101-0025-2020", "CHAUSIKU", "ALI", me));           // CIMS has another number
-        nactvet.give(year, "SEPT", at("NS0387/0027/2021", null, "Zawadi", "Unknown", me));                        // not in CIMS
-        nactvet.give(year, "SEPT", at("NS1111/0005/2022", "S0101/0026/2020", "DOTTO", "JUMA", "OTHER"));         // transferred: found by index
+        nactvet.give(year, "SEPT", at("NS0387/0024/2021", "ASHA", "J", "MWINYI", LocalDate.of(2003, 3, 14), me));        // names and date of birth
+        nactvet.give(year, "SEPT", at("NS0387/0025/2021", "Baraka", null, "Said", null, me));                             // no date of birth
+        nactvet.give(year, "SEPT", at("NS0387/0026/2021", "CHAUSIKU", null, "ALI", LocalDate.of(2002, 1, 9), me));       // CIMS has another number
+        nactvet.give(year, "SEPT", at("NS0387/0028/2021", "DOTTO", "PAULO", "JUMA", LocalDate.of(2002, 5, 5), me));      // middle names differ
+        nactvet.give(year, "SEPT", at("NS0387/0027/2021", "Zawadi", null, "Unknown", LocalDate.of(2001, 1, 1), me));     // not in CIMS
+        nactvet.give(year, "SEPT", at("NP0882/0007/2025", "ABEID", "HUSSEIN", "TAJI", LocalDate.of(2003, 3, 14), "OTHER")); // another college
 
         s.call(post("/api/registry/nactvet-numbers/scans"), registrar, start).andExpect(status().isOk());
         JsonNode r = finished();
         assertThat(r.get("status").asString()).isEqualTo("DONE");
-        assertThat(r.get("totalPages").asInt()).isEqualTo(4);
-        assertThat(r.get("read").asInt()).isEqualTo(7);
+        assertThat(r.get("totalPages").asInt()).isEqualTo(3);
+        assertThat(r.get("read").asInt()).isEqualTo(5);
         assertThat(r.get("ours").asInt()).isEqualTo(5);
-        assertThat(r.get("filled").asInt()).isEqualTo(2);
-        assertThat(r.get("filteredByNactvet").asBoolean()).isFalse();
+        assertThat(r.get("filled").asInt()).isEqualTo(1);
+        assertThat(r.get("filteredByNactvet").asBoolean()).isTrue();
         Map<String, JsonNode> byNumber = new HashMap<>();
         s.body(s.call(get("/api/registry/nactvet-numbers/scans/" + r.get("id").asLong() + "/lines"), registrar, null))
                 .forEach(l -> byNumber.put(l.get("nactvetRegNo").asString(), l));
         assertThat(byNumber.get("NS0387/0024/2021").get("outcome").asString()).isEqualTo("FILLED");
-        assertThat(byNumber.get("NS1111/0005/2022").get("outcome").asString()).isEqualTo("FILLED");
         assertThat(byNumber.get("NS0387/0025/2021").get("outcome").asString()).isEqualTo("SUGGESTED");
         assertThat(byNumber.get("NS0387/0025/2021").get("registrationNo").asString()).isEqualTo("OLD/21/0002");
+        assertThat(byNumber.get("NS0387/0028/2021").get("outcome").asString()).isEqualTo("SUGGESTED");
+        assertThat(byNumber.get("NS0387/0028/2021").get("reason").asString()).contains("middle names differ");
         assertThat(byNumber.get("NS0387/0026/2021").get("outcome").asString()).isEqualTo("DIFFERENT");
         assertThat(byNumber.get("NS0387/0027/2021").get("outcome").asString()).isEqualTo("NOT_IN_CIMS");
-        assertThat(byNumber).doesNotContainKeys("NS9999/0001/2021", "NS9999/0002/2021");
+        assertThat(byNumber).doesNotContainKey("NP0882/0007/2025");
         Map<String, String> numbers = new HashMap<>();
         db(() -> {
             jdbc.query("select registration_no, nactvet_reg_no from students", rs -> {
@@ -159,22 +162,21 @@ class NactvetNumbersIT {
             return null;
         });
         assertThat(numbers.get("OLD/21/0001")).isEqualTo("NS0387/0024/2021");
-        assertThat(numbers.get("OLD/21/0002")).isNull();                      // a name match waits for the Registrar
+        assertThat(numbers.get("OLD/21/0002")).isNull();                      // a weaker match waits for the Registrar
         assertThat(numbers.get("OLD/21/0003")).isEqualTo("NS0387/0001/2021");  // never overwritten
-        assertThat(numbers.get("OLD/21/0004")).isEqualTo("NS1111/0005/2022");
-        assertThat(db(() -> jdbc.queryForObject("select count(*) from integration_calls where system = 'NACTVET_ENROLMENT'", Integer.class))).isEqualTo(5);
+        assertThat(numbers.get("OLD/21/0004")).isNull();
+        assertThat(db(() -> jdbc.queryForObject("select count(*) from integration_calls where system = 'NACTVET_ENROLMENT'", Integer.class))).isEqualTo(4);
 
-        // the Registrar accepts the suggestion; when NACTVET answers with this college's students only, CIMS says so
-        long baraka = byNumber.get("NS0387/0025/2021").get("studentId").asLong();
-        s.call(put("/api/registry/students/" + baraka + "/nactvet-number"), registrar, "{\"nactvetRegNo\":\"NS0387/0025/2021\"}").andExpect(status().isOk());
+        // the Registrar accepts the suggestions; asking again finds them in CIMS
+        for (String n : new String[]{"NS0387/0025/2021", "NS0387/0028/2021"}) {
+            s.call(put("/api/registry/students/" + byNumber.get(n).get("studentId").asLong() + "/nactvet-number"), registrar,
+                    "{\"nactvetRegNo\":\"" + n + "\"}").andExpect(status().isOk());
+        }
         s.call(get("/api/registry/nactvet-numbers/scans/" + r.get("id").asLong() + "/lines"), registrar, null)
                 .andExpect(jsonPath("$[?(@.nactvetRegNo == 'NS0387/0025/2021')].accepted").value(true));
-        nactvet.filtersByInstitution(true);
         s.call(post("/api/registry/nactvet-numbers/scans"), registrar, start).andExpect(status().isOk());
         JsonNode again = finished();
-        assertThat(again.get("filteredByNactvet").asBoolean()).isTrue();
-        assertThat(again.get("read").asInt()).isEqualTo(4);
         assertThat(again.get("filled").asInt()).isZero();
-        assertThat(again.get("same").asInt()).isEqualTo(2);
+        assertThat(again.get("same").asInt()).isEqualTo(3);
     }
 }

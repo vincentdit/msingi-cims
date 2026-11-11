@@ -127,7 +127,7 @@ public class IntegrationLoggingPostProcessor implements BeanPostProcessor {
                 case NACTVET_AWARDS -> args.length >= 2 ? args[0] + " " + args[1] : null;
                 case NACTVET_CATALOGUE -> "institutions and programmes";
                 case NACTVET_CURRICULUM -> args.length >= 5 ? args[2] + " " + args[3] + " " + args[4] + " · " + args[1] : null;
-                case NACTVET_ENROLMENT -> args.length >= 5 ? args[0] + " " + args[1] + " · page " + args[2] + (args[4] == null ? "" : " · " + args[4]) : null;
+                case NACTVET_ENROLMENT -> args.length >= 5 ? args[1] + " " + args[2] + " · page " + args[3] : null;
                 case NACTVET_MARKS -> args.length >= 5 ? args[2] + " · " + args[3] + " " + args[4] + " · " + args[1] : null;
                 case NACTVET -> switch (op) {
                     case "upload" -> args.length >= 2 && args[0] instanceof tz.co.msingi.cims.integration.nactvet.NactvetGateway.Heading h

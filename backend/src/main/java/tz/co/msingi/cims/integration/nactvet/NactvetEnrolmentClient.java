@@ -4,8 +4,9 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Students enrolled at NACTVET for an academic year and intake, page by page ({@code api-out-service/enrolledall}, as NOAS pulls them):
- * each with NACTVET's registration number, so CIMS can find the numbers of its own students.
+ * An institution's students enrolled at NACTVET for an academic year and intake, page by page
+ * ({@code api-out-service/enrollement-by-institution}): each with NACTVET's registration number, names, date of birth and programme,
+ * so CIMS can find the numbers of its own students. NACTVET gives no Form Four index number here.
  */
 public interface NactvetEnrolmentClient {
 
@@ -21,8 +22,7 @@ public interface NactvetEnrolmentClient {
      * @param academicYear for example 2025/2026
      * @param intake SEPT or MARCH
      * @param pageNumber from 1
-     * @param institutionId NACTVET's id of the institution, asking for its students only (empty: NACTVET's whole list)
-     * @param institutionCode NACTVET's code of the institution, sent with the id
+     * @param institutionId NACTVET's id of the institution (40 characters, as in NACTVET's catalogue)
      */
-    Page enrolled(String academicYear, String intake, int pageNumber, int pageSize, String institutionId, String institutionCode);
+    Page enrolled(String institutionId, String academicYear, String intake, int pageNumber, int pageSize);
 }
