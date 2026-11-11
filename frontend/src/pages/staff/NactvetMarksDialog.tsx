@@ -18,7 +18,7 @@ interface ModuleMarks {
   moduleCode: string; moduleName?: string; ca?: number; caItems: Record<string, number>; attendance?: number; caStatus?: string; se?: number; written?: number;
   practical?: number; seStatus?: string; appliedAt?: string;
 }
-interface StudentRow { studentId: number; registrationNo: string; name: string; yearOfStudy: number; level?: string; examNumber?: string; fetchedAt?: string; modules: ModuleMarks[] }
+interface StudentRow { studentId: number; registrationNo: string; nactvetRegNo?: string; name: string; yearOfStudy: number; level?: string; examNumber?: string; fetchedAt?: string; modules: ModuleMarks[] }
 interface FetchOutcome { studentId: number; registrationNo: string; caModules: number; seModules: number; message?: string; failed: boolean }
 interface ApplyResult { modules: number; students: number; marks: number; kept: number; seNotConfirmed: number; skipped: string[] }
 
@@ -155,7 +155,10 @@ export default function NactvetMarksDialog({ semesterId, onClose }: { semesterId
                         <TableRow key={s.studentId} sx={{ verticalAlign: 'top' }}>
                           <TableCell>
                             <Typography variant="body2" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{s.registrationNo}</Typography>
-                            <Typography variant="caption" color="text.secondary">{s.name}</Typography>
+                            <Typography variant="caption" color="text.secondary" component="div">{s.name}</Typography>
+                            <Typography variant="caption" color={s.nactvetRegNo ? 'text.secondary' : 'warning.main'} sx={{ fontFamily: 'monospace' }}>
+                              {s.nactvetRegNo ? `NACTVET ${s.nactvetRegNo}` : 'No NACTVET number'}
+                            </Typography>
                           </TableCell>
                           <TableCell sx={{ whiteSpace: 'nowrap' }}>{s.level ?? '—'} · year {s.yearOfStudy}</TableCell>
                           <TableCell>

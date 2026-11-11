@@ -85,9 +85,10 @@ public class NactvetRegistrationService {
         Batch b = batch(batchId);
         NactvetSubmissionClient.Status st = nactvet.registrationStatus(b.batchRef());
         Map<String, Long> byReg = new HashMap<>();
-        jdbc.query("select s.registration_no, s.id from nactvet_registration_items i join students s on s.id = i.student_id where i.batch_id = ?",
+        jdbc.query("select s.registration_no, s.id, s.nactvet_reg_no from nactvet_registration_items i join students s on s.id = i.student_id where i.batch_id = ?",
                 rs -> {
                     byReg.put(rs.getString(1).toUpperCase(), rs.getLong(2));
+                    if (rs.getString(3) != null) byReg.put(rs.getString(3).toUpperCase(), rs.getLong(2));
                 }, batchId);
         for (NactvetSubmissionClient.ItemStatus i : st.items()) {
             Long sid = i.registrationNo() == null ? null : byReg.get(i.registrationNo().toUpperCase());
@@ -96,6 +97,15 @@ public class NactvetRegistrationService {
                     update nactvet_registration_items set status = ?, reason = ?, decided_at = coalesce(decided_at, now())
                     where batch_id = ? and student_id = ? and status = 'SUBMITTED'""", i.status(), cut(i.reason()), batchId, sid);
             jdbc.update("update students set nactvet_reg_status = ? where id = ? and nactvet_reg_status = 'SUBMITTED'", i.status(), sid);
+            // NACTVET gives its own registration number for a registered student: kept unless the student already has one
+            if ("REGISTERED".equals(i.status()) && i.nactvetNumber() != null && !i.nactvetNumber().isBlank()) {
+                String n = i.nactvetNumber().trim().toUpperCase(java.util.Locale.ROOT);
+                if (n.length() <= 40) {
+                    jdbc.update("""
+                            update students set nactvet_reg_no = ? where id = ? and nactvet_reg_no is null
+                              and not exists (select 1 from students o where upper(o.nactvet_reg_no) = ? and o.id <> ?)""", n, sid, n, sid);
+                }
+            }
         }
         jdbc.update("""
                 update nactvet_registration_batches b set checked_at = now(),

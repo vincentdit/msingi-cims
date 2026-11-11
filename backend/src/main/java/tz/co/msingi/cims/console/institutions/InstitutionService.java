@@ -491,19 +491,23 @@ public class InstitutionService {
             boolean window = Boolean.TRUE.equals(jdbc.queryForObject("select exists (select 1 from admission_windows)", Boolean.class));
             boolean photo = Boolean.TRUE.equals(jdbc.queryForObject("select exists (select 1 from institution_photos)", Boolean.class));
             boolean channels = Boolean.TRUE.equals(jdbc.queryForObject("select exists (select 1 from payment_channels where active)", Boolean.class));
+            boolean curricula = Boolean.TRUE.equals(jdbc.queryForObject("select exists (select 1 from curricula where status = 'APPROVED')", Boolean.class));
+            boolean students = Boolean.TRUE.equals(jdbc.queryForObject("select exists (select 1 from students)", Boolean.class));
             List<SetupStep> steps = new java.util.ArrayList<>(List.of(
                     new SetupStep("DOMAIN", "Web address", hasDomain, "Add the address its portals are reached at"),
                     new SetupStep("ADMIN", "Administrator signed in", adminSignedIn, "The administrator signs in and chooses their own password"),
                     new SetupStep("STAFF", "Staff accounts", u.staffTotal() > 1, "The administrator adds staff on Users & roles"),
                     new SetupStep("PROGRAMMES", "Programmes", u.programmes() > 0, "Departments and programmes with NACTVET codes"),
                     new SetupStep("CALENDAR", "Academic year and intake", years, "Set on the academic calendar"),
+                    new SetupStep("CURRICULA", "Approved curricula", curricula, "Curricula from NACTVET or by hand, approved by the Deputy Principal (Academic)"),
+                    new SetupStep("STUDENTS", "Continuing students", students, "Brought in from the old system on Data import (students, earlier results, fee balances)"),
                     new SetupStep("FEES", "Fee structure", fees, "Fees per programme and year, for invoices and payment numbers"),
                     new SetupStep("ADMISSION", "Admission window", window, "The first window applicants apply in"),
                     new SetupStep("BRANDING", "Campus photo", photo, "Shown on the portal home page"),
                     new SetupStep("SMS", "SMS bundle", u.smsBalance() > 0, "Credit an SMS bundle so applicants and students get messages")));
             if (!t.usesGepg()) {
                 // Private and faith-based institutions do not use GePG: fees are paid into their own mobile money and bank accounts.
-                steps.add(6, new SetupStep("PAYMENTS", "Payment accounts", channels,
+                steps.add(8, new SetupStep("PAYMENTS", "Payment accounts", channels,
                         "The Bursar lists the mobile money and bank accounts fees are paid into (Finance › Payment methods)"));
             }
             return steps;

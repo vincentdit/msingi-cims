@@ -6182,5 +6182,14 @@
 "From NACTVET's curriculum. To pass: CA {0}, SE {1}": "Kutoka mtaala wa NACTVET. Kufaulu: CA {0}, SE {1}",
 "Written examination": "Mtihani wa maandishi",
 "Practical examination": "Mtihani wa vitendo",
-"NACTVET CA components and SE results": "Alama za CA na matokeo ya SE ya NACTVET"
+"NACTVET CA components and SE results": "Alama za CA na matokeo ya SE ya NACTVET",
+"NACTVET registration number": "Namba ya usajili ya NACTVET",
+"Not given: CIMS sends the college registration number": "Haijawekwa: CIMS inatuma namba ya usajili ya chuo",
+"Registration at NACTVET: {0}": "Usajili NACTVET: {0}",
+"Student details": "Taarifa za wanafunzi",
+"Fills in details of students already in CIMS, by registration number: NACTVET registration number, Form Four index number and year (NACTVET, HESLB and NHIF need them), AVN, phone, address and next of kin. An empty cell leaves the detail as it is.": "Hujaza taarifa za wanafunzi walioko tayari CIMS, kwa namba ya usajili: namba ya usajili ya NACTVET, namba ya mtihani wa kidato cha nne na mwaka (zinahitajika na NACTVET, HESLB na NHIF), AVN, simu, anwani na ndugu wa karibu. Kisanduku kitupu huacha taarifa ilivyo.",
+"NACTVET {0}": "NACTVET {0}",
+"No NACTVET number": "Hakuna namba ya NACTVET",
+"Approved curricula": "Mitaala iliyoidhinishwa",
+"Continuing students": "Wanafunzi wanaoendelea"
 }

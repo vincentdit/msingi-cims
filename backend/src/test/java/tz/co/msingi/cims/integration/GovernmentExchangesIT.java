@@ -190,6 +190,8 @@ class GovernmentExchangesIT {
         s.call(post("/api/nactvet-registration"), registrar, null).andExpect(jsonPath("$.code").value("NOTHING_TO_SEND"));
         List<String> statuses = db(() -> jdbc.queryForList("select nactvet_reg_status from students", String.class));
         assertThat(statuses).containsOnly("REGISTERED");
+        // NACTVET's own registration number is kept with each registered student (b75)
+        assertThat(db(() -> jdbc.queryForList("select nactvet_reg_no from students", String.class))).allSatisfy(n -> assertThat(n).startsWith("NV"));
     }
 
     @Test

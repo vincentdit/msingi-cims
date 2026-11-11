@@ -33,7 +33,7 @@ import java.util.*;
 @RequiredArgsConstructor
 public class ImportService {
 
-    public enum Kind { STUDENTS, RESULTS, BALANCES, SELECTIONS }
+    public enum Kind { STUDENTS, RESULTS, BALANCES, SELECTIONS, DETAILS }
 
     static final ZoneId TZ = ZoneId.of("Africa/Dar_es_Salaam");
 
@@ -41,7 +41,8 @@ public class ImportService {
             Kind.STUDENTS, Set.of("INSTITUTION_ADMIN", "REGISTRAR"),
             Kind.RESULTS, Set.of("INSTITUTION_ADMIN", "REGISTRAR", "EXAMINATIONS_OFFICER"),
             Kind.BALANCES, Set.of("INSTITUTION_ADMIN", "BURSAR", "ACCOUNTANT"),
-            Kind.SELECTIONS, Set.of("INSTITUTION_ADMIN", "ADMISSIONS_OFFICER"));
+            Kind.SELECTIONS, Set.of("INSTITUTION_ADMIN", "ADMISSIONS_OFFICER"),
+            Kind.DETAILS, Set.of("INSTITUTION_ADMIN", "REGISTRAR"));
 
     public static final List<String> EXTERNAL_BODIES = List.of("TAMISEMI", "MINISTRY_OF_HEALTH", "NACTVET_CAS", "SPONSOR", "OTHER");
 

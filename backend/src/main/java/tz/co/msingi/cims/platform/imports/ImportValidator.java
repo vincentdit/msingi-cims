@@ -25,7 +25,10 @@ class ImportValidator {
 
     static final Map<Kind, List<String>> COLUMNS = Map.of(
             Kind.STUDENTS, List.of("registration_no", "first_name", "middle_name", "surname", "sex", "date_of_birth", "phone", "email",
-                    "nationality", "programme_code", "entry_year", "intake_code", "year_of_study", "status", "campus_code"),
+                    "nationality", "programme_code", "entry_year", "intake_code", "year_of_study", "status", "campus_code", "nactvet_reg_no", "index_number",
+                    "exam_year", "avn", "region", "district", "postal_address", "disability", "next_of_kin_name", "next_of_kin_phone", "next_of_kin_relation"),
+            Kind.DETAILS, List.of("registration_no", "nactvet_reg_no", "index_number", "exam_year", "avn", "phone", "email", "region", "district", "postal_address",
+                    "disability", "next_of_kin_name", "next_of_kin_phone", "next_of_kin_relation"),
             Kind.RESULTS, List.of("registration_no", "academic_year", "semester", "year_of_study", "module_code", "module_title", "credits",
                     "marks", "grade", "points", "gpa", "cgpa", "decision"),
             Kind.BALANCES, List.of("registration_no", "amount", "as_at", "description"),
@@ -34,7 +37,9 @@ class ImportValidator {
 
     static final Map<Kind, List<String>> EXAMPLES = Map.of(
             Kind.STUDENTS, List.of("DEMO/NTA4/24/0001", "Asha", "Juma", "Mwinyi", "F", "2005-03-14", "0712345678", "", "Tanzanian",
-                    "ODIT", "2024/2025", "SEPTEMBER", "2", "ACTIVE", ""),
+                    "ODIT", "2024/2025", "SEPTEMBER", "2", "ACTIVE", "", "NS0387/0024/2021", "S0101/0023", "2021", "", "Pwani", "Kibaha", "",
+                    "", "Juma Mwinyi", "0754321098", "Father"),
+            Kind.DETAILS, List.of("DEMO/NTA4/24/0001", "NS0387/0024/2021", "S0101/0023", "2021", "", "", "", "", "", "", "", "", "", ""),
             Kind.RESULTS, List.of("DEMO/NTA4/24/0001", "2024/2025", "1", "1", "ITU 04101", "Computer Applications", "12", "68", "B", "3", "3.4", "3.4", "PASS"),
             Kind.BALANCES, List.of("DEMO/NTA4/24/0001", "350000", "2026-06-30", "Fees balance from the old system"),
             Kind.SELECTIONS, List.of("S0101/0001", "2025", "Asha", "Juma", "Mwinyi", "F", "2008-05-20", "Tanzanian", "0712345678", "ODIT", "TAMISEMI/2026/00123"));
@@ -58,6 +63,7 @@ class ImportValidator {
                 case RESULTS -> result(c, line, r, clean);
                 case BALANCES -> balance(c, line, r, clean);
                 case SELECTIONS -> selection(c, line, r, clean, windowId);
+                case DETAILS -> details(c, line, r, clean);
             }
             out.add(clean);
         }
@@ -105,7 +111,83 @@ class ImportValidator {
         out.put("status", status);
         out.put("campusCode", r.get("campuscode") == null ? null
                 : lookup(c, line, r, "campuscode", "campus_code", "select count(*) from campuses where upper(code) = upper(?)", "No campus with this code"));
+        extras(c, line, r, out, null);
     }
+
+    // ---------------------------------------------------------------- details of students already in CIMS
+
+    /** Fills in or corrects details of students already in CIMS; an empty cell leaves the detail as it is. */
+    private void details(Ctx c, int line, Map<String, String> r, Map<String, String> out) {
+        String reg = lookup(c, line, r, "registrationno", "registration_no", "select count(*) from students where upper(registration_no) = upper(?)",
+                "No student with this registration number");
+        Long id = reg == null ? null : jdbc.queryForList("select id from students where upper(registration_no) = upper(?)", Long.class, reg)
+                .stream().findFirst().orElse(null);
+        if (reg != null && !c.seen.add("reg:" + reg.toUpperCase())) c.err(line, "registration_no", "Appears twice in the file");
+        out.put("registrationNo", reg);
+        if (r.get("phone") != null && !r.get("phone").isBlank()) out.put("phone", phone(c, line, r, false));
+        String email = text(c, line, r, "email", "email", 120, false);
+        if (email != null && !EMAIL.matcher(email).matches()) c.err(line, "email", "Not an email address");
+        out.put("email", email);
+        extras(c, line, r, out, id);
+        boolean any = out.entrySet().stream().anyMatch(e -> !e.getKey().equals("_row") && !e.getKey().equals("registrationNo") && e.getValue() != null);
+        if (!any) c.err(line, "registration_no", "Nothing to change: fill in at least one detail");
+    }
+
+    private static final Pattern NACTVET_NUMBER = tz.co.msingi.cims.registry.RegistryService.NACTVET_NUMBER;
+
+    /**
+     * Details a student may have from the old system: NACTVET registration number, Form Four index number and year (NACTVET, HESLB and
+     * NHIF need them), AVN, where they live and their next of kin. {@code studentId}: the student being updated, null for a new one.
+     */
+    private void extras(Ctx c, int line, Map<String, String> r, Map<String, String> out, Long studentId) {
+        String nactvet = text(c, line, r, "nactvetregno", "nactvet_reg_no", 40, false);
+        if (nactvet != null) {
+            nactvet = nactvet.toUpperCase();
+            if (!NACTVET_NUMBER.matcher(nactvet).matches()) c.err(line, "nactvet_reg_no", "Letters, digits and / - . only, like NS0387/0024/2021");
+            else if (!c.seen.add("nactvet:" + nactvet)) c.err(line, "nactvet_reg_no", "Appears twice in the file");
+            else if (count("select count(*) from students where upper(nactvet_reg_no) = ? and id <> coalesce(?, -1)", nactvet, studentId) > 0) {
+                c.err(line, "nactvet_reg_no", "Already the NACTVET number of another student");
+            }
+        }
+        out.put("nactvetRegNo", nactvet);
+        String index = null;
+        Integer year = integer(c, line, r, "examyear", "exam_year", NectaIndex.FIRST_YEAR, LocalDate.now().getYear(), false);
+        if (r.get("indexnumber") != null && !r.get("indexnumber").isBlank()) {
+            try {
+                NectaIndex idx = NectaIndex.parse(r.get("indexnumber"), year);
+                index = idx.indexNumber();
+                year = idx.year();
+                if (!c.seen.add("idx:" + index + "/" + year)) c.err(line, "index_number", "Appears twice in the file");
+                else if (count("""
+                        select count(*) from applicants a where a.necta_index_number = ? and a.necta_exam_year = ?
+                          and a.id is distinct from (select applicant_id from students where id = ?)""", index, year, studentId) > 0) {
+                    c.err(line, "index_number", "Already used in CIMS by another student or applicant");
+                }
+            } catch (RuntimeException e) {
+                c.err(line, "index_number", e.getMessage());
+            }
+        } else if (year != null) {
+            c.err(line, "exam_year", "Give the index number too");
+        }
+        out.put("indexNumber", index);
+        out.put("examYear", index == null || year == null ? null : year.toString());
+        out.put("avn", text(c, line, r, "avn", "avn", 40, false));
+        out.put("region", text(c, line, r, "region", "region", 60, false));
+        out.put("district", text(c, line, r, "district", "district", 60, false));
+        out.put("postalAddress", text(c, line, r, "postaladdress", "postal_address", 200, false));
+        out.put("disability", text(c, line, r, "disability", "disability", 120, false));
+        out.put("nextOfKinName", text(c, line, r, "nextofkinname", "next_of_kin_name", 150, false));
+        String kinPhone = r.get("nextofkinphone");
+        if (kinPhone != null && !kinPhone.isBlank()) {
+            try {
+                out.put("nextOfKinPhone", PhoneNumbers.normalise(kinPhone));
+            } catch (RuntimeException e) {
+                c.err(line, "next_of_kin_phone", "Not a Tanzanian mobile number");
+            }
+        }
+        out.put("nextOfKinRelation", text(c, line, r, "nextofkinrelation", "next_of_kin_relation", 40, false));
+    }
+
 
     // ---------------------------------------------------------------- results
 

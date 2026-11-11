@@ -101,6 +101,8 @@ public class Student extends BaseEntity {
     private Long curriculumId;
 
     private String nactvetVerificationNo;
+    /** The student's registration number at NACTVET (e.g. NS0387/0024/2021); used in every call to NACTVET when known. */
+    private String nactvetRegNo;
     /** NECTA's PREM number, from the applicant's CSEE results. */
     private String premNumber;
     private String admissionLetterNo;
@@ -108,6 +110,11 @@ public class Student extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Status status = Status.ADMITTED;
+
+    /** The number NACTVET knows the student by: its own registration number when known, else the institution's. */
+    public String nactvetNumber() {
+        return nactvetRegNo != null && !nactvetRegNo.isBlank() ? nactvetRegNo : registrationNo;
+    }
 
     @Column(nullable = false)
     private OffsetDateTime admittedAt;

@@ -125,7 +125,7 @@ class PlatformConsoleIT {
         assertThat(issued.at("/institution/domains/0/host").asString()).isEqualTo(host);
         assertThat(issued.at("/institution/administrators/0/mustChangePassword").asBoolean()).isTrue();
         assertThat(issued.at("/institution/primaryColor").asString()).isEqualTo("#0B6E4F");
-        assertThat(issued.at("/institution/setup").size()).isEqualTo(10);   // private: also "Payment accounts"
+        assertThat(issued.at("/institution/setup").size()).isEqualTo(12);   // private: also "Payment accounts"; curricula and continuing students (b75)
         assertThat(issued.get("signInUrl").asString()).contains(host);
 
         // the same code or address cannot be used twice; addresses must be bare host names

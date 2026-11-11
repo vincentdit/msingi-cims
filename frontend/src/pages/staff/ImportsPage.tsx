@@ -12,7 +12,7 @@ import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 
 const staff = { realm: 'staff' as const };
-type Kind = 'STUDENTS' | 'RESULTS' | 'BALANCES' | 'SELECTIONS';
+type Kind = 'STUDENTS' | 'RESULTS' | 'BALANCES' | 'SELECTIONS' | 'DETAILS';
 interface Batch {
   id: number; batchNo: string; kind: Kind; fileName: string; status: 'VALIDATED' | 'APPLIED' | 'DISCARDED'; totalRows: number; errorRows: number;
   errors: { row: number; field: string; message: string }[]; notes: string[]; windowId?: number; externalBody?: string; uploadedByName: string;
@@ -22,6 +22,8 @@ interface Batch {
 const KINDS: { kind: Kind; label: string; roles: string[]; intro: string }[] = [
   { kind: 'STUDENTS', label: 'Students', roles: ['INSTITUTION_ADMIN', 'REGISTRAR'],
     intro: 'Students already at the institution before CIMS. Each gets a student portal sign-in by registration number; they set a password with "Forgot password" and their phone.' },
+  { kind: 'DETAILS', label: 'Student details', roles: ['INSTITUTION_ADMIN', 'REGISTRAR'],
+    intro: 'Fills in details of students already in CIMS, by registration number: NACTVET registration number, Form Four index number and year (NACTVET, HESLB and NHIF need them), AVN, phone, address and next of kin. An empty cell leaves the detail as it is.' },
   { kind: 'RESULTS', label: 'Earlier results', roles: ['INSTITUTION_ADMIN', 'REGISTRAR', 'EXAMINATIONS_OFFICER'],
     intro: 'Results from before CIMS, one row per module, with the semester GPA and decision repeated on each row of the semester. Shown with the student\'s record and on the student portal.' },
   { kind: 'BALANCES', label: 'Opening balances', roles: ['INSTITUTION_ADMIN', 'BURSAR', 'ACCOUNTANT'],

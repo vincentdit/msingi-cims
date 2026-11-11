@@ -105,6 +105,13 @@ public class RegistryController {
         return service.setCategory(id, req.studentCategoryId());
     }
 
+    @Operation(summary = "Record the student's NACTVET registration number (empty clears it)")
+    @PutMapping("/students/{id}/nactvet-number")
+    @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','REGISTRAR')")
+    public StudentDetail setNactvetNumber(@PathVariable Long id, @jakarta.validation.Valid @RequestBody RegistryDtos.NactvetNumberRequest req) {
+        return service.setNactvetNumber(id, req.nactvetRegNo());
+    }
+
     @Operation(summary = "Record the originals seen at reporting (first registration checklist)")
     @PutMapping("/students/{id}/first-registration")
     @PreAuthorize(REGISTRY)

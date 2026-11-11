@@ -105,7 +105,7 @@ public class NactvetResultsService {
                 int k = 0;
                 row.createCell(k++).setCellValue(n++);
                 row.createCell(k++).setCellValue(nz(st.getNactvetVerificationNo()));
-                row.createCell(k++).setCellValue(st.getRegistrationNo());
+                row.createCell(k++).setCellValue(st.nactvetNumber());
                 row.createCell(k++).setCellValue(st.getSurname());
                 row.createCell(k++).setCellValue(String.join(" ", nz(st.getFirstName()), nz(st.getMiddleName())).trim());
                 row.createCell(k++).setCellValue(nz(st.getSex()));
@@ -189,7 +189,7 @@ public class NactvetResultsService {
                 .collect(Collectors.toMap(Student::getId, Function.identity()));
         java.util.List<tz.co.msingi.cims.integration.nactvet.NactvetSubmissionClient.ResultRow> rows = v.rows().stream().map(sr -> {
             Student st = people.get(sr.studentId());
-            return new tz.co.msingi.cims.integration.nactvet.NactvetSubmissionClient.ResultRow(st.getRegistrationNo(), st.getNactvetVerificationNo(),
+            return new tz.co.msingi.cims.integration.nactvet.NactvetSubmissionClient.ResultRow(st.nactvetNumber(), st.getNactvetVerificationNo(),
                     v.modules().stream().map(m -> {
                         var c = sr.cells().get(m.code());
                         String g = c == null ? null : c.grade() != null ? c.grade() : "ABSENT".equals(c.remark()) ? "ABS" : "I";

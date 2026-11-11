@@ -58,7 +58,12 @@ public final class RegistryDtos {
                                 String disability, String nextOfKinName, String nextOfKinPhone, String nextOfKinRelation,
                                 String awardName, String applicationRef, String nactvetVerificationNo, String admissionLetterNo,
                                 OffsetDateTime admittedAt, String admittedByName, FirstRegistrationView firstRegistration,
-                                Long campusId, String campus, Long studentCategoryId, String studentCategory, String premNumber) {
+                                Long campusId, String campus, Long studentCategoryId, String studentCategory, String premNumber,
+                                String nactvetRegNo, String nactvetRegStatus) {
+    }
+
+    /** NACTVET's registration number for the student; empty clears it. */
+    public record NactvetNumberRequest(@jakarta.validation.constraints.Size(max = 40) String nactvetRegNo) {
     }
 
     public record CategoryRequest(Long studentCategoryId) {

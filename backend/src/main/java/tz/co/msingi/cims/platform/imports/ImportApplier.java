@@ -44,6 +44,7 @@ class ImportApplier {
             case RESULTS -> results(batchId, rows);
             case BALANCES -> balances(rows);
             case SELECTIONS -> selections(batchId, rows, windowId, body);
+            case DETAILS -> details(rows);
         };
     }
 
@@ -51,7 +52,7 @@ class ImportApplier {
 
     private Map<String, Object> students(Long batchId, List<Map<String, String>> rows) {
         List<String> yearsAdded = new ArrayList<>();
-        int accounts = 0;
+        int accounts = 0, withIndex = 0;
         for (Map<String, String> r : rows) {
             Long programme = id("select id from programmes where upper(code) = upper(?)", r.get("programmeCode"));
             Long intake = id("select id from intakes where upper(code) = upper(?)", r.get("intakeCode"));
@@ -72,15 +73,69 @@ class ImportApplier {
                 jdbc.update("insert into user_roles (user_id, role) values (?, 'STUDENT')", user);
                 accounts++;
             }
-            jdbc.update("""
+            Long studentId = jdbc.queryForObject("""
                     insert into students (tenant_id, user_id, registration_no, first_name, middle_name, surname, sex, date_of_birth, nationality, phone,
                       email, programme_id, entry_academic_year_id, intake_id, year_of_study, status, admitted_at, admitted_by_name, campus_id, import_batch_id)
-                    values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?::date, ?, ?, ?, ?, ?, ?, ?, ?, now(), ?, ?, ?)""",
+                    values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?::date, ?, ?, ?, ?, ?, ?, ?, ?, now(), ?, ?, ?) returning id""", Long.class,
                     user, r.get("registrationNo"), r.get("firstName"), r.get("middleName"), r.get("surname"), r.get("sex"), r.get("dateOfBirth"),
                     r.get("nationality"), r.get("phone"), r.get("email"), programme, year, intake, Short.parseShort(r.get("yearOfStudy")),
                     r.get("status"), "Data migration (" + CurrentUser.name() + ")", campus, batchId);
+            if (extras(studentId, r)) withIndex++;
         }
-        return Map.of("students", rows.size(), "accounts", accounts, "academicYearsAdded", yearsAdded);
+        return Map.of("students", rows.size(), "accounts", accounts, "academicYearsAdded", yearsAdded, "withIndexNumber", withIndex);
+    }
+
+    // ---------------------------------------------------------------- details of students already in CIMS
+
+    private Map<String, Object> details(List<Map<String, String>> rows) {
+        int indexNumbers = 0, nactvet = 0;
+        for (Map<String, String> r : rows) {
+            Long id = jdbc.queryForObject("select id from students where upper(registration_no) = upper(?)", Long.class, r.get("registrationNo"));
+            if (r.get("phone") != null || r.get("email") != null) {
+                jdbc.update("update students set phone = coalesce(?, phone), email = coalesce(?, email), updated_at = now() where id = ?",
+                        r.get("phone"), r.get("email"), id);
+            }
+            if (r.get("nactvetRegNo") != null) nactvet++;
+            if (extras(id, r)) indexNumbers++;
+        }
+        return Map.of("students", rows.size(), "nactvetNumbers", nactvet, "indexNumbers", indexNumbers);
+    }
+
+    /**
+     * The optional details on the student; empty values leave what is there. The Form Four index number belongs to the applicant record
+     * NACTVET, HESLB and NHIF read: a student brought in from an old system gets one (with no application) linked to their sign-in.
+     * True when an index number was recorded.
+     */
+    private boolean extras(Long studentId, Map<String, String> r) {
+        jdbc.update("""
+                update students set nactvet_reg_no = coalesce(?, nactvet_reg_no), nactvet_verification_no = coalesce(?, nactvet_verification_no),
+                  region = coalesce(?, region), district = coalesce(?, district), postal_address = coalesce(?, postal_address),
+                  disability = coalesce(?, disability), next_of_kin_name = coalesce(?, next_of_kin_name), next_of_kin_phone = coalesce(?, next_of_kin_phone),
+                  next_of_kin_relation = coalesce(?, next_of_kin_relation), updated_at = now()
+                where id = ?""", r.get("nactvetRegNo"), r.get("avn"), r.get("region"), r.get("district"), r.get("postalAddress"), r.get("disability"),
+                r.get("nextOfKinName"), r.get("nextOfKinPhone"), r.get("nextOfKinRelation"), studentId);
+        if (r.get("indexNumber") == null) return false;
+        short year = Short.parseShort(r.get("examYear"));
+        Map<String, Object> st = jdbc.queryForMap("""
+                select applicant_id, user_id, first_name, middle_name, surname, sex, date_of_birth, nationality, phone from students where id = ?""", studentId);
+        Long applicant = st.get("applicant_id") == null ? null : ((Number) st.get("applicant_id")).longValue();
+        Long user = st.get("user_id") == null ? null : ((Number) st.get("user_id")).longValue();
+        if (applicant == null && user != null) {
+            applicant = jdbc.queryForList("select id from applicants where user_id = ?", Long.class, user).stream().findFirst().orElse(null);
+        }
+        if (applicant == null && user != null) {
+            applicant = jdbc.queryForObject("""
+                    insert into applicants (tenant_id, user_id, first_name, middle_name, surname, sex, date_of_birth, nationality, phone,
+                      necta_index_number, necta_exam_year, names_from_necta, privacy_consent_at, privacy_notice_version)
+                    values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, false, now(), 'MIGRATED') returning id""", Long.class,
+                    user, st.get("first_name"), st.get("middle_name"), st.get("surname"), st.get("sex"), st.get("date_of_birth"),
+                    st.get("nationality"), st.get("phone"), r.get("indexNumber"), year);
+        } else if (applicant != null) {
+            jdbc.update("update applicants set necta_index_number = ?, necta_exam_year = ? where id = ?", r.get("indexNumber"), year, applicant);
+        }
+        if (applicant == null) return false;
+        jdbc.update("update students set applicant_id = ? where id = ? and applicant_id is null", applicant, studentId);
+        return true;
     }
 
     private Long academicYear(String code, List<String> added) {

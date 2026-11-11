@@ -69,7 +69,7 @@ public class NactvetMarksService {
                               String caStatus, BigDecimal se, BigDecimal written, BigDecimal practical, String seStatus, OffsetDateTime appliedAt) {
     }
 
-    public record StudentRow(Long studentId, String registrationNo, String name, int yearOfStudy, String level, String examNumber,
+    public record StudentRow(Long studentId, String registrationNo, String nactvetRegNo, String name, int yearOfStudy, String level, String examNumber,
                              OffsetDateTime fetchedAt, List<ModuleMarks> modules) {
     }
 
@@ -130,13 +130,13 @@ public class NactvetMarksService {
                 }
             }, sem.getId(), programmeId);
             return jdbc.query("""
-                    select s.id, s.registration_no, concat_ws(' ', s.first_name, s.middle_name, s.surname) as name, sr.year_of_study
+                    select s.id, s.registration_no, s.nactvet_reg_no, concat_ws(' ', s.first_name, s.middle_name, s.surname) as name, sr.year_of_study
                     from semester_registrations sr join students s on s.id = sr.student_id
                     where sr.semester_id = ? and sr.status = 'APPROVED' and s.programme_id = ? order by s.registration_no""", (rs, i) -> {
                 long sid = rs.getLong("id");
                 int y = rs.getInt("year_of_study");
                 Object[] m = meta.getOrDefault(sid, new Object[]{null, null});
-                return new StudentRow(sid, rs.getString("registration_no"), rs.getString("name"), y, level(levels, y), (String) m[0],
+                return new StudentRow(sid, rs.getString("registration_no"), rs.getString("nactvet_reg_no"), rs.getString("name"), y, level(levels, y), (String) m[0],
                         (OffsetDateTime) m[1], marks.getOrDefault(sid, List.of()));
             }, sem.getId(), programmeId);
         });
@@ -169,7 +169,8 @@ public class NactvetMarksService {
             List<String> levels = NactvetCurriculumImporter.levels(p);
             Set<Long> wanted = Set.copyOf(studentIds);
             List<Ask> asks = jdbc.query("""
-                    select s.id, s.registration_no, sr.year_of_study from semester_registrations sr join students s on s.id = sr.student_id
+                    select s.id, coalesce(nullif(s.nactvet_reg_no, ''), s.registration_no) as registration_no, sr.year_of_study
+                    from semester_registrations sr join students s on s.id = sr.student_id
                     where sr.semester_id = ? and sr.status = 'APPROVED' and s.programme_id = ? order by s.registration_no""",
                     (rs, i) -> new Ask(rs.getLong("id"), rs.getString("registration_no"), level(levels, rs.getInt("year_of_study"))), semesterId, programmeId)
                     .stream().filter(a -> wanted.contains(a.id())).toList();

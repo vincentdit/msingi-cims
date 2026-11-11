@@ -441,6 +441,7 @@ export function StudentDetailPage() {
             <Field label="Entry" value={`${s.academicYear}, ${s.intake}`} />
             <Field label="Year of study" value={String(s.yearOfStudy)} />
           </Section>
+          <NactvetNumberCard studentId={s.id} detail={d} canEdit={canEditNin} />
           <Section title="Admission">
             <Field label="Application" value={d.applicationRef} />
             <Field label="NACTVET verification" value={d.nactvetVerificationNo} />
@@ -528,6 +529,47 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <CardContent>
         <Typography variant="h6" sx={{ mb: 1.5 }}>{title}</Typography>
         <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '38% 62%' }, rowGap: 1 }}>{children}</Box>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** The student's registration number at NACTVET, used in every call to NACTVET (registration, marks, results). */
+function NactvetNumberCard({ studentId, detail, canEdit }: { studentId: number; detail: StudentDetail; canEdit: boolean }) {
+  const qc = useQueryClient();
+  const [value, setValue] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: () => api<StudentDetail>(`/api/registry/students/${studentId}/nactvet-number`, { ...staff, method: 'PUT', body: { nactvetRegNo: value ?? '' } }),
+    onSuccess: (d) => { qc.setQueryData(['staff', 'student', String(studentId)], d); qc.invalidateQueries({ queryKey: ['staff', 'student'] }); setValue(null); },
+  });
+  const status = detail.nactvetRegStatus;
+  return (
+    <Card variant="outlined" sx={{ mb: 2 }}>
+      <CardContent>
+        <Typography variant="subtitle2" gutterBottom>NACTVET</Typography>
+        {value === null ? (
+          <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+            <Box sx={{ flex: 1, minWidth: 160 }}>
+              <Typography variant="caption" color="text.secondary">NACTVET registration number</Typography>
+              <Typography sx={{ fontFamily: detail.nactvetRegNo ? 'monospace' : undefined }}>
+                {detail.nactvetRegNo || 'Not given: CIMS sends the college registration number'}
+              </Typography>
+              {status && <Chip size="small" sx={{ mt: 0.5 }} label={`Registration at NACTVET: ${status.toLowerCase()}`}
+                color={status === 'REGISTERED' ? 'success' : status === 'QUERIED' ? 'warning' : 'default'} />}
+            </Box>
+            {canEdit && <Button size="small" onClick={() => setValue(detail.nactvetRegNo ?? '')}>{detail.nactvetRegNo ? 'Change' : 'Add'}</Button>}
+          </Stack>
+        ) : (
+          <Stack spacing={1}>
+            <TextField size="small" label="NACTVET registration number" placeholder="NS0387/0024/2021" value={value} autoFocus
+              onChange={(e) => setValue(e.target.value.toUpperCase())} inputProps={{ maxLength: 40, style: { fontFamily: 'monospace' } }} />
+            <ErrorAlert error={save.error} />
+            <Stack direction="row" spacing={1}>
+              <Button size="small" variant="contained" disabled={save.isPending} onClick={() => save.mutate()}>Save</Button>
+              <Button size="small" onClick={() => { setValue(null); save.reset(); }}>Cancel</Button>
+            </Stack>
+          </Stack>
+        )}
       </CardContent>
     </Card>
   );

@@ -80,6 +80,7 @@ public class RegistryService {
     private final AuditService audit;
     private final AnnualBillingService annualBilling;
     private final AccountService accounts;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     // ------------------------------------------------------------------ settings (FR-REG-02)
 
@@ -316,7 +317,35 @@ public class RegistryService {
                 FirstRegistrationView.of(firstRegistrations.findByStudentId(s.getId()).orElse(null)),
                 s.getCampusId() != null ? s.getCampusId() : campuses.defaultCampusFor(s.getProgramme().getId()),
                 campuses.campusName(s.getCampusId() != null ? s.getCampusId() : campuses.defaultCampusFor(s.getProgramme().getId())),
-                s.getStudentCategoryId(), campuses.categoryName(s.getStudentCategoryId()), s.getPremNumber());
+                s.getStudentCategoryId(), campuses.categoryName(s.getStudentCategoryId()), s.getPremNumber(), s.getNactvetRegNo(),
+                s.getId() == null ? null : jdbc.queryForObject("select nactvet_reg_status from students where id = ?", String.class, s.getId()));
+    }
+
+    /** Letters, digits and / - . only, as NACTVET writes its registration numbers (NS0387/0024/2021). */
+    public static final java.util.regex.Pattern NACTVET_NUMBER = java.util.regex.Pattern.compile("^[A-Za-z0-9][A-Za-z0-9/.-]{3,39}$");
+
+    /** The Registrar records the student's NACTVET registration number (FR-REG-07); it must not belong to another student. */
+    @Transactional
+    public StudentDetail setNactvetNumber(Long studentId, String number) {
+        Student s = requireStudent(studentId);
+        scope.requireProgramme(s.getProgramme().getId());
+        String n = number == null || number.isBlank() ? null : number.trim().toUpperCase(Locale.ROOT);
+        if (n != null && !NACTVET_NUMBER.matcher(n).matches()) {
+            throw new tz.co.msingi.cims.common.exception.BusinessRuleException("NACTVET_NUMBER_INVALID",
+                    "A NACTVET registration number has letters, digits and / - . only, like NS0387/0024/2021");
+        }
+        if (n != null) {
+            String other = jdbc.queryForList("select registration_no from students where upper(nactvet_reg_no) = ? and id <> ?", String.class, n, s.getId())
+                    .stream().findFirst().orElse(null);
+            if (other != null) {
+                throw new tz.co.msingi.cims.common.exception.BusinessRuleException("NACTVET_NUMBER_TAKEN", n + " is already the NACTVET number of " + other);
+            }
+        }
+        String before = s.getNactvetRegNo();
+        if (java.util.Objects.equals(before, n)) return detail(s);
+        s.setNactvetRegNo(n);
+        audit.record("STUDENT_NACTVET_NUMBER_SET", "Student", s.getId(), java.util.Map.of("from", String.valueOf(before), "to", String.valueOf(n)));
+        return detail(s);
     }
 
     /** Sets the fee category the student is billed under from now on (FR-FIN-01); invoices already issued keep their amounts. */
