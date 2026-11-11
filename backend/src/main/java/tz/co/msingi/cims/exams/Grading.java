@@ -42,6 +42,27 @@ public final class Grading {
 
     /** Grades one student's module from their component scores (keyed by component id; a missing key means no mark yet). */
     public static ModuleOutcome module(RegulationSet rs, List<AssessmentComponent> components, Map<Long, Score> scores) {
+        return module(rs, rules(rs, null), components, scores);
+    }
+
+    /**
+     * A module's weights and pass marks: its own when NACTVET's curriculum gave them (for example CA 40 with 20 to pass, SE 60 with
+     * 30 to pass), otherwise the regulations'.
+     */
+    public record Rules(BigDecimal caWeight, BigDecimal seWeight, BigDecimal caPassMark, BigDecimal sePassMark, boolean own) {
+    }
+
+    public static Rules rules(RegulationSet rs, tz.co.msingi.cims.academic.curriculum.Module m) {
+        if (m == null || !m.hasOwnWeights()) return new Rules(rs.getCaWeight(), rs.getSeWeight(), caPassMark(rs), sePassMark(rs), false);
+        BigDecimal caPass = m.getCaPassMark() != null ? m.getCaPassMark()
+                : m.getCaWeight().multiply(rs.getCaPassPercent()).divide(HUNDRED, 2, RoundingMode.HALF_UP);
+        BigDecimal sePass = m.getSePassMark() != null ? m.getSePassMark()
+                : m.getSeWeight().multiply(rs.getSePassPercent()).divide(HUNDRED, 2, RoundingMode.HALF_UP);
+        return new Rules(m.getCaWeight(), m.getSeWeight(), caPass, sePass, true);
+    }
+
+    /** Grades one student's module, with the module's own pass marks when it has them. */
+    public static ModuleOutcome module(RegulationSet rs, Rules rules, List<AssessmentComponent> components, Map<Long, Score> scores) {
         BigDecimal ca = BigDecimal.ZERO, se = BigDecimal.ZERO;
         boolean missing = false, absentSe = false;
         for (AssessmentComponent c : components) {
@@ -70,10 +91,8 @@ public final class Grading {
         String reason = null;
         if (!band.isPassing()) {
             reason = "Grade " + band.getGrade() + " is not a pass";
-        } else if (ca.compareTo(caPassMark(rs)) < 0) {
-            reason = "Coursework " + plain(ca) + " is below the pass mark of " + plain(caPassMark(rs));
-        } else if (se.compareTo(sePassMark(rs)) < 0) {
-            reason = "Examination " + plain(se) + " is below the pass mark of " + plain(sePassMark(rs));
+        } else {
+            reason = belowPass(rules, ca, se);
         }
         return new ModuleOutcome(ca, se, total, band.getGrade(), band.getPoints(), reason == null ? Remark.PASS : Remark.FAIL, reason);
     }
@@ -125,17 +144,20 @@ public final class Grading {
      * replaces the semester examination at its weight. A supplementary grade is capped at the regulations' supplementary grade.
      */
     public static ModuleOutcome resit(RegulationSet rs, BigDecimal caTotal, BigDecimal score, boolean absent, boolean supplementary) {
+        return resit(rs, rules(rs, null), caTotal, score, absent, supplementary);
+    }
+
+    public static ModuleOutcome resit(RegulationSet rs, Rules rules, BigDecimal caTotal, BigDecimal score, boolean absent, boolean supplementary) {
         BigDecimal ca = caTotal == null ? BigDecimal.ZERO : caTotal;
         if (absent) return new ModuleOutcome(ca, BigDecimal.ZERO.setScale(2), null, null, null, Remark.ABSENT, "Absent from the "
                 + (supplementary ? "supplementary" : "special") + " examination");
         if (score == null) return new ModuleOutcome(ca, null, null, null, null, Remark.INCOMPLETE, "Mark missing");
-        BigDecimal se = score.multiply(rs.getSeWeight()).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+        BigDecimal se = score.multiply(rules.seWeight()).divide(HUNDRED, 2, RoundingMode.HALF_UP);
         BigDecimal total = ca.add(se).setScale(0, RoundingMode.HALF_UP).min(HUNDRED);
         GradeBand band = band(rs, total);
         String reason = null;
         if (!band.isPassing()) reason = "Grade " + band.getGrade() + " is not a pass";
-        else if (ca.compareTo(caPassMark(rs)) < 0) reason = "Coursework " + plain(ca) + " is below the pass mark of " + plain(caPassMark(rs));
-        else if (se.compareTo(sePassMark(rs)) < 0) reason = "Examination " + plain(se) + " is below the pass mark of " + plain(sePassMark(rs));
+        else reason = belowPass(rules, ca, se);
         String grade = band.getGrade();
         BigDecimal points = band.getPoints();
         if (supplementary && rs.getSuppMaxGrade() != null) {
@@ -150,12 +172,15 @@ public final class Grading {
 
     /** Grades from corrected CA and SE totals (an amendment to a confirmed result). */
     public static ModuleOutcome fromTotals(RegulationSet rs, BigDecimal ca, BigDecimal se) {
+        return fromTotals(rs, rules(rs, null), ca, se);
+    }
+
+    public static ModuleOutcome fromTotals(RegulationSet rs, Rules rules, BigDecimal ca, BigDecimal se) {
         BigDecimal total = ca.add(se).setScale(0, RoundingMode.HALF_UP).min(HUNDRED);
         GradeBand band = band(rs, total);
         String reason = null;
         if (!band.isPassing()) reason = "Grade " + band.getGrade() + " is not a pass";
-        else if (ca.compareTo(caPassMark(rs)) < 0) reason = "Coursework " + plain(ca) + " is below the pass mark of " + plain(caPassMark(rs));
-        else if (se.compareTo(sePassMark(rs)) < 0) reason = "Examination " + plain(se) + " is below the pass mark of " + plain(sePassMark(rs));
+        else reason = belowPass(rules, ca, se);
         return new ModuleOutcome(ca, se, total, band.getGrade(), band.getPoints(), reason == null ? Remark.PASS : Remark.FAIL, reason);
     }
 
@@ -177,6 +202,12 @@ public final class Grading {
         if (failedPercent.compareTo(rs.getSuppMaxFailedPercent()) < 0) return Decision.CARRY_OVER;
         if (rs.getDiscontinueGpaBelow() != null && gpa != null && gpa.compareTo(rs.getDiscontinueGpaBelow()) < 0) return Decision.DISCONTINUE;
         return Decision.REPEAT;
+    }
+
+    private static String belowPass(Rules rules, BigDecimal ca, BigDecimal se) {
+        if (ca.compareTo(rules.caPassMark()) < 0) return "Coursework " + plain(ca) + " is below the pass mark of " + plain(rules.caPassMark());
+        if (se.compareTo(rules.sePassMark()) < 0) return "Examination " + plain(se) + " is below the pass mark of " + plain(rules.sePassMark());
+        return null;
     }
 
     public static String plain(BigDecimal n) {

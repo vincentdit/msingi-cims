@@ -50,6 +50,15 @@ class NactvetCurriculumParseTest {
         assertThat(s.modules().get(0).credits()).isEqualByComparingTo("10");
         assertThat(s.modules().get(1).credits()).isEqualByComparingTo("8");
         assertThat(s.modules()).allSatisfy(m -> assertThat(m.elective()).isFalse());
+        // the assessment rules, as marks out of 100
+        NactvetCurriculumClient.Assessment one = s.modules().get(0).assessment(), six = s.modules().get(1).assessment();
+        assertThat(one.caWeight()).isEqualByComparingTo("40");
+        assertThat(one.seWeight()).isEqualByComparingTo("60");
+        assertThat(one.caPassMark()).isEqualByComparingTo("20");
+        assertThat(one.sePassMark()).isEqualByComparingTo("30");
+        assertThat(one.writtenWeight()).isNull();
+        assertThat(six.writtenWeight()).isEqualByComparingTo("20");
+        assertThat(six.practicalWeight()).isEqualByComparingTo("40");
     }
 
     @Test

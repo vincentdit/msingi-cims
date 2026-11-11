@@ -251,11 +251,12 @@ public class AppealService {
         if (a.getStatus() != ResultAppeal.Status.ASSIGNED) throw state(a);
         ModuleResult m = moduleResults.findById(a.getModuleResultId()).orElseThrow();
         RegulationSet rs = amendments.regulationFor(m);
+        Grading.Rules rules = amendments.rulesFor(m, rs);
         BigDecimal ca = a.getKind() == ResultAppeal.Kind.REMARK || req.caTotal() == null ? nz(a.getOriginalCaTotal()) : req.caTotal();
-        if (ca.compareTo(rs.getCaWeight()) > 0 || req.seTotal().compareTo(rs.getSeWeight()) > 0) {
-            throw new BusinessRuleException("INVALID_SCORE", "CA is out of " + Grading.plain(rs.getCaWeight()) + " and SE out of " + Grading.plain(rs.getSeWeight()));
+        if (ca.compareTo(rules.caWeight()) > 0 || req.seTotal().compareTo(rules.seWeight()) > 0) {
+            throw new BusinessRuleException("INVALID_SCORE", "CA is out of " + Grading.plain(rules.caWeight()) + " and SE out of " + Grading.plain(rules.seWeight()));
         }
-        Grading.ModuleOutcome out = Grading.fromTotals(rs, ca, req.seTotal());
+        Grading.ModuleOutcome out = Grading.fromTotals(rs, rules, ca, req.seTotal());
         a.setNewCaTotal(out.caTotal());
         a.setNewSeTotal(out.seTotal());
         a.setNewTotal(out.total());
@@ -388,7 +389,8 @@ public class AppealService {
                 examiner && a.getStatus() == ResultAppeal.Status.ASSIGNED,
                 office && a.getStatus() == ResultAppeal.Status.MARKED,
                 office && (a.getStatus() == ResultAppeal.Status.REQUESTED || a.getStatus() == ResultAppeal.Status.ASSIGNED),
-                forStudent && a.getStatus() == ResultAppeal.Status.REQUESTED, rs.getCaWeight(), rs.getSeWeight());
+                forStudent && a.getStatus() == ResultAppeal.Status.REQUESTED, Grading.rules(rs, o.getModule()).caWeight(),
+                Grading.rules(rs, o.getModule()).seWeight());
     }
 
     private ResultAppeal appeal(Long id) {

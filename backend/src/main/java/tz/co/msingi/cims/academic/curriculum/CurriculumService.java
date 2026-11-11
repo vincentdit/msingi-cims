@@ -123,7 +123,9 @@ public class CurriculumService {
     private ModuleView view(Module m) {
         return new ModuleView(m.getId(), m.getCode(), m.getTitle(), m.getCredits(), m.getNtaLevel(), m.getAssessmentType().name(),
                 m.getDepartment() == null ? null : m.getDepartment().getId(), m.getDepartment() == null ? null : m.getDepartment().getName(),
-                m.getDescription(), m.isActive(), m.getId() == null ? 0 : curriculumModules.countByModuleId(m.getId()));
+                m.getDescription(), m.isActive(), m.getId() == null ? 0 : curriculumModules.countByModuleId(m.getId()),
+                m.hasOwnWeights() ? new CurriculumDtos.ModuleAssessment(m.getCaWeight(), m.getSeWeight(), m.getCaPassMark(), m.getSePassMark(),
+                        m.getSeWrittenWeight(), m.getSePracticalWeight()) : null);
     }
 
     // ------------------------------------------------------------------ curricula

@@ -1018,6 +1018,8 @@ export interface CourseModule {
   description?: string;
   active: boolean;
   usedInCurricula: number;
+  /** The module's own CA/SE weights and pass marks from NACTVET's curriculum; absent when the examination regulations apply. */
+  assessment?: { caWeight: number; seWeight: number; caPassMark?: number; sePassMark?: number; writtenWeight?: number; practicalWeight?: number } | null;
 }
 
 export interface CurriculumModuleSlot {

@@ -86,7 +86,12 @@ public final class CurriculumDtos {
     }
 
     public record ModuleView(Long id, String code, String title, BigDecimal credits, Short ntaLevel, String assessmentType, Long departmentId,
-                             String departmentName, String description, boolean active, long usedInCurricula) {
+                             String departmentName, String description, boolean active, long usedInCurricula, ModuleAssessment assessment) {
+    }
+
+    /** The module's own CA/SE weights and pass marks out of 100 (from NACTVET's curriculum); absent when the regulations apply. */
+    public record ModuleAssessment(BigDecimal caWeight, BigDecimal seWeight, BigDecimal caPassMark, BigDecimal sePassMark, BigDecimal writtenWeight,
+                                   BigDecimal practicalWeight) {
     }
 
     public record CurriculumModuleRequest(@NotNull Long moduleId, @Min(1) @Max(8) short yearOfStudy, @Min(1) @Max(3) short semesterNo,

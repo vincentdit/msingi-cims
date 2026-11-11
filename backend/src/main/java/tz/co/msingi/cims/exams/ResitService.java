@@ -252,7 +252,7 @@ public class ResitService {
             RegulationSet rs = regs.computeIfAbsent(r.getStudentId(), sid -> regulationFor(sid, o));
             r.setScore(e.absent() ? null : e.score());
             r.setAbsent(e.absent());
-            Grading.ModuleOutcome out = Grading.resit(rs, r.getCaTotal(), r.getScore(), r.isAbsent(), r.getKind() == Resit.Kind.SUPPLEMENTARY);
+            Grading.ModuleOutcome out = Grading.resit(rs, Grading.rules(rs, o.getModule()), r.getCaTotal(), r.getScore(), r.isAbsent(), r.getKind() == Resit.Kind.SUPPLEMENTARY);
             r.setSeTotal(out.seTotal());
             r.setTotal(out.total());
             r.setGrade(out.grade());
@@ -326,7 +326,7 @@ public class ResitService {
         RegulationSet rs = o.getRegulationSet();
         return new ResitMarksView(o.getId(), o.getModule().getCode(), o.getModule().getTitle(), o.getResitStatus() == null ? "DRAFT" : o.getResitStatus().name(),
                 o.getResitSubmittedByName(), o.getResitSubmittedAt(), o.getResitApprovedByName(), o.getResitApprovedAt(), o.getResitReturnedNote(),
-                rs.getSeWeight(), rs.getSuppMaxGrade(), rows, lecturer, lecturer && rows.stream().anyMatch(ResitRow::paid),
+                Grading.rules(rs, o.getModule()).seWeight(), rs.getSuppMaxGrade(), rows, lecturer, lecturer && rows.stream().anyMatch(ResitRow::paid),
                 o.getResitStatus() == ModuleOffering.ResitStatus.SUBMITTED && access.moderates(o.getModule()),
                 list.stream().noneMatch(Resit::isLocked) && ((o.getResitStatus() == ModuleOffering.ResitStatus.SUBMITTED && access.moderates(o.getModule()))
                         || (o.getResitStatus() == ModuleOffering.ResitStatus.APPROVED && access.has(Role.INSTITUTION_ADMIN, Role.EXAMINATIONS_OFFICER))));

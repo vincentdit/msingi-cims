@@ -195,6 +195,26 @@ public class NactvetCurriculumImporter {
         }
     }
 
+    /** NACTVET's CA and SE weights, pass marks and examination papers onto the module; true when anything changed. */
+    static boolean applyAssessment(Module m, NactvetCurriculumClient.Assessment a) {
+        if (a == null) return false;
+        boolean changed = !same(m.getCaWeight(), a.caWeight()) || !same(m.getSeWeight(), a.seWeight()) || !same(m.getCaPassMark(), a.caPassMark())
+                || !same(m.getSePassMark(), a.sePassMark()) || !same(m.getSeWrittenWeight(), a.writtenWeight())
+                || !same(m.getSePracticalWeight(), a.practicalWeight());
+        if (!changed) return false;
+        m.setCaWeight(a.caWeight());
+        m.setSeWeight(a.seWeight());
+        m.setCaPassMark(a.caPassMark());
+        m.setSePassMark(a.sePassMark());
+        m.setSeWrittenWeight(a.writtenWeight());
+        m.setSePracticalWeight(a.practicalWeight());
+        return true;
+    }
+
+    private static boolean same(BigDecimal x, BigDecimal y) {
+        return x == null ? y == null : y != null && x.compareTo(y) == 0;
+    }
+
     private record Placed(NactvetCurriculumClient.ModuleRow row, short year, short semester, String level) {
     }
 
@@ -238,6 +258,7 @@ public class NactvetCurriculumImporter {
                         notes.add(mcode + ": NACTVET gives " + plain(r.credits()) + " credits; CIMS keeps " + plain(m.getCredits())
                                 + " because an approved curriculum uses it");
                     }
+                    if ((!fixed.contains(m.getId()) || !m.hasOwnWeights()) && applyAssessment(m, r.assessment())) changed = true;
                     if (m.getNtaLevel() == null) {
                         m.setNtaLevel(ntaLevel);
                         changed = true;
@@ -265,6 +286,7 @@ public class NactvetCurriculumImporter {
                     m.setDepartment(p.getDepartment());
                     m.setDescription("From NACTVET" + (curriculumCode == null ? "" : " curriculum " + curriculumCode) + ".");
                     m.setActive(true);
+                    applyAssessment(m, r.assessment());
                     modules.save(m);
                     created++;
                 }
@@ -307,7 +329,7 @@ public class NactvetCurriculumImporter {
     // ------------------------------------------------------------------ helpers
 
     /** The NTA level of each year of study: from the level the programme admits at, rising each year; a Bachelor stays at NTA 7 until its last year. */
-    static List<String> levels(Programme p) {
+    public static List<String> levels(Programme p) {
         int years = Math.max(1, (p.getDurationSemesters() + 1) / 2);
         int award = p.getAwardLevel();
         int entry = p.entryLevel();
@@ -320,12 +342,18 @@ public class NactvetCurriculumImporter {
     }
 
     /** NACTVET writes the year as 2025/2026. */
-    static String nactvetYear(AcademicYear y) {
+    public static String nactvetYear(AcademicYear y) {
         String code = y.getCode() == null ? "" : y.getCode();
         if (code.matches("20\\d\\d/20\\d\\d")) return code;
         Matcher m = YEAR.matcher(code);
         int start = m.find() ? Integer.parseInt(m.group(1)) : y.getStartDate().getYear();
         return start + "/" + (start + 1);
+    }
+
+    /** NACTVET's programme id: the one given in CIMS, else the one in the NACTVET catalogue. */
+    public Optional<String> nactvetIdOf(Programme p) {
+        String stored = storedId(p.getId());
+        return stored != null ? Optional.of(stored) : fromCatalogue(p.getNactvetCode());
     }
 
     private String storedId(Long programmeId) {

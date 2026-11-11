@@ -64,6 +64,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -99,6 +100,22 @@ public class OfferingService {
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     // ------------------------------------------------------------------ set-up and allocation
+
+    /**
+     * The starting plan: one coursework item at the CA weight and the semester examination at the SE weight, both the module's own
+     * when NACTVET's curriculum gave them. A module whose examination has a written and a practical paper gets one item for each.
+     */
+    static void defaultPlan(ModuleOffering o, RegulationSet rs) {
+        Module m = o.getModule();
+        Grading.Rules rules = Grading.rules(rs, m);
+        if (rules.caWeight().signum() > 0) o.getComponents().add(component(o, "Coursework", AssessmentComponent.Category.CA, rules.caWeight(), 0));
+        if (rules.own() && m.examSplit()) {
+            o.getComponents().add(component(o, "Written examination", AssessmentComponent.Category.SE, m.getSeWrittenWeight(), 1));
+            o.getComponents().add(component(o, "Practical examination", AssessmentComponent.Category.SE, m.getSePracticalWeight(), 2));
+        } else if (rules.seWeight().signum() > 0) {
+            o.getComponents().add(component(o, "Semester examination", AssessmentComponent.Category.SE, rules.seWeight(), 1));
+        }
+    }
 
     /** Creates an offering for every module students are registered for in the semester, with the default CA/SE plan. */
     @Transactional
@@ -138,8 +155,7 @@ public class OfferingService {
             o.setSemester(sem);
             o.setModule(m);
             o.setRegulationSet(rs);
-            if (rs.getCaWeight().signum() > 0) o.getComponents().add(component(o, "Coursework", AssessmentComponent.Category.CA, rs.getCaWeight(), 0));
-            if (rs.getSeWeight().signum() > 0) o.getComponents().add(component(o, "Semester examination", AssessmentComponent.Category.SE, rs.getSeWeight(), 1));
+            defaultPlan(o, rs);
             offerings.save(o);
             created++;
         }
@@ -190,8 +206,7 @@ public class OfferingService {
             o.setSemester(sem);
             o.setModule(m);
             o.setRegulationSet(rs);
-            if (rs.getCaWeight().signum() > 0) o.getComponents().add(component(o, "Coursework", AssessmentComponent.Category.CA, rs.getCaWeight(), 0));
-            if (rs.getSeWeight().signum() > 0) o.getComponents().add(component(o, "Semester examination", AssessmentComponent.Category.SE, rs.getSeWeight(), 1));
+            defaultPlan(o, rs);
             offerings.save(o);
             created++;
         }
@@ -281,10 +296,12 @@ public class OfferingService {
         ModuleOffering o = require(id);
         if (!canEditPlan(o)) throw new AccessDeniedException("Only the module's lecturer changes the assessment plan, before submission");
         RegulationSet rs = o.getRegulationSet();
+        Grading.Rules rules = Grading.rules(rs, o.getModule());
         BigDecimal ca = sum(plan, AssessmentComponent.Category.CA), se = sum(plan, AssessmentComponent.Category.SE);
-        if (ca.compareTo(rs.getCaWeight()) != 0 || se.compareTo(rs.getSeWeight()) != 0) {
-            throw new BusinessRuleException("PLAN_WEIGHTS", "Under " + rs.getName() + " the CA items must add up to " + Grading.plain(rs.getCaWeight())
-                    + " and the SE items to " + Grading.plain(rs.getSeWeight()) + " (now " + Grading.plain(ca) + " and " + Grading.plain(se) + ")");
+        if (ca.compareTo(rules.caWeight()) != 0 || se.compareTo(rules.seWeight()) != 0) {
+            throw new BusinessRuleException("PLAN_WEIGHTS", (rules.own() ? "Under the module's NACTVET curriculum" : "Under " + rs.getName())
+                    + " the CA items must add up to " + Grading.plain(rules.caWeight())
+                    + " and the SE items to " + Grading.plain(rules.seWeight()) + " (now " + Grading.plain(ca) + " and " + Grading.plain(se) + ")");
         }
         Map<Long, AssessmentComponent> existing = o.getComponents().stream().collect(Collectors.toMap(AssessmentComponent::getId, Function.identity()));
         Set<Long> kept = plan.stream().map(ComponentDto::id).filter(Objects::nonNull).collect(Collectors.toSet());
@@ -403,6 +420,99 @@ public class OfferingService {
         recompute(o, touched);
         audit.record("MARKS_TRANSFERRED", "ModuleOffering", o.getId(), Map.of("module", o.getModule().getCode(), "students", touched.size(), "source", source));
         return touched.size();
+    }
+
+    /**
+     * One student's marks from NACTVET for a module: {@code ca} out of the module's CA weight, {@code se} out of its SE weight, and the
+     * written and practical papers in per cent. An empty {@code ca} or {@code se} is left as it is.
+     */
+    public record NactvetEntry(Long moduleRegistrationId, BigDecimal ca, BigDecimal se, BigDecimal written, BigDecimal practical) {
+    }
+
+    /** {@code students}: students whose marks changed; {@code kept}: marks already in CIMS left as they were. */
+    public record NactvetApplied(int students, int marks, int kept) {
+    }
+
+    /**
+     * Puts NACTVET's marks into a module's mark sheet before it is submitted (FR-EXM-16). Coursework is spread over the CA items in
+     * proportion (26.5 of 40 is 66.25% of every item), so the CA total is NACTVET's. The examination goes to the written and practical
+     * items by their percentages when the module has both, otherwise in proportion like coursework. Marks already in CIMS are kept unless
+     * {@code replace}. Results are then worked out again; moderation and approval follow as usual.
+     */
+    @Transactional
+    public NactvetApplied applyNactvetMarks(Long offeringId, List<NactvetEntry> entries, boolean replace) {
+        access.require("put marks from NACTVET into a mark sheet", ExamAccess.EXAMS_OFFICE);
+        ModuleOffering o = require(offeringId);
+        if (o.getStatus() != ModuleOffering.Status.DRAFT) {
+            throw new BusinessRuleException("RESULTS_SUBMITTED", "The results of " + o.getModule().getCode() + " have been submitted and can change only if returned");
+        }
+        Grading.Rules rules = Grading.rules(o.getRegulationSet(), o.getModule());
+        List<AssessmentComponent> caItems = o.getComponents().stream().filter(c -> c.getCategory() == AssessmentComponent.Category.CA).toList();
+        List<AssessmentComponent> seItems = o.getComponents().stream().filter(c -> c.getCategory() == AssessmentComponent.Category.SE).toList();
+        AssessmentComponent writtenItem = seItems.size() == 2 ? seItems.stream().filter(c -> c.getName().toLowerCase(Locale.ROOT).contains("writ")).findFirst().orElse(null) : null;
+        AssessmentComponent practicalItem = seItems.size() == 2 ? seItems.stream().filter(c -> c.getName().toLowerCase(Locale.ROOT).contains("pract")).findFirst().orElse(null) : null;
+        Set<Long> regs = registrations.students(o.getSemester().getId(), o.getModule().getId(), APPROVED).stream().map(ModuleRegistration::getId)
+                .collect(Collectors.toSet());
+        Map<String, AssessmentScore> current = scores.findByOffering(o.getId()).stream()
+                .collect(Collectors.toMap(sc -> key(sc.getComponent().getId(), sc.getModuleRegistrationId()), Function.identity()));
+        Set<Long> touched = new HashSet<>();
+        int marks = 0, kept = 0;
+        for (NactvetEntry e : entries) {
+            if (!regs.contains(e.moduleRegistrationId())) continue;
+            Map<AssessmentComponent, BigDecimal> put = new LinkedHashMap<>();
+            if (e.ca() != null && rules.caWeight().signum() > 0) {
+                BigDecimal share = fraction(e.ca(), rules.caWeight());
+                for (AssessmentComponent c : caItems) put.put(c, c.getMaxScore().multiply(share));
+            }
+            if (e.se() != null && rules.seWeight().signum() > 0) {
+                if (writtenItem != null && practicalItem != null && writtenItem != practicalItem && e.written() != null && e.practical() != null) {
+                    put.put(writtenItem, writtenItem.getMaxScore().multiply(fraction(e.written(), HUNDRED)));
+                    put.put(practicalItem, practicalItem.getMaxScore().multiply(fraction(e.practical(), HUNDRED)));
+                } else {
+                    BigDecimal share = fraction(e.se(), rules.seWeight());
+                    for (AssessmentComponent c : seItems) put.put(c, c.getMaxScore().multiply(share));
+                }
+            }
+            for (Map.Entry<AssessmentComponent, BigDecimal> p : put.entrySet()) {
+                AssessmentComponent c = p.getKey();
+                AssessmentScore sc = current.get(key(c.getId(), e.moduleRegistrationId()));
+                BigDecimal value = p.getValue().setScale(2, RoundingMode.HALF_UP);
+                if (sc != null && (sc.getScore() != null || sc.isAbsent())) {
+                    if (!sc.isAbsent() && sc.getScore().compareTo(value) == 0) continue;
+                    if (!replace) {
+                        kept++;
+                        continue;
+                    }
+                }
+                if (sc == null) {
+                    sc = new AssessmentScore();
+                    sc.setComponent(c);
+                    sc.setModuleRegistrationId(e.moduleRegistrationId());
+                }
+                sc.setScore(value);
+                sc.setAbsent(false);
+                sc.setEnteredByName(CurrentUser.name() + " (NACTVET)");
+                sc.setEnteredAt(OffsetDateTime.now());
+                scores.save(sc);
+                marks++;
+                touched.add(e.moduleRegistrationId());
+            }
+        }
+        scores.flush();
+        if (!touched.isEmpty()) {
+            recompute(o, touched);
+            audit.record("MARKS_FROM_NACTVET", "ModuleOffering", o.getId(), Map.of("module", o.getModule().getCode(), "students", touched.size(),
+                    "marks", marks, "kept", kept, "replace", replace));
+        }
+        return new NactvetApplied(touched.size(), marks, kept);
+    }
+
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+
+    /** part / whole, between 0 and 1. */
+    private static BigDecimal fraction(BigDecimal part, BigDecimal whole) {
+        BigDecimal f = part.divide(whole, 8, RoundingMode.HALF_UP);
+        return f.max(BigDecimal.ZERO).min(BigDecimal.ONE);
     }
 
     /** An Excel sheet with the class list and one column per assessment item; a hidden sheet identifies the module and items. */
@@ -653,7 +763,7 @@ public class OfferingService {
             Programme prog = m.getRegistration().getStudent().getProgramme();
             RegulationSet rs = byProgramme.computeIfAbsent(prog.getId(), k -> prog.getAwardFamily() == Programme.AwardFamily.NTA
                     ? regulations.forLevel(prog.getAwardFamily(), prog.getAwardLevel(), o.getSemester().getAcademicYear()) : o.getRegulationSet());
-            Grading.ModuleOutcome out = Grading.module(rs, o.getComponents(), byReg.getOrDefault(m.getId(), Map.of()));
+            Grading.ModuleOutcome out = Grading.module(rs, Grading.rules(rs, o.getModule()), o.getComponents(), byReg.getOrDefault(m.getId(), Map.of()));
             if (r == null) {
                 r = new ModuleResult();
                 r.setModuleRegistrationId(m.getId());
@@ -678,6 +788,7 @@ public class OfferingService {
 
     OfferingView view(ModuleOffering o) {
         RegulationSet rs = o.getRegulationSet();
+        Grading.Rules rules = Grading.rules(rs, o.getModule());
         List<ModuleRegistration> regs = registrations.students(o.getSemester().getId(), o.getModule().getId(), APPROVED);
         Map<Long, Map<Long, ScoreCell>> cells = new HashMap<>();
         for (AssessmentScore s : scores.findByOffering(o.getId())) {
@@ -709,8 +820,8 @@ public class OfferingService {
         Semester sem = o.getSemester();
         return new OfferingView(o.getId(), sem.getId(), sem.getName(), sem.getAcademicYear().getCode(), o.getModule().getId(), o.getModule().getCode(),
                 o.getModule().getTitle(), o.getModule().getCredits(), o.getModule().getDepartment() == null ? null : o.getModule().getDepartment().getName(),
-                o.getStatus().name(), people(o, names), rs.getId(), rs.getName(), rs.getCaWeight(), rs.getSeWeight(), Grading.caPassMark(rs),
-                Grading.sePassMark(rs), RegulationService.bands(rs), sem.getMarksEntryOpens(), sem.getMarksEntryCloses(), w.note(),
+                o.getStatus().name(), people(o, names), rs.getId(), rs.getName(), rules.caWeight(), rules.seWeight(), rules.caPassMark(),
+                rules.sePassMark(), RegulationService.bands(rs), sem.getMarksEntryOpens(), sem.getMarksEntryCloses(), w.note(),
                 !stageList.isEmpty(),
                 o.getComponents().stream().map(c -> new ComponentDto(c.getId(), c.getName(), c.getCategory(), c.getWeight(), c.getMaxScore(),
                         c.getEntryOpens(), c.getEntryCloses(), componentNote(w, c))).toList(),

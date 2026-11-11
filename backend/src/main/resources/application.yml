@@ -161,6 +161,12 @@ cims:
       # into draft curricula. Live whenever the awards service is live, with the same NACTE credentials.
       mode: ${CIMS_NACTVET_CURRICULUM_MODE:${cims.nactvet.awards.mode}}
       path: /nacteapi/index.php/api-out-service/curriculum-details
+    marks:
+      # Students' CA components and SE results (NACTVET api-out-service/ca-components and se-results), put into mark sheets not yet
+      # submitted. Live whenever the awards service is live, with the same NACTE credentials.
+      mode: ${CIMS_NACTVET_MARKS_MODE:${cims.nactvet.awards.mode}}
+      ca-path: /nacteapi/index.php/api-out-service/ca-components
+      se-path: /nacteapi/index.php/api-out-service/se-results
     submission:
       # Student registration (FR-REG-07) and results (FR-EXM-11) by API: simulated (in CIMS) or live (nactvet-mock answers them).
       # The paths are placeholders until NACTVET publishes these services; the file exports remain available either way.

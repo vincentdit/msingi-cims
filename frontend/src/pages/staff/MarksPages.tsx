@@ -18,6 +18,7 @@ import type { AssessmentComponent, MarksRow, Offering, OfferingStatus, OfferingS
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { ApprovalStagesDialog, ItemWindowDialog } from './ExamRouteDialogs';
+import NactvetMarksDialog from './NactvetMarksDialog';
 import { StaffLink } from '../../components/StaffLink';
 
 const staff = { realm: 'staff' as const };
@@ -69,6 +70,7 @@ export function MarksPage() {
   const [windowOpen, setWindowOpen] = useState(false);
   const [itemWindow, setItemWindow] = useState(false);
   const [stagesOpen, setStagesOpen] = useState(false);
+  const [fromNactvet, setFromNactvet] = useState(false);
   const list = useQuery({
     queryKey: ['staff', 'offerings', semesterId, mine], enabled: !!semesterId,
     queryFn: () => api<OfferingSummary[]>(`/api/exams/offerings?semesterId=${semesterId}${mine ? '&mine=true' : ''}`, staff),
@@ -99,9 +101,12 @@ export function MarksPage() {
             <Chip key={s} size="small" variant="outlined" color={STAGE_COLOUR[s]} label={`${OFFERING_STAGE[s]}: ${counts[s]}`} sx={{ alignSelf: 'center' }} />
           ))}
         </Stack>
-        <Stack direction="row" spacing={1}>
+        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
         {can(['INSTITUTION_ADMIN', 'EXAMINATIONS_OFFICER']) && semesterId && (
           <>
+            <Tooltip title="Coursework and examination marks NACTVET holds, put into the mark sheets not yet submitted">
+              <Button onClick={() => setFromNactvet(true)} sx={{ whiteSpace: 'nowrap' }}>Marks from NACTVET</Button>
+            </Tooltip>
             <Button onClick={() => setWindowOpen(true)} sx={{ whiteSpace: 'nowrap' }}>Marks entry dates</Button>
             <Button onClick={() => setItemWindow(true)} sx={{ whiteSpace: 'nowrap' }}>Dates per item</Button>
             <Button onClick={() => setStagesOpen(true)} sx={{ whiteSpace: 'nowrap' }}>Approval stages</Button>
@@ -166,6 +171,7 @@ export function MarksPage() {
       )}
       {itemWindow && semesterId && <ItemWindowDialog semesterId={semesterId} onClose={() => { setItemWindow(false); qc.invalidateQueries({ queryKey: ['staff', 'offering'] }); }} />}
       {stagesOpen && <ApprovalStagesDialog onClose={() => setStagesOpen(false)} />}
+      {fromNactvet && semesterId && <NactvetMarksDialog semesterId={semesterId} onClose={() => setFromNactvet(false)} />}
       {assigning && <AssignDialog offering={assigning} onClose={() => setAssigning(null)}
         onDone={() => { setAssigning(null); qc.invalidateQueries({ queryKey: ['staff', 'offerings'] }); }} />}
     </Container>

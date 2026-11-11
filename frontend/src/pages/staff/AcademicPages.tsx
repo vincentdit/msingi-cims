@@ -605,7 +605,17 @@ function ModuleCatalogue() {
                   <TableCell>{m.title}{!m.active && <Chip size="small" label="Inactive" sx={{ ml: 1 }} />}</TableCell>
                   <TableCell align="right">{num(m.credits)}</TableCell>
                   <TableCell>{m.ntaLevel ?? '—'}</TableCell>
-                  <TableCell>{m.assessmentType === 'GRADED' ? 'Graded' : 'Competent / not yet'}</TableCell>
+                  <TableCell>
+                    {m.assessmentType === 'GRADED' ? 'Graded' : 'Competent / not yet'}
+                    {m.assessment && (
+                      <Tooltip title={`From NACTVET's curriculum. To pass: CA ${num(m.assessment.caPassMark ?? 0)}, SE ${num(m.assessment.sePassMark ?? 0)}`}>
+                        <Typography variant="caption" component="div" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+                          CA {num(m.assessment.caWeight)} · SE {num(m.assessment.seWeight)}
+                          {m.assessment.writtenWeight && m.assessment.practicalWeight ? ` (${num(m.assessment.writtenWeight)} + ${num(m.assessment.practicalWeight)})` : ''}
+                        </Typography>
+                      </Tooltip>
+                    )}
+                  </TableCell>
                   <TableCell>{m.departmentName ?? '—'}</TableCell>
                   <TableCell>{m.usedInCurricula ? `${m.usedInCurricula} curricul${m.usedInCurricula === 1 ? 'um' : 'a'}` : '—'}</TableCell>
                 </TableRow>

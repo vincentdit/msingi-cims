@@ -27,7 +27,10 @@ public class SimulatedNactvetCurriculumClient implements NactvetCurriculumClient
         List<ModuleRow> rows = new ArrayList<>();
         for (int i = 0; i < TITLES.length; i++) {
             rows.add(new ModuleRow(prefix + "0" + lv + sem + "0" + (i + 1), TITLES[i] + " (NTA " + lv + ")", BigDecimal.valueOf(i == 5 ? 6 : 10 + i),
-                    i == 5, "credits,module_code,module_name,module_type"));
+                    i == 5, "credits,module_code,module_name,module_type,weight_CA,weight_SE",
+                    // the second module of each semester has a written and a practical paper, as NACTVET's health programmes do
+                    new Assessment(BigDecimal.valueOf(40), BigDecimal.valueOf(60), BigDecimal.valueOf(20), BigDecimal.valueOf(30),
+                            i == 1 ? BigDecimal.valueOf(20) : null, i == 1 ? BigDecimal.valueOf(40) : null)));
         }
         return new Semester(prefix + "0" + lv + "2025", "Simulated programme", rows, null);
     }

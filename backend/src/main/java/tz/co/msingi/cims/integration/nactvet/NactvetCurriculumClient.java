@@ -9,8 +9,19 @@ import java.util.List;
  */
 public interface NactvetCurriculumClient {
 
-    /** One module as NACTVET lists it; {@code credits} and {@code elective} are empty when NACTVET does not say. */
-    record ModuleRow(String code, String title, BigDecimal credits, Boolean elective, String fields) {
+    /** One module as NACTVET lists it; {@code credits}, {@code elective} and {@code assessment} are empty when NACTVET does not say. */
+    record ModuleRow(String code, String title, BigDecimal credits, Boolean elective, String fields, Assessment assessment) {
+        public ModuleRow(String code, String title, BigDecimal credits, Boolean elective, String fields) {
+            this(code, title, credits, elective, fields, null);
+        }
+    }
+
+    /**
+     * How a module is assessed, as marks out of 100: coursework (CA) and semester examination (SE) shares, the least CA and SE marks
+     * to pass, and the written and practical papers' shares of the examination (both zero, or one of them zero: a single paper).
+     */
+    record Assessment(BigDecimal caWeight, BigDecimal seWeight, BigDecimal caPassMark, BigDecimal sePassMark, BigDecimal writtenWeight,
+                      BigDecimal practicalWeight) {
     }
 
     /** The answer for one level and semester; no modules when NACTVET has none for it. */

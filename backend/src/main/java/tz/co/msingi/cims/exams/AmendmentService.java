@@ -91,10 +91,11 @@ public class AmendmentService {
             throw new BusinessRuleException("AMENDMENT_PENDING", "An amendment of this result is already waiting for approval");
         }
         RegulationSet rs = regulationFor(m);
-        if (req.caTotal().compareTo(rs.getCaWeight()) > 0 || req.seTotal().compareTo(rs.getSeWeight()) > 0) {
-            throw new BusinessRuleException("INVALID_SCORE", "CA is out of " + Grading.plain(rs.getCaWeight()) + " and SE out of " + Grading.plain(rs.getSeWeight()));
+        Grading.Rules rules = rulesFor(m, rs);
+        if (req.caTotal().compareTo(rules.caWeight()) > 0 || req.seTotal().compareTo(rules.seWeight()) > 0) {
+            throw new BusinessRuleException("INVALID_SCORE", "CA is out of " + Grading.plain(rules.caWeight()) + " and SE out of " + Grading.plain(rules.seWeight()));
         }
-        Grading.ModuleOutcome out = Grading.fromTotals(rs, req.caTotal(), req.seTotal());
+        Grading.ModuleOutcome out = Grading.fromTotals(rs, rules, req.caTotal(), req.seTotal());
         ResultAmendment a = new ResultAmendment();
         a.setModuleResult(m);
         a.setStudentId(m.getStudentId());
@@ -133,7 +134,7 @@ public class AmendmentService {
         }
         ModuleResult m = a.getModuleResult();
         RegulationSet rs = regulationFor(m);
-        Grading.ModuleOutcome out = Grading.fromTotals(rs, a.getNewCaTotal(), a.getNewSeTotal());
+        Grading.ModuleOutcome out = Grading.fromTotals(rs, rulesFor(m, rs), a.getNewCaTotal(), a.getNewSeTotal());
         // open the database lock (BRU-13) for this transaction only
         em.createNativeQuery("select set_config('cims.results_amendment', 'on', true)").getSingleResult();
         m.setCaTotal(out.caTotal());
@@ -195,6 +196,11 @@ public class AmendmentService {
         ModuleOffering o = offerings.findById(m.getOfferingId()).orElseThrow();
         return p.getAwardFamily() == Programme.AwardFamily.NTA
                 ? regulations.forLevel(p.getAwardFamily(), p.getAwardLevel(), o.getSemester().getAcademicYear()) : o.getRegulationSet();
+    }
+
+    /** The module's own weights and pass marks (from NACTVET's curriculum) or the regulations'. */
+    public Grading.Rules rulesFor(ModuleResult m, RegulationSet rs) {
+        return Grading.rules(rs, offerings.findById(m.getOfferingId()).orElseThrow().getModule());
     }
 
     private AmendmentView view(ResultAmendment a) {

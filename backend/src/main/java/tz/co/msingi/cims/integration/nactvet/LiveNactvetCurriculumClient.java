@@ -109,12 +109,41 @@ public class LiveNactvetCurriculumClient implements NactvetCurriculumClient {
                 r.properties().forEach(e -> fields.add(e.getKey()));
                 modules.add(new ModuleRow(mcode.trim(), text(r, "module_name", "module_title", "modulename", "title", "name", "module"),
                         number(r, "credits", "credit", "module_credits", "module_credit", "credit_value", "credit_points", "credit_hours"),
-                        elective(text(r, "module_type", "type", "category", "module_category", "status", "nature")), String.join(",", fields)));
+                        elective(text(r, "module_type", "type", "category", "module_category", "status", "nature")), String.join(",", fields),
+                        assessment(r)));
             }
         }
         String curriculum = text(root, "curriculum_code", "curriculumcode");
         if (curriculum == null && !modules.isEmpty() && rows.get(0) != null) curriculum = text(rows.get(0), "curriculum_code");
         return new Semester(curriculum, text(root, "programme_name", "programme"), modules, code == 200 ? null : message);
+    }
+
+    /**
+     * NACTVET gives weight_CA and weight_SE as fractions (0.4, 0.6), min_pass_CA and min_pass_SE as marks out of 100 (20, 30), and WR and
+     * PR as fractions of the whole (0.2, 0.4). Kept as marks out of 100; empty when the weights are missing or do not add up to 100.
+     */
+    static Assessment assessment(JsonNode r) {
+        BigDecimal ca = share(number(r, "weight_CA", "weight_ca", "ca_weight")), se = share(number(r, "weight_SE", "weight_se", "se_weight"));
+        if (ca == null || se == null || ca.add(se).compareTo(HUNDRED) != 0) return null;
+        BigDecimal caPass = number(r, "min_pass_CA", "min_pass_ca"), sePass = number(r, "min_pass_SE", "min_pass_se");
+        if (caPass != null && caPass.compareTo(ca) > 0) caPass = null;
+        if (sePass != null && sePass.compareTo(se) > 0) sePass = null;
+        BigDecimal wr = share(number(r, "WR", "wr")), pr = share(number(r, "PR", "pr"));
+        if (wr == null || pr == null || wr.add(pr).compareTo(se) != 0) {
+            wr = null;
+            pr = null;
+        }
+        return new Assessment(ca, se, caPass, sePass, wr, pr);
+    }
+
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+
+    /** 0.4 → 40; 40 stays 40. */
+    private static BigDecimal share(BigDecimal v) {
+        if (v == null || v.signum() < 0) return null;
+        BigDecimal pct = v.compareTo(BigDecimal.ONE) <= 0 ? v.multiply(HUNDRED) : v;
+        if (pct.compareTo(HUNDRED) > 0) return null;
+        return pct.setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros();
     }
 
     private static Boolean elective(String type) {

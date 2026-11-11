@@ -42,4 +42,23 @@ public class Module extends BaseEntity {
 
     private String description;
     private boolean active = true;
+
+    // The module's own assessment rules, as NACTVET's curriculum gives them (all empty: the examination regulations apply).
+    /** Share of the total for coursework (CA), e.g. 40, and for the semester examination (SE), e.g. 60. */
+    private BigDecimal caWeight;
+    private BigDecimal seWeight;
+    /** Least CA and SE marks to pass, out of the total (e.g. 20 of the 40 CA marks, 30 of the 60 SE marks). */
+    private BigDecimal caPassMark;
+    private BigDecimal sePassMark;
+    /** When the examination has a written and a practical paper: their shares of the total (e.g. 20 and 40, adding to the SE weight). */
+    private BigDecimal seWrittenWeight;
+    private BigDecimal sePracticalWeight;
+
+    public boolean hasOwnWeights() {
+        return caWeight != null && seWeight != null;
+    }
+
+    public boolean examSplit() {
+        return hasOwnWeights() && seWrittenWeight != null && sePracticalWeight != null && seWrittenWeight.signum() > 0 && sePracticalWeight.signum() > 0;
+    }
 }
