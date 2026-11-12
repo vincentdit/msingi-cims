@@ -99,7 +99,7 @@ public class NactvetNumberService {
 
     public record Scan(Long id, String academicYear, String intake, String status, String institutionRef, Boolean filteredByNactvet, int pageNumber,
                        Integer totalPages, Long totalRecords, int read, int ours, int filled, int same, String message, String startedByName,
-                       OffsetDateTime startedAt, OffsetDateTime finishedAt, Long importBatchId, String importStatus) {
+                       OffsetDateTime startedAt, OffsetDateTime finishedAt, Long importBatchId, String importStatus, Integer importErrorRows) {
     }
 
     /** {@code accepted}: a suggestion the Registrar has since accepted (the student now has this number). */
@@ -161,13 +161,14 @@ public class NactvetNumberService {
 
     public Scan scan(Long id) {
         return tx(read, x -> jdbc.query("""
-                select n.*, b.status as import_status from nactvet_number_scans n left join import_batches b on b.id = n.import_batch_id where n.id = ?""", rs -> {
+                select n.*, b.status as import_status, b.error_rows as import_error_rows from nactvet_number_scans n left join import_batches b on b.id = n.import_batch_id where n.id = ?""", rs -> {
             if (!rs.next()) throw new NotFoundException("NACTVET number scan", id);
             return new Scan(rs.getLong("id"), rs.getString("academic_year"), rs.getString("intake"), rs.getString("status"), rs.getString("institution_ref"),
                     (Boolean) rs.getObject("filtered_by_nactvet"), rs.getInt("page_number"), (Integer) rs.getObject("total_pages"),
                     (Long) rs.getObject("total_records"), rs.getInt("read_count"), rs.getInt("ours_count"), rs.getInt("filled"), rs.getInt("same"),
                     rs.getString("message"), rs.getString("started_by_name"), time(rs.getTimestamp("started_at")), time(rs.getTimestamp("finished_at")),
-                    (Long) rs.getObject("import_batch_id", Long.class), rs.getString("import_status"));
+                    (Long) rs.getObject("import_batch_id", Long.class), rs.getString("import_status"),
+                    (Integer) rs.getObject("import_error_rows", Integer.class));
         }, id));
     }
 
@@ -207,9 +208,12 @@ public class NactvetNumberService {
         Map<String, Object> scan = tx(read, x -> jdbc.queryForMap("select academic_year, intake, status, import_batch_id from nactvet_number_scans where id = ?", scanId));
         if (!"DONE".equals(scan.get("status"))) throw new BusinessRuleException("SCAN_NOT_DONE", "Wait for the reading of NACTVET's list to finish");
         if (scan.get("import_batch_id") != null) {
-            String st = tx(read, x -> jdbc.queryForObject("select status from import_batches where id = ?", String.class, scan.get("import_batch_id")));
-            if ("VALIDATED".equals(st)) {
-                throw new BusinessRuleException("ALREADY_BROUGHT", "These students are already in a Data import file: sign it off or discard it there first");
+            Long earlier = ((Number) scan.get("import_batch_id")).longValue();
+            Map<String, Object> b = tx(read, x -> jdbc.queryForMap("select status, error_rows from import_batches where id = ?", earlier));
+            if ("VALIDATED".equals(b.get("status"))) {
+                // a file with problems cannot be signed off: it is replaced by one without the students who have problems
+                if (((Number) b.get("error_rows")).intValue() > 0) imports.discard(earlier);
+                else throw new BusinessRuleException("ALREADY_BROUGHT", "These students are already in a Data import file: sign it off or discard it there first");
             }
         }
         String year = (String) scan.get("academic_year");
@@ -262,17 +266,34 @@ public class NactvetNumberService {
             throw new BusinessRuleException("NOTHING_TO_BRING", left.isEmpty() ? "Every student NACTVET listed is already in CIMS"
                     : "None can be brought in: " + String.join("; ", left));
         }
-        List<String> columns = List.of("registration_no", "first_name", "middle_name", "surname", "sex", "date_of_birth", "programme_code", "entry_year",
-                "intake_code", "year_of_study", "status", "nactvet_reg_no");
-        StringBuilder csv = new StringBuilder(String.join(",", columns)).append('\n');
-        for (Map<String, String> r : rows) {
-            csv.append(String.join(",", columns.stream().map(k -> csvCell(r.get(k))).toList())).append('\n');
+        // students with a problem (a missing date of birth or sex, say) are left out and listed, so the file can be signed off
+        tz.co.msingi.cims.platform.imports.ImportService.Checked checked = imports.precheck(tz.co.msingi.cims.platform.imports.ImportService.Kind.STUDENTS,
+                csv(rows).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        Map<Integer, List<String>> problems = new java.util.TreeMap<>();
+        checked.errors().forEach(p -> problems.computeIfAbsent(p.row(), k -> new ArrayList<>()).add(p.field() + ": " + p.message()));
+        List<Map<String, String>> clean = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            List<String> wrong = problems.get(i + 2);                    // row 1 is the header
+            if (wrong == null) clean.add(rows.get(i));
+            else left.add(rows.get(i).get("nactvet_reg_no") + " " + String.join(" ", java.util.stream.Stream.of(rows.get(i).get("first_name"),
+                    rows.get(i).get("surname")).filter(Objects::nonNull).toList()) + " (" + String.join("; ", wrong) + "): add by hand");
         }
+        if (clean.isEmpty()) throw new BusinessRuleException("NOTHING_TO_BRING", "None can be brought in: " + String.join("; ", left));
+        String csvText = csv(clean);
         String name = "NACTVET " + year.replace('/', '-') + " " + scan.get("intake") + ".csv";
         tz.co.msingi.cims.platform.imports.ImportService.BatchView b = imports.upload(tz.co.msingi.cims.platform.imports.ImportService.Kind.STUDENTS,
-                name, csv.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8), null, null);
+                name, csvText.getBytes(java.nio.charset.StandardCharsets.UTF_8), null, null);
         tx(write, x -> jdbc.update("update nactvet_number_scans set import_batch_id = ? where id = ?", b.id(), scanId));
         return new Brought(b.id(), b.batchNo(), b.totalRows(), b.errorRows(), left);
+    }
+
+    private static final List<String> COLUMNS = List.of("registration_no", "first_name", "middle_name", "surname", "sex", "date_of_birth", "programme_code",
+            "entry_year", "intake_code", "year_of_study", "status", "nactvet_reg_no");
+
+    private static String csv(List<Map<String, String>> rows) {
+        StringBuilder csv = new StringBuilder(String.join(",", COLUMNS)).append('\n');
+        for (Map<String, String> r : rows) csv.append(String.join(",", COLUMNS.stream().map(k -> csvCell(r.get(k))).toList())).append('\n');
+        return csv.toString();
     }
 
     private static String csvCell(String v) {

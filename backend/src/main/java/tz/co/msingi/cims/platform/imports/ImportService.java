@@ -73,6 +73,15 @@ public class ImportService {
     public record Checked(List<Map<String, String>> rows, List<Problem> errors, List<String> notes) {
     }
 
+    /** The problems a file would have, without keeping it: rows as read (with {@code _row}) and their problems. */
+    @Transactional(readOnly = true)
+    public Checked precheck(Kind kind, byte[] data) {
+        requireRole(kind);
+        List<Map<String, String>> raw = TabularFile.read(data);
+        Checked c = validator.check(kind, raw, null);
+        return new Checked(raw, c.errors(), c.notes());
+    }
+
     @Transactional
     public BatchView upload(Kind kind, String fileName, byte[] data, Long windowId, String externalBody) {
         requireRole(kind);

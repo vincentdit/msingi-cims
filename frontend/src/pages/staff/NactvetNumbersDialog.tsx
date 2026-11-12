@@ -15,7 +15,7 @@ type Outcome = 'FILLED' | 'SUGGESTED' | 'DIFFERENT' | 'TAKEN' | 'NOT_IN_CIMS';
 interface Scan {
   id: number; academicYear: string; intake: string; status: 'RUNNING' | 'DONE' | 'FAILED' | 'STOPPED'; institutionRef?: string; filteredByNactvet?: boolean;
   pageNumber: number; totalPages?: number; totalRecords?: number; read: number; ours: number; filled: number; same: number; message?: string;
-  startedByName: string; startedAt: string; finishedAt?: string; importBatchId?: number; importStatus?: string;
+  startedByName: string; startedAt: string; finishedAt?: string; importBatchId?: number; importStatus?: string; importErrorRows?: number;
 }
 interface Line {
   id: number; outcome: Outcome; nactvetRegNo: string; nactvetName: string; programme?: string; level?: string; studentId?: number; registrationNo?: string;
@@ -94,7 +94,7 @@ export default function NactvetNumbersDialog({ onClose }: { onClose: () => void 
   const pct = s?.totalPages ? Math.min(100, (s.pageNumber * 100) / s.totalPages) : 0;
   const toCheck = (lines.data ?? []).filter((l) => l.outcome === 'SUGGESTED' && !l.accepted).length;
   const notInCims = (lines.data ?? []).filter((l) => l.outcome === 'NOT_IN_CIMS' && !l.studentId).length;
-  const waiting = s?.importBatchId && s.importStatus === 'VALIDATED';
+  const waiting = s?.importBatchId && s.importStatus === 'VALIDATED' && !s.importErrorRows;
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="lg" fullScreen={phone}>
       <DialogTitle>NACTVET registration numbers</DialogTitle>

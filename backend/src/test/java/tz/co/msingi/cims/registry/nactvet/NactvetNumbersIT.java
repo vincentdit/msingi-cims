@@ -133,14 +133,15 @@ class NactvetNumbersIT {
         nactvet.give(year, "SEPT", at("NS0387/0026/2021", "CHAUSIKU", null, "ALI", LocalDate.of(2002, 1, 9), me));       // CIMS has another number
         nactvet.give(year, "SEPT", at("NS0387/0028/2021", "DOTTO", "PAULO", "JUMA", LocalDate.of(2002, 5, 5), me));      // middle names differ
         nactvet.give(year, "SEPT", at("NS0387/0027/2021", "Zawadi", null, "Unknown", LocalDate.of(2001, 1, 1), me));     // not in CIMS
+        nactvet.give(year, "SEPT", at("NS0387/0029/2021", "Old", null, "Record", LocalDate.of(1900, 1, 1), me));          // a date CIMS refuses
         nactvet.give(year, "SEPT", at("NP0882/0007/2025", "ABEID", "HUSSEIN", "TAJI", LocalDate.of(2003, 3, 14), "OTHER")); // another college
 
         s.call(post("/api/registry/nactvet-numbers/scans"), registrar, start).andExpect(status().isOk());
         JsonNode r = finished();
         assertThat(r.get("status").asString()).isEqualTo("DONE");
         assertThat(r.get("totalPages").asInt()).isEqualTo(3);
-        assertThat(r.get("read").asInt()).isEqualTo(5);
-        assertThat(r.get("ours").asInt()).isEqualTo(5);
+        assertThat(r.get("read").asInt()).isEqualTo(6);
+        assertThat(r.get("ours").asInt()).isEqualTo(6);
         assertThat(r.get("filled").asInt()).isEqualTo(1);
         assertThat(r.get("filteredByNactvet").asBoolean()).isTrue();
         Map<String, JsonNode> byNumber = new HashMap<>();
@@ -174,6 +175,8 @@ class NactvetNumbersIT {
                 .andExpect(status().isOk()));
         assertThat(brought.get("rows").asInt()).isEqualTo(1);
         assertThat(brought.get("errorRows").asInt()).isZero();
+        // a student CIMS cannot take as NACTVET gives them is left out of the file and listed, so the file can be signed off
+        assertThat(brought.get("left").toString()).contains("NS0387/0029/2021", "date_of_birth");
         s.call(post("/api/registry/nactvet-numbers/scans/" + r.get("id").asLong() + "/bring-in"), registrar, null)
                 .andExpect(jsonPath("$.code").value("ALREADY_BROUGHT"));
         JsonNode batch2 = s.body(s.call(get("/api/imports/batches/" + brought.get("batchId").asLong()), admin, null));
