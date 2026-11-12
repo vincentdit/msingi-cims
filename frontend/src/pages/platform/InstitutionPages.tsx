@@ -15,6 +15,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ProgrammeTable } from './CataloguePages';
+import MenusCard from './MenusCard';
 import { BillingCard, ONBOARD_BILLING, OnboardBillingCard, applyOnboardBilling } from './BillingPages';
 import { api, formatDate, formatDateTime, formatTzs } from '../../api/client';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
@@ -450,6 +451,8 @@ export function InstitutionDetailPage() {
           </Card>
         </Grid>
       </Grid>
+
+      <MenusCard id={d.id} />
 
       {dialog === 'edit' && <EditDialog d={d} onClose={() => setDialog(null)} onDone={done} />}
       {(dialog === 'suspend' || dialog === 'reactivate') && <StatusDialog d={d} action={dialog} onClose={() => setDialog(null)} onDone={done} />}

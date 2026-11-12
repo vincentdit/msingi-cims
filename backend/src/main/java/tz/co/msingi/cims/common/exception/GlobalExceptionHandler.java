@@ -63,6 +63,14 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.UNAUTHORIZED, "ACCOUNT_LOCKED", ex.getMessage());
     }
 
+    @ExceptionHandler(tz.co.msingi.cims.platform.pages.PageTurnedOffException.class)
+    public ProblemDetail pageOff(tz.co.msingi.cims.platform.pages.PageTurnedOffException ex) {
+        ProblemDetail pd = problem(HttpStatus.FORBIDDEN, "PAGE_TURNED_OFF", ex.getMessage());
+        pd.setProperty("page", ex.off().page());
+        pd.setProperty("reason", ex.off().reason());
+        return pd;
+    }
+
     @ExceptionHandler(AccessDeniedException.class)
     public ProblemDetail denied(AccessDeniedException ex) {
         return problem(HttpStatus.FORBIDDEN, "ACCESS_DENIED", "You do not have permission to perform this action");

@@ -75,7 +75,7 @@ import { Breadcrumbs, Link as MuiLink } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { Navigate, NavLink, Outlet, Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
-import { can, canOpen, ROLE_LABEL, type PageKey } from '../auth/access';
+import { can, canOpen, pageOf, ROLE_LABEL, type PageKey } from '../auth/access';
 import { useSession } from '../auth/session';
 import { useInstitution } from './InstitutionContext';
 
@@ -246,7 +246,11 @@ export default function StaffLayout() {
   const helpdesk = useQuery({ queryKey: ['helpdesk', 'counts'], enabled: can(roles, 'helpdesk') && !me?.mustChangePassword,
     refetchInterval: 60_000, queryFn: () => api<{ mine: number; unassigned: number }>('/api/helpdesk/counts', { realm: 'staff' }) }).data;
   const helpdeskWaiting = (helpdesk?.mine ?? 0) + (helpdesk?.unassigned ?? 0);
-  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => can(roles, i.page)) })).filter((g) => g.items.length);
+  // parts of CIMS Msingi has turned off for the college leave the menu; their pages say why (FR-ADM-S10)
+  const pagesOff = useQuery({ queryKey: ['staff', 'pages-off'], enabled: !!me && !me.mustChangePassword, staleTime: 120_000,
+    queryFn: () => api<{ page: PageKey; label: string; reasonText: string; note?: string }[]>('/api/auth/pages-off', { realm: 'staff' }) }).data ?? [];
+  const off = new Map(pagesOff.map((p) => [p.page, p]));
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => can(roles, i.page) && !off.has(i.page)) })).filter((g) => g.items.length);
   const idleOut = useCallback(() => { signOut('staff'); navigate('/staff/login?idle=1'); }, [signOut, navigate]);
   const onPassword = location.pathname.startsWith('/staff/password');
   const here = onPassword ? { group: undefined, item: { page: 'dashboard' as PageKey, to: '/staff/password', label: 'My account', icon: <KeyIcon /> } }
@@ -268,6 +272,7 @@ export default function StaffLayout() {
   if ((me?.mustChangePassword || me?.mfaSetupRequired) && !onPassword) return <Navigate to="/staff/password" replace />;
   if (location.pathname === '/staff' && !can(roles, 'dashboard')) return <Navigate to={homeFor(roles)} replace />;
   const allowed = onPassword || canOpen(roles, location.pathname);
+  const turnedOff = onPassword ? undefined : off.get(pageOf(location.pathname) as PageKey);
 
   const drawer = (
     <Box sx={{ minHeight: '100%', display: 'flex', flexDirection: 'column', bgcolor: '#0F1B2D', color: '#E6EBF2' }}>
@@ -373,7 +378,12 @@ export default function StaffLayout() {
             )}
           </Breadcrumbs>
         )}
-        {allowed ? <Box key={lang}><Outlet /></Box> : (
+        {allowed && turnedOff ? (
+          <Alert severity="warning" sx={{ maxWidth: 640 }} action={<Button color="inherit" onClick={() => navigate('/staff')}>Dashboard</Button>}>
+            <strong>{turnedOff.label}</strong> is turned off for the college: {turnedOff.reasonText.toLowerCase()}{turnedOff.note ? ` (${turnedOff.note})` : ''}.
+            {' '}Ask the institution administrator, who can contact Msingi through Ask for help.
+          </Alert>
+        ) : allowed ? <Box key={lang}><Outlet /></Box> : (
           <Alert severity="info" sx={{ maxWidth: 640 }} action={<Button color="inherit" onClick={() => navigate(homeFor(roles))}>Go to my pages</Button>}>
             This page is not part of your role. Ask the institution administrator if you need it.
           </Alert>

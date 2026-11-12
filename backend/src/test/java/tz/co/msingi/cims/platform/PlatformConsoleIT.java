@@ -89,6 +89,48 @@ class PlatformConsoleIT {
     }
 
     @Test
+    void msingiTurnsPartsOfCimsOffForACollegeWithAReason() throws Exception {
+        String code = "M" + suffix.toUpperCase();
+        TestData.Institution inst = data.institution(code, BigDecimal.ZERO);
+        data.staff(inst.tenant(), "admin", Role.INSTITUTION_ADMIN);
+        data.staff(inst.tenant(), "warden", Role.HOSTEL_WARDEN);
+        AdmissionScenario sc = new AdmissionScenario(mvc, json, code, inst);
+        String admin = sc.staffToken("admin"), warden = sc.staffToken("warden");
+        long id = inst.tenant().getId();
+        String path = "/api/platform/institutions/" + id + "/pages";
+
+        JsonNode pages = body(call(get(path), platform, null, null).andExpect(status().isOk()));
+        assertThat(pages.get("pages").size()).isEqualTo(59);
+        assertThat(pages.get("reasons").size()).isEqualTo(6);
+        call(get(path), admin, code, null).andExpect(status().is4xxClientError());
+        call(get("/api/hostel/hostels"), warden, code, null).andExpect(status().isOk());
+
+        // off needs a reason; the always-on parts stay on
+        call(put(path + "/hostels"), platform, null, "{\"on\":false}").andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        call(put(path + "/users"), platform, null, "{\"on\":false,\"reason\":\"OTHER\"}").andExpect(jsonPath("$.code").value("ALWAYS_ON"));
+        call(put(path + "/nonsense"), platform, null, "{\"on\":false,\"reason\":\"OTHER\"}").andExpect(status().isNotFound());
+        JsonNode after = body(call(put(path + "/hostels"), platform, null, "{\"on\":false,\"reason\":\"NOT_SUBSCRIBED\",\"note\":\"Hostels are in the Standard plan\"}")
+                .andExpect(status().isOk()));
+        assertThat(after.get("pages").findValues("on").stream().filter(v -> !v.asBoolean()).count()).isEqualTo(1);
+
+        // the college sees it off, with the reason, and CIMS refuses its use for staff and students
+        call(get("/api/auth/pages-off"), warden, code, null).andExpect(jsonPath("$[0].page").value("hostels"))
+                .andExpect(jsonPath("$[0].reasonText").value("Not part of the college's subscription"))
+                .andExpect(jsonPath("$[0].note").value("Hostels are in the Standard plan"));
+        call(get("/api/hostel/hostels"), warden, code, null).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PAGE_TURNED_OFF"))
+                .andExpect(jsonPath("$.page").value("hostels"));
+        call(get("/api/student/hostel"), warden, code, null).andExpect(jsonPath("$.code").value("PAGE_TURNED_OFF"));
+        call(get("/api/registry/students"), admin, code, null).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("select count(*) from platform_audit_logs where action = 'PAGE_TURNED_OFF' and tenant_id = ?", Integer.class, id))
+                .isEqualTo(1);
+
+        // on again, as it was
+        call(put(path + "/hostels"), platform, null, "{\"on\":true}").andExpect(status().isOk());
+        call(get("/api/auth/pages-off"), warden, code, null).andExpect(jsonPath("$.length()").value(0));
+        call(get("/api/hostel/hostels"), warden, code, null).andExpect(status().isOk());
+    }
+
+    @Test
     void platformAndInstitutionSignInsAreKeptApart() throws Exception {
         String code = "Q" + suffix.toUpperCase();
         TestData.Institution inst = data.institution(code, BigDecimal.ZERO);
