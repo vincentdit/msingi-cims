@@ -24,7 +24,8 @@ export interface Institution {
   nactvetRegNo?: string;
   contactEmail?: string;
   contactPhone?: string;
-  branding: { primaryColor?: string; accentColor?: string; tagline?: string; logoUrl?: string };
+  branding: { primaryColor?: string; accentColor?: string; tagline?: string; logoUrl?: string; signInTitle?: string; signInMessage?: string;
+    signInBackground?: 'PLAIN' | 'COLOUR' | 'PHOTO' };
   /** The institution's own campus photo, when the administrator has uploaded one. */
   campusPhoto?: InstitutionPhoto;
   /** The institution's logo (used on the portal header, programme pages and advert posters). */

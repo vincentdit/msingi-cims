@@ -15,6 +15,7 @@ import tz.co.msingi.cims.integration.nactvet.NactvetSubmissionClient;
 import tz.co.msingi.cims.integration.nactvet.NactvetUnavailableException;
 import tz.co.msingi.cims.integration.nida.LiveNidaClient;
 import tz.co.msingi.cims.integration.tamisemi.LiveTamisemiClient;
+import tz.co.msingi.cims.integration.tamisemi.TamisemiClient;
 
 import java.io.OutputStream;
 import java.math.BigDecimal;
@@ -99,9 +100,19 @@ class LiveExchangeClientsTest {
         answers.put("/j", "{\"status\":\"REJECTED\",\"message\":\"Debits and credits differ\"}");
         assertThat(muse.post(j).message()).isEqualTo("Debits and credits differ");
 
-        answers.put("/s", "{\"selections\":[{\"index_number\":\"S0101/0001\",\"exam_year\":2026,\"first_name\":\"Asha\",\"surname\":\"Juma\",\"programme_code\":\"BTCIT\"}]}");
-        assertThat(new LiveTamisemiClient(base, "k4", "/s").selections("INST", 2027).get(0).examYear()).isEqualTo(2026);
-        assertThat(received.get(received.size() - 1)).contains("year=2027").contains("key=k4");
+        // TAMISEMI's selected students through NACTVET, as NOAS reads them
+        answers.put("/s", "{\"code\":200,\"page_number\":1,\"page_size\":2,\"total_records\":\"3\",\"total_pages\":2,\"params\":[{\"username\":\"S0101/0001/2026\","
+                + "\"fullname\":\"ASHA JUMA\",\"application_year\":2027,\"programme_id\":\"P7\",\"institution_id\":\"I9\",\"sex\":\"F\",\"phone_number\":\"0712000001\"}]}");
+        TamisemiClient.Page page = new LiveTamisemiClient(base, "/s", "auth4", "1002", "").received(2027, 1, 2);
+        assertThat(page.totalPages()).isEqualTo(2);
+        assertThat(page.totalRecords()).isEqualTo(3);
+        assertThat(page.students().get(0).institutionId()).isEqualTo("I9");
+        assertThat(page.students().get(0).applicationYear()).isEqualTo(2027);
+        assertThat(received.get(received.size() - 1)).contains("\"authorization\":\"auth4\"").contains("\"api_code\":\"1002\"").contains("\"year\":2027")
+                .contains("\"page_size\":2");
+        answers.put("/s", "{\"code\":401,\"message\":\"Invalid authorization\"}");
+        assertThatThrownBy(() -> new LiveTamisemiClient(base, "/s", "auth4", "1002", "").received(2027, 1, 2)).isInstanceOf(NactvetUnavailableException.class);
+        assertThatThrownBy(() -> new LiveTamisemiClient(base, "/s", "", "1002", "")).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

@@ -13,6 +13,7 @@ import { CampusIllustration } from '../../components/CampusIllustration';
 import { ErrorAlert, PageTitle } from '../../components/common';
 import { useInstitution } from '../../components/InstitutionContext';
 import { usePublicImage } from '../../components/usePublicImage';
+import AppearanceCard from './AppearanceCard';
 
 const PATH = '/api/admin/institution/photos/campus';
 const staff = { realm: 'staff' as const };
@@ -96,6 +97,7 @@ export default function InstitutionPage() {
         </CardContent>
       </Card>
       <Grid container spacing={3} sx={{ mt: 0.5 }}>
+        <Grid size={12}><AppearanceCard /></Grid>
         <Grid size={{ xs: 12, md: 5 }}><LogoCard /></Grid>
         <Grid size={{ xs: 12, md: 7 }}><ContactsCard /></Grid>
         <Grid size={12}><PrincipalCard /></Grid>

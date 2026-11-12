@@ -24,6 +24,7 @@ import StudentClearanceCard from './StudentClearanceCard';
 import StudentHostelCard from './StudentHostelCard';
 import StudentIptCard from './StudentIptCard';
 import { useInstitution, useSimulatePayments } from '../../components/InstitutionContext';
+import { SignInMessage, useSignInLook } from '../../components/SignInLook';
 import { HowToPay, usePayWords } from '../../components/HowToPay';
 import StudentTransferCard from './StudentTransferCard';
 import PrivacyCard from '../../components/PrivacyCard';
@@ -43,6 +44,7 @@ const student = { realm: 'student' as const };
 export function StudentLoginPage() {
   const { t } = useTranslation();
   const inst = useInstitution();
+  const look = useSignInLook();
   const navigate = useNavigate();
   const { signIn } = useSession();
   const from = (useLocation().state as { from?: string } | null)?.from ?? '/student';
@@ -53,16 +55,17 @@ export function StudentLoginPage() {
     onSuccess: (tok) => { signIn('student', tok); navigate(from.startsWith('/student') ? from : '/student'); },
   });
   return (
-    <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', display: 'flex', alignItems: { sm: 'center' } }}>
+    <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', background: look.background ?? undefined, display: 'flex', alignItems: { sm: 'center' } }}>
       <Container maxWidth="xs" sx={{ py: 4 }}>
-        <Stack spacing={1} alignItems="center" sx={{ mb: 3, textAlign: 'center' }}>
+        <Stack spacing={1} alignItems="center" sx={{ mb: 3, textAlign: 'center', color: look.background ? '#fff' : undefined }}>
           <Box sx={{ width: 56, height: 56, borderRadius: '50%', bgcolor: 'primary.main', color: '#fff', display: 'grid', placeItems: 'center',
             fontFamily: 'Sora', fontWeight: 700, fontSize: 14 }}>{(inst.shortName ?? inst.name).slice(0, 4)}</Box>
           <Typography variant="h5" component="h1">{t('student.signInTitle')}</Typography>
-          <Typography variant="body2" color="text.secondary">{inst.name}</Typography>
+          <Typography variant="body2" color={look.background ? 'inherit' : 'text.secondary'}>{look.title}</Typography>
         </Stack>
         <Card sx={{ borderRadius: 3 }}>
           <CardContent sx={{ p: 3 }}>
+            <SignInMessage sx={{ mb: 2 }} />
             {new URLSearchParams(window.location.search).get('idle') === '1' && <Alert severity="info" sx={{ mb: 2 }}>{t('idle.signedOut')}</Alert>}
             {!navigator.onLine && savedCopyAt() !== null && (
               <Alert severity="warning" sx={{ mb: 2 }}>
@@ -84,7 +87,7 @@ export function StudentLoginPage() {
             </form>
           </CardContent>
         </Card>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 2, textAlign: 'center' }}>
+        <Typography variant="body2" color={look.background ? '#fff' : 'text.secondary'} sx={{ mt: 2, textAlign: 'center', '& a': look.background ? { color: '#fff' } : {} }}>
           {t('student.notStudentYet')} <Link component={RouterLink} to="/login">{t('student.toAdmission')}</Link>
         </Typography>
       </Container>

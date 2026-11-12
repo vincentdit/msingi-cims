@@ -62,6 +62,7 @@ class GovernmentExchangesIT {
     @Autowired TransactionTemplate tx;
     @Autowired BillingService billing;
     @Autowired TamisemiClient tamisemi;
+    @Autowired tz.co.msingi.cims.admission.tamisemi.TamisemiService tamisemiService;
     @Autowired NactvetStudentClient nactvetStudents;
     @Autowired NactvetStudentService nactvetStudentService;
 
@@ -324,27 +325,64 @@ class GovernmentExchangesIT {
     }
 
     @Test
-    void tamisemiSelectionsBecomeACheckedImport() throws Exception {
-        s.call(put("/api/integration-settings"), admin, SETTINGS.formatted(false)).andExpect(status().isOk());
+    void tamisemiSelectionsComeThroughNactvetIntoACheckedImport() throws Exception {
         int year = LocalDate.now().getYear();
-        String code = "REG/" + tenant + "/001";
-        s.call(post("/api/tamisemi/fetch?windowId=" + inst.windowId()), officer, null).andExpect(jsonPath("$.code").value("NO_SELECTIONS"));
         SimulatedTamisemiClient sim = AopTestUtils.getTargetObject(tamisemi);
-        sim.add(code, year, new TamisemiClient.Selection("S0404/0012", 2025, "Asha", null, "Juma", "F", "2007-05-20", "Tanzanian", "0712000201", "BTCIT",
-                "TAMISEMI/" + year + "/00001"));
-        sim.add(code, year, new TamisemiClient.Selection("S0404/0022", 2025, "Baraka", null, "Said", "M", "2007-01-11", null, "0712000202", "BTCIT",
-                "TAMISEMI/" + year + "/00002"));
-        JsonNode f = s.body(s.call(post("/api/tamisemi/fetch?windowId=" + inst.windowId()), officer, null).andExpect(status().isOk()));
-        assertThat(f.get("selections").asInt()).isEqualTo(2);
-        long batch = f.get("importBatchId").asLong();
-        JsonNode b = s.body(s.call(get("/api/imports/batches/" + batch), officer, null).andExpect(status().isOk()));
-        assertThat(b.get("externalBody").asString()).isEqualTo("TAMISEMI");
-        assertThat(b.get("totalRows").asInt()).isEqualTo(2);
-        assertThat(b.get("errorRows").asInt()).isZero();
+        sim.clear();
+        // not linked to NACTVET: CIMS cannot tell the college's students from others
+        s.call(post("/api/tamisemi/scans?year=" + year), officer, null).andExpect(jsonPath("$.code").value("NOT_LINKED_TO_NACTVET"));
+        String nactvetId = "INST-" + tenant;
+        jdbc.update("insert into nactvet_institutions (nactvet_key, nactvet_id, code, name, tenant_id) values (?, ?, ?, 'This college', ?)",
+                "K-" + tenant, nactvetId, "REG/" + tenant + "/001", inst.tenant().getId());
+        db(() -> jdbc.update("update programmes set nactvet_programme_id = 'PRG-77' where id = ?", inst.programmeId()));
+
+        // NACTVET's national list: two of ours (one to a programme CIMS does not have), one of another college's, one without a phone
+        sim.add(year, new TamisemiClient.Selected("S0404/0012/2025", "ASHA JUMA MWINYI", year, "Bachelor of IT", "PRG-77", "This college", nactvetId,
+                "Female", "2007-05-20", "0712000201", null, null, "Kibaha", "Pwani", "Juma Mwinyi", "0754000201", "Father"));
+        sim.add(year, new TamisemiClient.Selected("S0404/0022/2025", "BARAKA SAID", year, "Bachelor of IT", "PRG-77", "This college", nactvetId,
+                "M", "2007-01-11", "0712000202", null, null, null, null, null, null, null));
+        sim.add(year, new TamisemiClient.Selected("S0404/0033/2025", "NEEMA KWEKA", year, "Diploma in Nursing", "PRG-99", "This college", nactvetId,
+                "F", "2006-09-02", "0712000203", null, null, null, null, null, null, null));
+        sim.add(year, new TamisemiClient.Selected("S0404/0044/2025", "JOHN DOE", year, "Something", "PRG-77", "Another college", "INST-OTHER",
+                "M", "2006-01-01", "0712000204", null, null, null, null, null, null, null));
+        sim.add(year, new TamisemiClient.Selected("S0404/0055/2025", "MARIA JOHN", year, "Bachelor of IT", "PRG-77", "This college", nactvetId,
+                "F", "2006-03-03", null, null, null, null, null, null, null, null));
+        Object service = AopTestUtils.getTargetObject(tamisemiService);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "pageSize", 2);
+
+        JsonNode sc = s.body(s.call(post("/api/tamisemi/scans?year=" + year), officer, null).andExpect(status().isOk()));
+        for (int i = 0; i < 100 && "RUNNING".equals(sc.get("status").asString()); i++) {
+            Thread.sleep(100);
+            sc = s.body(s.call(get("/api/tamisemi/scans/latest"), officer, null));
+        }
+        assertThat(sc.get("status").asString()).isEqualTo("DONE");
+        assertThat(sc.get("totalPages").asInt()).isEqualTo(3);
+        assertThat(sc.get("read").asInt()).isEqualTo(5);
+        assertThat(sc.get("ours").asInt()).isEqualTo(4);
+        assertThat(sc.get("ready").asInt()).isEqualTo(3);
+        long id = sc.get("id").asLong();
+        JsonNode lines = s.body(s.call(get("/api/tamisemi/scans/" + id + "/lines"), officer, null));
+        assertThat(lines).hasSize(4);
+        assertThat(lines.toString()).contains("Asha Juma Mwinyi", "BTCIT").doesNotContain("JOHN DOE");
+
+        // into a selections import: the student without a phone and the one to a programme not in CIMS are left out and listed
+        s.call(post("/api/tamisemi/scans/" + id + "/import"), officer, null).andExpect(jsonPath("$.code").value("WINDOW_REQUIRED"));
+        JsonNode b = s.body(s.call(post("/api/tamisemi/scans/" + id + "/import?windowId=" + inst.windowId()), officer, null).andExpect(status().isOk()));
+        assertThat(b.get("rows").asInt()).isEqualTo(2);
+        assertThat(b.get("left").toString()).contains("Diploma in Nursing", "S0404/0055");
+        long batch = b.get("importBatchId").asLong();
+        JsonNode imp = s.body(s.call(get("/api/imports/batches/" + batch), officer, null).andExpect(status().isOk()));
+        assertThat(imp.get("externalBody").asString()).isEqualTo("TAMISEMI");
+        assertThat(imp.get("errorRows").asInt()).isZero();
+        s.call(post("/api/tamisemi/scans/" + id + "/import?windowId=" + inst.windowId()), officer, null).andExpect(jsonPath("$.code").value("ALREADY_BROUGHT"));
         s.call(post("/api/imports/batches/" + batch + "/apply"), admin, null).andExpect(jsonPath("$.status").value("APPLIED"));
         Integer apps = db(() -> jdbc.queryForObject("select count(*) from applications where external_body = 'TAMISEMI' and status = 'SELECTED'", Integer.class));
         assertThat(apps).isEqualTo(2);
+        assertThat(db(() -> jdbc.queryForObject("select first_name || ' ' || surname from applicants where necta_index_number = 'S0404/0012'", String.class)))
+                .isEqualTo("Asha Mwinyi");
         assertThat(s.body(s.call(get("/api/tamisemi/fetches"), officer, null))).hasSize(1);
+        s.call(post("/api/tamisemi/scans?year=" + year), bursar, null).andExpect(status().isForbidden());
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "pageSize", tz.co.msingi.cims.admission.tamisemi.TamisemiService.PAGE_SIZE);
     }
 
     @Test

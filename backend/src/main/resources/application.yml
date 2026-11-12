@@ -172,6 +172,11 @@ cims:
       # students' NACTVET registration numbers. Live whenever the awards service is live, with the same NACTE credentials.
       mode: ${CIMS_NACTVET_ENROLMENT_MODE:${cims.nactvet.awards.mode}}
       path: /nacteapi/index.php/api-out-service/enrollement-by-institution
+    tamisemi:
+      # The students TAMISEMI selected (ORM-TAMISEMI), as NACTVET passes them on (api-tamisemi-service/received, as NOAS reads them):
+      # the national list for a year, page by page; CIMS keeps the college's own. Live with the awards service, same NACTE credentials.
+      mode: ${CIMS_NACTVET_TAMISEMI_MODE:${cims.nactvet.awards.mode}}
+      path: /nacteapi/index.php/api-tamisemi-service/received
     students:
       # NACTVET's student services as NOAS uses them: registering verified students, particulars, status changes, the next NTA level
       # and GPAs. Live whenever the awards service is live, with the same NACTE credentials.
@@ -211,11 +216,6 @@ cims:
     base-url: ${CIMS_MUSE_URL:https://muse.mof.go.tz}
     api-key: ${CIMS_MUSE_API_KEY:}
     journals-path: /muse/api/v1/journals
-  tamisemi:
-    mode: ${CIMS_TAMISEMI_MODE:simulated}
-    base-url: ${CIMS_TAMISEMI_URL:https://selform.tamisemi.go.tz}
-    api-key: ${CIMS_TAMISEMI_API_KEY:}
-    selections-path: /tamisemi/api/v1/selections
   # NHIF (students' health insurance): simulated (in CIMS) or live (JSON over HTTPS with an API key). The paths are placeholders
   # until NHIF issues the institution its interface document; gov-mocks answers them.
   nhif:

@@ -1,5 +1,5 @@
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack,
+  Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, LinearProgress, MenuItem, Stack,
   Switch, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
@@ -311,42 +311,124 @@ function MuseTab() {
   );
 }
 
+interface TamisemiScan {
+  id: number; year: number; status: 'RUNNING' | 'DONE' | 'FAILED' | 'STOPPED'; institutionRef: string; pageNumber: number; totalPages?: number; totalRecords?: number;
+  read: number; ours: number; ready: number; message?: string; startedByName: string; startedAt: string; finishedAt?: string;
+  importBatchId?: number; importBatchNo?: string; importStatus?: string;
+}
+interface TamisemiLine {
+  id: number; outcome: 'READY' | 'NO_PROGRAMME'; indexNumber: string; name: string; sex?: string; dateOfBirth?: string; phone?: string;
+  programmeName?: string; programmeCode?: string; region?: string; district?: string;
+}
+interface Brought { importBatchId: number; batchNo: string; rows: number; left: string[] }
+
+/**
+ * TAMISEMI's selections through NACTVET (as NOAS reads them): NACTVET answers every selected student in the country page by page, so
+ * CIMS reads them in the background and keeps the college's own; they then go through the checked selections import.
+ */
 function TamisemiTab() {
   const qc = useQueryClient();
   const windows = useQuery({ queryKey: ['staff', 'windows'], queryFn: () => api<AdmissionWindow[]>('/api/admission/windows', staff) });
   const history = useQuery({ queryKey: ['tamisemi'], queryFn: () => api<Fetch[]>('/api/tamisemi/fetches', staff) });
+  const latest = useQuery({
+    queryKey: ['tamisemi', 'latest'], queryFn: () => api<TamisemiScan | null>('/api/tamisemi/scans/latest', staff).then((x) => x ?? null),
+    refetchInterval: (q) => (q.state.data?.status === 'RUNNING' ? 2000 : false),
+  });
+  const sc = latest.data ?? null;
+  const lines = useQuery({ queryKey: ['tamisemi', 'lines', sc?.id, sc?.status], enabled: !!sc && sc.status === 'DONE',
+    queryFn: () => api<TamisemiLine[]>(`/api/tamisemi/scans/${sc!.id}/lines`, staff) });
   const [windowId, setWindowId] = useState<number | ''>('');
   const [year, setYear] = useState(String(new Date().getFullYear()));
-  const fetch = useMutation({
-    mutationFn: () => api<Fetch>(`/api/tamisemi/fetch?windowId=${windowId}&year=${year}`, { ...staff, method: 'POST' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['tamisemi'] }),
-  });
+  const [brought, setBrought] = useState<Brought | null>(null);
+  const done = () => qc.invalidateQueries({ queryKey: ['tamisemi'] });
+  const start = useMutation({ mutationFn: () => api<TamisemiScan>(`/api/tamisemi/scans?year=${year}`, { ...staff, method: 'POST' }), onSuccess: () => { setBrought(null); done(); } });
+  const stop = useMutation({ mutationFn: () => api<TamisemiScan>(`/api/tamisemi/scans/${sc!.id}/stop`, { ...staff, method: 'POST' }), onSuccess: done });
+  const bring = useMutation({ mutationFn: () => api<Brought>(`/api/tamisemi/scans/${sc!.id}/import?windowId=${windowId}`, { ...staff, method: 'POST' }),
+    onSuccess: (b) => { setBrought(b); done(); } });
+  const running = sc?.status === 'RUNNING';
+  const noProgramme = (lines.data ?? []).filter((l) => l.outcome === 'NO_PROGRAMME').length;
   return (
     <Stack spacing={2}>
       <Card><CardContent>
-        <Typography variant="subtitle2" gutterBottom>Fetch TAMISEMI's selections</Typography>
+        <Typography variant="subtitle2" gutterBottom>TAMISEMI's selections, through NACTVET</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          The students TAMISEMI selected to your programmes are checked like a selections file. A second person signs the import off under Data import; then each gets an applicant account, a SELECTED application and an SMS.
+          NACTVET passes on every student TAMISEMI selected in the country. CIMS reads the list for a year in the background and keeps your
+          college's students, matching each to your programme by its NACTVET programme ID. Then put them into Data import for an admission
+          window: a second person signs it off, and each gets an applicant account, a SELECTED application and an SMS.
         </Typography>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }}>
-          <TextField select label="Admission window" value={windowId} onChange={(e) => setWindowId(Number(e.target.value))} sx={{ minWidth: 260 }}>
-            {(windows.data ?? []).filter((w) => w.state !== 'DRAFT').map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
-          </TextField>
-          <TextField label="Selection year" value={year} onChange={(e) => setYear(e.target.value)} sx={{ width: 140 }} />
-          <Button variant="contained" disabled={!windowId || fetch.isPending} onClick={() => fetch.mutate()}>Fetch selections</Button>
+          <TextField label="Selection year" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))} sx={{ width: 140 }} disabled={running} />
+          {running
+            ? <Button color="warning" disabled={stop.isPending} onClick={() => stop.mutate()}>Stop</Button>
+            : <Button variant="contained" disabled={year.length !== 4 || start.isPending} onClick={() => start.mutate()}>Read the selections</Button>}
         </Stack>
-        <ErrorAlert error={fetch.error} />
-        {fetch.data && <Alert severity="success" sx={{ mt: 1 }} action={<Button component={StaffLink} to="/staff/imports" size="small">Open import</Button>}>
-          {fetch.data.summary} (import {fetch.data.batchNo})</Alert>}
+        <ErrorAlert error={start.error ?? stop.error ?? latest.error} />
+        {sc && (
+          <Box sx={{ mt: 2 }}>
+            <Typography variant="body2">
+              {sc.year}: page {sc.pageNumber}{sc.totalPages ? ` of ${sc.totalPages}` : ''} · {sc.read.toLocaleString()} read of{' '}
+              {sc.totalRecords?.toLocaleString() ?? '…'} in the country · <b>{sc.ours}</b> selected to your college · <b>{sc.ready}</b> with a programme in CIMS
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              Started by {sc.startedByName}, {formatDateTime(sc.startedAt)}{sc.finishedAt ? ` · finished ${formatDateTime(sc.finishedAt)}` : ''}
+            </Typography>
+            {running && <LinearProgress variant={sc.totalPages ? 'determinate' : 'indeterminate'} value={sc.totalPages ? (100 * sc.pageNumber) / sc.totalPages : 0} sx={{ mt: 1 }} />}
+            {sc.status === 'FAILED' && <Alert severity="error" sx={{ mt: 1 }}>{sc.message ?? 'The reading stopped.'}</Alert>}
+            {sc.status === 'STOPPED' && <Alert severity="info" sx={{ mt: 1 }}>{sc.message ?? 'Stopped.'}</Alert>}
+            {sc.status === 'DONE' && sc.ours === 0 && <Alert severity="info" sx={{ mt: 1 }}>TAMISEMI selected none of your college's students in {sc.year}.</Alert>}
+          </Box>
+        )}
+        {sc?.status === 'DONE' && sc.ready > 0 && (
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }} sx={{ mt: 2 }}>
+            <TextField select label="Admission window" value={windowId} onChange={(e) => setWindowId(Number(e.target.value))} sx={{ minWidth: 260 }}>
+              {(windows.data ?? []).filter((w) => w.state !== 'DRAFT').map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
+            </TextField>
+            <Button variant="contained" disabled={!windowId || bring.isPending} onClick={() => bring.mutate()}>Put into Data import</Button>
+            {sc.importBatchNo && <Typography variant="body2" color="text.secondary">In import {sc.importBatchNo} ({(sc.importStatus ?? '').toLowerCase()})</Typography>}
+          </Stack>
+        )}
+        <ErrorAlert error={bring.error} />
+        {brought && (
+          <Alert severity={brought.left.length ? 'warning' : 'success'} sx={{ mt: 1 }} action={<Button component={StaffLink} to="/staff/imports" size="small">Open import</Button>}>
+            {brought.rows} student{brought.rows === 1 ? '' : 's'} in import {brought.batchNo}, awaiting sign-off by someone else.
+            {brought.left.map((l) => <Box key={l} component="span" sx={{ display: 'block' }}>Left out: {l}</Box>)}
+          </Alert>
+        )}
+        {noProgramme > 0 && (
+          <Alert severity="warning" sx={{ mt: 1 }}>
+            {noProgramme} selected to a programme CIMS cannot match: give the programme its NACTVET programme ID (Programmes), then read again.
+          </Alert>
+        )}
       </CardContent></Card>
+      {(lines.data ?? []).length > 0 && (
+        <Card><CardContent>
+          <Typography variant="subtitle2" gutterBottom>Selected to your college ({lines.data!.length})</Typography>
+          <Box sx={{ overflowX: 'auto', maxHeight: 420 }}>
+            <Table size="small" stickyHeader sx={{ minWidth: 720 }}>
+              <TableHead><TableRow><TableCell>Index number</TableCell><TableCell>Name</TableCell><TableCell>Programme</TableCell><TableCell>Phone</TableCell><TableCell>From</TableCell></TableRow></TableHead>
+              <TableBody>{lines.data!.map((l) => (
+                <TableRow key={l.id}>
+                  <TableCell sx={{ fontFamily: 'monospace' }}>{l.indexNumber}</TableCell>
+                  <TableCell>{l.name}<Typography variant="caption" color="text.secondary" component="div">{[l.sex, l.dateOfBirth].filter(Boolean).join(' · ')}</Typography></TableCell>
+                  <TableCell>{l.programmeCode ? `${l.programmeCode} — ${l.programmeName ?? ''}` : <Typography variant="body2" color="warning.main">{l.programmeName ?? 'Not named'}: not in CIMS</Typography>}</TableCell>
+                  <TableCell>{l.phone ?? '—'}</TableCell>
+                  <TableCell>{[l.district, l.region].filter(Boolean).join(', ') || '—'}</TableCell>
+                </TableRow>
+              ))}</TableBody>
+            </Table>
+          </Box>
+        </CardContent></Card>
+      )}
       <Card>
-        <CardContent sx={{ pb: 0 }}><Typography variant="subtitle2">Earlier fetches</Typography></CardContent>
+        <CardContent sx={{ pb: 0 }}><Typography variant="subtitle2">Earlier imports from TAMISEMI</Typography></CardContent>
         {(history.data ?? []).length === 0 ? <Typography color="text.secondary" sx={{ p: 2 }}>None yet.</Typography> : (
-          <Table size="small"><TableHead><TableRow><TableCell>When</TableCell><TableCell>Year</TableCell><TableCell>Selections</TableCell><TableCell>Import</TableCell><TableCell>By</TableCell></TableRow></TableHead>
-            <TableBody>{history.data!.map((f) => (
-              <TableRow key={f.id}><TableCell>{formatDateTime(f.doneAt)}</TableCell><TableCell>{f.year}</TableCell><TableCell>{f.selections}</TableCell>
-                <TableCell>{f.batchNo}</TableCell><TableCell>{f.doneByName}</TableCell></TableRow>
-            ))}</TableBody></Table>
+          <Box sx={{ overflowX: 'auto' }}>
+            <Table size="small"><TableHead><TableRow><TableCell>When</TableCell><TableCell>Year</TableCell><TableCell>Summary</TableCell><TableCell>Import</TableCell><TableCell>By</TableCell></TableRow></TableHead>
+              <TableBody>{history.data!.map((f) => (
+                <TableRow key={f.id}><TableCell>{formatDateTime(f.doneAt)}</TableCell><TableCell>{f.year}</TableCell><TableCell>{f.summary}</TableCell>
+                  <TableCell>{f.batchNo}</TableCell><TableCell>{f.doneByName}</TableCell></TableRow>
+              ))}</TableBody></Table>
+          </Box>
         )}
       </Card>
     </Stack>

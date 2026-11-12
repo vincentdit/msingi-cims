@@ -42,7 +42,7 @@ public class IntegrationLogQuery {
             Map.entry(ExternalSystem.HESLB, "HESLB student loans"),
             Map.entry(ExternalSystem.NIDA, "NIDA national ID check"),
             Map.entry(ExternalSystem.MUSE, "MUSE government accounting"),
-            Map.entry(ExternalSystem.TAMISEMI, "TAMISEMI selections"),
+            Map.entry(ExternalSystem.TAMISEMI, "TAMISEMI selections (through NACTVET)"),
             Map.entry(ExternalSystem.NHIF, "NHIF health insurance"));
 
     private final JdbcTemplate jdbc;

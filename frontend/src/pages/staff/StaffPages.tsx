@@ -26,6 +26,7 @@ import type {
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle, humanise, statusColour } from '../../components/common';
 import { useInstitution } from '../../components/InstitutionContext';
+import { SignInMessage, useSignInLook } from '../../components/SignInLook';
 import { EligibilityDetail } from '../applicant/steps';
 import JoiningInstructionsCard from './JoiningInstructionsCard';
 import ProgrammeOfferDialog from './ProgrammeOfferDialog';
@@ -41,7 +42,7 @@ const staff = { realm: 'staff' as const };
 
 // ---------------------------------------------------------------- Login
 export function StaffLoginPage() {
-  const inst = useInstitution();
+  const look = useSignInLook();
   const { signIn } = useSession();
   const navigate = useNavigate();
   const { i18n } = useTranslation();   // re-renders the page in the chosen language
@@ -69,7 +70,7 @@ export function StaffLoginPage() {
     onSuccess: () => setSmsSent(true),
   });
   return (
-    <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', bgcolor: '#0F1B2D', p: 2 }}>
+    <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: look.background ?? '#0F1B2D', p: 2 }}>
       <Card sx={{ width: '100%', maxWidth: 420, borderRadius: 3 }}>
         <CardContent sx={{ p: 4 }}>
           <Stack direction="row" justifyContent="space-between" alignItems="center">
@@ -79,7 +80,8 @@ export function StaffLoginPage() {
               <ToggleButton value="sw" sx={{ px: 1, py: 0.25 }}>SW</ToggleButton>
             </ToggleButtonGroup>
           </Stack>
-          <Typography variant="h5">{inst.shortName ?? inst.name}</Typography>
+          <Typography variant="h5">{look.title}</Typography>
+          {!mfa && <SignInMessage sx={{ mt: 2 }} />}
           {idleOut && !mfa && <Alert severity="info" sx={{ mt: 2 }}>You were signed out after a time with no activity.</Alert>}
           {!mfa ? (
             <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>

@@ -111,6 +111,8 @@ public class IntegrationLoggingPostProcessor implements BeanPostProcessor {
         if (result instanceof tz.co.msingi.cims.integration.nactvet.NactvetStudentClient.Answer r) return r.code() + " · " + r.message();
         if (result instanceof tz.co.msingi.cims.integration.nactvet.NactvetStudentClient.Gpa r)
             return r.found() ? "GPA " + r.semesterOneGpa() + " / " + r.semesterTwoGpa() : String.valueOf(r.message());
+        if (result instanceof tz.co.msingi.cims.integration.tamisemi.TamisemiClient.Page r)
+            return "page " + r.pageNumber() + " of " + r.totalPages() + " · " + r.students().size() + " students";
         if (result instanceof tz.co.msingi.cims.integration.nactvet.NactvetEnrolmentClient.Page r)
             return "page " + r.pageNumber() + " of " + r.totalPages() + " · " + r.students().size() + " students";
         if (result instanceof tz.co.msingi.cims.integration.nactvet.NactvetMarksClient.Answer r)
@@ -149,7 +151,7 @@ public class IntegrationLoggingPostProcessor implements BeanPostProcessor {
                 case NIDA -> args.length >= 1 && args[0] instanceof String nin ? "NIN …" + (nin.replaceAll("\\D", "").length() >= 4
                         ? nin.replaceAll("\\D", "").substring(nin.replaceAll("\\D", "").length() - 4) : "") : null;
                 case MUSE -> args.length >= 1 && args[0] instanceof tz.co.msingi.cims.integration.muse.MuseClient.Journal j ? "journal " + j.batchRef() : null;
-                case TAMISEMI -> args.length >= 2 ? args[0] + " " + args[1] : null;
+                case TAMISEMI -> args.length >= 2 ? args[0] + " · page " + args[1] : null;
                 case NHIF -> switch (op) {
                     case "verifyStudentCard" -> args.length >= 2 && args[1] instanceof String c ? "card …" + (c.length() > 4 ? c.substring(c.length() - 4) : c) : null;
                     case "registerStudents" -> args.length >= 2 && args[1] instanceof Collection<?> c ? c.size() + " student(s)" : null;

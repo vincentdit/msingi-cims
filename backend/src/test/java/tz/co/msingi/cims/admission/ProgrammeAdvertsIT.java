@@ -153,6 +153,34 @@ class ProgrammeAdvertsIT {
         s.call(get("/api/public/programmes/BTCIT/poster.png"), null, null).andExpect(status().isOk());
     }
 
+    @Test
+    void theCollegeChoosesItsColoursAndSignInPage() throws Exception {
+        String path = "/api/admin/institution/appearance";
+        JsonNode a = s.body(s.call(get(path), admin, null).andExpect(status().isOk()));
+        assertThat(a.get("signInBackground").asString()).isEqualTo("PLAIN");
+        // white writing must stay readable on the main colour
+        s.call(put(path), admin, "{\"primaryColor\":\"#F5E663\",\"accentColor\":\"#12715B\",\"signInBackground\":\"PLAIN\"}")
+                .andExpect(jsonPath("$.code").value("COLOUR_TOO_LIGHT"));
+        s.call(put(path), admin, "{\"primaryColor\":\"blue\",\"accentColor\":\"#12715B\"}").andExpect(jsonPath("$.code").value("INVALID_COLOUR"));
+        s.call(put(path), admin, "{\"primaryColor\":\"#8E2430\",\"accentColor\":\"#12715B\",\"signInBackground\":\"VIDEO\"}")
+                .andExpect(jsonPath("$.code").value("INVALID_BACKGROUND"));
+        s.call(put(path), viewer, "{\"primaryColor\":\"#8E2430\",\"accentColor\":\"#12715B\"}").andExpect(status().isForbidden());
+        s.call(put(path), admin, "{\"primaryColor\":\"8e2430\",\"accentColor\":\"#12715B\",\"signInTitle\":\"  Chuo cha Afya  \","
+                + "\"signInMessage\":\"Semester registration closes on 15 March.\",\"signInBackground\":\"colour\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.primaryColor").value("#8E2430")).andExpect(jsonPath("$.signInTitle").value("Chuo cha Afya"));
+        // every page gets it with the institution: the theme, the sign-in pages, the installed app
+        JsonNode pub = s.body(s.call(get("/api/public/institution"), null, null));
+        assertThat(pub.at("/branding/primaryColor").asString()).isEqualTo("#8E2430");
+        assertThat(pub.at("/branding/signInMessage").asString()).isEqualTo("Semester registration closes on 15 March.");
+        assertThat(pub.at("/branding/signInBackground").asString()).isEqualTo("COLOUR");
+        assertThat(s.call(get("/api/public/manifest.webmanifest"), null, null).andReturn().getResponse().getContentAsString()).contains("#8E2430");
+        // the contacts are kept when the look changes, and the other way round
+        s.call(put("/api/admin/institution/profile"), admin, "{\"contactEmail\":\"info@chuo.ac.tz\",\"phones\":[],\"website\":\"chuo.ac.tz\"}").andExpect(status().isOk());
+        assertThat(s.body(s.call(get(path), admin, null)).get("signInTitle").asString()).isEqualTo("Chuo cha Afya");
+        s.call(put(path), admin, "{\"primaryColor\":\"#1F4E8C\",\"accentColor\":\"#12715B\"}").andExpect(jsonPath("$.signInBackground").value("PLAIN"));
+        assertThat(s.body(s.call(get("/api/admin/institution/profile"), admin, null)).get("website").asString()).isEqualTo("https://chuo.ac.tz");
+    }
+
     static byte[] png(int w, int h) throws Exception {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB), "png", out);

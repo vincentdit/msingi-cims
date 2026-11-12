@@ -102,11 +102,45 @@ public class ExchangeController {
 
     // ------------------------------------------------------------------ TAMISEMI (FR-INT-08)
 
-    @Operation(summary = "TAMISEMI: fetch the year's selections into a selections import awaiting sign-off")
-    @PostMapping("/api/tamisemi/fetch")
+    @Operation(summary = "TAMISEMI: read the year's selections through NACTVET in the background, keeping the college's own")
+    @PostMapping("/api/tamisemi/scans")
     @PreAuthorize(ADMISSIONS)
-    public TamisemiService.Fetch tamisemiFetch(@RequestParam Long windowId, @RequestParam(required = false) Integer year) {
-        return tamisemi.fetch(windowId, year);
+    public TamisemiService.Scan tamisemiStart(@RequestParam(required = false) Integer year) {
+        return tamisemi.start(year);
+    }
+
+    @Operation(summary = "TAMISEMI: the latest reading (204 when none)")
+    @GetMapping("/api/tamisemi/scans/latest")
+    @PreAuthorize(ADMISSIONS)
+    public org.springframework.http.ResponseEntity<TamisemiService.Scan> tamisemiLatest() {
+        TamisemiService.Scan s = tamisemi.latest();
+        return s == null ? org.springframework.http.ResponseEntity.noContent().build() : org.springframework.http.ResponseEntity.ok(s);
+    }
+
+    @GetMapping("/api/tamisemi/scans/{id}")
+    @PreAuthorize(ADMISSIONS)
+    public TamisemiService.Scan tamisemiScan(@PathVariable Long id) {
+        return tamisemi.scan(id);
+    }
+
+    @Operation(summary = "TAMISEMI: the college's selected students in a reading")
+    @GetMapping("/api/tamisemi/scans/{id}/lines")
+    @PreAuthorize(ADMISSIONS)
+    public List<TamisemiService.Line> tamisemiLines(@PathVariable Long id) {
+        return tamisemi.lines(id);
+    }
+
+    @PostMapping("/api/tamisemi/scans/{id}/stop")
+    @PreAuthorize(ADMISSIONS)
+    public TamisemiService.Scan tamisemiStop(@PathVariable Long id) {
+        return tamisemi.stop(id);
+    }
+
+    @Operation(summary = "TAMISEMI: put a reading's students into a selections import for the admission window, awaiting sign-off")
+    @PostMapping("/api/tamisemi/scans/{id}/import")
+    @PreAuthorize(ADMISSIONS)
+    public TamisemiService.Brought tamisemiImport(@PathVariable Long id, @RequestParam(required = false) Long windowId) {
+        return tamisemi.bringIn(id, windowId);
     }
 
     @GetMapping("/api/tamisemi/fetches")

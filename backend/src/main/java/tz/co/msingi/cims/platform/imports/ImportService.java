@@ -76,9 +76,15 @@ public class ImportService {
     /** The problems a file would have, without keeping it: rows as read (with {@code _row}) and their problems. */
     @Transactional(readOnly = true)
     public Checked precheck(Kind kind, byte[] data) {
+        return precheck(kind, data, null);
+    }
+
+    /** As {@link #precheck(Kind, byte[])}, for a selections file joining an admission window. */
+    @Transactional(readOnly = true)
+    public Checked precheck(Kind kind, byte[] data, Long windowId) {
         requireRole(kind);
         List<Map<String, String>> raw = TabularFile.read(data);
-        Checked c = validator.check(kind, raw, null);
+        Checked c = validator.check(kind, raw, windowId);
         return new Checked(raw, c.errors(), c.notes());
     }
 

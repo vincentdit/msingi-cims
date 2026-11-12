@@ -161,7 +161,7 @@ public class IntegrationSettingsService {
         m.put("HESLB", mode("cims.heslb.mode"));
         m.put("NIDA", mode("cims.nida.mode"));
         m.put("MUSE", mode("cims.muse.mode"));
-        m.put("TAMISEMI", mode("cims.tamisemi.mode"));
+        m.put("TAMISEMI", mode("cims.nactvet.tamisemi.mode"));
         m.put("NHIF", mode("cims.nhif.mode"));
         return m;
     }
