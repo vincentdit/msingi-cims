@@ -67,7 +67,7 @@ public final class BillingModels {
 
     public record PaymentRow(Long id, Long tenantId, String institutionCode, String institutionName, String receiptNo, BigDecimal amount,
                              BigDecimal unallocated, OffsetDateTime paidAt, String method, String provider, String reference, String source,
-                             String status, String recordedByName, String invoices, String reversedReason) {
+                             String status, String recordedByName, String invoices, String reversedReason, String delivered) {
     }
 
     public record Aging(BigDecimal current, BigDecimal days1to30, BigDecimal days31to60, BigDecimal days61to90, BigDecimal over90) {

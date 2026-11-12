@@ -29,6 +29,8 @@ export interface PaymentRow {
   id: number; tenantId: number; institutionCode: string; institutionName: string; receiptNo: string; amount: number; unallocated: number;
   paidAt: string; method: string; provider?: string; reference?: string; source: 'MANUAL' | 'ONLINE'; status: 'RECEIVED' | 'REVERSED';
   recordedByName?: string; invoices?: string; reversedReason?: string;
+  /** Set when what it paid for has been given (an SMS bundle credited, a service delivered): it can no longer be reversed. */
+  delivered?: string;
 }
 export interface Aging { current: number; days1to30: number; days31to60: number; days61to90: number; over90: number }
 export interface Statement {

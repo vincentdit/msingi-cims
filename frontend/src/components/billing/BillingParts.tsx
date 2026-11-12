@@ -80,7 +80,10 @@ export function PaymentTable({ rows, loading, realm, onReverse, showInstitution 
               </TableCell>
               <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                 <Tooltip title={tr('Receipt (PDF)')}><IconButton size="small" onClick={() => receipt(p)} aria-label={tr('Receipt (PDF)')}><DownloadIcon fontSize="small" /></IconButton></Tooltip>
-                {onReverse && p.status === 'RECEIVED' && <Button size="small" color="error" onClick={() => onReverse(p)}>Reverse</Button>}
+                {onReverse && p.status === 'RECEIVED' && !p.delivered && <Button size="small" color="error" onClick={() => onReverse(p)}>Reverse</Button>}
+                {onReverse && p.status === 'RECEIVED' && p.delivered && (
+                  <Tooltip title={`${p.delivered}, so it cannot be reversed`}><Typography variant="caption" color="text.secondary">Delivered</Typography></Tooltip>
+                )}
               </TableCell>
             </TableRow>
           ))}

@@ -125,6 +125,14 @@ class SmsBundlePurchaseIT {
         JsonNode overview = s.body(s.call(get("/api/messaging/overview"), admin, null));
         assertThat(overview.get("pricePerSms").decimalValue()).isEqualByComparingTo("20");
         assertThat(jdbc.queryForObject("select fulfilled_at is not null from billing_invoices where payment_reference = ?", Boolean.class, ref)).isTrue();
+        // the bundle is credited: Msingi can no longer reverse the payment (b85)
+        Long paymentId = jdbc.queryForObject("""
+                select a.payment_id from billing_allocations a join billing_invoices i on i.id = a.invoice_id where i.payment_reference = ? limit 1""", Long.class, ref);
+        JsonNode pays = s.body(p(get("/api/platform/billing/payments"), null));
+        JsonNode credited = java.util.stream.StreamSupport.stream(pays.spliterator(), false).filter(x -> x.get("id").asLong() == paymentId).findFirst().orElseThrow();
+        assertThat(credited.get("delivered").asString()).contains("SMS bundle");
+        p(post("/api/platform/billing/payments/" + paymentId + "/reverse"), "{\"reason\":\"Testing\"}").andExpect(jsonPath("$.code").value("ALREADY_DELIVERED"));
+        assertThat(balance()).isEqualTo(before + 1000);
 
         // Msingi's aggregator (rehearsal) is switched on: the bursar pays the next bundle by a prompt on a phone
         JsonNode col = s.body(p(put("/api/platform/billing/collection"), "{\"provider\":\"SIMULATED\",\"environment\":\"SANDBOX\",\"active\":true}")

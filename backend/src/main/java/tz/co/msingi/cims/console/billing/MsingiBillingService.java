@@ -934,6 +934,8 @@ public class MsingiBillingService {
     public PaymentRow reverse(Long paymentId, String reason) {
         PaymentRow p = payment(paymentId);
         if ("REVERSED".equals(p.status())) throw new BusinessRuleException("ALREADY_REVERSED", "This payment is already reversed.");
+        // what it paid for has been given: reversing would leave the institution with it unpaid
+        if (p.delivered() != null) throw new BusinessRuleException("ALREADY_DELIVERED", p.delivered() + ", so the payment cannot be reversed.");
         String r = trim(reason);
         if (r == null) throw new BusinessRuleException("REASON_REQUIRED", "Give the reason for reversing the payment.");
         List<Long> invoices = jdbc.queryForList("select invoice_id from billing_allocations where payment_id = ?", Long.class, paymentId);
@@ -1340,12 +1342,19 @@ public class MsingiBillingService {
             select p.id, p.tenant_id, tn.code, tn.name, p.receipt_no, p.amount, p.unallocated, p.paid_at, p.method, p.provider, p.reference, p.source,
                    p.status, p.recorded_by_name,
                    (select string_agg(i.invoice_no, ', ' order by i.invoice_no) from billing_allocations a join billing_invoices i on i.id = a.invoice_id where a.payment_id = p.id),
-                   p.reversed_reason
+                   p.reversed_reason,
+                   case when exists (select 1 from billing_allocations a join billing_invoices i on i.id = a.invoice_id
+                                     where a.payment_id = p.id and i.fulfilled_at is not null)
+                          then 'The SMS bundle it paid for has been credited to the institution'
+                        when exists (select 1 from billing_allocations a join billing_service_orders o on o.invoice_id = a.invoice_id
+                                     where a.payment_id = p.id and o.status = 'DELIVERED')
+                          then 'The service it paid for has been delivered'
+                   end
             from billing_payments p join tenants tn on tn.id = p.tenant_id""";
 
     private static final RowMapper<PaymentRow> PAYMENT_ROW = (rs, i) -> new PaymentRow(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4),
             rs.getString(5), rs.getBigDecimal(6), rs.getBigDecimal(7), rs.getObject(8, OffsetDateTime.class), rs.getString(9), rs.getString(10), rs.getString(11),
-            rs.getString(12), rs.getString(13), rs.getString(14), rs.getString(15), rs.getString(16));
+            rs.getString(12), rs.getString(13), rs.getString(14), rs.getString(15), rs.getString(16), rs.getString(17));
 
     static Map<String, Object> m(Object... kv) {
         Map<String, Object> out = new LinkedHashMap<>();
