@@ -16,6 +16,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ProgrammeTable } from './CataloguePages';
 import MenusCard from './MenusCard';
+import ReadinessCard, { VERDICT, type Summary } from './ReadinessCard';
 import { BillingCard, ONBOARD_BILLING, OnboardBillingCard, applyOnboardBilling } from './BillingPages';
 import { api, formatDate, formatDateTime, formatTzs } from '../../api/client';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
@@ -32,6 +33,8 @@ export function InstitutionsPage() {
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
   const list = useQuery({ queryKey: ['platform', 'institutions'], queryFn: () => api<InstitutionRow[]>('/api/platform/institutions', platform) });
+  const ready = useQuery({ queryKey: ['platform', 'readiness'], queryFn: () => api<Summary[]>('/api/platform/readiness', platform), staleTime: 60_000 });
+  const readyOf = (id: number) => ready.data?.find((x) => x.tenantId === id);
   const rows = useMemo(() => (list.data ?? []).filter((r) => (!status || r.status === status)
     && (!q || `${r.code} ${r.name} ${r.shortName ?? ''} ${r.primaryHost ?? ''} ${r.nactvetRegNo ?? ''}`.toLowerCase().includes(q.toLowerCase()))), [list.data, q, status]);
   return (
@@ -59,7 +62,7 @@ export function InstitutionsPage() {
                 <TableRow>
                   <TableCell>Institution</TableCell><TableCell>Status</TableCell><TableCell align="right">Students</TableCell>
                   <TableCell align="right">Staff</TableCell><TableCell align="right">Applications {new Date().getFullYear()}</TableCell>
-                  <TableCell align="right">SMS left</TableCell><TableCell>Setup</TableCell><TableCell>Last staff sign-in</TableCell>
+                  <TableCell align="right">SMS left</TableCell><TableCell>Setup</TableCell><TableCell>Go-live</TableCell><TableCell>Last staff sign-in</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -78,11 +81,12 @@ export function InstitutionsPage() {
                     <TableCell align="right">{n(r.usage.applicationsThisYear)}</TableCell>
                     <TableCell align="right" sx={{ color: r.usage.smsBalance < 500 ? 'warning.main' : undefined }}>{n(r.usage.smsBalance)}</TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>{r.setupDone} of {r.setupTotal}</TableCell>
+                    <TableCell>{(() => { const g = readyOf(r.id); return g ? <Chip size="small" color={VERDICT[g.verdict].color} label={g.missing ? `${g.missing} missing` : g.warnings ? `${g.warnings} warning${g.warnings === 1 ? '' : 's'}` : 'Ready'} /> : '…'; })()}</TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>{r.usage.lastStaffSignIn ? formatDateTime(r.usage.lastStaffSignIn) : 'Never'}</TableCell>
                   </TableRow>
                 ))}
                 {rows.length === 0 && (
-                  <TableRow><TableCell colSpan={8}><Typography color="text.secondary" sx={{ py: 2 }}>
+                  <TableRow><TableCell colSpan={9}><Typography color="text.secondary" sx={{ py: 2 }}>
                     {list.data?.length ? 'No institution matches.' : 'No institution yet. Onboard the first one.'}
                   </Typography></TableCell></TableRow>
                 )}
@@ -452,6 +456,7 @@ export function InstitutionDetailPage() {
         </Grid>
       </Grid>
 
+      <ReadinessCard id={d.id} />
       <MenusCard id={d.id} />
 
       {dialog === 'edit' && <EditDialog d={d} onClose={() => setDialog(null)} onDone={done} />}

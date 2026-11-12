@@ -186,6 +186,43 @@ class PlatformConsoleIT {
     }
 
     @Test
+    void theGoLiveCheckSaysWhatIsMissingAndWhereToPutItRight() throws Exception {
+        String code = "G" + suffix.toUpperCase();
+        TestData.Institution inst = data.institution(code, BigDecimal.ZERO);
+        long id = inst.tenant().getId();
+        String path = "/api/platform/institutions/" + id + "/readiness";
+        JsonNode r = body(call(get(path), platform, null, null).andExpect(status().isOk()));
+        assertThat(r.get("checks").findValuesAsString("key")).contains("admin", "roles", "year", "intakes", "programmes", "curricula", "fees", "payments",
+                "sms", "sender", "nactvet", "students", "brand", "principal", "contract", "domains");
+        assertThat(r.get("verdict").asString()).isEqualTo("NOT_READY");
+        java.util.function.Function<JsonNode, java.util.Map<String, String>> byKey = rep -> {
+            java.util.Map<String, String> m = new java.util.HashMap<>();
+            rep.get("checks").forEach(c -> m.put(c.get("key").asString(), c.get("status").asString()));
+            return m;
+        };
+        // a new college: no NACTVET link, no SMS, no web address yet; its administrator has not turned on two-step sign-in
+        assertThat(byKey.apply(r)).containsEntry("nactvet", "MISSING").containsEntry("sms", "MISSING").containsEntry("domains", "MISSING")
+                .containsEntry("admin", "WARNING").containsEntry("intakes", "OK");
+        JsonNode nactvet = java.util.stream.StreamSupport.stream(r.get("checks").spliterator(), false).filter(c -> c.get("key").asString().equals("nactvet")).findFirst().orElseThrow();
+        assertThat(nactvet.get("fix").asString()).contains("Programmes from NACTVET");
+        assertThat(r.get("missing").asInt() + r.get("warnings").asInt() + r.get("ok").asInt()).isEqualTo(r.get("checks").size());
+
+        // put right: the link to NACTVET, and a web address
+        data.staff(inst.tenant(), "admin", Role.INSTITUTION_ADMIN);
+        jdbc.update("insert into tenant_domains (tenant_id, host) values (?, ?)", id, code.toLowerCase() + ".cims.test");
+        jdbc.update("insert into nactvet_institutions (nactvet_key, nactvet_id, code, name, tenant_id) values (?, ?, ?, 'This college', ?)",
+                "K-" + code, "N-" + code, "REG/" + code, id);
+        java.util.Map<String, String> after = byKey.apply(body(call(get(path), platform, null, null)));
+        assertThat(after).containsEntry("nactvet", "WARNING")      // linked; the NACTVET user account still to give
+                .containsEntry("domains", "OK");
+
+        JsonNode all = body(call(get("/api/platform/readiness"), platform, null, null).andExpect(status().isOk()));
+        assertThat(all.findValuesAsString("code")).contains(code);
+        AdmissionScenario sc = new AdmissionScenario(mvc, json, code, inst);
+        call(get(path), sc.staffToken("admin"), code, null).andExpect(status().is4xxClientError());
+    }
+
+    @Test
     void platformAndInstitutionSignInsAreKeptApart() throws Exception {
         String code = "Q" + suffix.toUpperCase();
         TestData.Institution inst = data.institution(code, BigDecimal.ZERO);
