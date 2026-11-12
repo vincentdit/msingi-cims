@@ -135,10 +135,16 @@ class RegistrarIT {
         s.call(post("/api/registry/status-changes/" + id + "/decision"), registrar, "{\"approve\":true}").andExpect(status().isForbidden());
         s.call(post("/api/registry/status-changes/" + id + "/decision"), chair, "{\"approve\":false}").andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
         long before = sms("STUDENT_STATUS_CHANGED");
+        TenantContext.runAs(inst.info(), () -> tx.executeWithoutResult(st ->
+                jdbc.update("update students set nactvet_reg_no = 'NS0001/0009/2027' where id = ?", studentA)));
         s.call(post("/api/registry/status-changes/" + id + "/decision"), chair, "{\"approve\":true,\"note\":\"Approved per DC minutes\"}")
                 .andExpect(jsonPath("$.state").value("APPLIED")).andExpect(jsonPath("$.currentStatus").value("SUSPENDED"));
         assertThat(studentStatus(studentA)).isEqualTo("SUSPENDED");
         assertThat(sms("STUDENT_STATUS_CHANGED")).isEqualTo(before + 1);
+        // NACTVET is to hear of it: suspended is NACTVET's status 8 (b82)
+        Integer queued = TenantContext.callAs(inst.info(), () -> tx.execute(st -> jdbc.queryForObject(
+                "select nactvet_status::int from nactvet_student_updates where student_id = ? and kind = 'STATUS' and state = 'PENDING'", Integer.class, studentA)));
+        assertThat(queued).isEqualTo(8);
         s.call(post("/api/registry/status-changes/" + id + "/cancel"), registrar, "{}").andExpect(jsonPath("$.code").value("INVALID_STATE"));
 
         // history is visible to those who follow the student; the audit trail has the change

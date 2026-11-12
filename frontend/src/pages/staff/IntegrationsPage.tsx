@@ -11,6 +11,7 @@ import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
 import { useGepg } from '../../components/HowToPay';
+import NactvetUpdatesCard from './NactvetUpdatesCard';
 
 const staff = { realm: 'staff' as const };
 
@@ -32,7 +33,7 @@ interface MuseLine { account: string; gfsCode?: string; description: string; deb
 interface MusePreview { from: string; to: string; voteCode?: string; lines: MuseLine[]; total: number; problems: string[] }
 interface MusePosting { id: number; batchRef: string; from: string; to: string; total: number; lines: number; status: string; museRef?: string; message?: string; postedByName: string; postedAt: string }
 interface Fetch { id: number; year: number; selections: number; importBatchId?: number; batchNo?: string; summary: string; doneByName: string; doneAt: string }
-interface RegBatch { id: number; academicYear: string; batchRef: string; status: string; students: number; registered: number; queried: number; submittedByName: string; submittedAt: string; checkedAt?: string }
+interface RegBatch { id: number; academicYear: string; batchRef: string; status: string; students: number; registered: number; queried: number; submittedByName: string; submittedAt: string; checkedAt?: string; leftOut?: string[]; answer?: string }
 interface RegOverview { academicYear: string; waiting: number; withoutVerification: number; batches: RegBatch[] }
 interface RegItem { studentId: number; registrationNo: string; name: string; programmeCode: string; status: string; reason?: string }
 
@@ -356,7 +357,8 @@ function NactvetTab() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['nactvet-registration'], queryFn: () => api<RegOverview>('/api/nactvet-registration', staff) });
   const done = () => qc.invalidateQueries({ queryKey: ['nactvet-registration'] });
-  const submit = useMutation({ mutationFn: () => api<RegBatch>('/api/nactvet-registration', { ...staff, method: 'POST' }), onSuccess: done });
+  const [sentNow, setSentNow] = useState<RegBatch | null>(null);
+  const submit = useMutation({ mutationFn: () => api<RegBatch>('/api/nactvet-registration', { ...staff, method: 'POST' }), onSuccess: (b) => { setSentNow(b); done(); } });
   const refresh = useMutation({ mutationFn: (id: number) => api<RegBatch>(`/api/nactvet-registration/${id}/refresh`, { ...staff, method: 'POST' }), onSuccess: done });
   const [open, setOpen] = useState<RegBatch | null>(null);
   const items = useQuery({ queryKey: ['nactvet-registration', open?.id], enabled: !!open, queryFn: () => api<RegItem[]>(`/api/nactvet-registration/${open!.id}/items`, staff) });
@@ -370,15 +372,25 @@ function NactvetTab() {
           <Grid size={{ xs: 12, md: 6 }}>
             <Typography variant="overline" color="text.secondary">{o.academicYear}</Typography>
             <Typography variant="h5">{o.waiting} new student{o.waiting === 1 ? '' : 's'} to register with NACTVET</Typography>
-            {o.withoutVerification > 0 && <Typography color="warning.main">{o.withoutVerification} without a NACTVET verification number: NACTVET will query them.</Typography>}
+            {o.withoutVerification > 0 && <Typography color="warning.main">{o.withoutVerification} without a NACTVET verification number: they are left out until they have one.</Typography>}
           </Grid>
           <Grid size={{ xs: 12, md: 6 }}>
             <Button variant="contained" disabled={o.waiting === 0 || submit.isPending} onClick={() => submit.mutate()}>Send to NACTVET</Button>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Active students who entered this year and are not yet registered (or were queried and corrected).</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+              Active students who entered this year and are not yet registered. Each counts as registered once their NACTVET registration number is
+              known: get the numbers on Students › NACTVET numbers, then Check now.
+            </Typography>
           </Grid>
         </Grid>
+        {sentNow && (
+          <Alert severity={sentNow.leftOut?.length ? 'warning' : 'success'} sx={{ mt: 2 }} onClose={() => setSentNow(null)}>
+            {sentNow.students} sent to NACTVET{sentNow.answer ? ` (NACTVET: ${sentNow.answer})` : ''}.
+            {sentNow.leftOut?.map((l) => <Box key={l} component="span" sx={{ display: 'block' }}>Left out: {l}</Box>)}
+          </Alert>
+        )}
         <ErrorAlert error={submit.error ?? refresh.error} />
       </CardContent></Card>
+      <NactvetUpdatesCard />
       <Card>
         <CardContent sx={{ pb: 0 }}><Typography variant="subtitle2">Batches sent</Typography></CardContent>
         {o.batches.length === 0 ? <Typography color="text.secondary" sx={{ p: 2 }}>Nothing sent yet.</Typography> : (

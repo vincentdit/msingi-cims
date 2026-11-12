@@ -13,6 +13,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tz.co.msingi.cims.finance.domain.Invoice;
 import tz.co.msingi.cims.finance.service.BillingService;
 import tz.co.msingi.cims.finance.web.GepgCallbackController;
+import tz.co.msingi.cims.integration.nactvet.NactvetStudentClient;
+import tz.co.msingi.cims.integration.nactvet.SimulatedNactvetStudentClient;
+import tz.co.msingi.cims.registry.nactvet.NactvetStudentService;
 import tz.co.msingi.cims.integration.tamisemi.SimulatedTamisemiClient;
 import tz.co.msingi.cims.integration.tamisemi.TamisemiClient;
 import tz.co.msingi.cims.platform.security.Role;
@@ -59,6 +62,8 @@ class GovernmentExchangesIT {
     @Autowired TransactionTemplate tx;
     @Autowired BillingService billing;
     @Autowired TamisemiClient tamisemi;
+    @Autowired NactvetStudentClient nactvetStudents;
+    @Autowired NactvetStudentService nactvetStudentService;
 
     TestData.Institution inst;
     AdmissionScenario s;
@@ -168,30 +173,154 @@ class GovernmentExchangesIT {
     }
 
     @Test
-    void nactvetStudentRegistrationQueriesThoseWithoutVerification() throws Exception {
+    void nactvetStudentRegistrationLeavesOutThoseWithoutVerification() throws Exception {
         List<Long> ids = students();
+        SimulatedNactvetStudentClient sim = AopTestUtils.getTargetObject(nactvetStudents);
+        sim.clear();
         db(() -> jdbc.update("update students set nactvet_verification_no = null where id = ?", ids.get(1)));
         JsonNode o = s.body(s.call(get("/api/nactvet-registration"), registrar, null).andExpect(status().isOk()));
         assertThat(o.get("waiting").asInt()).isEqualTo(2);
         assertThat(o.get("withoutVerification").asInt()).isEqualTo(1);
 
-        JsonNode b = s.body(s.call(post("/api/nactvet-registration"), registrar, null).andExpect(status().isOk()));
-        assertThat(b.get("status").asString()).isEqualTo("COMPLETED");
-        assertThat(b.get("registered").asInt()).isEqualTo(1);
-        assertThat(b.get("queried").asInt()).isEqualTo(1);
-        JsonNode items = s.body(s.call(get("/api/nactvet-registration/" + b.get("id").asLong() + "/items"), registrar, null));
-        assertThat(items.findValuesAsString("reason")).contains("No NACTVET admission verification number");
+        // NACTVET wants the college's user account and each programme's NACTVET id
+        s.call(post("/api/nactvet-registration"), registrar, null).andExpect(jsonPath("$.code").value("NACTVET_USER_ACCOUNT_REQUIRED"));
+        s.call(put("/api/nactvet-students/user-account"), registrar, "{\"userAccount\":\"college.registrar\"}").andExpect(status().isOk());
+        s.call(get("/api/nactvet-students/user-account"), registrar, null).andExpect(jsonPath("$.userAccount").value("college.registrar"));
+        db(() -> jdbc.update("update programmes set nactvet_programme_id = 'PRG-0001' where id = ?", inst.programmeId()));
 
-        // the queried student is corrected and sent again on their own
+        JsonNode b = s.body(s.call(post("/api/nactvet-registration"), registrar, null).andExpect(status().isOk()));
+        assertThat(b.get("students").asInt()).isEqualTo(1);
+        assertThat(b.get("status").asString()).isEqualTo("SUBMITTED");
+        assertThat(b.get("batchRef").asString()).startsWith("REGISTERSTUDENT");
+        assertThat(b.get("leftOut").get(0).asString()).contains("no NACTVET admission verification number");
+        assertThat(sim.received).hasSize(1);
+        assertThat(sim.received.get(0).toString()).contains("PRG-0001").contains("college.registrar");
+
+        // registered once NACTVET's registration number is known
+        s.call(put("/api/registry/students/" + ids.get(0) + "/nactvet-number"), registrar, "{\"nactvetRegNo\":\"NS0001/0001/2026\"}").andExpect(status().isOk());
+        JsonNode r = s.body(s.call(post("/api/nactvet-registration/" + b.get("id").asLong() + "/refresh"), registrar, null).andExpect(status().isOk()));
+        assertThat(r.get("status").asString()).isEqualTo("COMPLETED");
+        assertThat(r.get("registered").asInt()).isEqualTo(1);
+
+        // NACTVET refusing the request leaves the student waiting
         db(() -> jdbc.update("update students set nactvet_verification_no = 'NV/2027/999999' where id = ?", ids.get(1)));
+        sim.answerNext(new NactvetStudentClient.Answer(400, "Invalid programme"));
+        s.call(post("/api/nactvet-registration"), registrar, null).andExpect(jsonPath("$.code").value("NACTVET_REFUSED"));
         JsonNode again = s.body(s.call(post("/api/nactvet-registration"), registrar, null).andExpect(status().isOk()));
         assertThat(again.get("students").asInt()).isEqualTo(1);
-        assertThat(again.get("registered").asInt()).isEqualTo(1);
+        assertThat(again.get("leftOut")).isEmpty();
         s.call(post("/api/nactvet-registration"), registrar, null).andExpect(jsonPath("$.code").value("NOTHING_TO_SEND"));
-        List<String> statuses = db(() -> jdbc.queryForList("select nactvet_reg_status from students", String.class));
-        assertThat(statuses).containsOnly("REGISTERED");
-        // NACTVET's own registration number is kept with each registered student (b75)
-        assertThat(db(() -> jdbc.queryForList("select nactvet_reg_no from students", String.class))).allSatisfy(n -> assertThat(n).startsWith("NV"));
+    }
+
+    @Test
+    void statusChangesAndNextLevelsAreQueuedAndSentToNactvet() throws Exception {
+        List<Long> ids = students();
+        SimulatedNactvetStudentClient sim = AopTestUtils.getTargetObject(nactvetStudents);
+        sim.clear();
+        db(() -> {
+            jdbc.update("update students set nactvet_reg_no = 'NS0001/0001/2026' where id = ?", ids.get(0));
+            // only a student known to NACTVET is reported
+            nactvetStudentService.statusChanged(ids.get(1), tz.co.msingi.cims.registry.Student.Status.SUSPENDED);
+            nactvetStudentService.statusChanged(ids.get(0), tz.co.msingi.cims.registry.Student.Status.POSTPONED);
+            nactvetStudentService.statusChanged(ids.get(0), tz.co.msingi.cims.registry.Student.Status.SUSPENDED);   // replaces the postponement
+            return null;
+        });
+        JsonNode o = s.body(s.call(get("/api/nactvet-students/updates"), registrar, null).andExpect(status().isOk()));
+        assertThat(o.get("pending").asInt()).isEqualTo(1);
+        assertThat(o.at("/updates/0/nactvetStatus").asInt()).isEqualTo(8);
+
+        // sending needs the user account
+        s.call(post("/api/nactvet-students/updates/send"), registrar, null).andExpect(jsonPath("$.code").value("NACTVET_USER_ACCOUNT_REQUIRED"));
+        s.call(put("/api/nactvet-students/user-account"), registrar, "{\"userAccount\":\"college.registrar\"}").andExpect(status().isOk());
+        JsonNode sent = s.body(s.call(post("/api/nactvet-students/updates/send"), registrar, null).andExpect(status().isOk()));
+        assertThat(sent.get("sent").asInt()).isEqualTo(1);
+        assertThat(sim.received.toString()).contains("NS0001/0001/2026").contains("status=8");
+        o = s.body(s.call(get("/api/nactvet-students/updates?state=SENT"), registrar, null));
+        assertThat(o.at("/updates/0/state").asString()).isEqualTo("SENT");
+        assertThat(o.at("/updates/0/answer").asString()).contains("Success");
+
+        // a refusal is kept and can be cancelled
+        db(() -> { nactvetStudentService.statusChanged(ids.get(0), tz.co.msingi.cims.registry.Student.Status.ACTIVE); return null; });
+        sim.answerNext(new NactvetStudentClient.Answer(404, "Student not found"));
+        sent = s.body(s.call(post("/api/nactvet-students/updates/send"), registrar, null).andExpect(status().isOk()));
+        assertThat(sent.get("failed").asInt()).isEqualTo(1);
+        assertThat(sent.get("problems").get(0).asString()).contains("Student not found");
+        o = s.body(s.call(get("/api/nactvet-students/updates"), registrar, null));
+        assertThat(o.get("failed").asInt()).isEqualTo(1);
+        long failed = o.at("/updates/0/id").asLong();
+        s.call(post("/api/nactvet-students/updates/" + failed + "/cancel"), registrar, null).andExpect(status().isOk());
+        assertThat(s.body(s.call(get("/api/nactvet-students/updates"), registrar, null)).get("failed").asInt()).isZero();
+        s.call(get("/api/nactvet-students/updates"), bursar, null).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void gpasAreComparedWithNactvetInTheBackground() throws Exception {
+        List<Long> ids = students();
+        data.staff(inst.tenant(), "exams", Role.EXAMINATIONS_OFFICER);
+        String exams = s.staffToken("exams");
+        long yearId = s.body(s.call(get("/api/admission/windows/" + inst.windowId()), officer, null)).get("academicYearId").asLong();
+        s.call(post("/api/nactvet-students/gpa-checks"), exams, "{\"academicYearId\":" + yearId + "}").andExpect(jsonPath("$.code").value("NOTHING_TO_CHECK"));
+        s.call(post("/api/exams/regulations"), exams, json.writeValueAsString(tz.co.msingi.cims.exams.RegulationDefaults.ntaCertificate(yearId)))
+                .andExpect(status().isCreated());
+        db(() -> {
+            long sem = jdbc.queryForObject("""
+                    insert into semesters (tenant_id, academic_year_id, semester_no, name, start_date, end_date, registration_opens, registration_closes)
+                    values (cims_current_tenant(), ?, 1, 'Semester 1', date '2027-09-27', date '2028-02-10', date '2027-09-20', date '2027-10-10') returning id""",
+                    Long.class, yearId);
+            long reg = jdbc.queryForObject("select id from regulation_sets order by id desc limit 1", Long.class);
+            long sheet = jdbc.queryForObject("""
+                    insert into result_sheets (tenant_id, semester_id, programme_id, year_of_study, regulation_set_id) values (cims_current_tenant(), ?, ?, 1, ?)
+                    returning id""", Long.class, sem, inst.programmeId(), reg);
+            String[] regNos = {"NS0001/0001/2027", "NS0001/0002/2027"};
+            String[] gpas = {"3.80", "2.40"};
+            for (int i = 0; i < 2; i++) {
+                jdbc.update("update students set nactvet_reg_no = ? where id = ?", regNos[i], ids.get(i));
+                jdbc.update("""
+                        insert into semester_results (tenant_id, result_sheet_id, student_id, credits_registered, credits_passed, credits_graded, points_total,
+                          proposed_decision, decision, gpa) values (cims_current_tenant(), ?, ?, 60, 60, 60, 200, 'PASS', 'PASS', ?::numeric)""",
+                        sheet, ids.get(i), gpas[i]);
+            }
+            return null;
+        });
+        SimulatedNactvetStudentClient sim = AopTestUtils.getTargetObject(nactvetStudents);
+        sim.clear();
+        String nactvetYear = db(() -> jdbc.queryForObject("select code from academic_years where id = ?", String.class, yearId));
+        sim.gpa("NS0001/0001/2027", nactvetYearOf(nactvetYear), "3.8", null, "3.8");     // the same
+        // the second student is not at NACTVET
+        JsonNode c = s.body(s.call(post("/api/nactvet-students/gpa-checks"), exams, "{\"academicYearId\":" + yearId + "}").andExpect(status().isOk()));
+        assertThat(c.get("students").asInt()).isEqualTo(2);
+        for (int i = 0; i < 100 && "RUNNING".equals(c.get("status").asString()); i++) {
+            Thread.sleep(100);
+            c = s.body(s.call(get("/api/nactvet-students/gpa-checks/latest"), exams, null));
+        }
+        assertThat(c.get("status").asString()).isEqualTo("DONE");
+        assertThat(c.get("same").asInt()).isEqualTo(1);
+        assertThat(c.get("missing").asInt()).isEqualTo(1);
+        JsonNode lines = s.body(s.call(get("/api/nactvet-students/gpa-checks/" + c.get("id").asLong() + "/lines"), exams, null));
+        assertThat(lines).hasSize(1);
+        assertThat(lines.get(0).get("nactvetRegNo").asString()).isEqualTo("NS0001/0002/2027");
+        assertThat(lines.get(0).get("outcome").asString()).isEqualTo("MISSING");
+
+        // a different GPA is listed with both
+        sim.gpa("NS0001/0002/2027", nactvetYearOf(nactvetYear), "2.9", null, "2.9");
+        c = s.body(s.call(post("/api/nactvet-students/gpa-checks"), registrar, "{\"academicYearId\":" + yearId + "}").andExpect(status().isOk()));
+        for (int i = 0; i < 100 && "RUNNING".equals(c.get("status").asString()); i++) {
+            Thread.sleep(100);
+            c = s.body(s.call(get("/api/nactvet-students/gpa-checks/latest"), exams, null));
+        }
+        assertThat(c.get("different").asInt()).isEqualTo(1);
+        lines = s.body(s.call(get("/api/nactvet-students/gpa-checks/" + c.get("id").asLong() + "/lines"), exams, null));
+        assertThat(lines.get(0).get("outcome").asString()).isEqualTo("DIFFERENT");
+        assertThat(lines.get(0).get("cimsSem1").decimalValue()).isEqualByComparingTo("2.40");
+        assertThat(lines.get(0).get("nactvetSem1").asString()).isEqualTo("2.9");
+        s.call(post("/api/nactvet-students/gpa-checks"), bursar, "{\"academicYearId\":" + yearId + "}").andExpect(status().isForbidden());
+    }
+
+    /** NACTVET's form of an academic year code ("2027/2028"). */
+    static String nactvetYearOf(String code) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(20\\d\\d)").matcher(code);
+        int start = m.find() ? Integer.parseInt(m.group(1)) : LocalDate.now().getYear();
+        return code.matches("20\\d\\d/20\\d\\d") ? code : start + "/" + (start + 1);
     }
 
     @Test

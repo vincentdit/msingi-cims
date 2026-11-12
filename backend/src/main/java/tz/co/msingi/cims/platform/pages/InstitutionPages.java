@@ -34,7 +34,7 @@ public final class InstitutionPages {
             p("healthInsurance", "Registry", "Health insurance", false, "/api/health-covers", "/api/nhif-setup", "/api/student/health-cover"),
             p("graduations", "Registry", "Graduation", false, "/api/graduations"),
             p("alumni", "Registry", "Alumni", false, "/api/alumni", "/api/tracer-surveys", "/api/student/alumni"),
-            p("nactvetReturns", "Registry", "NACTVET returns", false, "/api/nactvet-returns", "/api/nactvet-registration"),
+            p("nactvetReturns", "Registry", "NACTVET returns", false, "/api/nactvet-returns", "/api/nactvet-registration", "/api/nactvet-students"),
             p("verifications", "Registry", "Document checks", false, "/api/document-verifications"),
             p("myTeaching", "Teaching", "My teaching", false, "/api/teaching/mine"),
             p("timetable", "Teaching", "Timetable", false, "/api/timetable/semesters", "/api/timetable/slots", "/api/timetable/venues"),

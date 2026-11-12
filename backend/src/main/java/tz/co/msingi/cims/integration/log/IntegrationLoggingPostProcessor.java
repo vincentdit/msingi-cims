@@ -45,6 +45,8 @@ public class IntegrationLoggingPostProcessor implements BeanPostProcessor {
             return wrap(bean, tz.co.msingi.cims.integration.nactvet.NactvetMarksClient.class, ExternalSystem.NACTVET_MARKS);
         if (tz.co.msingi.cims.integration.nactvet.NactvetEnrolmentClient.class.isAssignableFrom(type))
             return wrap(bean, tz.co.msingi.cims.integration.nactvet.NactvetEnrolmentClient.class, ExternalSystem.NACTVET_ENROLMENT);
+        if (tz.co.msingi.cims.integration.nactvet.NactvetStudentClient.class.isAssignableFrom(type))
+            return wrap(bean, tz.co.msingi.cims.integration.nactvet.NactvetStudentClient.class, ExternalSystem.NACTVET_STUDENTS);
         if (GepgGateway.class.isAssignableFrom(type)) return wrap(bean, GepgGateway.class, ExternalSystem.GEPG);
         if (tz.co.msingi.cims.integration.nactvet.NactvetSubmissionClient.class.isAssignableFrom(type))
             return wrap(bean, tz.co.msingi.cims.integration.nactvet.NactvetSubmissionClient.class, ExternalSystem.NACTVET_SUBMISSION);
@@ -106,6 +108,9 @@ public class IntegrationLoggingPostProcessor implements BeanPostProcessor {
         if (result instanceof Boolean b) return b ? "Confirmed" : "Not confirmed";
         if (result instanceof tz.co.msingi.cims.integration.nactvet.NactvetCurriculumClient.Semester r)
             return r.modules().size() + " modules" + (r.curriculumCode() == null ? "" : " · " + r.curriculumCode());
+        if (result instanceof tz.co.msingi.cims.integration.nactvet.NactvetStudentClient.Answer r) return r.code() + " · " + r.message();
+        if (result instanceof tz.co.msingi.cims.integration.nactvet.NactvetStudentClient.Gpa r)
+            return r.found() ? "GPA " + r.semesterOneGpa() + " / " + r.semesterTwoGpa() : String.valueOf(r.message());
         if (result instanceof tz.co.msingi.cims.integration.nactvet.NactvetEnrolmentClient.Page r)
             return "page " + r.pageNumber() + " of " + r.totalPages() + " · " + r.students().size() + " students";
         if (result instanceof tz.co.msingi.cims.integration.nactvet.NactvetMarksClient.Answer r)
@@ -127,6 +132,7 @@ public class IntegrationLoggingPostProcessor implements BeanPostProcessor {
                 case NACTVET_AWARDS -> args.length >= 2 ? args[0] + " " + args[1] : null;
                 case NACTVET_CATALOGUE -> "institutions and programmes";
                 case NACTVET_CURRICULUM -> args.length >= 5 ? args[2] + " " + args[3] + " " + args[4] + " · " + args[1] : null;
+                case NACTVET_STUDENTS -> args.length >= 1 && args[0] instanceof String s0 ? s0 : null;
                 case NACTVET_ENROLMENT -> args.length >= 5 ? args[1] + " " + args[2] + " · page " + args[3] : null;
                 case NACTVET_MARKS -> args.length >= 5 ? args[2] + " · " + args[3] + " " + args[4] + " · " + args[1] : null;
                 case NACTVET -> switch (op) {

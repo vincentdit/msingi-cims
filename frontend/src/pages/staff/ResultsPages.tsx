@@ -20,6 +20,7 @@ import {
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles, useSemesterChoice } from './MarksPages';
 import { StaffLink } from '../../components/StaffLink';
+import NactvetGpaDialog from './NactvetGpaDialog';
 
 const staff = { realm: 'staff' as const };
 export const DECISION_LABEL: Record<Decision, string> = {
@@ -49,10 +50,12 @@ export function ResultSheetsPage() {
     onSuccess: (s) => { qc.invalidateQueries({ queryKey: ['staff', 'sheets'] }); navigate(`/staff/results/${s.id}`); },
   });
   const officer = can(['INSTITUTION_ADMIN', 'EXAMINATIONS_OFFICER']);
+  const [gpaOpen, setGpaOpen] = useState(false);
   return (
     <Container maxWidth="lg" disableGutters>
       <PageTitle title="Results" subtitle="Class result sheets: computed by the Examinations Officer, reviewed by the Academic Committee, confirmed by the Governing Board, then published."
-        action={<Stack direction="row" spacing={1} alignItems="center"><Button component={StaffLink} to="/staff/results-trends" sx={{ whiteSpace: 'nowrap' }}>Across years</Button>{picker}</Stack>} />
+        action={<Stack direction="row" spacing={1} alignItems="center">{can(['INSTITUTION_ADMIN', 'EXAMINATIONS_OFFICER', 'REGISTRAR']) && <Button onClick={() => setGpaOpen(true)} sx={{ whiteSpace: 'nowrap' }}>Check GPAs with NACTVET</Button>}<Button component={StaffLink} to="/staff/results-trends" sx={{ whiteSpace: 'nowrap' }}>Across years</Button>{picker}</Stack>} />
+      <NactvetGpaDialog open={gpaOpen} onClose={() => setGpaOpen(false)} />
       <ErrorAlert error={semesters.error ?? list.error ?? compute.error} />
       {semesterId && <ResitSessionCard semesterId={semesterId} canEdit={officer} />}
       {list.isLoading && <Loading />}

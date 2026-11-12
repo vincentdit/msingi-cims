@@ -70,6 +70,7 @@ public class GraduationService {
     private static final Set<Student.Status> CURRENT = EnumSet.of(Student.Status.ACTIVE, Student.Status.COMPLETED);
 
     private final GraduationRepository graduations;
+    private final tz.co.msingi.cims.registry.nactvet.NactvetStudentService nactvetStudents;
     private final tz.co.msingi.cims.platform.branding.PrincipalService principal;
     private final GraduandRepository graduands;
     private final ClearanceRepository clearances;
@@ -227,6 +228,7 @@ public class GraduationService {
         for (Graduand gr : list) {
             Student s = ss.get(gr.getStudentId());
             s.setStatus(Student.Status.GRADUATED);
+            nactvetStudents.statusChanged(s.getId(), Student.Status.GRADUATED);
             messaging.event("GRADUATION_APPROVED", s.getPhone(), Map.of("award", gr.getAwardName(), "graduation", g.getName(),
                     "date", g.getCeremonyDate() == null ? "to be announced" : g.getCeremonyDate().format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH))));
         }

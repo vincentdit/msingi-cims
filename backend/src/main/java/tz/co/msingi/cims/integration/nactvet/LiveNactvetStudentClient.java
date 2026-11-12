@@ -1,0 +1,207 @@
+package tz.co.msingi.cims.integration.nactvet;
+
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tz.co.msingi.cims.integration.http.ReachableIpRequestFactory;
+
+import java.net.URI;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * NACTVET's student services in the requests NOAS sends: registerstudent and updatebiodata take arrays (each element carries the
+ * authorization), changestatus, nextlevel and resultdetails take one JSON object with authorization and api_code. Uses the NACTE
+ * credentials of the awards service. Active when {@code cims.nactvet.students.mode=live}.
+ */
+@Slf4j
+@Component
+@ConditionalOnProperty(prefix = "cims.nactvet.students", name = "mode", havingValue = "live")
+public class LiveNactvetStudentClient implements NactvetStudentClient {
+
+    private final RestClient http;
+    private final ObjectMapper json = new ObjectMapper();
+    private final String registerPath, biodataPath, statusPath, nextLevelPath, resultsPath, authorization, apiCode;
+
+    public LiveNactvetStudentClient(@Value("${cims.nactvet.awards.base-url:https://www.nacte.go.tz}") String baseUrl,
+                                    @Value("${cims.nactvet.students.register-path}") String registerPath,
+                                    @Value("${cims.nactvet.students.biodata-path}") String biodataPath,
+                                    @Value("${cims.nactvet.students.status-path}") String statusPath,
+                                    @Value("${cims.nactvet.students.next-level-path}") String nextLevelPath,
+                                    @Value("${cims.nactvet.students.results-path}") String resultsPath,
+                                    @Value("${cims.nactvet.awards.authorization:}") String authorization,
+                                    @Value("${cims.nactvet.awards.api-code:}") String apiCode,
+                                    @Value("${cims.nactvet.awards.prefer-ip:}") String preferIp) {
+        if (authorization == null || authorization.isBlank() || apiCode == null || apiCode.isBlank()) {
+            throw new IllegalStateException("cims.nactvet.students.mode=live needs NACTE_AUTHORIZATION and NACTE_API_CODE");
+        }
+        String host;
+        try {
+            host = new URI(baseUrl).getHost();
+        } catch (Exception e) {
+            host = "www.nacte.go.tz";
+        }
+        ReachableIpRequestFactory factory = new ReachableIpRequestFactory(host, preferIp == null || preferIp.isBlank() ? null : preferIp);
+        factory.setConnectTimeout(Duration.ofSeconds(10));
+        factory.setReadTimeout(Duration.ofSeconds(60));
+        this.http = tz.co.msingi.cims.common.web.Json2Http.builder().baseUrl(baseUrl).requestFactory(factory).build();
+        this.registerPath = registerPath;
+        this.biodataPath = biodataPath;
+        this.statusPath = statusPath;
+        this.nextLevelPath = nextLevelPath;
+        this.resultsPath = resultsPath;
+        this.authorization = authorization;
+        this.apiCode = apiCode;
+        log.info("NACTVET student services: live at {}", baseUrl);
+    }
+
+    @Override
+    public Answer register(String userAccount, List<Registration> students) {
+        List<Map<String, Object>> body = new ArrayList<>();
+        for (Registration r : students) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("authorization", authorization);
+            m.put("student_verification_id", r.verificationId());
+            m.put("upload_user", userAccount);
+            m.put("programme_id", r.programmeId());
+            m.put("intake", r.intake());
+            m.put("year", r.year());
+            body.add(m);
+        }
+        return answer(post(registerPath, body, "registration"));
+    }
+
+    @Override
+    public Answer updateBiodata(List<BiodataBatch> batches) {
+        List<Map<String, Object>> body = new ArrayList<>();
+        for (BiodataBatch b : batches) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("authorization", authorization);
+            m.put("programme_id", b.programmeId());
+            m.put("application_year", b.applicationYear());
+            m.put("intake", b.intake());
+            List<Map<String, Object>> students = new ArrayList<>();
+            for (Particulars p : b.students()) {
+                Map<String, Object> s = new LinkedHashMap<>();
+                s.put("student_verification_id", p.verificationId());
+                s.put("DOB", p.dateOfBirth());
+                s.put("Impairment", p.impairment());
+                s.put("Gender", p.gender());
+                s.put("email_address", p.email());
+                s.put("mobile_number", p.mobile());
+                s.put("next_kin_region", p.nextOfKinRegion());
+                s.put("Nationality", p.nationality());
+                s.put("next_of_kin_name", p.nextOfKinName());
+                s.put("next_kin_address", p.nextOfKinAddress());
+                s.put("next_kin_email", p.nextOfKinEmail());
+                s.put("next_kin_phone", p.nextOfKinPhone());
+                s.put("next_kin_relationship", p.nextOfKinRelationship());
+                students.add(Map.of("particulars", s));
+            }
+            m.put("students", students);
+            body.add(m);
+        }
+        return answer(post(biodataPath, body, "biodata update"));
+    }
+
+    @Override
+    public Answer changeStatus(String registrationNumber, int status, String userAccount) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("authorization", authorization);
+        m.put("api_code", apiCode);
+        m.put("registration_number", registrationNumber);
+        m.put("enrollment_status", status);
+        m.put("user_account", userAccount);
+        return answer(post(statusPath, m, "status change"));
+    }
+
+    @Override
+    public Answer nextLevel(String registrationNumber, String userAccount) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("authorization", authorization);
+        m.put("registration_number", registrationNumber);
+        m.put("api_code", apiCode);
+        m.put("user_account", userAccount);
+        return answer(post(nextLevelPath, m, "next level"));
+    }
+
+    @Override
+    public Gpa resultDetails(String registrationNumber, String academicYear) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("authorization", authorization);
+        m.put("api_code", apiCode);
+        m.put("registration_number", registrationNumber);
+        m.put("academic_year", academicYear);
+        return gpa(post(resultsPath, m, "result details"), registrationNumber);
+    }
+
+    private JsonNode post(String path, Object body, String what) {
+        RuntimeException last = null;
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            try {
+                String raw = http.post().uri(path).contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON).body(body)
+                        .retrieve().body(String.class);
+                if (raw == null || raw.isBlank()) throw new NactvetUnavailableException("NACTVET gave an empty answer to the " + what, null);
+                return json.readTree(raw);
+            } catch (RestClientResponseException e) {
+                // NACTVET answers refusals with a JSON body too: read its code and message
+                try {
+                    JsonNode n = json.readTree(e.getResponseBodyAsString());
+                    if (n != null && n.isObject()) return n;
+                } catch (RuntimeException ignored) {
+                    // not JSON
+                }
+                throw new NactvetUnavailableException("NACTVET refused the " + what + " (HTTP " + e.getStatusCode().value() + ")", e);
+            } catch (NactvetUnavailableException e) {
+                throw e;
+            } catch (RuntimeException e) {
+                last = e;
+                log.warn("NACTVET {} attempt {}/2 failed: {}", what, attempt, e.getMessage());
+            }
+        }
+        throw new NactvetUnavailableException("NACTVET did not answer the " + what + " (" + (last == null ? "no answer" : last.getMessage()) + ")", last);
+    }
+
+    static Answer answer(JsonNode n) {
+        int code = n.get("code") == null ? (n.get("status") == null ? 200 : n.get("status").asInt(200)) : n.get("code").asInt(200);
+        String message = text(n, "message", "description", "remarks", "msg");
+        if (code == 401 || code == 403) {
+            throw new NactvetUnavailableException("NACTVET refused the request (" + (message == null ? code : message)
+                    + "). Check NACTE_AUTHORIZATION and NACTE_API_CODE.", null);
+        }
+        return new Answer(code, message == null ? (code == 200 ? "Accepted" : "Code " + code) : message);
+    }
+
+    static Gpa gpa(JsonNode n, String regNo) {
+        Answer a = answer(n);
+        JsonNode p = n.get("params");
+        if (p != null && p.isArray()) p = p.isEmpty() ? null : p.get(0);
+        if (!a.ok() || p == null || !p.isObject()) {
+            return new Gpa(regNo, null, null, null, null, null, null, null, null, false, a.message());
+        }
+        return new Gpa(orElse(text(p, "registration_number"), regNo), text(p, "level"), text(p, "semester_one_gpa"), text(p, "semester_one_class"),
+                text(p, "semester_two_gpa"), text(p, "semester_two_class"), text(p, "overall_gpa"), text(p, "overall_class"),
+                text(p, "student_status"), true, a.message());
+    }
+
+    private static String orElse(String a, String b) {
+        return a == null ? b : a;
+    }
+
+    private static String text(JsonNode node, String... names) {
+        for (String name : names) {
+            JsonNode v = node.get(name);
+            if (v != null && !v.isNull() && !v.isContainer() && !v.asString().isBlank()) return v.asString().trim();
+        }
+        return null;
+    }
+}

@@ -172,6 +172,15 @@ cims:
       # students' NACTVET registration numbers. Live whenever the awards service is live, with the same NACTE credentials.
       mode: ${CIMS_NACTVET_ENROLMENT_MODE:${cims.nactvet.awards.mode}}
       path: /nacteapi/index.php/api-out-service/enrollement-by-institution
+    students:
+      # NACTVET's student services as NOAS uses them: registering verified students, particulars, status changes, the next NTA level
+      # and GPAs. Live whenever the awards service is live, with the same NACTE credentials.
+      mode: ${CIMS_NACTVET_STUDENTS_MODE:${cims.nactvet.awards.mode}}
+      register-path: /nacteapi/index.php/api/registerstudent
+      biodata-path: /nacteapi/index.php/api/updatebiodata
+      status-path: /nacteapi/index.php/api-out-service/changestatus
+      next-level-path: /nacteapi/index.php/api-out-service/nextlevel
+      results-path: /nacteapi/index.php/api-out-service/resultdetails
     submission:
       # Student registration (FR-REG-07) and results (FR-EXM-11) by API: simulated (in CIMS) or live (nactvet-mock answers them).
       # The paths are placeholders until NACTVET publishes these services; the file exports remain available either way.

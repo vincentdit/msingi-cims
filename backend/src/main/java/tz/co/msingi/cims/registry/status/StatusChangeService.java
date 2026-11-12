@@ -51,6 +51,7 @@ public class StatusChangeService {
     private static final int MAX_BACKDATE_DAYS = 90;
 
     private final StatusChangeRepository changes;
+    private final tz.co.msingi.cims.registry.nactvet.NactvetStudentService nactvetStudents;
     private final StudentRepository students;
     private final TenantRepository tenants;
     private final DataScope scope;
@@ -205,6 +206,7 @@ public class StatusChangeService {
             return false;
         }
         s.setStatus(c.getToStatus());
+        nactvetStudents.statusChanged(s.getId(), c.getToStatus());      // NACTVET hears of it when the Registrar sends updates
         c.setState(StatusChange.State.APPLIED);
         c.setAppliedAt(OffsetDateTime.now());
         Map<String, Object> d = details(c);
