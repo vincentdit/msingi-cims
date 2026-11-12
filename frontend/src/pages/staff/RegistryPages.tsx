@@ -30,6 +30,7 @@ import { StudentTransferCard } from './TransferPages';
 import { StaffLink } from '../../components/StaffLink';
 import { useGepg } from '../../components/HowToPay';
 import NactvetNumbersDialog from './NactvetNumbersDialog';
+import PortalAccessDialog, { PortalAccessCard } from './PortalAccessDialog';
 
 import FamilyLinksCard from './FamilyLinksCard';
 const staff = { realm: 'staff' as const };
@@ -221,6 +222,7 @@ export function StudentsPage() {
   const [numbering, setNumbering] = useState(false);
   const [cards, setCards] = useState(false);
   const [nactvetNumbers, setNactvetNumbers] = useState(false);
+  const [portalAccess, setPortalAccess] = useState(false);
   const [dlError, setDlError] = useState<unknown>(null);
   const canRegister = useCanRegister();
   useEffect(() => { const t = setTimeout(() => { setSearch(q); setPage(0); }, 300); return () => clearTimeout(t); }, [q]);
@@ -242,6 +244,7 @@ export function StudentsPage() {
           {seesRequests && <ChangeRequestsButton canDecide={canRegister} />}
           {canRegister && <Button variant="outlined" startIcon={<BadgeIcon />} onClick={() => setCards(true)}>ID cards</Button>}
           {canNactvet && <Button variant="outlined" onClick={() => setNactvetNumbers(true)}>NACTVET numbers</Button>}
+          {canNactvet && <Button variant="outlined" onClick={() => setPortalAccess(true)}>Portal sign-in</Button>}
           <Button variant="outlined" startIcon={<NumbersIcon />} onClick={() => setNumbering(true)}>Numbering</Button>
           <Button variant="outlined" startIcon={<DownloadIcon />} disabled={!programmeId}
             onClick={() => download(`/api/registry/programmes/${programmeId}/class-list`, 'staff', `class-list-${programmeName}.csv`).catch(setDlError)}>
@@ -313,6 +316,7 @@ export function StudentsPage() {
         )}
       </Card>
       {nactvetNumbers && <NactvetNumbersDialog onClose={() => setNactvetNumbers(false)} />}
+      {portalAccess && <PortalAccessDialog onClose={() => setPortalAccess(false)} />}
       <NumberingDialog open={numbering} onClose={() => setNumbering(false)} canEdit={canRegister} />
       {canRegister && <IdCardBatchDialog open={cards} onClose={() => setCards(false)} programmes={programmes.data ?? []} />}
     </Container>
@@ -447,6 +451,7 @@ export function StudentDetailPage() {
             <Field label="Year of study" value={String(s.yearOfStudy)} />
           </Section>
           <NactvetNumberCard studentId={s.id} detail={d} canEdit={canEditNin} />
+          {canEditNin && <PortalAccessCard studentId={s.id} />}
           <Section title="Admission">
             <Field label="Application" value={d.applicationRef} />
             <Field label="NACTVET verification" value={d.nactvetVerificationNo} />

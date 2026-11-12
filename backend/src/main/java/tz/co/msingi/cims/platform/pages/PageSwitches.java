@@ -31,7 +31,7 @@ public class PageSwitches {
     private final Map<Long, Kept> kept = new ConcurrentHashMap<>();
 
     /** A part that is off: why, and who turned it off. */
-    public record Off(String page, String label, String reason, String reasonText, String note, String turnedOffBy, OffsetDateTime turnedOffAt) {
+    public record Off(String page, String label, String reason, String reasonText, String note, String turnedOffBy, OffsetDateTime turnedOffAt, String planCode) {
     }
 
     private record Kept(Map<String, Off> off, long at) {
@@ -42,11 +42,11 @@ public class PageSwitches {
         Kept k = kept.get(tenantId);
         if (k != null && System.currentTimeMillis() - k.at() < KEEP_MILLIS) return k.off();
         Map<String, Off> off = new java.util.LinkedHashMap<>();
-        read.executeWithoutResult(x -> jdbc.query("select page, reason, note, turned_off_by, turned_off_at from institution_pages_off order by page", rs -> {
+        read.executeWithoutResult(x -> jdbc.query("select page, reason, note, turned_off_by, turned_off_at, plan_code from institution_pages_off order by page", rs -> {
             InstitutionPages.Page p = InstitutionPages.BY_KEY.get(rs.getString(1));
             if (p == null || p.alwaysOn()) return;
             off.put(p.key(), new Off(p.key(), p.label(), rs.getString(2), InstitutionPages.REASONS.get(rs.getString(2)), rs.getString(3),
-                    rs.getString(4), rs.getTimestamp(5).toInstant().atOffset(ZoneOffset.UTC)));
+                    rs.getString(4), rs.getTimestamp(5).toInstant().atOffset(ZoneOffset.UTC), rs.getString(6)));
         }));
         kept.put(tenantId, new Kept(Map.copyOf(off), System.currentTimeMillis()));
         return off;
@@ -68,7 +68,30 @@ public class PageSwitches {
             jdbc.update("""
                     insert into institution_pages_off (tenant_id, page, reason, note, turned_off_by) values (cims_current_tenant(), ?, ?, ?, ?)
                     on conflict (tenant_id, page) do update set reason = excluded.reason, note = excluded.note, turned_off_by = excluded.turned_off_by,
-                      turned_off_at = now()""", page, reason, n, by);
+                      turned_off_at = now(), plan_code = null""", page, reason, n, by);
+        }
+        kept.remove(tenantId);
+    }
+
+    /**
+     * Applies a subscription's menu plan (inside the institution's tenant context): parts outside it are turned off as not subscribed,
+     * parts in it that the plan had turned off come back on. Parts Msingi turned off by hand stay as they are. A null code (no plan)
+     * turns every part a plan had turned off back on; included null means every part.
+     */
+    public void applyPlan(Long tenantId, String code, String name, java.util.Set<String> included, String by) {
+        for (InstitutionPages.Page p : InstitutionPages.ALL) {
+            if (p.alwaysOn()) continue;
+            boolean in = code == null || included == null || included.contains(p.key());
+            if (in) {
+                jdbc.update("delete from institution_pages_off where page = ? and plan_code is not null", p.key());
+            } else {
+                jdbc.update("""
+                        insert into institution_pages_off (tenant_id, page, reason, note, turned_off_by, plan_code)
+                        values (cims_current_tenant(), ?, 'NOT_SUBSCRIBED', ?, ?, ?)
+                        on conflict (tenant_id, page) do update set note = excluded.note, turned_off_by = excluded.turned_off_by, plan_code = excluded.plan_code,
+                          turned_off_at = case when institution_pages_off.plan_code = excluded.plan_code then institution_pages_off.turned_off_at else now() end
+                        where institution_pages_off.plan_code is not null""", p.key(), "Not in the " + name + " plan", by, code);
+            }
         }
         kept.remove(tenantId);
     }

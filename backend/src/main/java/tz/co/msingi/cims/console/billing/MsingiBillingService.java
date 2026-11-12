@@ -180,17 +180,24 @@ public class MsingiBillingService {
             if (b != null && b.signum() < 0) throw new BusinessRuleException("NEGATIVE_FEE", "Fees cannot be negative.");
         }
         Contract current = active(tenantId);
+        if (in.menuPlanId() != null) {
+            Boolean ok = jdbc.queryForObject("select active from menu_plans where id = ?", Boolean.class, in.menuPlanId());
+            if (ok == null) throw new BusinessRuleException("UNKNOWN_PLAN", "Choose one of Msingi's menu plans.");
+            if (!ok && (current == null || !in.menuPlanId().equals(current.menuPlanId()))) {
+                throw new BusinessRuleException("PLAN_NOT_OFFERED", "This menu plan is no longer offered: choose another.");
+            }
+        }
         Object[] values = {trim(in.reference()), Date.valueOf(in.startDate()), in.endDate() == null ? null : Date.valueOf(in.endDate()),
                 money(in.setupFee()), money(in.annualFee()), money(in.studentFee()), money(in.applicationFee()), pct, cycle, vat, terms,
                 !Boolean.FALSE.equals(in.autoIssue()), Boolean.TRUE.equals(in.autoSuspend()), suspendAfter, trim(in.billingContactName()),
-                trim(in.billingEmail()), trim(in.billingPhone()), trim(in.notes())};
+                trim(in.billingEmail()), trim(in.billingPhone()), trim(in.notes()), in.menuPlanId()};
         Long id;
         if (current == null) {
             id = jdbc.queryForObject("""
                     insert into billing_contracts (reference, start_date, end_date, setup_fee, annual_fee, student_fee, application_fee,
                       application_percent, usage_cycle, vat_percent, payment_terms_days, auto_issue, auto_suspend, suspend_after_days,
-                      billing_contact_name, billing_email, billing_phone, notes, tenant_id, created_by_name)
-                    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id""", Long.class,
+                      billing_contact_name, billing_email, billing_phone, notes, menu_plan_id, tenant_id, created_by_name)
+                    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id""", Long.class,
                     append(values, tenantId, CurrentUser.platformName()));
             platformAudit.record("BILLING_CONTRACT_CREATED", tenantId, "BillingContract", id, Map.of("institution", t.getCode(), "starts", in.startDate().toString()));
         } else {
@@ -206,7 +213,7 @@ public class MsingiBillingService {
                     update billing_contracts set reference = ?, start_date = ?, end_date = ?, setup_fee = ?, annual_fee = ?, student_fee = ?,
                       application_fee = ?, application_percent = ?, usage_cycle = ?, vat_percent = ?, payment_terms_days = ?, auto_issue = ?,
                       auto_suspend = ?, suspend_after_days = ?, billing_contact_name = ?, billing_email = ?, billing_phone = ?, notes = ?,
-                      updated_at = now(), version = version + 1 where id = ?""", append(values, id));
+                      menu_plan_id = ?, updated_at = now(), version = version + 1 where id = ?""", append(values, id));
             platformAudit.record("BILLING_CONTRACT_CHANGED", tenantId, "BillingContract", id, Map.of("institution", t.getCode()));
         }
         return contract(id);
@@ -1095,7 +1102,7 @@ public class MsingiBillingService {
         Settings payTo = new Settings(s.companyName(), s.tin(), s.vrn(), s.address(), s.phone(), s.email(), s.website(), s.channels(), s.invoiceNote(), null, null, s.customLogo());
         Contract mine = c == null ? null : new Contract(c.id(), c.tenantId(), c.reference(), c.status(), c.startDate(), c.endDate(), c.currency(), c.setupFee(),
                 c.annualFee(), c.studentFee(), c.applicationFee(), c.applicationPercent(), c.usageCycle(), c.vatPercent(), c.paymentTermsDays(), false, false,
-                c.suspendAfterDays(), c.billingContactName(), c.billingEmail(), c.billingPhone(), null, c.setupBilled(), c.licenceBilledUntil(), c.usageBilledUntil(), null, null);
+                c.suspendAfterDays(), c.billingContactName(), c.billingEmail(), c.billingPhone(), null, c.setupBilled(), c.licenceBilledUntil(), c.usageBilledUntil(), null, null, c.menuPlanId(), c.menuPlanName());
         return new Account(mine, balance, overdue, credit(tenantId), inv, payments(tenantId, null), payTo, allowSimulation);
     }
 
@@ -1308,14 +1315,15 @@ public class MsingiBillingService {
     private static final String CONTRACT = """
             select id, tenant_id, reference, status, start_date, end_date, currency, setup_fee, annual_fee, student_fee, application_fee,
                    application_percent, usage_cycle, vat_percent, payment_terms_days, auto_issue, auto_suspend, suspend_after_days, billing_contact_name,
-                   billing_email, billing_phone, notes, setup_billed, licence_billed_until, usage_billed_until, created_by_name, created_at
+                   billing_email, billing_phone, notes, setup_billed, licence_billed_until, usage_billed_until, created_by_name, created_at,
+                   menu_plan_id, (select m.name from menu_plans m where m.id = menu_plan_id)
             from billing_contracts""";
 
     private static final RowMapper<Contract> CONTRACT_ROW = (rs, i) -> new Contract(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4),
             rs.getObject(5, LocalDate.class), rs.getObject(6, LocalDate.class), rs.getString(7), rs.getBigDecimal(8), rs.getBigDecimal(9), rs.getBigDecimal(10),
             rs.getBigDecimal(11), rs.getBigDecimal(12), rs.getString(13), rs.getBigDecimal(14), rs.getInt(15), rs.getBoolean(16), rs.getBoolean(17), rs.getInt(18),
             rs.getString(19), rs.getString(20), rs.getString(21), rs.getString(22), rs.getBoolean(23), rs.getObject(24, LocalDate.class),
-            rs.getObject(25, LocalDate.class), rs.getString(26), rs.getObject(27, OffsetDateTime.class));
+            rs.getObject(25, LocalDate.class), rs.getString(26), rs.getObject(27, OffsetDateTime.class), rs.getObject(28, Long.class), rs.getString(29));
 
     static final String INVOICE = """
             select i.id, i.tenant_id, tn.code, tn.name, i.invoice_no, i.kind, i.period_from, i.period_to, i.status, i.currency, i.total, i.paid_amount,

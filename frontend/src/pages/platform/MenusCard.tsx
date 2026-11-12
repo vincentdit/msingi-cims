@@ -9,9 +9,9 @@ import { platform } from './shared';
 
 interface PageState {
   key: string; group: string; label: string; alwaysOn: boolean; on: boolean; reason?: string; reasonText?: string; note?: string; turnedOffBy?: string;
-  turnedOffAt?: string;
+  turnedOffAt?: string; byPlan: boolean;
 }
-interface Pages { pages: PageState[]; reasons: { code: string; text: string }[] }
+interface Pages { pages: PageState[]; reasons: { code: string; text: string }[]; plan?: { id: number; code: string; name: string } | null }
 
 /**
  * The parts of CIMS (staff menu items) for one institution, each switched on or off with a reason (FR-ADM-S10). A part that is off
@@ -50,6 +50,14 @@ export default function MenusCard({ id }: { id: number }) {
           matching parts of the student portal too). Nothing is deleted; turning it on again brings it back as it was. Dashboard, Users &amp;
           roles, Security, Institution, Msingi subscription and Ask for help are always on.
         </Typography>
+        {q.data && (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            {q.data.plan
+              ? <>Menu plan on the contract: <b>{q.data.plan.name}</b>. Parts outside it are off as not subscribed; change the plan on the contract
+                (Billing) or the plan itself (Billing › Menu plans).</>
+              : 'No menu plan on the contract: only the switches below decide.'}
+          </Alert>
+        )}
         {q.isLoading && <Loading />}
         <ErrorAlert error={q.error ?? (turningOff ? null : m.error)} />
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
@@ -73,7 +81,7 @@ export default function MenusCard({ id }: { id: number }) {
                   </Stack>
                   {!p.on && (
                     <Typography variant="caption" color="warning.main" component="div">
-                      {p.reasonText}{p.note ? ` · ${p.note}` : ''} · {p.turnedOffBy} {p.turnedOffAt ? formatDateTime(p.turnedOffAt) : ''}
+                      {p.byPlan ? `${p.note ?? 'Not in the plan'}` : <>{p.reasonText}{p.note ? ` · ${p.note}` : ''} · {p.turnedOffBy} {p.turnedOffAt ? formatDateTime(p.turnedOffAt) : ''}</>}
                     </Typography>
                   )}
                 </Box>

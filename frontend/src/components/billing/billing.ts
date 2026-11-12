@@ -10,7 +10,7 @@ export interface Contract {
   setupFee: number; annualFee: number; studentFee: number; applicationFee: number; applicationPercent: number; usageCycle: Cycle;
   vatPercent: number; paymentTermsDays: number; autoIssue: boolean; autoSuspend: boolean; suspendAfterDays: number;
   billingContactName?: string; billingEmail?: string; billingPhone?: string; notes?: string; setupBilled: boolean;
-  licenceBilledUntil?: string; usageBilledUntil?: string; createdByName?: string; createdAt?: string;
+  licenceBilledUntil?: string; usageBilledUntil?: string; createdByName?: string; createdAt?: string; menuPlanId?: number; menuPlanName?: string;
 }
 export type Cycle = 'MONTHLY' | 'QUARTERLY' | 'SEMI_ANNUAL' | 'ANNUAL';
 export type InvoiceStatus = 'DRAFT' | 'ISSUED' | 'PARTLY_PAID' | 'PAID' | 'CANCELLED';

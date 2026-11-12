@@ -217,6 +217,10 @@ public final class MessageTemplates {
                         + "Sign in to the student portal with your registration number and your password.",
                 "Karibu {institution}! Namba yako ya usajili ni {registrationNo}. Leta vyeti vyako halisi utakaporipoti. "
                         + "Ingia kwenye tovuti ya mwanafunzi kwa namba yako ya usajili na nenosiri lako.", s);
+        add("STUDENT_PORTAL_LINK", "Student portal: set your password", "Registry sends students a personal link to the student portal", "Registry",
+                List.of("institution", "registrationNo", "link"), Set.of("link"),
+                "{institution}: your student portal is ready. Set your password here (valid 30 days): {link} Then sign in with your registration number {registrationNo}.",
+                "{institution}: tovuti yako ya mwanafunzi iko tayari. Weka nenosiri lako hapa (kwa siku 30): {link} Kisha ingia kwa namba yako ya usajili {registrationNo}.", s);
         add("REGISTRATION_COMPLETE", "Registration complete", "Registry approves first registration", "Registry",
                 List.of("institution", "registrationNo"), Set.of(),
                 "Your registration at {institution} is complete. Registration number: {registrationNo}. Welcome!",

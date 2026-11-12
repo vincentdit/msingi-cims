@@ -22,6 +22,7 @@ public class PlatformBillingController {
 
     private final MsingiBillingService service;
     private final MsingiBillingJob job;
+    private final tz.co.msingi.cims.platform.pages.MenuPlanService menuPlans;
     private final MsingiCollectionService collection;
     private final MsingiStatementService statements;
     private final MsingiServicesService services;
@@ -164,7 +165,9 @@ public class PlatformBillingController {
 
     @PutMapping("/contracts/{tenantId}")
     public Contract saveContract(@PathVariable Long tenantId, @RequestBody ContractInput in) {
-        return service.saveContract(tenantId, in);
+        Contract c = service.saveContract(tenantId, in);
+        menuPlans.applyFor(tenantId);   // the contract's menu plan turns parts of CIMS on and off (b83)
+        return c;
     }
 
     @PostMapping("/contracts/{tenantId}/end")

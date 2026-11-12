@@ -94,6 +94,12 @@ class ImportApplier {
             if (r.get("phone") != null || r.get("email") != null) {
                 jdbc.update("update students set phone = coalesce(?, phone), email = coalesce(?, email), updated_at = now() where id = ?",
                         r.get("phone"), r.get("email"), id);
+                // the portal account gets the phone too (to reset a forgotten password), unless another account has it
+                if (r.get("phone") != null) {
+                    jdbc.update("""
+                            update user_accounts u set phone = ? from students s where s.id = ? and u.id = s.user_id and u.phone is null
+                              and not exists (select 1 from user_accounts o where o.phone = ?)""", r.get("phone"), id, r.get("phone"));
+                }
             }
             if (r.get("nactvetRegNo") != null) nactvet++;
             if (extras(id, r)) indexNumbers++;

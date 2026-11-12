@@ -32,6 +32,7 @@ import java.util.Map;
 public class PageSwitchController {
 
     private final PageSwitches switches;
+    private final MenuPlanService plans;
     private final TenantRepository tenants;
     private final TenantWork work;
     private final PlatformAuditService platformAudit;
@@ -39,13 +40,14 @@ public class PageSwitchController {
 
     /** A part of CIMS as the console shows it: on, or off with the reason. */
     public record PageState(String key, String group, String label, boolean alwaysOn, boolean on, String reason, String reasonText, String note,
-                            String turnedOffBy, java.time.OffsetDateTime turnedOffAt) {
+                            String turnedOffBy, java.time.OffsetDateTime turnedOffAt, boolean byPlan) {
     }
 
     public record Reason(String code, String text) {
     }
 
-    public record Pages(List<PageState> pages, List<Reason> reasons) {
+    /** The parts, the reasons a part can be off, and the menu plan of the institution's subscription (null without one). */
+    public record Pages(List<PageState> pages, List<Reason> reasons, MenuPlanService.PlanRef plan) {
     }
 
     public record SwitchRequest(boolean on, String reason, String note) {
@@ -60,11 +62,11 @@ public class PageSwitchController {
         List<PageState> pages = InstitutionPages.ALL.stream().map(p -> {
             PageSwitches.Off o = off.get(p.key());
             return new PageState(p.key(), p.group(), p.label(), p.alwaysOn(), o == null, o == null ? null : o.reason(), o == null ? null : o.reasonText(),
-                    o == null ? null : o.note(), o == null ? null : o.turnedOffBy(), o == null ? null : o.turnedOffAt());
+                    o == null ? null : o.note(), o == null ? null : o.turnedOffBy(), o == null ? null : o.turnedOffAt(), o != null && o.planCode() != null);
         }).toList();
         List<Reason> reasons = List.of("NOT_SUBSCRIBED", "NOT_PAID", "NOT_READY", "NOT_USED", "COLLEGE_ASKED", "OTHER").stream()
                 .map(c -> new Reason(c, InstitutionPages.REASONS.get(c))).toList();
-        return new Pages(pages, reasons);
+        return new Pages(pages, reasons, plans.planOf(id));
     }
 
     @Operation(summary = "Turn a part of CIMS on or off for the institution (off needs a reason)")

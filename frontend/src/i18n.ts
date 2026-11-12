@@ -149,6 +149,11 @@ const en = {
     simulateFirst: 'Simulate paying the first instalment (development)', receipts: 'Payments', receipt: 'Receipt',
     preparing: 'Your fees invoice will appear here once the fee structure for your programme is approved.',
   },
+  welcome: {
+    title: 'Your student portal', hello: 'Welcome, {{name}}!',
+    intro: 'Choose your password for the student portal. You will then sign in with your registration number {{regNo}} and this password.',
+    save: 'Set my password', done: 'Your password is set. Sign in with your registration number {{regNo}} and your new password.',
+  },
   student: {
     portal: 'Student portal', signInTitle: 'Student sign-in', signInHint: 'Use your registration number (or mobile number) and the password you created when you applied.',
     login: 'Registration number or mobile number', notStudentYet: 'Still an applicant?', toAdmission: 'Go to the admission portal',
@@ -681,6 +686,11 @@ const sw: typeof en = {
     paidInFull: 'Umelipa yote. Asante!', credit: 'Salio la ziada kwenye akaunti yako: {{amount}}', simulateAll: 'Iga kulipa yote (majaribio)',
     simulateFirst: 'Iga kulipa awamu ya kwanza (majaribio)', receipts: 'Malipo', receipt: 'Stakabadhi',
     preparing: 'Ankara ya ada zako itaonekana hapa muundo wa ada wa programu yako utakapoidhinishwa.',
+  },
+  welcome: {
+    title: 'Tovuti yako ya mwanafunzi', hello: 'Karibu, {{name}}!',
+    intro: 'Chagua nenosiri lako la tovuti ya mwanafunzi. Kisha utaingia kwa namba yako ya usajili {{regNo}} na nenosiri hili.',
+    save: 'Weka nenosiri langu', done: 'Nenosiri lako limewekwa. Ingia kwa namba yako ya usajili {{regNo}} na nenosiri lako jipya.',
   },
   student: {
     portal: 'Tovuti ya mwanafunzi', signInTitle: 'Kuingia kwa mwanafunzi', signInHint: 'Tumia namba yako ya usajili (au namba ya simu) na nenosiri ulilotengeneza ulipoomba.',

@@ -12,6 +12,7 @@ import {
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import MenuPlansTab, { useMenuPlans } from './MenuPlansTab';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, download, formatDateTime, privateImageUrl, uploadForm } from '../../api/client';
@@ -43,6 +44,7 @@ export function BillingPage() {
         <Tab value="settings" label="Invoice details" />
         <Tab value="sms" label="SMS bundles" />
         <Tab value="services" label="Services" />
+        <Tab value="plans" label="Menu plans" />
       </Tabs>
       {tab === 'overview' && <OverviewTab />}
       {tab === 'invoices' && <InvoicesTab />}
@@ -50,6 +52,7 @@ export function BillingPage() {
       {tab === 'settings' && <><SettingsTab /><PayMethodsCard /></>}
       {tab === 'sms' && <SmsBundlesTab />}
       {tab === 'services' && <ServicesTab />}
+      {tab === 'plans' && <MenuPlansTab />}
     </>
   );
 }
@@ -739,6 +742,7 @@ const overdue = (a: Aging) => a.days1to30 + a.days31to60 + a.days61to90 + a.over
 export function feeChips(c: Contract) {
   const out: string[] = [];
   if (c.setupFee > 0) out.push(`Set-up TZS ${tzs(c.setupFee)}`);
+  if (c.menuPlanName) out.push(`Menu plan ${c.menuPlanName}`);
   if (c.annualFee > 0) out.push(`Licence TZS ${tzs(c.annualFee)} a year`);
   if (c.studentFee > 0) out.push(`TZS ${tzs(c.studentFee)} per student a year`);
   if (c.applicationFee > 0) out.push(`TZS ${tzs(c.applicationFee)} per paid application`);
@@ -750,6 +754,7 @@ export function feeChips(c: Contract) {
 function ContractDialog({ tenantId, name, contract, onClose, onDone }: {
   tenantId: number; name: string; contract?: Contract; onClose: () => void; onDone: () => void;
 }) {
+  const qc = useQueryClient();
   const [f, setF] = useState(() => ({
     reference: contract?.reference ?? '', startDate: contract?.startDate ?? today(), endDate: contract?.endDate ?? '',
     setupFee: String(contract?.setupFee ?? 0), annualFee: String(contract?.annualFee ?? 0), studentFee: String(contract?.studentFee ?? 0),
@@ -757,14 +762,16 @@ function ContractDialog({ tenantId, name, contract, onClose, onDone }: {
     usageCycle: (contract?.usageCycle ?? 'QUARTERLY') as Cycle, vatPercent: String(contract?.vatPercent ?? 18), paymentTermsDays: String(contract?.paymentTermsDays ?? 30),
     autoIssue: contract?.autoIssue ?? true, autoSuspend: contract?.autoSuspend ?? false, suspendAfterDays: String(contract?.suspendAfterDays ?? 60),
     billingContactName: contract?.billingContactName ?? '', billingEmail: contract?.billingEmail ?? '', billingPhone: contract?.billingPhone ?? '', notes: contract?.notes ?? '',
+    menuPlanId: contract?.menuPlanId ? String(contract.menuPlanId) : '',
   }));
+  const plans = useMenuPlans();
   const [ending, setEnding] = useState(false);
   const save = useMutation({
     mutationFn: () => api<Contract>(`/api/platform/billing/contracts/${tenantId}`, { ...platform, method: 'PUT', body: {
       ...f, endDate: f.endDate || null, setupFee: Number(f.setupFee), annualFee: Number(f.annualFee), studentFee: Number(f.studentFee),
       applicationFee: Number(f.applicationFee), applicationPercent: Number(f.applicationPercent), vatPercent: Number(f.vatPercent),
-      paymentTermsDays: Number(f.paymentTermsDays), suspendAfterDays: Number(f.suspendAfterDays) } }),
-    onSuccess: onDone,
+      paymentTermsDays: Number(f.paymentTermsDays), suspendAfterDays: Number(f.suspendAfterDays), menuPlanId: f.menuPlanId ? Number(f.menuPlanId) : null } }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['platform', 'institution-pages'] }); qc.invalidateQueries({ queryKey: ['platform', 'menu-plans'] }); onDone(); },
   });
   const end = useMutation({ mutationFn: () => api<Contract>(`/api/platform/billing/contracts/${tenantId}/end`, { ...platform, method: 'POST', body: { endDate: today() } }), onSuccess: onDone });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -782,6 +789,15 @@ function ContractDialog({ tenantId, name, contract, onClose, onDone }: {
           <Grid size={{ xs: 6, md: 4 }}><TextField label="Starts" type="date" required value={f.startDate} onChange={set('startDate')} fullWidth InputLabelProps={{ shrink: true }} disabled={billed}
             helperText={billed ? tr('Fixed: invoices have been prepared') : tr('Licence years and usage cycles count from this date')} /></Grid>
           <Grid size={{ xs: 6, md: 4 }}><TextField label="Ends (optional)" type="date" value={f.endDate} onChange={set('endDate')} fullWidth InputLabelProps={{ shrink: true }} /></Grid>
+          <Grid size={12}>
+            <TextField select label="Menu plan" value={f.menuPlanId} onChange={set('menuPlanId')} fullWidth
+              helperText={f.menuPlanId ? 'Parts of CIMS outside the plan are turned off for the college when you save' : 'No plan: the Menus card alone decides which parts are on'}>
+              <MenuItem value="">No plan</MenuItem>
+              {(plans.data?.plans ?? []).filter((p) => p.active || String(p.id) === f.menuPlanId).map((p) => (
+                <MenuItem key={p.id} value={String(p.id)}>{p.name}{p.description ? ` — ${p.description}` : ''}</MenuItem>
+              ))}
+            </TextField>
+          </Grid>
           <Grid size={12}><Typography variant="subtitle2">What the institution pays</Typography></Grid>
           <Grid size={{ xs: 12, sm: 6, md: 4 }}>{money('setupFee', 'Set-up fee (once)', 'Installation, data migration, training')}</Grid>
           <Grid size={{ xs: 12, sm: 6, md: 4 }}>{money('annualFee', 'Annual licence', 'Invoiced at the start of each contract year')}</Grid>

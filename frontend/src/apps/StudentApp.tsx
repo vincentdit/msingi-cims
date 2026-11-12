@@ -8,6 +8,7 @@ import { StudentFees, StudentHome, StudentLoginPage, StudentNotices, StudentProf
 import SemesterRegistrationPage from '../pages/student/SemesterRegistrationPage';
 import StudentResultsPage from '../pages/student/StudentResultsPage';
 import CheckInPage from '../pages/student/CheckInPage';
+import StudentWelcomePage from '../pages/student/StudentWelcomePage';
 import StudentTimetablePage from '../pages/student/StudentTimetablePage';
 
 import { StudentLibraryPage, StudentModulePage, StudentModulesPage } from '../pages/student/StudentStudyPages';
@@ -16,6 +17,7 @@ export default function StudentApp() {
   return (
     <Routes>
       <Route path="login" element={<StudentLoginPage />} />
+      <Route path="welcome/:token" element={<StudentWelcomePage />} />
       <Route element={<RequireAuth realm="student"><StudentLayout /></RequireAuth>}>
         <Route index element={<StudentHome />} />
         <Route path="register" element={<SemesterRegistrationPage />} />

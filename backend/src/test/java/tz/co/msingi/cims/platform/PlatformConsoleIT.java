@@ -131,6 +131,61 @@ class PlatformConsoleIT {
     }
 
     @Test
+    void aContractsMenuPlanTurnsThePartsOutsideItOff() throws Exception {
+        String code = "P" + suffix.toUpperCase();
+        TestData.Institution inst = data.institution(code, BigDecimal.ZERO);
+        data.staff(inst.tenant(), "warden", Role.HOSTEL_WARDEN);
+        String warden = new AdmissionScenario(mvc, json, code, inst).staffToken("warden");
+        long id = inst.tenant().getId();
+        String pages = "/api/platform/institutions/" + id + "/pages";
+
+        JsonNode plans = body(call(get("/api/platform/menu-plans"), platform, null, null).andExpect(status().isOk()));
+        assertThat(plans.get("plans").findValuesAsString("code")).contains("BASIC", "STANDARD", "FULL");
+        assertThat(plans.get("pages").size()).isEqualTo(59);
+        long basic = 0, full = 0;
+        for (JsonNode p : plans.get("plans")) {
+            if (p.get("code").asString().equals("BASIC")) basic = p.get("id").asLong();
+            if (p.get("code").asString().equals("FULL")) full = p.get("id").asLong();
+        }
+
+        // Msingi turns the library off by hand; then the contract gets the Basic plan (no hostels, no HR)
+        call(put(pages + "/library"), platform, null, "{\"on\":false,\"reason\":\"COLLEGE_ASKED\"}").andExpect(status().isOk());
+        call(put("/api/platform/billing/contracts/" + id), platform, null, "{\"startDate\":\"2026-01-01\",\"menuPlanId\":" + basic + "}")
+                .andExpect(jsonPath("$.menuPlanName").value("Basic"));
+        JsonNode state = body(call(get(pages), platform, null, null));
+        assertThat(state.at("/plan/code").asString()).isEqualTo("BASIC");
+        call(get("/api/hostel/hostels"), warden, code, null).andExpect(jsonPath("$.code").value("PAGE_TURNED_OFF"));
+        call(get("/api/auth/pages-off"), warden, code, null).andExpect(jsonPath("$[?(@.page == 'hostels')].note").value("Not in the Basic plan"))
+                .andExpect(jsonPath("$[?(@.page == 'hr')].reason").value("NOT_SUBSCRIBED"));
+
+        // the Full plan brings them back; the library stays off, as Msingi turned it off by hand
+        call(put("/api/platform/billing/contracts/" + id), platform, null, "{\"startDate\":\"2026-01-01\",\"menuPlanId\":" + full + "}").andExpect(status().isOk());
+        call(get("/api/hostel/hostels"), warden, code, null).andExpect(status().isOk());
+        call(get("/api/auth/pages-off"), warden, code, null).andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].page").value("library"));
+
+        // a plan of Msingi's own: changing its parts changes the menus of the colleges on it at once
+        String mine = "T" + suffix.toUpperCase();
+        JsonNode made = body(call(post("/api/platform/menu-plans"), platform, null,
+                "{\"code\":\"" + mine + "\",\"name\":\"Trial\",\"pages\":[\"students\",\"hostels\",\"users\"]}").andExpect(status().isOk()));
+        assertThat(made.get("pages").size()).isEqualTo(2);   // users is always on, so not kept
+        call(post("/api/platform/menu-plans"), platform, null, "{\"code\":\"" + mine + "\",\"name\":\"Again\",\"pages\":[\"students\"]}")
+                .andExpect(jsonPath("$.code").value("CODE_TAKEN"));
+        call(post("/api/platform/menu-plans"), platform, null, "{\"code\":\"X" + mine + "\",\"name\":\"Odd\",\"pages\":[\"nonsense\"]}")
+                .andExpect(jsonPath("$.code").value("UNKNOWN_PAGE"));
+        long trial = made.get("id").asLong();
+        call(put("/api/platform/billing/contracts/" + id), platform, null, "{\"startDate\":\"2026-01-01\",\"menuPlanId\":" + trial + "}").andExpect(status().isOk());
+        call(get("/api/hostel/hostels"), warden, code, null).andExpect(status().isOk());
+        call(put("/api/platform/menu-plans/" + trial), platform, null, "{\"code\":\"" + mine + "\",\"name\":\"Trial\",\"pages\":[\"students\"]}")
+                .andExpect(jsonPath("$.institutions").value(1));
+        call(get("/api/hostel/hostels"), warden, code, null).andExpect(jsonPath("$.code").value("PAGE_TURNED_OFF"));
+
+        // no plan: every part a plan turned off comes back
+        call(put("/api/platform/billing/contracts/" + id), platform, null, "{\"startDate\":\"2026-01-01\"}").andExpect(status().isOk());
+        call(get("/api/auth/pages-off"), warden, code, null).andExpect(jsonPath("$.length()").value(1));
+        call(get("/api/platform/menu-plans"), warden, code, null).andExpect(status().is4xxClientError());
+    }
+
+    @Test
     void platformAndInstitutionSignInsAreKeptApart() throws Exception {
         String code = "Q" + suffix.toUpperCase();
         TestData.Institution inst = data.institution(code, BigDecimal.ZERO);

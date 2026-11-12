@@ -23,14 +23,15 @@ public final class BillingModels {
     public record ContractInput(String reference, LocalDate startDate, LocalDate endDate, BigDecimal setupFee, BigDecimal annualFee,
                                 BigDecimal studentFee, BigDecimal applicationFee, BigDecimal applicationPercent, String usageCycle,
                                 BigDecimal vatPercent, Integer paymentTermsDays, Boolean autoIssue, Boolean autoSuspend, Integer suspendAfterDays,
-                                String billingContactName, String billingEmail, String billingPhone, String notes) {
+                                String billingContactName, String billingEmail, String billingPhone, String notes, Long menuPlanId) {
     }
 
     public record Contract(Long id, Long tenantId, String reference, String status, LocalDate startDate, LocalDate endDate, String currency,
                            BigDecimal setupFee, BigDecimal annualFee, BigDecimal studentFee, BigDecimal applicationFee, BigDecimal applicationPercent,
                            String usageCycle, BigDecimal vatPercent, int paymentTermsDays, boolean autoIssue, boolean autoSuspend, int suspendAfterDays,
                            String billingContactName, String billingEmail, String billingPhone, String notes, boolean setupBilled,
-                           LocalDate licenceBilledUntil, LocalDate usageBilledUntil, String createdByName, OffsetDateTime createdAt) {
+                           LocalDate licenceBilledUntil, LocalDate usageBilledUntil, String createdByName, OffsetDateTime createdAt,
+                           Long menuPlanId, String menuPlanName) {
     }
 
     /** What an institution used in a period, as billed: active students, applications with the fee paid, application fees collected. */
