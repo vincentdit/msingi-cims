@@ -10,6 +10,7 @@ import PeopleIcon from '@mui/icons-material/SupervisorAccount';
 import SupportAgentIcon from '@mui/icons-material/SupportAgent';
 import ReceiptIcon from '@mui/icons-material/ReceiptLongOutlined';
 import SmsIcon from '@mui/icons-material/SmsOutlined';
+import InsightsIcon from '@mui/icons-material/InsightsOutlined';
 import {
   AppBar, Badge, Box, Divider, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Toolbar, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
@@ -28,6 +29,7 @@ const NAV = [
   { to: '/platform/institutions', label: 'Institutions', icon: <ApartmentIcon /> },
   { to: '/platform/nactvet', label: 'NACTVET catalogue', icon: <AccountBalanceIcon /> },
   { to: '/platform/billing', label: 'Billing', icon: <ReceiptIcon /> },
+  { to: '/platform/usage', label: 'Usage', icon: <InsightsIcon /> },
   { to: '/platform/sms', label: 'SMS', icon: <SmsIcon /> },
   { to: '/platform/support', label: 'Support', icon: <SupportAgentIcon /> },
   { to: '/platform/integrations', label: 'Integration health', icon: <MonitorHeartIcon /> },

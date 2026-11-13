@@ -5,6 +5,7 @@ import Grid from '@mui/material/Grid2';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { OverviewSection } from './OverviewSection';
+import GoLiveCard from './GoLiveCard';
 import { Navigate } from 'react-router-dom';
 import { api, formatDate, formatTzs } from '../../api/client';
 import type { DashboardData } from '../../api/types';
@@ -40,6 +41,7 @@ export default function DashboardPage() {
     <Container maxWidth="lg" disableGutters>
       <PageTitle title={first ? `Welcome, ${first}` : 'Dashboard'} subtitle="Today at a glance. Figures update every minute; full detail is under Reports."
         action={<Button component={StaffLink} to="/staff/reports" endIcon={<ArrowForwardIcon />}>Reports</Button>} />
+      {roles.includes('INSTITUTION_ADMIN') && <GoLiveCard />}
       {overview && (
         <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}>
           <Tab value="overview" label="Institution overview" />

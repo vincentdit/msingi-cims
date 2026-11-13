@@ -73,6 +73,24 @@ public class ReadinessService {
                 List.copyOf(checks), OffsetDateTime.now());
     }
 
+    /**
+     * The college's own view (its administrator's dashboard): the same checks without Msingi's contract, items only Msingi can put right
+     * pointing to Help › Ask for help.
+     */
+    public Report forCollege(Long tenantId) {
+        Report r = report(tenantId, false);
+        List<Check> checks = r.checks().stream().filter(c -> !c.key().equals("contract")).map(c -> {
+            String fix = c.fix();
+            if (fix != null && (fix.startsWith("Console") || fix.startsWith("On the server") || fix.startsWith("DNS"))) {
+                fix = "Msingi does this: ask through Help › Ask for help";
+            }
+            return new Check(c.area(), c.key(), c.label(), c.status(), c.detail(), fix);
+        }).toList();
+        int missing = (int) checks.stream().filter(c -> c.status() == Status.MISSING).count();
+        int warnings = (int) checks.stream().filter(c -> c.status() == Status.WARNING).count();
+        return new Report(r.tenantId(), r.code(), r.name(), verdict(missing, warnings), missing, warnings, checks.size() - missing - warnings, checks, r.checkedAt());
+    }
+
     /** Every college with its verdict (without the HTTPS checks, which take a few seconds each). */
     public List<Summary> summaries() {
         List<Tenant> all = tx.execute(x -> tenants.findAll());

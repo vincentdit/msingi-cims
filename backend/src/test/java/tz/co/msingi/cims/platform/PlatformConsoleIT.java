@@ -219,7 +219,30 @@ class PlatformConsoleIT {
         JsonNode all = body(call(get("/api/platform/readiness"), platform, null, null).andExpect(status().isOk()));
         assertThat(all.findValuesAsString("code")).contains(code);
         AdmissionScenario sc = new AdmissionScenario(mvc, json, code, inst);
-        call(get(path), sc.staffToken("admin"), code, null).andExpect(status().is4xxClientError());
+        String admin = sc.staffToken("admin");
+        call(get(path), admin, code, null).andExpect(status().is4xxClientError());
+
+        // the college's administrator sees the same checks on the dashboard, without Msingi's contract; Msingi's items point to Help
+        JsonNode mine = body(call(get("/api/admin/readiness"), admin, code, null).andExpect(status().isOk()));
+        assertThat(mine.get("checks").findValuesAsString("key")).contains("nactvet", "sms").doesNotContain("contract");
+        assertThat(mine.get("checks").toString()).doesNotContain("Console ›");
+        data.staff(inst.tenant(), "clerk", Role.REGISTRAR);
+        call(get("/api/admin/readiness"), sc.staffToken("clerk"), code, null).andExpect(status().isForbidden());
+
+        // usage this month: the administrator and the registrar signed in
+        String month = java.time.YearMonth.now(java.time.ZoneId.of("Africa/Dar_es_Salaam")).toString();
+        JsonNode usage = body(call(get("/api/platform/usage?month=" + month), platform, null, null).andExpect(status().isOk()));
+        JsonNode row = java.util.stream.StreamSupport.stream(usage.get("rows").spliterator(), false)
+                .filter(x -> x.get("code").asString().equals(code)).findFirst().orElseThrow();
+        assertThat(row.at("/usage/staffSignedIn").asInt()).isEqualTo(2);
+        assertThat(row.at("/usage/signIns").asInt()).isGreaterThanOrEqualTo(2);
+        assertThat(row.at("/previous/staffSignedIn").asInt()).isZero();
+        assertThat(usage.at("/total/staffSignedIn").asInt()).isGreaterThanOrEqualTo(2);
+        JsonNode trend = body(call(get("/api/platform/institutions/" + id + "/usage?months=12"), platform, null, null).andExpect(status().isOk()));
+        assertThat(trend.get("months")).hasSize(12);
+        assertThat(trend.at("/months/11/month").asString()).isEqualTo(month);
+        call(get("/api/platform/usage?month=2019-01"), platform, null, null).andExpect(jsonPath("$.code").value("INVALID_MONTH"));
+        call(get("/api/platform/usage"), admin, code, null).andExpect(status().is4xxClientError());
     }
 
     @Test
