@@ -113,7 +113,6 @@ export function StudentHome() {
   return (
     <Stack spacing={2}>
       <InstallAppCard />
-      <StudyCard />
       <Card sx={{ borderRadius: 3, bgcolor: 'primary.main', color: 'primary.contrastText', border: 0 }}>
         <CardContent sx={{ p: { xs: 2.5, sm: 3 } }}>
           <Typography sx={{ opacity: 0.85 }}>{t('student.hello', { name: d.firstName })}</Typography>
@@ -127,6 +126,7 @@ export function StudentHome() {
       </Card>
 
       <NextStepsCard steps={d.next ?? []} />
+      <StudyCard />
 
       {d.status === 'ADMITTED' && d.firstRegistrationStatus !== 'APPROVED' && (
         <Alert severity="info"><strong>{t('student.statusADMITTED')}.</strong> {t('student.reportHint')}</Alert>
@@ -237,11 +237,20 @@ export function StudentFees() {
   return (
     <Stack spacing={2}>
       <Typography variant="h5" component="h1">{t('student.navFees')}</Typography>
-      <Grid container spacing={1.5}>
-        <Figure label={t('student.billed')} value={formatTzs(st.billed)} />
-        <Figure label={t('student.paidSoFar')} value={formatTzs(st.paid)} />
-        <Figure label={t('student.balance')} value={formatTzs(st.balance)} tone={st.balance > 0 ? 'warning.main' : 'success.main'} />
-      </Grid>
+      {/* the three figures in one card, side by side even on a phone */}
+      <Card sx={{ borderRadius: 3 }}>
+        <CardContent sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1, '&:last-child': { pb: 2 } }}>
+          {[[t('student.billed'), st.billed, 'text.primary'], [t('student.paidSoFar'), st.paid, 'text.primary'],
+            [t('student.balance'), st.balance, st.balance > 0 ? 'warning.main' : 'success.main']].map(([label, value, tone]) => (
+            <Box key={label as string} sx={{ minWidth: 0 }}>
+              <Typography variant="caption" color="text.secondary" component="div" noWrap>{label as string}</Typography>
+              <Typography sx={{ fontFamily: 'Sora', fontWeight: 700, fontSize: { xs: 15, sm: 22 }, color: tone as string, overflowWrap: 'anywhere' }}>
+                {formatTzs(value as number)}
+              </Typography>
+            </Box>
+          ))}
+        </CardContent>
+      </Card>
       {st.credit > 0 && <Alert severity="info">{t('fees.credit', { amount: formatTzs(st.credit) })}</Alert>}
       {(st.sponsors ?? []).map((sp) => (
         <Alert key={sp.sponsor + sp.academicYear} severity="success">
@@ -352,16 +361,6 @@ function NextStepsCard({ steps }: { steps: StudentDashboard['next'] }) {
   );
 }
 
-function Figure({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) {
-  return (
-    <Grid size={{ xs: 12, sm: 4 }}>
-      <Card sx={{ borderRadius: 3, height: '100%' }}><CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
-        <Typography variant="body2" color="text.secondary">{label}</Typography>
-        <Typography sx={{ fontFamily: 'Sora', fontWeight: 700, fontSize: 20, color: tone }}>{value}</Typography>
-      </CardContent></Card>
-    </Grid>
-  );
-}
 
 function Amount({ label, value, strong }: { label: string; value: number; strong?: boolean }) {
   return (
@@ -496,13 +495,6 @@ export function StudentProfilePage() {
         </CardContent>
       </Card>
 
-      <StudentTransferCard />
-      <HealthCoverCard />
-      <NinCard />
-      <StudentFamilyCard />
-      <AlumniCard />
-      <PrivacyCard realm="student" />
-
       {GROUPS.map((g) => (
         <Card key={g.key} sx={{ borderRadius: 3 }}>
           <CardContent>
@@ -514,6 +506,14 @@ export function StudentProfilePage() {
           </CardContent>
         </Card>
       ))}
+
+      {/* the student's own details first; services and data rights after */}
+      <StudentTransferCard />
+      <HealthCoverCard />
+      <NinCard />
+      <StudentFamilyCard />
+      <AlumniCard />
+      <PrivacyCard realm="student" />
 
       {!!p.requests.length && (
         <Card sx={{ borderRadius: 3 }}>

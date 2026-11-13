@@ -25,7 +25,7 @@ export default function StudentTransferCard() {
   return (
     <Card sx={{ borderRadius: 3 }}>
       <CardContent>
-        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'flex-start', sm: 'center' }} spacing={1} sx={{ mb: 1 }}>
           <Typography variant="h6" sx={{ flexGrow: 1 }}>{t('transfer.title')}</Typography>
           {['ADMITTED', 'ACTIVE', 'POSTPONED'].includes(o.status) && <Button variant="outlined" size="small" disabled={o.openTransfer} onClick={() => setOpen(true)}>{t('transfer.ask')}</Button>}
         </Stack>

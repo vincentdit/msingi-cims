@@ -29,7 +29,6 @@ export default function StudentResultsPage() {
       </Stack>
       {!list.length && <Alert severity="info">{t('results.none')}</Alert>}
       <ResitsCard />
-      <AppealsCard />
       <StudentCompetenceCard />
       <EarlierResults path="/api/student/earlier-results" realm="student" />
       {list.map((r) => (
@@ -78,6 +77,8 @@ export default function StudentResultsPage() {
           </CardContent>
         </Card>
       ))}
+      {/* below the results it is about; the form opens on request */}
+      <AppealsCard />
       <Typography variant="caption" color="text.secondary">{t('results.provisional')}</Typography>
     </Stack>
   );
@@ -167,7 +168,8 @@ function AppealsCard() {
   const [moduleResultId, setModule] = useState<number | ''>('');
   const [kind, setKind] = useState<'REMARK' | 'APPEAL'>('REMARK');
   const [reason, setReason] = useState('');
-  const done = (r: StudentAppeals) => { qc.setQueryData(['student', 'appeals'], r); setModule(''); setReason(''); qc.invalidateQueries({ queryKey: ['student', 'dashboard'] }); };
+  const [asking, setAsking] = useState(false);
+  const done = (r: StudentAppeals) => { qc.setQueryData(['student', 'appeals'], r); setModule(''); setReason(''); setAsking(false); qc.invalidateQueries({ queryKey: ['student', 'dashboard'] }); };
   const send = useMutation({
     mutationFn: () => api<StudentAppeals>('/api/student/appeals', { realm: 'student', method: 'POST', body: { moduleResultId, kind, reason } }), onSuccess: done,
   });
@@ -180,7 +182,10 @@ function AppealsCard() {
         <Typography variant="h6">{t('results.appealsTitle')}</Typography>
         <Typography variant="body2" color="text.secondary">{t('results.appealsIntro', { days: a.windowDays })}</Typography>
         {Number(a.fee) > 0 && <Typography variant="body2" color="text.secondary">{t('results.appealFee', { fee: formatTzs(a.fee) })}</Typography>}
-        {a.eligible.length > 0 ? (
+        {a.eligible.length > 0 && !asking && (
+          <Button variant="outlined" sx={{ mt: 1.5 }} onClick={() => setAsking(true)}>{t('results.appealAsk')}</Button>
+        )}
+        {a.eligible.length > 0 ? asking && (
           <Stack spacing={1.5} sx={{ mt: 1.5 }}>
             <TextField select size="small" label={t('results.appealModule')} value={moduleResultId} onChange={(e) => setModule(Number(e.target.value))}>
               {a.eligible.map((e) => (
@@ -195,7 +200,10 @@ function AppealsCard() {
             </TextField>
             <TextField size="small" multiline minRows={2} label={t('results.appealReason')} value={reason} onChange={(e) => setReason(e.target.value)} inputProps={{ maxLength: 1000 }} />
             {send.error && <Alert severity="error">{(send.error as Error).message}</Alert>}
-            <Button variant="contained" disabled={!moduleResultId || !reason.trim() || send.isPending} onClick={() => send.mutate()}>{t('results.appealSend')}</Button>
+            <Stack direction="row" spacing={1}>
+              <Button variant="contained" disabled={!moduleResultId || !reason.trim() || send.isPending} onClick={() => send.mutate()}>{t('results.appealSend')}</Button>
+              <Button color="inherit" onClick={() => setAsking(false)}>{t('student.cancel')}</Button>
+            </Stack>
           </Stack>
         ) : <Typography variant="body2" sx={{ mt: 1 }}>{t('results.appealNone')}</Typography>}
         {a.appeals.length > 0 && (

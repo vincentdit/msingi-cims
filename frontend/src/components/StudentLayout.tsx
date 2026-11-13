@@ -8,9 +8,11 @@ import RegisterIcon from '@mui/icons-material/HowToRegOutlined';
 import LogoutIcon from '@mui/icons-material/Logout';
 import PaymentsIcon from '@mui/icons-material/PaymentsOutlined';
 import PersonIcon from '@mui/icons-material/PersonOutline';
+import MoreIcon from '@mui/icons-material/MoreVert';
+import LanguageIcon from '@mui/icons-material/Translate';
 import {
   AppBar, Avatar, Badge, BottomNavigation, BottomNavigationAction, Box, Button, Container, IconButton, Paper, Stack, Tab, Tabs,
-  ToggleButton, ToggleButtonGroup, Toolbar, Tooltip, Typography, useMediaQuery, useTheme,
+  Divider, ListItemIcon, Menu, MenuItem, ToggleButton, ToggleButtonGroup, Toolbar, Tooltip, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -23,7 +25,7 @@ import { useInstitution } from './InstitutionContext';
 import IdleSignOut from './IdleSignOut';
 import { OfflineBanner } from './AppInstall';
 import { endOfflineView, inOfflineView } from '../api/offline';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 
 const TABS = [
   { to: '/student', key: 'navHome', icon: <HomeIcon /> },
@@ -44,9 +46,10 @@ export default function StudentLayout() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const dash = useQuery({ queryKey: ['student', 'dashboard'], queryFn: () => api<StudentDashboard>('/api/student/dashboard', { realm: 'student' }) });
-  const current = ['/student/notices', '/student/help', '/student/almanac', '/student/modules', '/student/library', '/student/evaluations', '/student/welfare'].some((p) => pathname.startsWith(p)) ? false
+  const current = ['/student/notices', '/student/help', '/student/almanac', '/student/modules', '/student/library', '/student/evaluations', '/student/welfare', '/student/check-in'].some((p) => pathname.startsWith(p)) ? false
     : [...TABS].reverse().find((x) => pathname === x.to || pathname.startsWith(`${x.to}/`))?.to ?? '/student';
   const unread = dash.data?.unreadNotices ?? 0;
+  const [menu, setMenu] = useState<HTMLElement | null>(null);
   const label = (key: string) => t(`student.${key}`);
   // signing out for being idle keeps the installed app's saved copy; signing out by hand deletes it
   const idleOut = useCallback(() => { signOut('student', true); navigate('/student/login?idle=1'); }, [signOut, navigate]);
@@ -61,7 +64,7 @@ export default function StudentLayout() {
           </Avatar>
           <Box sx={{ minWidth: 0, flexGrow: 1 }}>
             <Typography variant="subtitle1" noWrap sx={{ fontFamily: 'Sora', fontWeight: 700, lineHeight: 1.2 }}>{inst.shortName ?? inst.name}</Typography>
-            <Typography variant="caption" color="text.secondary" noWrap display="block">{t('student.portal')}</Typography>
+            <Typography variant="caption" color="text.secondary" noWrap display="block">{wide || !inst.shortName ? t('student.portal') : inst.name}</Typography>
           </Box>
           <Tooltip title={t('student.navNotices')}>
             <IconButton aria-label={t('student.navNotices')} onClick={() => navigate('/student/notices')}
@@ -69,28 +72,47 @@ export default function StudentLayout() {
               <Badge color="error" badgeContent={unread}><NotificationsIcon /></Badge>
             </IconButton>
           </Tooltip>
-          <Tooltip title="Almanac">
-            <IconButton aria-label="Almanac" onClick={() => navigate('/student/almanac')} color={pathname.startsWith('/student/almanac') ? 'primary' : 'default'}>
-              <AlmanacIcon />
-            </IconButton>
-          </Tooltip>
-          <Tooltip title={t('student.navHelp')}>
-            <IconButton aria-label={t('student.navHelp')} onClick={() => navigate('/student/help')} color={pathname.startsWith('/student/help') ? 'primary' : 'default'}>
-              <HelpIcon />
-            </IconButton>
-          </Tooltip>
-          <ToggleButtonGroup size="small" exclusive value={i18n.language} onChange={(_, v) => v && setLanguage(v)} aria-label="language">
-            <ToggleButton value="en" sx={{ px: 1, py: 0.25 }}>EN</ToggleButton>
-            <ToggleButton value="sw" sx={{ px: 1, py: 0.25 }}>SW</ToggleButton>
-          </ToggleButtonGroup>
-          {inOfflineView() && !user('student') ? (
-            <Button variant="outlined" onClick={() => { endOfflineView(); navigate('/student/login'); }}>{t('student.signInAgain')}</Button>
-          ) : wide ? (
-            <Button variant="outlined" onClick={() => { signOut('student'); navigate('/student/login'); }}>{t('nav.signOut')}</Button>
+          {wide ? (
+            <>
+              <Tooltip title="Almanac">
+                <IconButton aria-label="Almanac" onClick={() => navigate('/student/almanac')} color={pathname.startsWith('/student/almanac') ? 'primary' : 'default'}>
+                  <AlmanacIcon />
+                </IconButton>
+              </Tooltip>
+              <Tooltip title={t('student.navHelp')}>
+                <IconButton aria-label={t('student.navHelp')} onClick={() => navigate('/student/help')} color={pathname.startsWith('/student/help') ? 'primary' : 'default'}>
+                  <HelpIcon />
+                </IconButton>
+              </Tooltip>
+              <ToggleButtonGroup size="small" exclusive value={i18n.language} onChange={(_, v) => v && setLanguage(v)} aria-label="language">
+                <ToggleButton value="en" sx={{ px: 1, py: 0.25 }}>EN</ToggleButton>
+                <ToggleButton value="sw" sx={{ px: 1, py: 0.25 }}>SW</ToggleButton>
+              </ToggleButtonGroup>
+              {inOfflineView() && !user('student') ? (
+                <Button variant="outlined" onClick={() => { endOfflineView(); navigate('/student/login'); }}>{t('student.signInAgain')}</Button>
+              ) : (
+                <Button variant="outlined" onClick={() => { signOut('student'); navigate('/student/login'); }}>{t('nav.signOut')}</Button>
+              )}
+            </>
           ) : (
-            <Tooltip title={t('nav.signOut')}>
-              <IconButton aria-label={t('nav.signOut')} onClick={() => { signOut('student'); navigate('/student/login'); }}><LogoutIcon /></IconButton>
-            </Tooltip>
+            <>
+              {/* on a phone the college name keeps the room: the almanac, help, language and signing out are in one menu */}
+              <IconButton aria-label={t('student.more')} onClick={(e) => setMenu(e.currentTarget)}><MoreIcon /></IconButton>
+              <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
+                <MenuItem onClick={() => { setMenu(null); navigate('/student/almanac'); }}><ListItemIcon><AlmanacIcon fontSize="small" /></ListItemIcon>{t('student.navAlmanac')}</MenuItem>
+                <MenuItem onClick={() => { setMenu(null); navigate('/student/help'); }}><ListItemIcon><HelpIcon fontSize="small" /></ListItemIcon>{t('student.navHelp')}</MenuItem>
+                <MenuItem onClick={() => { setMenu(null); setLanguage(i18n.language === 'sw' ? 'en' : 'sw'); }}>
+                  <ListItemIcon><LanguageIcon fontSize="small" /></ListItemIcon>{i18n.language === 'sw' ? 'English' : 'Kiswahili'}
+                </MenuItem>
+                <Divider />
+                {inOfflineView() && !user('student') ? (
+                  <MenuItem onClick={() => { setMenu(null); endOfflineView(); navigate('/student/login'); }}><ListItemIcon><LogoutIcon fontSize="small" /></ListItemIcon>{t('student.signInAgain')}</MenuItem>
+                ) : (
+                  <MenuItem onClick={() => { setMenu(null); signOut('student'); navigate('/student/login'); }}><ListItemIcon><LogoutIcon fontSize="small" /></ListItemIcon>{t('nav.signOut')}</MenuItem>
+                )}
+              </Menu>
+            </>
           )}
         </Toolbar>
         {wide && (
@@ -101,7 +123,7 @@ export default function StudentLayout() {
           </Container>
         )}
       </AppBar>
-      <Container maxWidth="md" sx={{ pt: { xs: 2, md: 3 } }}>
+      <Container maxWidth="md" sx={{ pt: { xs: 2, md: 3 }, '& .MuiButton-sizeSmall': { minHeight: { xs: 40, md: 'auto' } } }}>
         <OfflineBanner />
         <Outlet />
       </Container>

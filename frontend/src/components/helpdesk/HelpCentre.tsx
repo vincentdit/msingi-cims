@@ -18,6 +18,7 @@ import { tr } from '../../locale/ui';
 import { useGepg } from '../HowToPay';
 import { CloseRequest, Conversation, FilePicker, ReplyBox, TicketStatusChip, messageForm } from './parts';
 import type { AnswerHit, Article, Category, Suggestion, TicketRow, TicketView } from './types';
+import { useTranslation } from 'react-i18next';
 
 export type HelpMode = 'applicant' | 'student' | 'staff' | 'public';
 
@@ -29,6 +30,7 @@ interface GuestCreated { ticketNo: string; code: string; ticket: TicketView }
  * mobile number and followed with its number and the code sent by SMS.
  */
 export default function HelpCentre({ mode, intro }: { mode: HelpMode; intro?: string }) {
+  const { t } = useTranslation();
   const realm: Realm = mode === 'public' ? 'applicant' : mode;
   const base = mode === 'public' ? '/api/public/help' : '/api/help';
   const auth = mode === 'public' ? {} : { realm };
@@ -42,6 +44,7 @@ export default function HelpCentre({ mode, intro }: { mode: HelpMode; intro?: st
 
   return (
     <Stack spacing={3}>
+      {mode === 'student' && <Typography variant="h5" component="h1">{t('nav.help')}</Typography>}
       {intro && <Typography color="text.secondary">{intro}</Typography>}
       <Answers base={base} auth={auth} />
       {mode === 'public' ? (
