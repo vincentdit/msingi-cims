@@ -603,6 +603,8 @@ export interface FirstRegistration {
 export interface StudentDetail {
   /** The student's registration number at NACTVET; nactvetRegStatus: SUBMITTED, REGISTERED or QUERIED once sent. */
   nactvetRegNo?: string; nactvetRegStatus?: string;
+  /** Confirmed by NACTVET (registered there, or from NACTVET's list of enrolled students): the number can no longer be changed. */
+  nactvetRegNoConfirmed?: boolean;
   campusId?: number; campus?: string; studentCategoryId?: number; studentCategory?: string;
   summary: StudentSummary;
   firstName: string;

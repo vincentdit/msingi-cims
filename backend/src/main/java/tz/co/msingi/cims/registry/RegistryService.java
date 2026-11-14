@@ -324,7 +324,13 @@ public class RegistryService {
                 s.getCampusId() != null ? s.getCampusId() : campuses.defaultCampusFor(s.getProgramme().getId()),
                 campuses.campusName(s.getCampusId() != null ? s.getCampusId() : campuses.defaultCampusFor(s.getProgramme().getId())),
                 s.getStudentCategoryId(), campuses.categoryName(s.getStudentCategoryId()), s.getPremNumber(), s.getNactvetRegNo(),
-                s.getId() == null ? null : jdbc.queryForObject("select nactvet_reg_status from students where id = ?", String.class, s.getId()));
+                s.getId() == null ? null : jdbc.queryForObject("select nactvet_reg_status from students where id = ?", String.class, s.getId()),
+                s.getNactvetRegNo() != null && s.getId() != null && nactvetNumberConfirmed(s.getId()));
+    }
+
+    /** NACTVET has confirmed the student's number (registered there, or the number came from NACTVET's list): it is fixed. */
+    private boolean nactvetNumberConfirmed(long studentId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("select nactvet_reg_no_confirmed_at is not null from students where id = ?", Boolean.class, studentId));
     }
 
     /** Letters, digits and / - . only, as NACTVET writes its registration numbers (NS0387/0024/2021). */
@@ -349,7 +355,19 @@ public class RegistryService {
         }
         String before = s.getNactvetRegNo();
         if (java.util.Objects.equals(before, n)) return detail(s);
+        if (before != null && nactvetNumberConfirmed(s.getId())) {
+            throw new tz.co.msingi.cims.common.exception.BusinessRuleException("NACTVET_NUMBER_CONFIRMED", before
+                    + " is confirmed by NACTVET and is how NACTVET knows this student, so it cannot be changed. If NACTVET has it wrong, ask NACTVET to correct it.");
+        }
         s.setNactvetRegNo(n);
+        // a number from NACTVET's own list of enrolled students (accepting a suggestion) is confirmed from now on
+        if (n != null) {
+            jdbc.update("""
+                    update students set nactvet_reg_no_confirmed_at = now() where id = ?
+                      and (nactvet_reg_status = 'REGISTERED'
+                           or exists (select 1 from nactvet_number_lines l where l.student_id = ? and upper(l.nactvet_reg_no) = ?))""",
+                    s.getId(), s.getId(), n);
+        }
         audit.record("STUDENT_NACTVET_NUMBER_SET", "Student", s.getId(), java.util.Map.of("from", String.valueOf(before), "to", String.valueOf(n)));
         return detail(s);
     }

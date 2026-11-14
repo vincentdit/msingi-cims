@@ -2,13 +2,14 @@ import EarlierResults from '../../components/EarlierResults';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import BadgeIcon from '@mui/icons-material/Badge';
 import DownloadIcon from '@mui/icons-material/Download';
+import LockIcon from '@mui/icons-material/LockOutlined';
 import HowToRegIcon from '@mui/icons-material/HowToReg';
 import NumbersIcon from '@mui/icons-material/Numbers';
 import SearchIcon from '@mui/icons-material/Search';
 import {
   Alert, Box, Button, Card, CardContent, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle,
   FormControlLabel, InputAdornment, LinearProgress, MenuItem, Stack, Table, TableBody, TableCell, TableContainer, TableHead,
-  TablePagination, TableRow, TextField, Typography,
+  TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -584,7 +585,11 @@ function NactvetNumberCard({ studentId, detail, canEdit }: { studentId: number; 
               {status && <Chip size="small" sx={{ mt: 0.5 }} label={`Registration at NACTVET: ${status.toLowerCase()}`}
                 color={status === 'REGISTERED' ? 'success' : status === 'QUERIED' ? 'warning' : 'default'} />}
             </Box>
-            {canEdit && <Button size="small" onClick={() => setValue(detail.nactvetRegNo ?? '')}>{detail.nactvetRegNo ? 'Change' : 'Add'}</Button>}
+            {detail.nactvetRegNoConfirmed
+              ? <Tooltip title="NACTVET knows the student by this number, so it cannot be changed in CIMS. If it is wrong, NACTVET corrects it.">
+                  <Chip size="small" icon={<LockIcon />} label="Confirmed by NACTVET" variant="outlined" color="success" />
+                </Tooltip>
+              : canEdit && <Button size="small" onClick={() => setValue(detail.nactvetRegNo ?? '')}>{detail.nactvetRegNo ? 'Change' : 'Add'}</Button>}
           </Stack>
         ) : (
           <Stack spacing={1}>

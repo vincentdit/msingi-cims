@@ -114,7 +114,7 @@ class ImportApplier {
      */
     private boolean extras(Long studentId, Map<String, String> r) {
         jdbc.update("""
-                update students set nactvet_reg_no = coalesce(?, nactvet_reg_no), nactvet_verification_no = coalesce(?, nactvet_verification_no),
+                update students set nactvet_reg_no = case when nactvet_reg_no_confirmed_at is null then coalesce(?, nactvet_reg_no) else nactvet_reg_no end, nactvet_verification_no = coalesce(?, nactvet_verification_no),
                   region = coalesce(?, region), district = coalesce(?, district), postal_address = coalesce(?, postal_address),
                   disability = coalesce(?, disability), next_of_kin_name = coalesce(?, next_of_kin_name), next_of_kin_phone = coalesce(?, next_of_kin_phone),
                   next_of_kin_relation = coalesce(?, next_of_kin_relation), updated_at = now()

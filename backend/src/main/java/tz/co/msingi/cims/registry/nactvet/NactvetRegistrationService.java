@@ -166,6 +166,11 @@ public class NactvetRegistrationService {
     }
 
     private Batch finish(Batch b, Long batchId) {
+        // registered at NACTVET with a number: NACTVET knows the student by it from now on
+        jdbc.update("""
+                update students s set nactvet_reg_no_confirmed_at = now() from nactvet_registration_items i
+                where i.student_id = s.id and i.batch_id = ? and s.nactvet_reg_status = 'REGISTERED' and s.nactvet_reg_no is not null
+                  and s.nactvet_reg_no_confirmed_at is null""", batchId);
         jdbc.update("""
                 update nactvet_registration_batches b set checked_at = now(),
                   registered = (select count(*) from nactvet_registration_items i where i.batch_id = b.id and i.status = 'REGISTERED'),

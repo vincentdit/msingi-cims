@@ -201,5 +201,26 @@ class NactvetNumbersIT {
         JsonNode again = finished();
         assertThat(again.get("filled").asInt()).isZero();
         assertThat(again.get("same").asInt()).isEqualTo(4);
+
+        // b102: numbers NACTVET listed are confirmed and fixed; a number typed in and not yet confirmed can still be corrected
+        Map<String, Boolean> confirmed = new HashMap<>();
+        db(() -> {
+            jdbc.query("select registration_no, nactvet_reg_no_confirmed_at is not null from students", rs -> {
+                confirmed.put(rs.getString(1), rs.getBoolean(2));
+            });
+            return null;
+        });
+        assertThat(confirmed.get("OLD/21/0001")).isTrue();   // filled from NACTVET's list
+        assertThat(confirmed.get("OLD/21/0002")).isTrue();   // suggestion accepted
+        assertThat(confirmed.get("OLD/21/0003")).isFalse();  // CIMS has a number NACTVET lists differently
+        long filledId = byNumber.get("NS0387/0024/2021").get("studentId").asLong();
+        s.call(get("/api/registry/students/" + filledId), registrar, null).andExpect(jsonPath("$.nactvetRegNoConfirmed").value(true));
+        s.call(put("/api/registry/students/" + filledId + "/nactvet-number"), registrar, "{\"nactvetRegNo\":\"NS0387/0099/2021\"}")
+                .andExpect(jsonPath("$.code").value("NACTVET_NUMBER_CONFIRMED"));
+        s.call(put("/api/registry/students/" + filledId + "/nactvet-number"), registrar, "{\"nactvetRegNo\":\"\"}")
+                .andExpect(jsonPath("$.code").value("NACTVET_NUMBER_CONFIRMED"));
+        long differentId = byNumber.get("NS0387/0026/2021").get("studentId").asLong();
+        s.call(put("/api/registry/students/" + differentId + "/nactvet-number"), registrar, "{\"nactvetRegNo\":\"NS0387/0026/2021\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.nactvetRegNoConfirmed").value(true));
     }
 }

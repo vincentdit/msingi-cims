@@ -6290,5 +6290,7 @@
 "Completion": "Kuhitimu masomo",
 "Joined in": "Mwaka wa kujiunga",
 "Expand all": "Fungua yote",
-"Collapse all": "Funga yote"
+"Collapse all": "Funga yote",
+"Confirmed by NACTVET": "Imethibitishwa na NACTVET",
+"NACTVET knows the student by this number, so it cannot be changed in CIMS. If it is wrong, NACTVET corrects it.": "NACTVET inamtambua mwanafunzi kwa namba hii, kwa hiyo haiwezi kubadilishwa ndani ya CIMS. Kama si sahihi, NACTVET huirekebisha."
 }

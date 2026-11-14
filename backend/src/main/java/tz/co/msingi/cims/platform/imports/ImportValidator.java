@@ -154,6 +154,10 @@ class ImportValidator {
             else if (!c.seen.add("nactvet:" + nactvet)) c.err(line, "nactvet_reg_no", "Appears twice in the file");
             else if (count("select count(*) from students where upper(nactvet_reg_no) = ? and id <> coalesce(?, -1)", nactvet, studentId) > 0) {
                 c.err(line, "nactvet_reg_no", "Already the NACTVET number of another student");
+            } else if (studentId != null && count("""
+                    select count(*) from students where id = ? and nactvet_reg_no_confirmed_at is not null and upper(nactvet_reg_no) <> ?""",
+                    studentId, nactvet) > 0) {
+                c.err(line, "nactvet_reg_no", "The student's NACTVET number is confirmed by NACTVET and cannot be changed; leave the cell empty");
             }
         }
         out.put("nactvetRegNo", nactvet);

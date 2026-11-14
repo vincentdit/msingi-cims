@@ -59,7 +59,7 @@ public final class RegistryDtos {
                                 String awardName, String applicationRef, String nactvetVerificationNo, String admissionLetterNo,
                                 OffsetDateTime admittedAt, String admittedByName, FirstRegistrationView firstRegistration,
                                 Long campusId, String campus, Long studentCategoryId, String studentCategory, String premNumber,
-                                String nactvetRegNo, String nactvetRegStatus) {
+                                String nactvetRegNo, String nactvetRegStatus, boolean nactvetRegNoConfirmed) {
     }
 
     /** NACTVET's registration number for the student; empty clears it. */

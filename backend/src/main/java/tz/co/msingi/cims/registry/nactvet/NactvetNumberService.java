@@ -392,11 +392,13 @@ public class NactvetNumberService {
             }
             if (match == null) {           // the number is already a CIMS student's
                 same++;
+                jdbc.update("update students set nactvet_reg_no_confirmed_at = now() where upper(nactvet_reg_no) = ? and nactvet_reg_no_confirmed_at is null", number);
                 continue;
             }
             String current = jdbc.queryForObject("select nactvet_reg_no from students where id = ?", String.class, match.id());
             if (number.equalsIgnoreCase(current == null ? "" : current)) {
                 same++;
+                jdbc.update("update students set nactvet_reg_no_confirmed_at = now() where id = ? and nactvet_reg_no_confirmed_at is null", match.id());
             } else if (current != null && !sure) {
                 line(scanId, Outcome.NOT_IN_CIMS, number, nName, e, null, null, "The CIMS student with these names (" + match.regNo() + ") already has "
                         + current + "; not confirmed by date of birth");
@@ -408,7 +410,8 @@ public class NactvetNumberService {
                 line(scanId, Outcome.SUGGESTED, number, nName, e, match.id(), null, why);
             } else {
                 long sid = match.id();
-                jdbc.update("update students set nactvet_reg_no = ?, updated_at = now() where id = ? and nactvet_reg_no is null", number, sid);
+                jdbc.update("update students set nactvet_reg_no = ?, nactvet_reg_no_confirmed_at = now(), updated_at = now() where id = ? and nactvet_reg_no is null",
+                        number, sid);
                 audit.recordAs(userId, by, "STUDENT_NACTVET_NUMBER_SET", "Student", sid, Map.of("to", number, "from",
                         "NACTVET enrolment " + year + " " + intake));
                 byNumber.put(number, sid);
