@@ -43,6 +43,7 @@ class VerificationIT {
     @Autowired ApplicationRepository applications;
     @Autowired OfferService offers;
     @Autowired TransactionTemplate tx;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     AdmissionScenario s;
     String officer;
@@ -230,8 +231,18 @@ class VerificationIT {
         TenantContext.runAs(s.inst.info(), () -> tx.executeWithoutResult(t ->
                 programmes.findById(s.inst.programmeId()).orElseThrow().setNactvetCode(null)));
 
-        assertThat(overview().at("/ready/0/issues/0").asString()).contains("has no NACTVET programme code");
+        assertThat(overview().at("/ready/0/issues/0").asString()).contains("has no NACTVET programme ID");
         submit("API").andExpect(jsonPath("$.code").value("NOTHING_TO_SUBMIT"));
+
+        // a code of 30 characters may be NACTVET's 40-character id cut short: not sent (b89) ...
+        String full = "4F1C2B7E9A0D4C3B8E6F1A2B3C4D5E6F7A8B9C0D";
+        TenantContext.runAs(s.inst.info(), () -> tx.executeWithoutResult(t ->
+                programmes.findById(s.inst.programmeId()).orElseThrow().setNactvetCode(full.substring(0, 30))));
+        assertThat(overview().at("/ready/0/issues/0").asString()).contains("has no NACTVET programme ID");
+        // ... until the whole id is known, which is what NACTVET is sent, as NOAS sends it
+        TenantContext.runAs(s.inst.info(), () -> tx.executeWithoutResult(t ->
+                jdbc.update("update programmes set nactvet_programme_id = ? where id = ?", full, s.inst.programmeId())));
+        assertThat(overview().at("/ready/0/issues")).isEmpty();
     }
 
     @Test

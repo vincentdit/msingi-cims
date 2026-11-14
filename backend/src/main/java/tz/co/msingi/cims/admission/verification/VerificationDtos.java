@@ -50,6 +50,7 @@ public final class VerificationDtos {
                            List<ReadyRow> ready, List<SubmissionView> submissions, List<ApplicantRow> applicants) {
     }
 
-    public record OutcomeResult(int applied, int verified, int queried, int rejected, SubmissionView submission) {
+    /** stillPending: applicants NACTVET has not decided yet (fetch again later). */
+    public record OutcomeResult(int applied, int verified, int queried, int rejected, int stillPending, SubmissionView submission) {
     }
 }

@@ -67,7 +67,7 @@ class LiveNactvetGatewayTest {
 
     LiveNactvetGateway gateway(boolean mockCodes) {
         return new LiveNactvetGateway("http://127.0.0.1:" + server.getAddress().getPort(), UPLOAD, FEEDBACK, CONFIRM,
-                "token", "API-1", 3, 10, mockCodes, 2, 5);
+                "token", "API-1", 3, 10, mockCodes, 2, 5, "");
     }
 
     static Candidate candidate(String ref, String index, String firstName, LocalDate dob) {
@@ -186,6 +186,23 @@ class LiveNactvetGatewayTest {
     }
 
     @Test
+    void feedbackOfOtherInstitutionsIsLeftOutAsNoasDoes() {
+        // NACTVET's feedback covers every institution; the same applicant can be verified for the same programme id elsewhere
+        answers.put(FEEDBACK + "#1", """
+                {"code":200,"page_number":1,"page_size":3,"total_records":2,"total_pages":1,"params":[
+                  {"user_id":"S1/0001","student_verification_id":"NV-ELSE","programme_id":"4501","institution_id":"OTHER-INST",
+                   "verification_status":"Verified and Approved","eligibility":"Eligible"},
+                  {"user_id":"S1/0001","student_verification_id":"NV-OURS","programme_id":"4501","institution_id":"our-inst",
+                   "verification_status":"Not Approved","remarks":"Not eligible here"}]}""");
+        List<Outcome> out = gateway.fetchOutcomes("2026", "SEPTEMBER", List.of(candidate("APP-1", "S1/0001")), java.util.Set.of("OUR-INST", "REG/OURS/001"));
+        assertThat(out).hasSize(1);
+        assertThat(out.get(0).result()).isEqualTo(Result.REJECTED);       // only our row counts
+        assertThat(out.get(0).reason()).contains("Not eligible here");
+        // without the college's ids every row is read (the better outcome wins)
+        assertThat(gateway.fetchOutcomes("2026", "SEPTEMBER", List.of(candidate("APP-1", "S1/0001"))).get(0).verificationNo()).isEqualTo("NV-ELSE");
+    }
+
+    @Test
     void feedbackRefusalsAndOutagesBecomeNactvetUnavailable() {
         answers.put(FEEDBACK + "#1", "{\"code\":401,\"message\":\"Invalid authorization\",\"params\":[]}");
         assertThatThrownBy(() -> gateway.fetchOutcomes("2026", "SEPTEMBER", List.of(candidate("A", "S1/0001"))))
@@ -239,7 +256,7 @@ class LiveNactvetGatewayTest {
 
     @Test
     void refusesToStartWithoutCredentials() {
-        assertThatThrownBy(() -> new LiveNactvetGateway("http://localhost:1", "/u", "/f", "/c", "", "API", 500, 10, false, 1, 1))
+        assertThatThrownBy(() -> new LiveNactvetGateway("http://localhost:1", "/u", "/f", "/c", "", "API", 500, 10, false, 1, 1, ""))
                 .isInstanceOf(IllegalStateException.class);
     }
 }

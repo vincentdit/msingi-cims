@@ -74,6 +74,8 @@ public class VerificationService {
     private final AdmissionLetterRepository letters;
     private final Messaging messaging;
     private final AuditService audit;
+    private final tz.co.msingi.cims.academic.curriculum.NactvetCurriculumImporter curricula;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     // ------------------------------------------------------------------ queries
 
@@ -147,8 +149,8 @@ public class VerificationService {
             String year = applicationYear(window);
             String intake = nactvetIntake(window);
             Map<String, List<Application>> byProgramme = new LinkedHashMap<>();
-            valid.forEach(a -> byProgramme.computeIfAbsent(a.getSelectedWindowProgramme().getProgramme().getNactvetCode().trim(),
-                    k -> new ArrayList<>()).add(a));
+            // grouped by NACTVET's programme id in full, as NOAS sends it (the 30-character NACTVET code is cut short)
+            valid.forEach(a -> byProgramme.computeIfAbsent(nactvetId(a.getSelectedWindowProgramme().getProgramme()), k -> new ArrayList<>()).add(a));
             sent = new ArrayList<>();
             List<String> answers = new ArrayList<>();
             NactvetUnavailableException firstFailure = null;
@@ -157,7 +159,7 @@ public class VerificationService {
                 NactvetGateway.Heading heading = new NactvetGateway.Heading(intake, e.getKey(), year,
                         String.valueOf(programme.getAwardLevel()), payment);
                 List<Candidate> group = e.getValue().stream().map(a -> candidate(a, csee.get(a.getApplicant().getId()),
-                        index.get(a.getApplicant().getId()), a.getVerificationRemarks(), quals.get(a.getApplicant().getId()))).toList();
+                        index.get(a.getApplicant().getId()), a.getVerificationRemarks(), quals.get(a.getApplicant().getId()), e.getKey())).toList();
                 try {
                     answers.add(e.getKey() + ": " + nactvet.upload(heading, group));
                     sent.addAll(e.getValue());
@@ -211,7 +213,7 @@ public class VerificationService {
         }
         List<NactvetSubmissionItem> pending = requireOpen(sub);
         String[] feedback = feedbackKey(sub);
-        return apply(sub, pending, nactvet.fetchOutcomes(feedback[0], feedback[1], candidates(pending)), "API");
+        return apply(sub, pending, nactvet.fetchOutcomes(feedback[0], feedback[1], candidates(pending), institutionIds()), "API");
     }
 
     /**
@@ -406,7 +408,7 @@ public class VerificationService {
         audit.record("NACTVET_OUTCOMES_RECORDED", "NactvetSubmission", sub.getId(), Map.of("source", source,
                 "verified", verified, "queried", queried, "rejected", rejected, "stillPending", byRef.size()));
         items.flush();
-        return new OutcomeResult(applied, verified, queried, rejected, submissionView(sub));
+        return new OutcomeResult(applied, verified, queried, rejected, byRef.size(), submissionView(sub));
     }
 
     // ------------------------------------------------------------------ pre-validation
@@ -422,11 +424,30 @@ public class VerificationService {
         if (blank(ap.getNationality())) out.add("Nationality missing");
         if (a.getSelectedWindowProgramme() == null) {
             out.add("No selected programme");
-        } else if (blank(a.getSelectedWindowProgramme().getProgramme().getNactvetCode())) {
-            out.add("Programme " + a.getSelectedWindowProgramme().getProgramme().getCode() + " has no NACTVET programme code");
+        } else if (nactvetId(a.getSelectedWindowProgramme().getProgramme()) == null) {
+            out.add("Programme " + a.getSelectedWindowProgramme().getProgramme().getCode() + " has no NACTVET programme ID");
         }
         if (blank(tenant.getNactvetRegNo())) out.add("Institution NACTVET registration number not set");
         return out;
+    }
+
+    /** NACTVET's programme id in full (as NOAS sends it), or null when CIMS does not know it whole. */
+    private String nactvetId(tz.co.msingi.cims.academic.domain.Programme p) {
+        if (p == null) return null;
+        return curricula.nactvetIdOf(p).map(String::trim).filter(x -> !x.isEmpty()).orElseGet(() -> {
+            // a code under 30 characters was not cut short, so it can be the whole id; one of 30 may be cut, so it is not sent
+            String code = p.getNactvetCode() == null ? "" : p.getNactvetCode().trim();
+            return !code.isEmpty() && code.length() < 30 ? code : null;
+        });
+    }
+
+    /** The college's own ids at NACTVET (institution id, registration code, key): feedback rows of other institutions are left out. */
+    private Set<String> institutionIds() {
+        Set<String> ids = new java.util.HashSet<>();
+        for (Map<String, Object> r : jdbc.queryForList("select nactvet_id, code, nactvet_key from nactvet_institutions where tenant_id = cims_current_tenant()")) {
+            r.values().forEach(v -> { if (v != null && !v.toString().isBlank()) ids.add(v.toString().trim()); });
+        }
+        return ids;
     }
 
     /** Every qualification of the applicants, per applicant. */
@@ -465,12 +486,12 @@ public class VerificationService {
     // ------------------------------------------------------------------ helpers
 
     private static Candidate candidate(Application a, ApplicantQualification q, String indexNumber, String remarks,
-                                       List<ApplicantQualification> quals) {
+                                       List<ApplicantQualification> quals, String programmeId) {
         Applicant ap = a.getApplicant();
         var p = a.getSelectedWindowProgramme().getProgramme();
         Integer year = q == null || q.getExamYear() == null ? null : (int) q.getExamYear();
         return new Candidate(a.getReferenceNo(), indexNumber, year, ap.getFirstName(), ap.getMiddleName(), ap.getSurname(),
-                ap.getSex(), ap.getDateOfBirth(), ap.getNationality(), ap.getPhone(), p.getNactvetCode(), p.getName(),
+                ap.getSex(), ap.getDateOfBirth(), ap.getNationality(), ap.getPhone(), programmeId != null ? programmeId : p.getNactvetCode(), p.getName(),
                 p.getAwardLevel(), remarks, background(ap, quals == null ? List.of() : quals));
     }
 
@@ -498,7 +519,8 @@ public class VerificationService {
         Map<Long, ApplicantQualification> q = csee(quals);
         return list.stream().map(i -> {
             Long applicantId = i.getApplication().getApplicant().getId();
-            return candidate(i.getApplication(), q.get(applicantId), i.getIndexNumber(), i.getRemarks(), quals.get(applicantId));
+            return candidate(i.getApplication(), q.get(applicantId), i.getIndexNumber(), i.getRemarks(), quals.get(applicantId),
+                    nactvetId(i.getWindowProgramme() != null ? i.getWindowProgramme().getProgramme() : i.getApplication().getSelectedWindowProgramme().getProgramme()));
         }).toList();
     }
 

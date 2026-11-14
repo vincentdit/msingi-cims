@@ -527,6 +527,8 @@ export interface OutcomeResult {
   applied: number;
   verified: number;
   queried: number;
+  /** applicants NACTVET has not decided yet */
+  stillPending?: number;
   rejected: number;
   submission: NactvetSubmission;
 }

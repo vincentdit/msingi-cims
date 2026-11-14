@@ -45,7 +45,7 @@ public class SimulatedNactvetGateway implements NactvetGateway {
     }
 
     @Override
-    public List<Outcome> fetchOutcomes(String applicationYear, String intake, Collection<Candidate> submitted) {
+    public List<Outcome> fetchOutcomes(String applicationYear, String intake, Collection<Candidate> submitted, java.util.Set<String> institutionIds) {
         List<Outcome> out = new ArrayList<>();
         for (Candidate c : submitted) {
             int digit = lastDigit(c.indexNumber());

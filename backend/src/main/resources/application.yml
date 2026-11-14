@@ -129,7 +129,8 @@ cims:
     lookup-rate-limit: 20       # public index-number look-ups per minute per client address
   nactvet:
     # Admission verification: simulated (in CIMS) or live (HTTP; run the nactvet-mock project to try it without NACTVET)
-    mode: ${CIMS_NACTVET_MODE:simulated}
+    # live with the other NACTVET services (the awards mode) unless CIMS_NACTVET_MODE says otherwise
+    mode: ${CIMS_NACTVET_MODE:${cims.nactvet.awards.mode}}
     verification:
       # NACTVET's applicant upload and verification feedback, as NOAS uses them. The confirmation of a multiple admission is
       # not part of NOAS: its path stays a placeholder until NACTVET publishes it. nactvet-mock answers all three.

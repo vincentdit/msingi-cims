@@ -6,13 +6,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 import tz.co.msingi.cims.common.exception.BusinessRuleException;
 
-import java.net.http.HttpClient;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -70,13 +68,23 @@ public class LiveNactvetGateway implements NactvetGateway {
                               @Value("${cims.nactvet.verification.feedback-max-pages:200}") int maxPages,
                               @Value("${cims.nactvet.verification.mock-codes:false}") boolean mockCodes,
                               @Value("${cims.nactvet.verification.connect-timeout-seconds:10}") int connectTimeout,
-                              @Value("${cims.nactvet.verification.read-timeout-seconds:60}") int readTimeout) {
+                              @Value("${cims.nactvet.verification.read-timeout-seconds:60}") int readTimeout,
+                              @Value("${cims.nactvet.awards.prefer-ip:}") String preferIp) {
         if (authorization == null || authorization.isBlank() || apiCode == null || apiCode.isBlank()) {
             throw new IllegalStateException("cims.nactvet.mode=live needs the NACTVET authorization and API code "
                     + "(CIMS_NACTVET_VERIFICATION_AUTHORIZATION and CIMS_NACTVET_VERIFICATION_API_CODE, or NACTE_AUTHORIZATION and NACTE_API_CODE)");
         }
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
-                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(connectTimeout)).build());
+        // through the address that answers, like the other NACTVET services (the pilot server's DNS answer for www.nacte.go.tz
+        // was unreachable); the host name and its certificate are still checked
+        String host;
+        try {
+            host = java.net.URI.create(baseUrl).getHost();
+        } catch (Exception e) {
+            host = "www.nacte.go.tz";
+        }
+        tz.co.msingi.cims.integration.http.ReachableIpRequestFactory factory = new tz.co.msingi.cims.integration.http.ReachableIpRequestFactory(
+                host, preferIp == null || preferIp.isBlank() ? null : preferIp.trim());
+        factory.setConnectTimeout(Duration.ofSeconds(connectTimeout));
         factory.setReadTimeout(Duration.ofSeconds(readTimeout));
         this.http = tz.co.msingi.cims.common.web.Json2Http.builder().baseUrl(baseUrl).requestFactory(factory).build();
         this.uploadPath = uploadPath;
@@ -126,8 +134,11 @@ public class LiveNactvetGateway implements NactvetGateway {
     // ------------------------------------------------------------------ feedback
 
     @Override
-    public List<Outcome> fetchOutcomes(String applicationYear, String intake, Collection<Candidate> submitted) {
+    public List<Outcome> fetchOutcomes(String applicationYear, String intake, Collection<Candidate> submitted, java.util.Set<String> institutionIds) {
         Matcher matcher = new Matcher(submitted);
+        java.util.Set<String> ours = new java.util.HashSet<>();
+        if (institutionIds != null) institutionIds.forEach(x -> { if (!blank(x)) ours.add(x.trim().toUpperCase(Locale.ROOT)); });
+        int elsewhere = 0;
         Map<String, Outcome> best = new LinkedHashMap<>();
         int page = 1, pulled = 0, rows = 0, undecided = 0;
         String what = "feedback for " + applicationYear + " " + intake;
@@ -145,6 +156,11 @@ public class LiveNactvetGateway implements NactvetGateway {
             JsonNode params = root.path("params");
             for (JsonNode r : params) {
                 rows++;
+                String inst = text(r, "institution_id");
+                if (!ours.isEmpty() && inst != null && !ours.contains(inst.trim().toUpperCase(Locale.ROOT))) {
+                    elsewhere++;   // another institution's applicant (NACTVET's feedback covers all), as NOAS filters it
+                    continue;
+                }
                 Candidate c = matcher.match(r);
                 if (c == null) continue;
                 Result result = classify(text(r, "verification_status"), text(r, "eligibility"));
@@ -162,8 +178,8 @@ public class LiveNactvetGateway implements NactvetGateway {
             if (!params.isArray() || params.isEmpty() || page >= Math.max(1, totalPages)) break;
             page++;
         }
-        log.info("NACTVET verification: {} feedback row(s) in {} page(s) for {} {}; {} outcome(s) for this batch, {} not decided yet",
-                rows, pulled, applicationYear, intake, best.size(), undecided);
+        log.info("NACTVET verification: {} feedback row(s) in {} page(s) for {} {} ({} of other institutions); {} outcome(s) for this batch, {} not decided yet",
+                rows, pulled, applicationYear, intake, elsewhere, best.size(), undecided);
         return new ArrayList<>(best.values());
     }
 

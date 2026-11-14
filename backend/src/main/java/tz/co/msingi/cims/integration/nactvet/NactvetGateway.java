@@ -22,9 +22,16 @@ public interface NactvetGateway {
 
     /**
      * Outcomes NACTVET has published so far for an application year and intake, for the candidates still awaiting one.
-     * Candidates NACTVET has not decided yet are omitted, so the admissions office fetches again later.
+     * Candidates NACTVET has not decided yet are omitted, so the admissions office fetches again later. NACTVET's feedback
+     * covers every institution: as NOAS does, only rows whose institution_id is one of the college's own NACTVET ids are read
+     * (all rows when none is known).
      */
-    List<Outcome> fetchOutcomes(String applicationYear, String intake, Collection<Candidate> submitted);
+    List<Outcome> fetchOutcomes(String applicationYear, String intake, Collection<Candidate> submitted, java.util.Set<String> institutionIds);
+
+    /** As above, without checking which institution a feedback row belongs to. */
+    default List<Outcome> fetchOutcomes(String applicationYear, String intake, Collection<Candidate> submitted) {
+        return fetchOutcomes(applicationYear, intake, submitted, java.util.Set.of());
+    }
 
     /**
      * Confirms with NACTVET that a multiple-admission applicant chooses this institution,
@@ -41,7 +48,7 @@ public interface NactvetGateway {
      * The heading of an upload: one programme in one intake.
      *
      * @param intake           SEPTEMBER or MARCH
-     * @param programmeId      NACTVET's programme id (the programme's NACTVET code in CIMS)
+     * @param programmeId      NACTVET's programme id in full (programmes.nactvet_programme_id, as NOAS sends its external id)
      * @param applicationYear  the calendar year the intake starts, e.g. 2026
      * @param level            NTA level digits, e.g. 6
      * @param paymentReference the payment reference (control number) of the verification fee paid to NACTVET
