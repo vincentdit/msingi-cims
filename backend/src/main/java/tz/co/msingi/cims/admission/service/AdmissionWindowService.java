@@ -49,6 +49,7 @@ public class AdmissionWindowService {
     private final WindowProgrammeRepository windowProgrammes;
     private final AcademicYearRepository years;
     private final IntakeRepository intakes;
+    private final tz.co.msingi.cims.academic.service.YearIntakes yearIntakes;
     private final ProgrammeRepository programmes;
     private final ApplicationRepository applications;
     private final AuditService audit;
@@ -102,6 +103,8 @@ public class AdmissionWindowService {
                 throw new BusinessRuleException("ALREADY_OPEN", "The window is already open, so its opening date cannot change");
             }
         }
+        yearIntakes.requireInYear(req.academicYearId(), req.intakeId(),
+                w.getAcademicYear() == null ? null : w.getAcademicYear().getId(), w.getIntake() == null ? null : w.getIntake().getId());
         w.setAcademicYear(years.findById(req.academicYearId()).orElseThrow(() -> new NotFoundException("Academic year", req.academicYearId())));
         w.setIntake(intakes.findById(req.intakeId()).orElseThrow(() -> new NotFoundException("Intake", req.intakeId())));
         w.setName(req.name().trim());

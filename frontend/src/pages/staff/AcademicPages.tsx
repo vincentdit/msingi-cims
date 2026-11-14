@@ -89,7 +89,7 @@ export function CalendarPage() {
   const year = years.data?.find((y) => y.id === yearId);
   const nextNo = (cal.data?.semesters.length ?? 0) + 1;
   const intakes = useIntakes();
-  const setupNeeded = (years.data && !years.data.length) || (intakes.data && !intakes.data.some((i) => i.active));
+  const setupNeeded = (years.data && !years.data.length) || years.data?.some((y) => y.current && !y.intakes?.length);
   const setup = (years.data && intakes.data) ? <YearsAndIntakes years={years.data} intakes={intakes.data} canEdit={canEdit} /> : null;
 
   return (
@@ -183,174 +183,241 @@ export function CalendarPage() {
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** NACTVET's two intakes, offered in one click to a college that has none yet. */
+/** NACTVET's two intakes, offered for a college's first year. */
 const STANDARD_INTAKES = [
   { code: 'SEPTEMBER', name: 'September', startMonth: 9 },
   { code: 'MARCH', name: 'March', startMonth: 3 },
 ];
 
-/** The year after the latest one, or the one running now (October to September) when there is none. */
-function suggestYear(years: AcademicYear[]) {
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const codeValid = (code: string) => /^\d{4}\/\d{4}$/.test(code) && Number(code.slice(5)) === Number(code.slice(0, 4)) + 1;
+/** The day a year after, less one: the end of a year that starts on {@code start}. */
+function yearEnd(start: string) {
+  const d = new Date(`${start}T00:00:00Z`);
+  d.setUTCFullYear(d.getUTCFullYear() + 1);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+type YearForm = { id?: number; code: string; startDate: string; endDate: string; current: boolean; intakes?: AcademicYear['intakes'] };
+type IntakeForm = { id?: number; code: string; name: string; startMonth: number; active: boolean };
+/** A line of the year dialog: an intake of the college's list, or a new one by name. */
+type IntakeLine = { key: string; intakeId?: number; name: string; month: number; on: boolean; startDate: string; dateTouched: boolean };
+
+/** The year after the latest one, or the one running now when there is none. */
+function suggestYear(years: AcademicYear[]): YearForm {
   const latest = [...years].sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
   const now = new Date();
   const first = latest ? Number(latest.code.slice(0, 4)) + 1 : (now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1);
-  return yearForm(first, !years.length);
+  return { code: `${first}/${first + 1}`, startDate: '', endDate: '', current: !years.length };
 }
-
-function yearForm(first: number, current: boolean): YearForm {
-  return { code: `${first}/${first + 1}`, startDate: `${first}-10-01`, endDate: `${first + 1}-09-30`, current };
-}
-
-type YearForm = { id?: number; code: string; startDate: string; endDate: string; current: boolean };
-type IntakeForm = { id?: number; code: string; name: string; startMonth: number; active: boolean };
 
 /**
- * The academic years and intakes that admission windows, fees, registration and reports are tied to. A new college sees this
- * first, with the year to add and NACTVET's September and March intakes ready to add in one click.
+ * When an intake starts in a year: as it did the year before, a year on; otherwise the first of its month, July to December in
+ * the first calendar year of the code (September 2026 in 2026/2027) and January to June in the second (March 2027).
+ */
+function defaultStart(code: string, intakeId: number | undefined, month: number, years: AcademicYear[]) {
+  const first = Number(code.slice(0, 4));
+  const before = years.find((y) => y.code === `${first - 1}/${first}`)?.intakes?.find((i) => i.intakeId === intakeId);
+  if (before) return `${Number(before.startDate.slice(0, 4)) + 1}${before.startDate.slice(4)}`;
+  return `${month >= 7 ? first : first + 1}-${pad2(month)}-01`;
+}
+
+function intakeLines(form: YearForm, years: AcademicYear[], intakes: Intake[]): IntakeLine[] {
+  const code = codeValid(form.code) ? form.code : '2026/2027';
+  if (!intakes.length) {
+    return STANDARD_INTAKES.map((x) => ({ key: x.code, name: x.name, month: x.startMonth, on: true,
+      startDate: defaultStart(code, undefined, x.startMonth, years), dateTouched: false }));
+  }
+  return [...intakes].sort((a, b) => ((a.startMonth + 5) % 12) - ((b.startMonth + 5) % 12)).map((i) => {
+    const linked = form.intakes?.find((x) => x.intakeId === i.id);
+    const on = form.id ? !!linked || (!form.intakes?.length && i.active) : i.active;
+    return { key: String(i.id), intakeId: i.id, name: i.name, month: i.startMonth, on,
+      startDate: linked?.startDate ?? defaultStart(code, i.id, i.startMonth, years), dateTouched: !!linked };
+  });
+}
+
+/**
+ * The academic years that admission windows, fees, registration and reports are tied to, each set together with the intakes it
+ * takes and the day each one starts.
  */
 function YearsAndIntakes({ years, intakes, canEdit }: { years: AcademicYear[]; intakes: Intake[]; canEdit: boolean }) {
-  const qc = useQueryClient();
   const [year, setYear] = useState<YearForm | null>(null);
   const [intake, setIntake] = useState<IntakeForm | null>(null);
-  const standard = useMutation({
-    mutationFn: async () => {
-      for (const i of STANDARD_INTAKES.filter((x) => !intakes.some((y) => y.code === x.code))) {
-        await api<Intake>('/api/academic/intakes', { ...staff, method: 'POST', body: { ...i, active: true } });
-      }
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: ['staff', 'intakes'] }),
-  });
   const sorted = [...years].sort((a, b) => b.startDate.localeCompare(a.startDate));
   return (
     <Card variant="outlined">
       <CardContent>
-        <Typography variant="h6">Academic years and intakes</Typography>
+        <Stack direction="row" justifyContent="space-between" alignItems="center">
+          <Typography variant="h6">Academic years and intakes</Typography>
+          {canEdit && <Button startIcon={<AddIcon />} onClick={() => setYear(suggestYear(years))}>Add year</Button>}
+        </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Admission windows, fee structures, registration and reports belong to an academic year and an intake. Add the year students will join, and the intakes the college takes.
+          Admission windows, fee structures, registration and reports belong to an academic year and an intake. Set each year with the intakes it takes and the day each one starts.
         </Typography>
-        {!canEdit && (!years.length || !intakes.length) && (
-          <Alert severity="info" sx={{ mb: 2 }}>The institution administrator or the Deputy Principal (Academic) adds academic years and intakes.</Alert>
+        {!canEdit && !years.length && (
+          <Alert severity="info" sx={{ mb: 2 }}>The institution administrator or the Deputy Principal (Academic) adds academic years and their intakes.</Alert>
         )}
-        <Grid container spacing={3}>
-          <Grid size={{ xs: 12, md: 7 }}>
-            <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
-              <Typography variant="subtitle1" fontWeight={600}>Academic years</Typography>
-              {canEdit && <Button size="small" startIcon={<AddIcon />} onClick={() => setYear(suggestYear(years))}>Add year</Button>}
-            </Stack>
-            {!years.length ? <Alert severity="warning">No academic year yet. Add one before creating an admission window.</Alert> : (
-              <Table size="small">
-                <TableHead><TableRow><TableCell>Year</TableCell><TableCell>From</TableCell><TableCell>To</TableCell><TableCell />{canEdit && <TableCell />}</TableRow></TableHead>
-                <TableBody>
-                  {sorted.map((y) => (
-                    <TableRow key={y.id}>
-                      <TableCell sx={{ fontWeight: 600 }}>{y.code}</TableCell>
-                      <TableCell>{formatDate(y.startDate)}</TableCell>
-                      <TableCell>{formatDate(y.endDate)}</TableCell>
-                      <TableCell>{y.current && <Chip size="small" color="success" label="Current" />}</TableCell>
-                      {canEdit && <TableCell align="right"><IconButton size="small" aria-label={`Edit ${y.code}`} onClick={() => setYear({ ...y })}><EditIcon fontSize="small" /></IconButton></TableCell>}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </Grid>
-          <Grid size={{ xs: 12, md: 5 }}>
-            <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
-              <Typography variant="subtitle1" fontWeight={600}>Intakes</Typography>
-              {canEdit && <Button size="small" startIcon={<AddIcon />} onClick={() => setIntake({ code: '', name: '', startMonth: 9, active: true })}>Add intake</Button>}
-            </Stack>
-            {!intakes.length ? (
-              <Alert severity="warning" action={canEdit && <Button color="inherit" size="small" disabled={standard.isPending} onClick={() => standard.mutate()}>Add both</Button>}>
-                No intake yet. Most colleges take NACTVET’s September and March intakes.
-              </Alert>
-            ) : (
-              <Table size="small">
-                <TableHead><TableRow><TableCell>Intake</TableCell><TableCell>Starts</TableCell><TableCell />{canEdit && <TableCell />}</TableRow></TableHead>
-                <TableBody>
-                  {intakes.map((i) => (
-                    <TableRow key={i.id} sx={{ opacity: i.active ? 1 : 0.55 }}>
-                      <TableCell sx={{ fontWeight: 600 }}>{i.name}</TableCell>
-                      <TableCell>{MONTHS[i.startMonth - 1]}</TableCell>
-                      <TableCell>{!i.active && <Chip size="small" label="Not in use" />}</TableCell>
-                      {canEdit && <TableCell align="right"><IconButton size="small" aria-label={`Edit ${i.name}`} onClick={() => setIntake({ ...i })}><EditIcon fontSize="small" /></IconButton></TableCell>}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-            <ErrorAlert error={standard.error} />
-          </Grid>
-        </Grid>
+        {!years.length ? <Alert severity="warning">No academic year yet. Add one, with its intakes, before creating an admission window.</Alert> : (
+          <TableContainer>
+            <Table size="small">
+              <TableHead><TableRow><TableCell>Year</TableCell><TableCell>Intakes</TableCell><TableCell>From</TableCell><TableCell>To</TableCell><TableCell />{canEdit && <TableCell />}</TableRow></TableHead>
+              <TableBody>
+                {sorted.map((y) => (
+                  <TableRow key={y.id}>
+                    <TableCell sx={{ fontWeight: 600 }}>{y.code}</TableCell>
+                    <TableCell>
+                      {y.intakes?.length ? (
+                        <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap">
+                          {y.intakes.map((i) => <Chip key={i.intakeId} size="small" variant="outlined" label={`${i.name} · ${formatDate(i.startDate)}`} />)}
+                        </Stack>
+                      ) : <Typography variant="body2" color="warning.main">No intake set</Typography>}
+                    </TableCell>
+                    <TableCell>{formatDate(y.startDate)}</TableCell>
+                    <TableCell>{formatDate(y.endDate)}</TableCell>
+                    <TableCell>{y.current && <Chip size="small" color="success" label="Current" />}</TableCell>
+                    {canEdit && <TableCell align="right"><IconButton size="small" aria-label={`Edit ${y.code}`} onClick={() => setYear({ ...y })}><EditIcon fontSize="small" /></IconButton></TableCell>}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
+        {canEdit && intakes.length > 0 && (
+          <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap" sx={{ mt: 2 }}>
+            <Typography variant="body2" color="text.secondary">Intake names:</Typography>
+            {intakes.map((i) => (
+              <Chip key={i.id} size="small" label={i.active ? i.name : `${i.name} (not in use)`} onClick={() => setIntake({ ...i })}
+                onDelete={() => setIntake({ ...i })} deleteIcon={<EditIcon />} sx={{ opacity: i.active ? 1 : 0.6 }} />
+            ))}
+          </Stack>
+        )}
       </CardContent>
-      {year && <YearDialog form={year} years={years} onClose={() => setYear(null)} />}
+      {year && <YearDialog key={year.id ?? year.code} form={year} years={years} intakes={intakes} onClose={() => setYear(null)}
+        onEdit={(y) => setYear({ ...y })} />}
       {intake && <IntakeDialog form={intake} onClose={() => setIntake(null)} />}
     </Card>
   );
 }
 
-function YearDialog({ form, years, onClose }: { form: YearForm; years: AcademicYear[]; onClose: () => void }) {
+function YearDialog({ form, years, intakes, onClose, onEdit }: {
+  form: YearForm; years: AcademicYear[]; intakes: Intake[]; onClose: () => void; onEdit: (y: AcademicYear) => void;
+}) {
   const qc = useQueryClient();
-  const [f, setF] = useState(form);
-  const [datesTouched, setDatesTouched] = useState(!!form.id);
-  const codeOk = /^\d{4}\/\d{4}$/.test(f.code) && Number(f.code.slice(5)) === Number(f.code.slice(0, 4)) + 1;
-  const setCode = (code: string) => {
-    const first = Number(code.slice(0, 4));
-    const valid = /^\d{4}\/\d{4}$/.test(code) && Number(code.slice(5)) === first + 1;
-    setF(valid && !datesTouched ? { ...yearForm(first, f.current), id: f.id } : { ...f, code });
+  const [code, setCode] = useState(form.code);
+  const [current, setCurrent] = useState(form.current);
+  const [lines, setLines] = useState<IntakeLine[]>(() => intakeLines(form, years, intakes));
+  const [dates, setDates] = useState(form.id ? { startDate: form.startDate, endDate: form.endDate } : null);
+  const codeOk = codeValid(code);
+  const existing = !form.id ? years.find((y) => y.code === code) : undefined;
+  const chosen = lines.filter((l) => l.on);
+  const firstStart = chosen.map((l) => l.startDate).filter(Boolean).sort()[0] ?? '';
+  const startDate = dates?.startDate ?? firstStart;
+  const endDate = dates?.endDate ?? (firstStart ? yearEnd(firstStart) : '');
+  const outside = (l: IntakeLine) => !!l.startDate && !!startDate && !!endDate && (l.startDate < startDate || l.startDate > endDate);
+
+  const changeCode = (v: string) => {
+    setCode(v);
+    if (codeValid(v)) {
+      setLines((ls) => ls.map((l) => (l.dateTouched ? l : { ...l, startDate: defaultStart(v, l.intakeId, l.month, years) })));
+    }
   };
-  const date = (k: 'startDate' | 'endDate') => (v: string) => { setDatesTouched(true); setF({ ...f, [k]: v }); };
+  const line = (key: string, change: Partial<IntakeLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...change } : l)));
+  const addLine = () => setLines((ls) => [...ls, { key: `new-${ls.length}`, name: '', month: 1, on: true, startDate: '', dateTouched: true }]);
+
   const save = useMutation({
-    mutationFn: () => api<AcademicYear>(f.id ? `/api/academic/years/${f.id}` : '/api/academic/years', { ...staff, method: f.id ? 'PUT' : 'POST', body: f }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['staff', 'years'] }); onClose(); },
+    mutationFn: () => api<AcademicYear>(form.id ? `/api/academic/years/${form.id}` : '/api/academic/years', { ...staff, method: form.id ? 'PUT' : 'POST', body: {
+      code, startDate, endDate, current,
+      intakes: chosen.map((l) => ({ intakeId: l.intakeId ?? null, name: l.name.trim(), startDate: l.startDate })),
+    } }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['staff', 'years'] }); qc.invalidateQueries({ queryKey: ['staff', 'intakes'] }); onClose(); },
   });
-  const otherCurrent = years.find((y) => y.current && y.id !== f.id);
+  const otherCurrent = years.find((y) => y.current && y.id !== form.id);
+  const linesOk = chosen.length > 0 && chosen.every((l) => l.startDate && l.name.trim().length >= 2 && !outside(l));
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="xs">
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm">
       <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-        <DialogTitle>{f.id ? `Edit ${form.code}` : 'New academic year'}</DialogTitle>
+        <DialogTitle>{form.id ? `Edit ${form.code}` : 'New academic year'}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField required label="Academic year" value={f.code} onChange={(e) => setCode(e.target.value.trim())} placeholder="2026/2027"
-              error={!!f.code && !codeOk} helperText={f.code && !codeOk ? 'Two consecutive years, e.g. 2026/2027' : 'e.g. 2026/2027'} />
-            <DateField label="Starts" value={f.startDate} onChange={date('startDate')} />
-            <DateField label="Ends" value={f.endDate} onChange={date('endDate')} />
-            <FormControlLabel control={<Switch checked={f.current} onChange={(e) => setF({ ...f, current: e.target.checked })} />}
-              label={otherCurrent && f.current ? `Current year (instead of ${otherCurrent.code})` : 'Current year'} />
+            <TextField required label="Academic year" value={code} onChange={(e) => changeCode(e.target.value.trim())} placeholder="2026/2027"
+              error={!!code && !codeOk} helperText={code && !codeOk ? 'Two consecutive years, e.g. 2026/2027' : 'e.g. 2026/2027'} />
+            {existing && (
+              <Alert severity="info" action={<Button color="inherit" size="small" onClick={() => onEdit(existing)}>Edit {existing.code}</Button>}>
+                {existing.code} already exists. Edit it to change its intakes or dates.
+              </Alert>
+            )}
+            <Box>
+              <Typography variant="subtitle2">Intakes in this year</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Tick the intakes the college takes in {codeOk ? code : 'the year'} and the day each one starts.</Typography>
+              <Stack spacing={1}>
+                {lines.map((l) => (
+                  <Stack key={l.key} direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
+                    {l.intakeId || STANDARD_INTAKES.some((x) => x.code === l.key) ? (
+                      <FormControlLabel sx={{ minWidth: 170, mr: 0 }} control={<Switch checked={l.on} onChange={(e) => line(l.key, { on: e.target.checked })} />} label={l.name} />
+                    ) : (
+                      <Stack direction="row" alignItems="center" sx={{ minWidth: 170 }}>
+                        <Switch checked={l.on} onChange={(e) => line(l.key, { on: e.target.checked })} slotProps={{ input: { 'aria-label': 'Take this new intake' } }} />
+                        <TextField size="small" label="New intake" value={l.name} placeholder="e.g. June" onChange={(e) => line(l.key, { name: e.target.value })} sx={{ width: 130 }} />
+                      </Stack>
+                    )}
+                    <TextField size="small" type="date" label="Starts" value={l.startDate} disabled={!l.on} required={l.on}
+                      onChange={(e) => line(l.key, { startDate: e.target.value, dateTouched: true, month: Number(e.target.value.slice(5, 7)) || l.month })}
+                      error={l.on && outside(l)} helperText={l.on && outside(l) ? 'Outside the year' : undefined}
+                      slotProps={{ inputLabel: { shrink: true } }} sx={{ flex: 1 }} />
+                  </Stack>
+                ))}
+              </Stack>
+              <Button size="small" startIcon={<AddIcon />} onClick={addLine} sx={{ mt: 1 }}>Another intake</Button>
+            </Box>
+            {dates ? (
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <DateField label="Year starts" value={dates.startDate} onChange={(v) => setDates({ ...dates, startDate: v })} />
+                <DateField label="Year ends" value={dates.endDate} onChange={(v) => setDates({ ...dates, endDate: v })} />
+              </Stack>
+            ) : (
+              <Alert severity="info" icon={false} action={<Button color="inherit" size="small" disabled={!firstStart} onClick={() => setDates({ startDate, endDate })}>Change</Button>}>
+                {firstStart ? <>The year runs from <b>{formatDate(startDate)}</b> to <b>{formatDate(endDate)}</b>, twelve months from its first intake.</>
+                  : 'Choose an intake and its start date.'}
+              </Alert>
+            )}
+            <FormControlLabel control={<Switch checked={current} onChange={(e) => setCurrent(e.target.checked)} />}
+              label={otherCurrent && current ? `Current year (instead of ${otherCurrent.code})` : 'Current year'} />
           </Stack>
           <ErrorAlert error={save.error} />
         </DialogContent>
         <DialogActions><Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="contained" disabled={!codeOk || !f.startDate || !f.endDate || f.endDate <= f.startDate || save.isPending}>Save</Button></DialogActions>
+          <Button type="submit" variant="contained" disabled={!codeOk || !!existing || !linesOk || !startDate || !endDate || endDate <= startDate || save.isPending}>Save</Button></DialogActions>
       </form>
     </Dialog>
   );
 }
 
+/** Renames an intake, or stops new windows choosing it. Intakes are added with a year. */
 function IntakeDialog({ form, onClose }: { form: IntakeForm; onClose: () => void }) {
   const qc = useQueryClient();
   const [f, setF] = useState(form);
-  const code = f.id ? f.code : f.name.toUpperCase().replace(/[^A-Z]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20);
   const save = useMutation({
-    mutationFn: () => api<Intake>(f.id ? `/api/academic/intakes/${f.id}` : '/api/academic/intakes', { ...staff, method: f.id ? 'PUT' : 'POST', body: { ...f, code } }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['staff', 'intakes'] }); onClose(); },
+    mutationFn: () => api<Intake>(`/api/academic/intakes/${f.id}`, { ...staff, method: 'PUT', body: f }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['staff', 'intakes'] }); qc.invalidateQueries({ queryKey: ['staff', 'years'] }); onClose(); },
   });
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="xs">
       <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-        <DialogTitle>{f.id ? `Edit ${form.name}` : 'New intake'}</DialogTitle>
+        <DialogTitle>Edit {form.name} intake</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField required label="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. September" />
-            <TextField select label="Studies start in" value={f.startMonth} onChange={(e) => setF({ ...f, startMonth: Number(e.target.value) })}>
+            <TextField required label="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+            <TextField select label="Usually starts in" value={f.startMonth} onChange={(e) => setF({ ...f, startMonth: Number(e.target.value) })}>
               {MONTHS.map((m, i) => <MenuItem key={m} value={i + 1}>{m}</MenuItem>)}
             </TextField>
-            {f.id && <FormControlLabel control={<Switch checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />}
-              label={f.active ? 'In use' : 'Not in use (new windows cannot choose it)'} />}
+            <FormControlLabel control={<Switch checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />}
+              label={f.active ? 'In use' : 'Not in use (new windows cannot choose it)'} />
           </Stack>
           <ErrorAlert error={save.error} />
         </DialogContent>
         <DialogActions><Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="contained" disabled={code.length < 2 || !f.name.trim() || save.isPending}>Save</Button></DialogActions>
+          <Button type="submit" variant="contained" disabled={!f.name.trim() || save.isPending}>Save</Button></DialogActions>
       </form>
     </Dialog>
   );

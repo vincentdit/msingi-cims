@@ -623,6 +623,15 @@ export interface AcademicYear {
   startDate: string;
   endDate: string;
   current: boolean;
+  /** The intakes the year takes and the day each starts (b90); empty for a year that lists none. */
+  intakes?: YearIntake[];
+}
+
+export interface YearIntake {
+  intakeId: number;
+  code: string;
+  name: string;
+  startDate: string;
 }
 
 export interface Intake {

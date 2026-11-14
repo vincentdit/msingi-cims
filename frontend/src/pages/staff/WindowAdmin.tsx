@@ -53,8 +53,6 @@ export function WindowFormDialog({ win, onClose, onSaved }: { win: AdmissionWind
   const gepg = useGepg();
   const years = useQuery({ queryKey: ['staff', 'years'], queryFn: () => api<AcademicYear[]>('/api/academic/years', staff) });
   const intakesQ = useQuery({ queryKey: ['staff', 'intakes'], queryFn: () => api<Intake[]>('/api/academic/intakes', staff) });
-  // intakes no longer in use cannot be chosen, except the one an existing window already has
-  const intakes = { data: intakesQ.data?.filter((i) => i.active || i.id === win?.intakeId) };
   const open = win?.state === 'OPEN';
   const [f, setF] = useState({
     name: win?.name ?? '', academicYearId: win?.academicYearId ?? 0, intakeId: win?.intakeId ?? 0,
@@ -64,7 +62,11 @@ export function WindowFormDialog({ win, onClose, onSaved }: { win: AdmissionWind
   });
   const [feeReminders, setFeeReminders] = useState(win?.feeReminders ?? true);
   const year = f.academicYearId || years.data?.find((y) => y.current)?.id || years.data?.[0]?.id || 0;
-  const intake = f.intakeId || intakes.data?.[0]?.id || 0;
+  // the chosen year's intakes (any in use for a year that lists none), and always the one an existing window already has
+  const yearIntakes = years.data?.find((y) => y.id === year)?.intakes ?? [];
+  const intakes = { data: intakesQ.data?.filter((i) => (yearIntakes.length ? yearIntakes.some((x) => x.intakeId === i.id) : i.active)
+    || (i.id === win?.intakeId && year === win?.academicYearId)) };
+  const intake = (f.intakeId && intakes.data?.some((i) => i.id === f.intakeId) ? f.intakeId : 0) || intakes.data?.[0]?.id || 0;
   const valid = f.name.trim() && year && intake && f.opensAt && f.closesAt && new Date(f.closesAt) > new Date(f.opensAt);
   const save = useMutation({
     mutationFn: () => api<AdmissionWindow>(win ? `/api/admission/windows/${win.id}` : '/api/admission/windows', { ...staff, method: win ? 'PUT' : 'POST', body: {
@@ -81,8 +83,8 @@ export function WindowFormDialog({ win, onClose, onSaved }: { win: AdmissionWind
         {((years.data && !years.data.length) || (intakes.data && !intakes.data.length)) && (
           <Alert severity="warning" sx={{ mb: 1 }} action={<Button color="inherit" size="small" component={StaffLink} to="/staff/calendar">Set up</Button>}>
             {years.data && !years.data.length && intakes.data && !intakes.data.length ? 'There is no academic year or intake yet.'
-              : years.data && !years.data.length ? 'There is no academic year yet.' : 'There is no intake in use yet.'}
-            {' '}Add them under Academic calendar → Academic years and intakes, then come back to create the window.
+              : years.data && !years.data.length ? 'There is no academic year yet.' : 'This academic year has no intake yet.'}
+            {' '}Set them under Academic calendar → Academic years and intakes, then come back to create the window.
           </Alert>
         )}
         <Grid container spacing={2} sx={{ mt: 0.5 }}>

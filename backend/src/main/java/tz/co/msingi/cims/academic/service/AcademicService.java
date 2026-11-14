@@ -17,12 +17,15 @@ import tz.co.msingi.cims.academic.service.AcademicDtos.DepartmentRequest;
 import tz.co.msingi.cims.academic.service.AcademicDtos.DepartmentView;
 import tz.co.msingi.cims.academic.service.AcademicDtos.IntakeRequest;
 import tz.co.msingi.cims.academic.service.AcademicDtos.IntakeView;
+import tz.co.msingi.cims.academic.service.AcademicDtos.YearIntakeRequest;
 import tz.co.msingi.cims.academic.service.AcademicDtos.ProgrammeRequest;
 import tz.co.msingi.cims.academic.service.AcademicDtos.ProgrammeView;
 import tz.co.msingi.cims.common.exception.BusinessRuleException;
 import tz.co.msingi.cims.common.exception.NotFoundException;
 import tz.co.msingi.cims.platform.audit.AuditService;
 
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -36,36 +39,114 @@ public class AcademicService {
     private final ProgrammeRepository programmes;
     private final AuditService audit;
     private final tz.co.msingi.cims.platform.security.DataScope scope;
+    private final YearIntakes yearIntakes;
 
     // ---- academic years
     @Transactional(readOnly = true)
     public List<AcademicYearView> listYears() {
-        return years.findAllByOrderByStartDateDesc().stream().map(AcademicYearView::of).toList();
+        var byYear = yearIntakes.all();
+        return years.findAllByOrderByStartDateDesc().stream().map(y -> AcademicYearView.of(y, byYear.getOrDefault(y.getId(), List.of()))).toList();
     }
 
+    /**
+     * Saves a year together with the intakes it takes (b90). Without dates, the year runs for twelve months from its first intake.
+     * Without an intake list (older callers), the year's intakes stay as they are.
+     */
     @Transactional
     public AcademicYearView saveYear(Long id, AcademicYearRequest req) {
-        if (!req.endDate().isAfter(req.startDate())) {
-            throw new BusinessRuleException("INVALID_DATES", "End date must be after start date");
-        }
         AcademicYear y = id == null ? new AcademicYear() : years.findById(id).orElseThrow(() -> new NotFoundException("Academic year", id));
         years.findByCode(req.code()).filter(o -> !o.getId().equals(id)).ifPresent(o -> {
-            throw new BusinessRuleException("YEAR_EXISTS", "The academic year " + req.code() + " already exists");
+            throw new BusinessRuleException("YEAR_EXISTS", "The academic year " + req.code() + " already exists. Edit it in the list of academic years.");
         });
         int first = Integer.parseInt(req.code().substring(0, 4));
         if (Integer.parseInt(req.code().substring(5)) != first + 1) {
             throw new BusinessRuleException("INVALID_YEAR_CODE", "The academic year runs over two consecutive years, e.g. " + first + "/" + (first + 1));
         }
+        Map<Long, LocalDate> chosen = null;
+        Map<Long, String> names = new LinkedHashMap<>();
+        if (req.intakes() != null) {
+            if (req.intakes().isEmpty()) {
+                throw new BusinessRuleException("INTAKE_REQUIRED", "Choose at least one intake for " + req.code());
+            }
+            chosen = new LinkedHashMap<>();
+            for (YearIntakeRequest yi : req.intakes()) {
+                Intake intake = intakeFor(yi);
+                if (chosen.put(intake.getId(), yi.startDate()) != null) {
+                    throw new BusinessRuleException("INTAKE_TWICE", "The " + intake.getName() + " intake is listed twice");
+                }
+                names.put(intake.getId(), intake.getName());
+            }
+        }
+        LocalDate start = req.startDate();
+        LocalDate end = req.endDate();
+        if (start == null && chosen != null) {
+            start = chosen.values().stream().min(LocalDate::compareTo).orElseThrow();
+        }
+        if (end == null && start != null) {
+            end = start.plusYears(1).minusDays(1);
+        }
+        if (start == null || end == null) {
+            throw new BusinessRuleException("INVALID_DATES", "Give the dates the year starts and ends, or its intakes");
+        }
+        if (!end.isAfter(start)) {
+            throw new BusinessRuleException("INVALID_DATES", "End date must be after start date");
+        }
+        if (chosen != null) {
+            for (var e : chosen.entrySet()) {
+                if (e.getValue().isBefore(start) || e.getValue().isAfter(end)) {
+                    throw new BusinessRuleException("INTAKE_OUTSIDE_YEAR", "The " + names.get(e.getKey()) + " intake starts on " + e.getValue()
+                            + ", outside " + req.code() + " (" + start + " to " + end + ")");
+                }
+            }
+        }
         if (req.current()) {
             years.clearCurrent();
         }
         y.setCode(req.code());
-        y.setStartDate(req.startDate());
-        y.setEndDate(req.endDate());
+        y.setStartDate(start);
+        y.setEndDate(end);
         y.setCurrent(req.current());
-        y = years.save(y);
-        audit.record(id == null ? "CREATE" : "UPDATE", "AcademicYear", y.getId(), Map.of("code", y.getCode()));
-        return AcademicYearView.of(y);
+        y = years.saveAndFlush(y);
+        if (chosen != null) {
+            yearIntakes.set(y.getId(), chosen);
+        }
+        audit.record(id == null ? "CREATE" : "UPDATE", "AcademicYear", y.getId(),
+                chosen == null ? Map.of("code", y.getCode()) : Map.of("code", y.getCode(), "intakes", String.join(", ", names.values())));
+        return AcademicYearView.of(y, yearIntakes.of(y.getId()));
+    }
+
+    /** The college's intake for a year's line: by id, else by name, adding it to the college's intakes when new. */
+    private Intake intakeFor(YearIntakeRequest yi) {
+        if (yi.intakeId() != null) {
+            Intake i = intakes.findById(yi.intakeId()).orElseThrow(() -> new NotFoundException("Intake", yi.intakeId()));
+            if (!i.isActive()) {
+                i.setActive(true);
+                intakes.save(i);
+            }
+            return i;
+        }
+        String name = yi.name() == null ? "" : yi.name().trim();
+        String code = name.toUpperCase(java.util.Locale.ROOT).replaceAll("[^A-Z]+", "_").replaceAll("^_+|_+$", "");
+        if (code.length() > 20) {
+            code = code.substring(0, 20);
+        }
+        if (code.length() < 2) {
+            throw new BusinessRuleException("INTAKE_NAME", "Give the new intake a name, e.g. September");
+        }
+        Intake i = intakes.findByCode(code).orElse(null);
+        if (i == null) {
+            i = new Intake();
+            i.setCode(code);
+            i.setName(name);
+            i.setStartMonth((short) yi.startDate().getMonthValue());
+            i.setActive(true);
+            i = intakes.save(i);
+            audit.record("CREATE", "Intake", i.getId(), Map.of("code", i.getCode()));
+        } else if (!i.isActive()) {
+            i.setActive(true);
+            i = intakes.save(i);
+        }
+        return i;
     }
 
     // ---- intakes

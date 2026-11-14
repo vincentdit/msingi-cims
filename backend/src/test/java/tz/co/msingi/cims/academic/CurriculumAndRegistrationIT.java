@@ -82,6 +82,47 @@ class CurriculumAndRegistrationIT {
     }
 
     @Test
+    void anAcademicYearIsSetWithItsIntakes() throws Exception {
+        // no dates: the year runs twelve months from its first intake; a new intake joins the college's list
+        JsonNode y = s.body(s.call(post("/api/academic/years"), admin, """
+                {"code":"2095/2096","current":false,"intakes":[{"name":"Septemba","startDate":"2095-09-01"},{"name":"Machi","startDate":"2096-03-01"}]}""")
+                .andExpect(status().isCreated()));
+        assertThat(y.get("startDate").asText()).isEqualTo("2095-09-01");
+        assertThat(y.get("endDate").asText()).isEqualTo("2096-08-31");
+        assertThat(y.get("intakes").findValuesAsString("code")).containsExactly("SEPTEMBA", "MACHI");
+        long yearId2 = y.get("id").asLong();
+        long sept = y.get("intakes").get(0).get("intakeId").asLong();
+        long march = y.get("intakes").get(1).get("intakeId").asLong();
+        JsonNode years = s.body(s.call(get("/api/academic/years"), officer, null));
+        for (JsonNode one : years) {
+            if (one.get("id").asLong() == yearId2) {
+                assertThat(one.get("intakes")).hasSize(2);
+            }
+        }
+        s.call(post("/api/academic/years"), admin, "{\"code\":\"2097/2098\",\"current\":false,\"intakes\":[]}")
+                .andExpect(jsonPath("$.code").value("INTAKE_REQUIRED"));
+        s.call(put("/api/academic/years/" + yearId2), admin, """
+                {"code":"2095/2096","startDate":"2095-09-01","endDate":"2096-08-31","current":false,"intakes":[{"intakeId":%d,"startDate":"2096-09-01"}]}"""
+                .formatted(sept)).andExpect(jsonPath("$.code").value("INTAKE_OUTSIDE_YEAR"));
+
+        // windows of the year choose among its intakes, and an intake in use stays on the year
+        long june = s.body(s.call(post("/api/academic/intakes"), admin, "{\"code\":\"JUNI\",\"name\":\"Juni\",\"startMonth\":6,\"active\":true}")).get("id").asLong();
+        String window = """
+                {"name":"Septemba 2095","academicYearId":%d,"intakeId":%d,"opensAt":"2095-05-01T08:00:00Z","closesAt":"2095-07-01T20:00:00Z",
+                 "applicationFee":10000,"maxChoices":3}""";
+        s.call(post("/api/admission/windows"), officer, window.formatted(yearId2, june)).andExpect(jsonPath("$.code").value("INTAKE_NOT_IN_YEAR"));
+        s.call(post("/api/admission/windows"), officer, window.formatted(yearId2, sept)).andExpect(status().isCreated());
+        s.call(put("/api/academic/years/" + yearId2), admin, """
+                {"code":"2095/2096","current":false,"intakes":[{"intakeId":%d,"startDate":"2096-03-01"}]}""".formatted(march))
+                .andExpect(jsonPath("$.code").value("INTAKE_IN_USE"));
+        JsonNode moved = s.body(s.call(put("/api/academic/years/" + yearId2), admin, """
+                {"code":"2095/2096","startDate":"2095-09-01","endDate":"2096-08-31","current":false,
+                 "intakes":[{"intakeId":%d,"startDate":"2095-09-15"},{"intakeId":%d,"startDate":"2096-03-01"}]}""".formatted(sept, march))
+                .andExpect(status().isOk()));
+        assertThat(moved.get("intakes").get(0).get("startDate").asText()).isEqualTo("2095-09-15");
+    }
+
+    @Test
     void curriculaAreVersionedCheckedAndApprovedBySomeoneElse() throws Exception {
         long m1 = module(hod, "ITU 04101", 12), m2 = module(hod, "ITU 04102", 10), e1 = module(hod, "ITU 04103", 8), e2 = module(hod, "ITU 04104", 8);
         s.call(post("/api/academic/modules"), hod, moduleJson("itu 04101", 5)).andExpect(jsonPath("$.code").value("DUPLICATE_CODE"));

@@ -1,17 +1,20 @@
 package tz.co.msingi.cims.academic.service;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import tz.co.msingi.cims.academic.domain.AcademicYear;
 import tz.co.msingi.cims.academic.domain.Department;
 import tz.co.msingi.cims.academic.domain.Intake;
 import tz.co.msingi.cims.academic.domain.Programme;
 
 import java.time.LocalDate;
+import java.util.List;
 
 public final class AcademicDtos {
 
@@ -20,14 +23,32 @@ public final class AcademicDtos {
 
     public record AcademicYearRequest(
             @NotBlank @Pattern(regexp = "\\d{4}/\\d{4}", message = "Use the format 2027/2028") String code,
-            @NotNull LocalDate startDate,
-            @NotNull LocalDate endDate,
-            boolean current) {
+            LocalDate startDate,
+            LocalDate endDate,
+            boolean current,
+            @Valid List<YearIntakeRequest> intakes) {
+        public AcademicYearRequest(String code, LocalDate startDate, LocalDate endDate, boolean current) {
+            this(code, startDate, endDate, current, null);
+        }
     }
 
-    public record AcademicYearView(Long id, String code, LocalDate startDate, LocalDate endDate, boolean current) {
+    /**
+     * An intake the year takes and the day its students start. An intake already on the college's list goes by its id; a new one
+     * by its name (e.g. "September"), and is added to the list.
+     */
+    public record YearIntakeRequest(Long intakeId, @Size(max = 60) String name, @NotNull LocalDate startDate) {
+    }
+
+    public record YearIntakeView(Long intakeId, String code, String name, LocalDate startDate) {
+    }
+
+    public record AcademicYearView(Long id, String code, LocalDate startDate, LocalDate endDate, boolean current, List<YearIntakeView> intakes) {
         public static AcademicYearView of(AcademicYear y) {
-            return new AcademicYearView(y.getId(), y.getCode(), y.getStartDate(), y.getEndDate(), y.isCurrent());
+            return of(y, List.of());
+        }
+
+        public static AcademicYearView of(AcademicYear y, List<YearIntakeView> intakes) {
+            return new AcademicYearView(y.getId(), y.getCode(), y.getStartDate(), y.getEndDate(), y.isCurrent(), intakes);
         }
     }
 
