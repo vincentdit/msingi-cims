@@ -67,14 +67,44 @@ public class ProgrammeNactvetLink {
         }, programmeId);
     }
 
+    /**
+     * What NACTVET gives, brought into the programme on every catalogue reading (b97): the registered name (unless another programme
+     * of the college already has it), the capacity and the duration. NACTVET corrects these; the college cannot change them in CIMS.
+     */
+    static final String FROM_CATALOGUE = """
+            update programmes p set
+              name = case when exists (select 1 from programmes o where o.tenant_id = p.tenant_id and o.id <> p.id
+                                         and lower(btrim(o.name)) = lower(btrim(m.name))) then p.name else btrim(m.name) end,
+              accredited_capacity = coalesce(nullif(m.total_capacity, 0), p.accredited_capacity),
+              duration_semesters = case when m.duration_years between 1 and 8 then m.duration_years * 2 else p.duration_semesters end
+            from (select distinct on (p2.id) p2.id, np.name, np.total_capacity, np.duration_years
+                  from programmes p2
+                  join nactvet_institutions ni on ni.tenant_id = p2.tenant_id
+                  join nactvet_programmes np on np.institution_id = ni.id and np.nactvet_programme_id = p2.nactvet_programme_id
+                  where (cast(? as bigint) is null or p2.id = ?)
+                  order by p2.id, np.active desc) m
+            where m.id = p.id and nullif(btrim(m.name), '') is not null
+              and (p.name is distinct from btrim(m.name) or p.accredited_capacity is distinct from coalesce(nullif(m.total_capacity, 0), p.accredited_capacity)
+                   or p.duration_semesters is distinct from (case when m.duration_years between 1 and 8 then m.duration_years * 2 else p.duration_semesters end))""";
+
     /** Brings every programme of the current college up to date with the catalogue; returns how many changed. */
     public int refreshAll() {
-        return jdbc.update(REFRESH, new Object[]{null, null});
+        int n = jdbc.update(REFRESH, new Object[]{null, null});
+        return n + jdbc.update(FROM_CATALOGUE, new Object[]{null, null});
     }
 
     /** Brings one programme up to date with the catalogue. */
     public int refresh(long programmeId) {
-        return jdbc.update(REFRESH, programmeId, programmeId);
+        int n = jdbc.update(REFRESH, programmeId, programmeId);
+        return n + jdbc.update(FROM_CATALOGUE, programmeId, programmeId);
+    }
+
+    /** The current college's programmes that NACTVET's catalogue has (their NACTVET details are not editable). */
+    public java.util.Set<Long> fromNactvet() {
+        return new java.util.HashSet<>(jdbc.queryForList("""
+                select distinct p.id from programmes p
+                join nactvet_institutions ni on ni.tenant_id = p.tenant_id
+                join nactvet_programmes np on np.institution_id = ni.id and np.nactvet_programme_id = p.nactvet_programme_id""", Long.class));
     }
 
     /**

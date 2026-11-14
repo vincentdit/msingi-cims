@@ -61,8 +61,10 @@ public class ProgrammeImporter {
         Set<Long> wanted = programmeIds == null ? null : new HashSet<>(programmeIds);
         Set<String> existingCodes = new HashSet<>();
         Set<String> existingNactvet = new HashSet<>();
+        Set<String> existingNames = new HashSet<>();
         for (Programme p : programmes.findAll()) {
             existingCodes.add(p.getCode().toUpperCase(Locale.ROOT));
+            if (p.getName() != null) existingNames.add(p.getName().trim().toLowerCase(Locale.ROOT));
             if (p.getNactvetCode() != null) existingNactvet.add(p.getNactvetCode());
         }
         Map<String, Department> deptByCode = new LinkedHashMap<>();
@@ -73,7 +75,9 @@ public class ProgrammeImporter {
             Long id = ((Number) r.get("id")).longValue();
             if (wanted != null && !wanted.contains(id)) continue;
             String code = nactvetCode(str(r, "nactvet_programme_id"), str(r, "programme_key"));
-            if (code != null && existingNactvet.contains(code)) {
+            // one programme per name in the college (b97); the name is NACTVET's registered name
+            String name = CatalogueService.cut(str(r, "name") == null ? "" : str(r, "name").trim(), 200);
+            if (code != null && existingNactvet.contains(code) || existingNames.contains(name.toLowerCase(Locale.ROOT))) {
                 skipped++;
                 continue;
             }
@@ -82,7 +86,7 @@ public class ProgrammeImporter {
             p.setDepartment(dept);
             p.setCode(uniqueCode(r, existingCodes));
             p.setNactvetCode(code);
-            p.setName(CatalogueService.cut(CatalogueService.titleCase(str(r, "name")), 200));
+            p.setName(name);
             Integer level = r.get("nta_level") == null ? 6 : ((Number) r.get("nta_level")).intValue();
             Programme.AwardFamily family = level <= 3 ? Programme.AwardFamily.NVA : Programme.AwardFamily.NTA;
             int awardLevel = family == Programme.AwardFamily.NVA ? Math.max(1, level) : Math.min(8, Math.max(4, level));
@@ -101,6 +105,7 @@ public class ProgrammeImporter {
             jdbc.update("update programmes set nactvet_programme_id = ?, nactvet_category_name = ?, nactvet_category_code = ? where id = ?",
                     str(r, "nactvet_programme_id"), str(r, "category_name"), str(r, "category_code"), p.getId());
             existingNactvet.add(code);
+            existingNames.add(name.toLowerCase(Locale.ROOT));
             created.add(p.getCode() + " · " + p.getName());
         }
         programmes.flush();

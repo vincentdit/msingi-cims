@@ -96,7 +96,7 @@ public class ApplicantFileService {
                 "Declared qualifications to check", "Submitted"));
         for (Application a : p.getContent()) {
             var ap = a.getApplicant();
-            List<String> ch = choices(a).stream().map(c -> c.getWindowProgramme().getProgramme().getCode()).toList();
+            List<String> ch = choices(a).stream().map(c -> c.getWindowProgramme().getProgramme().getName()).toList();
             sb.append(Csv.line(a.getReferenceNo(), ap.getSurname(), ap.getFirstName(), ap.getMiddleName(), ap.getSex(), index(ap.getNectaIndexNumber(),
                             ap.getNectaExamYear()), ap.getPhone(), ap.getEmail(), ap.getRegion(), ap.getDistrict(), a.getWindow().getName(),
                     a.getStatus().name(), a.isFeePaid() ? "Yes" : "No", ch.size() > 0 ? ch.get(0) : "", ch.size() > 1 ? ch.get(1) : "",
@@ -134,7 +134,7 @@ public class ApplicantFileService {
     private ApplicantRow row(Application a) {
         var ap = a.getApplicant();
         List<ApplicationChoice> ch = choices(a);
-        String first = ch.isEmpty() ? null : ch.get(0).getWindowProgramme().getProgramme().getCode();
+        String first = ch.isEmpty() ? null : ch.get(0).getWindowProgramme().getProgramme().getName();
         return new ApplicantRow(a.getId(), a.getReferenceNo(), a.getStatus().name(), ap.getId(), ap.fullName(), ap.getSex(), ap.getPhone(),
                 index(ap.getNectaIndexNumber(), ap.getNectaExamYear()), ap.getRegion(), a.getWindow().getId(), a.getWindow().getName(), a.isFeePaid(),
                 first, ch.size(), pending(ap.getId()), a.getSubmittedAt(), a.getCreatedAt(), a.getAmendedAt());

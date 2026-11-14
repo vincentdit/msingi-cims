@@ -194,13 +194,15 @@ public class AcademicService {
     @Transactional(readOnly = true)
     public List<ProgrammeView> listProgrammes() {
         var mine = scope.current();
-        return programmes.findAllByOrderByAwardFamilyAscAwardLevelAscNameAsc().stream().filter(mine::programme).map(ProgrammeView::of).toList();
+        var linked = nactvetLink.fromNactvet();
+        return programmes.findAllByOrderByAwardFamilyAscAwardLevelAscNameAsc().stream().filter(mine::programme)
+                .map(p -> ProgrammeView.of(p, linked.contains(p.getId()))).toList();
     }
 
     @Transactional(readOnly = true)
     public ProgrammeView getProgramme(Long id) {
         scope.requireProgramme(id);
-        return ProgrammeView.of(programmes.findById(id).orElseThrow(() -> new NotFoundException("Programme", id)));
+        return ProgrammeView.of(programmes.findById(id).orElseThrow(() -> new NotFoundException("Programme", id)), nactvetLink.fromNactvet().contains(id));
     }
 
     @Transactional
@@ -208,12 +210,35 @@ public class AcademicService {
         validateLevel(req.awardFamily(), req.awardLevel());
         Programme p = id == null ? new Programme() : programmes.findById(id).orElseThrow(() -> new NotFoundException("Programme", id));
         Department dept = departments.findById(req.departmentId()).orElseThrow(() -> new NotFoundException("Department", req.departmentId()));
+        // one programme per name in the college (b97)
+        String name = req.name().trim();
+        programmes.findAll().stream().filter(o -> !o.getId().equals(id) && o.getName() != null && o.getName().trim().equalsIgnoreCase(name))
+                .findFirst().ifPresent(o -> {
+                    throw new BusinessRuleException("PROGRAMME_NAME_EXISTS", "The college already has a programme named " + o.getName());
+                });
+        // what NACTVET gives is not changed in CIMS: NACTVET corrects it, and the next catalogue reading brings it (b97)
+        boolean fromNactvet = id != null && nactvetLink.fromNactvet().contains(id);
+        if (fromNactvet) {
+            List<String> changed = new java.util.ArrayList<>();
+            if (!p.getName().trim().equals(name)) changed.add("name");
+            if (!p.getCode().equals(req.code())) changed.add("code");
+            if (p.getAwardFamily() != req.awardFamily() || p.getAwardLevel() != req.awardLevel()) changed.add("award and level");
+            if (p.getDurationSemesters() != req.durationSemesters()) changed.add("duration");
+            if (!java.util.Objects.equals(p.getAccreditedCapacity(), req.accreditedCapacity())) changed.add("capacity");
+            if (!java.util.Objects.equals(p.getEntryLevelSet(), req.entryLevel())) changed.add("level it admits at");
+            if (req.nactvetProgrammeId() != null && !req.nactvetProgrammeId().trim().equals(p.getNactvetProgrammeId())) changed.add("NACTVET programme ID");
+            if (!changed.isEmpty()) {
+                throw new BusinessRuleException("FROM_NACTVET", "The programme's " + String.join(", ", changed)
+                        + " come" + (changed.size() == 1 ? "s" : "") + " from NACTVET and cannot be changed in CIMS. Ask NACTVET to correct it; "
+                        + "the next reading of NACTVET's catalogue brings the correction.");
+            }
+        }
         p.setDepartment(dept);
         p.setCode(req.code());
         if (req.nactvetCode() != null) {
             p.setNactvetCode(req.nactvetCode().isBlank() ? null : req.nactvetCode().trim());
         }
-        p.setName(req.name());
+        p.setName(name);
         p.setAwardFamily(req.awardFamily());
         p.setAwardLevel(req.awardLevel());
         p.setAwardName(req.awardName() == null || req.awardName().isBlank()
@@ -228,7 +253,7 @@ public class AcademicService {
         p.setActive(req.active());
         p = programmes.saveAndFlush(p);
         // NACTVET's programme ID and category (b94): the ID as given, the category from NACTVET's catalogue
-        if (req.nactvetProgrammeId() != null) {
+        if (req.nactvetProgrammeId() != null && !fromNactvet) {
             String nid = req.nactvetProgrammeId().trim();
             if (!nid.isEmpty() && !nid.matches("[A-Za-z0-9-]{1,64}")) {
                 throw new BusinessRuleException("NACTVET_ID_INVALID", "NACTVET's programme ID is letters and digits, e.g. 1b6c88deba258d0f16439fc782e76a5d62a9d6c0");
@@ -239,7 +264,7 @@ public class AcademicService {
         }
         em.refresh(p);
         audit.record(id == null ? "CREATE" : "UPDATE", "Programme", p.getId(), Map.of("code", p.getCode()));
-        return ProgrammeView.of(p);
+        return ProgrammeView.of(p, nactvetLink.fromNactvet().contains(p.getId()));
     }
 
     static void validateLevel(Programme.AwardFamily family, int level) {

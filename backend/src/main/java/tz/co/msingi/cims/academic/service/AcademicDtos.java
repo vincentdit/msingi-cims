@@ -94,13 +94,19 @@ public final class AcademicDtos {
     public record ProgrammeView(Long id, String code, String nactvetCode, String name, String awardFamily, short awardLevel,
                                 String awardName, short durationSemesters, Integer accreditedCapacity, String description,
                                 boolean active, Long departmentId, String departmentName, int entryLevel, boolean entryLevelSet,
-                                String nactvetProgrammeId, String nactvetCategory, String nactvetCategoryCode, String displayCode) {
+                                String nactvetProgrammeId, String nactvetCategory, String nactvetCategoryCode, String displayCode,
+                                boolean fromNactvet) {
         public static ProgrammeView of(Programme p) {
+            return of(p, false);
+        }
+
+        /** fromNactvet: the programme is in NACTVET's catalogue, so what NACTVET gives cannot be changed in CIMS (b97). */
+        public static ProgrammeView of(Programme p, boolean fromNactvet) {
             return new ProgrammeView(p.getId(), p.getCode(), p.getNactvetCode(), p.getName(), p.getAwardFamily().name(),
                     p.getAwardLevel(), p.getAwardName(), p.getDurationSemesters(), p.getAccreditedCapacity(),
                     p.getDescription(), p.isActive(), p.getDepartment().getId(), p.getDepartment().getName(), p.entryLevel(),
                     p.getEntryLevelSet() != null, p.getNactvetProgrammeId(), p.getNactvetCategoryName(), p.getNactvetCategoryCode(),
-                    p.displayCode());
+                    p.displayCode(), fromNactvet);
         }
     }
 }

@@ -388,6 +388,8 @@ export interface Programme {
   nactvetCategoryCode?: string;
   /** The code people see: NACTVET's category code for a programme NACTVET lists ('' when it gives none), else CIMS's own code */
   displayCode?: string;
+  /** In NACTVET's catalogue: what NACTVET gives cannot be changed in CIMS (b97) */
+  fromNactvet?: boolean;
 }
 
 export interface Department {

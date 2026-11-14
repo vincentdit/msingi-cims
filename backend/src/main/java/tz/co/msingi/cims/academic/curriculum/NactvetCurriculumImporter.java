@@ -119,6 +119,9 @@ public class NactvetCurriculumImporter {
         scope.requireProgramme(programmeId);
         Programme p = programmes.findById(programmeId).orElseThrow(() -> new NotFoundException("Programme", programmeId));
         String id = nactvetId == null ? "" : nactvetId.trim();
+        if (nactvetLink.fromNactvet().contains(programmeId) && !id.equals(storedId(programmeId))) {
+            throw new BusinessRuleException("FROM_NACTVET", "This programme's NACTVET programme ID comes from NACTVET and cannot be changed in CIMS");
+        }
         if (!id.isEmpty() && !NACTVET_ID.matcher(id).matches()) {
             throw new BusinessRuleException("NACTVET_ID_INVALID", "NACTVET's programme ID is letters and digits, e.g. 1b6c88deba258d0f16439fc782e76a5d62a9d6c0");
         }

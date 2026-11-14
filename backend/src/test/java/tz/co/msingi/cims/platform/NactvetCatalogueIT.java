@@ -144,14 +144,23 @@ class NactvetCatalogueIT {
         String put = """
                 {"departmentId":%d,"code":"%s","name":"%s","awardFamily":"NTA","awardLevel":5,"durationSemesters":2,"active":true,"nactvetProgrammeId":"%s"}""";
         long certPk = cert.get("id").asLong(), dept = cert.get("departmentId").asLong();
-        JsonNode cleared = body(call(put("/api/academic/programmes/" + certPk), admin, code, put.formatted(dept, cert.get("code").asString(), cert.get("name").asString(), ""))
-                .andExpect(status().isOk()));
-        assertThat(cleared.hasNonNull("nactvetProgrammeId")).isFalse();
-        assertThat(cleared.hasNonNull("nactvetCategory")).isFalse();
-        JsonNode restored = body(call(put("/api/academic/programmes/" + certPk), admin, code, put.formatted(dept, cert.get("code").asString(), cert.get("name").asString(), certId))
-                .andExpect(status().isOk()));
-        assertThat(restored.get("nactvetProgrammeId").asString()).isEqualTo(certId);
-        assertThat(restored.get("nactvetCategory").asString()).isEqualTo("Civil Engineering");
+        // what NACTVET gives cannot be changed in CIMS: NACTVET corrects it and the next catalogue reading brings it
+        assertThat(cert.get("fromNactvet").asBoolean()).isTrue();
+        call(put("/api/academic/programmes/" + certPk), admin, code, put.formatted(dept, cert.get("code").asString(), cert.get("name").asString(), ""))
+                .andExpect(jsonPath("$.code").value("FROM_NACTVET"));
+        call(put("/api/academic/programmes/" + certPk), admin, code, put.formatted(dept, cert.get("code").asString(), "Another name", certId))
+                .andExpect(jsonPath("$.code").value("FROM_NACTVET"));
+        String same = """
+                {"departmentId":%d,"code":"%s","name":"%s","awardFamily":"NTA","awardLevel":5,"durationSemesters":%d,"accreditedCapacity":%d,"active":false,"entryLevel":%s}"""
+                .formatted(dept, cert.get("code").asString(), cert.get("name").asString(), cert.get("durationSemesters").asInt(), cert.get("accreditedCapacity").asInt(),
+                        cert.get("entryLevelSet").asBoolean() ? cert.get("entryLevel").asString() : "null");
+        JsonNode kept = body(call(put("/api/academic/programmes/" + certPk), admin, code, same).andExpect(status().isOk()));
+        assertThat(kept.get("active").asBoolean()).isFalse();             // the college's own settings still change
+        assertThat(kept.get("nactvetProgrammeId").asString()).isEqualTo(certId);
+        // one programme per name in the college
+        call(post("/api/academic/programmes"), admin, code, """
+                {"departmentId":%d,"code":"DUP1","name":"%s","awardFamily":"NTA","awardLevel":5,"durationSemesters":2,"active":true}"""
+                .formatted(dept, cert.get("name").asString().toUpperCase())).andExpect(jsonPath("$.code").value("PROGRAMME_NAME_EXISTS"));
         assertThat(diploma.get("durationSemesters").asInt()).isEqualTo(6);
         assertThat(diploma.get("entryLevel").asInt()).isEqualTo(4);
         JsonNode depts = body(call(get("/api/academic/departments"), admin, code, null));

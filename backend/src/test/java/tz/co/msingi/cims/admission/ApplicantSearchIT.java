@@ -61,7 +61,7 @@ class ApplicantSearchIT {
         JsonNode row = search("?q=S0101/0001").get("content");
         assertThat(row).hasSize(1);
         assertThat(row.get(0).get("indexNumber").asString()).isEqualTo("S0101/0001/2025");
-        assertThat(row.get(0).get("firstChoice").asString()).isEqualTo("BTCIT");
+        assertThat(row.get(0).get("firstChoice").asString()).startsWith("Basic Technician Certificate in IT");
         assertThat(row.get(0).get("status").asString()).isEqualTo("SUBMITTED");
 
         assertThat(search("?programmeId=" + inst.programmeId() + "&firstChoice=true").get("totalElements").asLong()).isEqualTo(2);
@@ -80,7 +80,7 @@ class ApplicantSearchIT {
     void theListExportsAndTheApplicationFilePrintsAndBothAreRecorded() throws Exception {
         String csv = s.call(get("/api/admission/applicants.csv?windowId=" + inst.windowId()), admissions, null).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
-        assertThat(csv).contains("Reference,Surname,First name").contains("S0101/0001/2025").contains("BTCIT");
+        assertThat(csv).contains("Reference,Surname,First name").contains("S0101/0001/2025").contains("Basic Technician Certificate in IT");
         assertThat(csv.split("\n")).hasSize(3);
 
         byte[] pdf = s.call(get("/api/admission/applications/" + a.applicationId() + "/file"), admissions, null).andExpect(status().isOk())
