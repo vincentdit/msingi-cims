@@ -105,16 +105,6 @@ export default function VerificationPage() {
     },
   });
 
-  if (win.isLoading || ov.isLoading) return <Loading />;
-  const d = ov.data;
-  if (!d) return <ErrorAlert error={ov.error ?? win.error} />;
-
-  const readyCount = d.ready.filter((r) => r.issues.length === 0).length;
-  const blockedCount = d.ready.length - readyCount;
-  const queries = d.applicants.filter((a) => a.status === 'QUERIED');
-  const offers = d.applicants.filter((a) => OFFER_STATUSES.includes(a.status));
-  const rejected = d.applicants.filter((a) => a.status === 'NACTVET_REJECTED');
-  const atNactvet = d.applicants.filter((a) => a.status === 'PENDING_VERIFICATION');
   // a batch NACTVET has answered for none of its applicants can be withdrawn, to send them again by the other method
   const [withdrawing, setWithdrawing] = useState<NactvetSubmission | null>(null);
   const [withdrawReason, setWithdrawReason] = useState('');
@@ -130,6 +120,16 @@ export default function VerificationPage() {
       refresh();
     },
   });
+  if (win.isLoading || ov.isLoading) return <Loading />;
+  const d = ov.data;
+  if (!d) return <ErrorAlert error={ov.error ?? win.error} />;
+
+  const readyCount = d.ready.filter((r) => r.issues.length === 0).length;
+  const blockedCount = d.ready.length - readyCount;
+  const queries = d.applicants.filter((a) => a.status === 'QUERIED');
+  const offers = d.applicants.filter((a) => OFFER_STATUSES.includes(a.status));
+  const rejected = d.applicants.filter((a) => a.status === 'NACTVET_REJECTED');
+  const atNactvet = d.applicants.filter((a) => a.status === 'PENDING_VERIFICATION');
   const busy = withdraw.isPending || submit.isPending || fetchOutcomes.isPending || importOutcomes.isPending || resolve.isPending || issueLetters.isPending;
 
   const onFile = (f?: File) => {
