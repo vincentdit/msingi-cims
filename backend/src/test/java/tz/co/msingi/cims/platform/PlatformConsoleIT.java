@@ -206,12 +206,24 @@ class PlatformConsoleIT {
         JsonNode nactvet = java.util.stream.StreamSupport.stream(r.get("checks").spliterator(), false).filter(c -> c.get("key").asString().equals("nactvet")).findFirst().orElseThrow();
         assertThat(nactvet.get("fix").asString()).contains("Programmes from NACTVET");
         assertThat(r.get("missing").asInt() + r.get("warnings").asInt() + r.get("ok").asInt()).isEqualTo(r.get("checks").size());
+        // programmes go by name, never by code
+        java.util.function.BiFunction<JsonNode, String, String> detail = (rep, key) -> java.util.stream.StreamSupport.stream(rep.get("checks").spliterator(), false)
+                .filter(c -> c.get("key").asString().equals(key)).findFirst().orElseThrow().get("detail").asString();
+        assertThat(detail.apply(r, "programmes")).contains("Basic Technician Certificate in IT (" + code + ")").doesNotContain("BTCIT");
+        assertThat(detail.apply(r, "curricula")).contains("Basic Technician Certificate in IT").doesNotContain("BTCIT");
 
         // put right: the link to NACTVET, and a web address
         data.staff(inst.tenant(), "admin", Role.INSTITUTION_ADMIN);
         jdbc.update("insert into tenant_domains (tenant_id, host) values (?, ?)", id, code.toLowerCase() + ".cims.test");
         jdbc.update("insert into nactvet_institutions (nactvet_key, nactvet_id, code, name, tenant_id) values (?, ?, ?, 'This college', ?)",
                 "K-" + code, "N-" + code, "REG/" + code, id);
+        // NACTVET's catalogue has the programme: its registered name and its full id come from there
+        Long niId = jdbc.queryForObject("select id from nactvet_institutions where tenant_id = ?", Long.class, id);
+        jdbc.update("insert into nactvet_programmes (institution_id, programme_key, nactvet_programme_id, name) values (?, ?, ?, ?)",
+                niId, "NTA4-IT-" + code + "-FULL-ID", "NTA4-IT-" + code + "-FULL-ID", "Basic Technician Certificate In Information Technology");
+        JsonNode linked = body(call(get(path), platform, null, null));
+        assertThat(byKey.apply(linked)).containsEntry("programmes", "OK");
+        assertThat(detail.apply(linked, "curricula")).contains("Basic Technician Certificate In Information Technology").doesNotContain("BTCIT");
         java.util.Map<String, String> after = byKey.apply(body(call(get(path), platform, null, null)));
         assertThat(after).containsEntry("nactvet", "WARNING")      // linked; the NACTVET user account still to give
                 .containsEntry("domains", "OK");

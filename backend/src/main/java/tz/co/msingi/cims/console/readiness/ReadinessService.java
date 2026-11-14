@@ -158,25 +158,24 @@ public class ReadinessService {
         check.add(c, "Academic", "programmes", "Programmes", () -> {
             long n = count("select count(*) from programmes where active");
             if (n == 0) return miss("No active programme", "Admissions › Programmes, or programmes from NACTVET in the console");
-            List<String> noNactvet = jdbc.queryForList("select code from programmes where active and (nactvet_programme_id is null or nactvet_programme_id = '') order by code",
-                    String.class);
+            List<String> noNactvet = jdbc.queryForList(PROGRAMMES + " select name from prog where not has_id order by name", String.class);
             return noNactvet.isEmpty() ? ok(n + " active, each with its NACTVET programme ID")
                     : warn(n + " active; without a NACTVET programme ID: " + list(noNactvet) + " (needed for NACTVET registration and TAMISEMI)",
                     "Admissions › Programmes");
         });
         check.add(c, "Academic", "curricula", "Curricula", () -> {
-            List<String> none = jdbc.queryForList("""
-                    select p.code from programmes p where p.active
-                      and not exists (select 1 from curricula c where c.programme_id = p.id and c.status = 'APPROVED') order by p.code""", String.class);
+            List<String> none = jdbc.queryForList(PROGRAMMES + """
+                    select name from prog p
+                    where not exists (select 1 from curricula c where c.programme_id = p.id and c.status = 'APPROVED') order by name""", String.class);
             return none.isEmpty() ? ok("Every active programme has an approved curriculum")
                     : warn("No approved curriculum: " + list(none) + " (modules, registration and marks need one)", "Teaching › Curricula (or fetch from NACTVET)");
         });
         // money
         check.add(c, "Fees and payments", "fees", "Fee structures", () -> {
-            List<String> none = jdbc.queryForList("""
-                    select p.code from programmes p where p.active and not exists (
+            List<String> none = jdbc.queryForList(PROGRAMMES + """
+                    select name from prog p where not exists (
                       select 1 from fee_structures f join academic_years y on y.id = f.academic_year_id
-                      where f.programme_id = p.id and y.is_current and f.status = 'APPROVED') order by p.code""", String.class);
+                      where f.programme_id = p.id and y.is_current and f.status = 'APPROVED') order by name""", String.class);
             return none.isEmpty() ? ok("Every active programme has approved fees for the current year")
                     : warn("No approved fees this year for " + list(none), "Finance › Fees › Fee structures");
         });
@@ -327,8 +326,27 @@ public class ReadinessService {
         return n == null ? 0 : n;
     }
 
+    /**
+     * The college's active programmes by the name NACTVET registered them under (its own name when NACTVET's catalogue does not
+     * have it), and whether CIMS knows the NACTVET programme ID: given on the programme, or found in the catalogue from the code
+     * an imported programme kept (as NactvetCurriculumImporter.nactvetIdOf finds it). Programme codes are not shown.
+     */
+    private static final String PROGRAMMES = """
+            with prog as (
+              select p.id, coalesce(np.name, p.name) as name,
+                     (nullif(p.nactvet_programme_id, '') is not null or np.nactvet_programme_id is not null) as has_id
+              from programmes p
+              left join lateral (
+                select n.name, n.nactvet_programme_id from nactvet_programmes n join nactvet_institutions ni on ni.id = n.institution_id
+                where ni.tenant_id = cims_current_tenant() and n.nactvet_programme_id is not null
+                  and (n.nactvet_programme_id = nullif(p.nactvet_programme_id, '')
+                       or (length(coalesce(p.nactvet_code, '')) >= 8 and n.nactvet_programme_id like p.nactvet_code || '%'))
+                order by n.active desc limit 1) np on true
+              where p.active)
+            """;
+
     private static String list(List<String> codes) {
-        return codes.size() <= 6 ? String.join(", ", codes) : String.join(", ", codes.subList(0, 6)) + " and " + (codes.size() - 6) + " more";
+        return codes.size() <= 4 ? String.join(", ", codes) : String.join(", ", codes.subList(0, 4)) + " and " + (codes.size() - 4) + " more";
     }
 
     private static String human(String role) {
