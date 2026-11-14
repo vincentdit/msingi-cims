@@ -92,8 +92,9 @@ public class HealthCoverController {
     @GetMapping("/api/health-covers")
     @PreAuthorize(READ)
     public List<HealthCoverService.Cover> list(@RequestParam(required = false) Long academicYearId, @RequestParam(required = false) String status,
-                                               @RequestParam(required = false) Long programmeId, @RequestParam(required = false) String q) {
-        return service.list(academicYearId, status, programmeId, q);
+                                               @RequestParam(required = false) Long programmeId, @RequestParam(required = false) String q,
+                                               @RequestParam(required = false) Long intakeId) {
+        return service.list(academicYearId, intakeId, status, programmeId, q);
     }
 
     @Operation(summary = "Check every own NHIF card recorded for the year with NHIF again")

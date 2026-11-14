@@ -63,7 +63,9 @@ import WelfareIcon from '@mui/icons-material/VolunteerActivismOutlined';
 import ProcurementIcon from '@mui/icons-material/ShoppingCartOutlined';
 import IdleSignOut from './IdleSignOut';
 import { disabledLinkStyles } from './StaffLink';
-import { Alert, Button, LinearProgress, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { Alert, Button, Collapse, LinearProgress, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import ExpandLessIcon from '@mui/icons-material/ExpandLess';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { useProgrammeCodes } from './programmeCodes';
 import { useTranslation } from 'react-i18next';
 import { setLanguage } from '../i18n';
@@ -115,31 +117,29 @@ const GROUPS: { title?: string; items: Item[] }[] = [
     { page: 'approvals', to: '/staff/approvals', label: 'Approvals', icon: <ApprovalsIcon /> },
     { page: 'reports', to: '/staff/reports', label: 'Reports', icon: <AssessmentIcon /> },
   ] },
-  { title: 'Institution', items: [
-    { page: 'almanac', to: '/staff/almanac', label: 'Almanac', icon: <AlmanacIcon /> },
-    { page: 'organisation', to: '/staff/organisation', label: 'Organisation structure', icon: <OrganisationIcon /> },
+  { title: 'My work', items: [
+    { page: 'myTeaching', to: '/staff/my-teaching', label: 'My teaching', icon: <MyTeachingIcon /> },
+    { page: 'leave', to: '/staff/leave', label: 'Leave', icon: <LeaveIcon /> },
+    { page: 'payslips', to: '/staff/payslips', label: 'My payslips', icon: <PayslipIcon /> },
   ] },
   { title: 'Admissions', items: [
     { page: 'windows', to: '/staff/windows', label: 'Admission windows', icon: <EventIcon /> },
     { page: 'applications', to: '/staff/applications', label: 'Applicants', icon: <AssignmentIcon /> },
     { page: 'programmes', to: '/staff/programmes', label: 'Programmes', icon: <SchoolIcon /> },
   ] },
-  { title: 'Registry', items: [
+  { title: 'Students', items: [
     { page: 'students', to: '/staff/students', label: 'Students', icon: <BadgeIcon /> },
+    { page: 'semesterRegistrations', to: '/staff/semester-registrations', label: 'Semester registration', icon: <HowToRegIcon /> },
     { page: 'statusChanges', to: '/staff/status-changes', label: 'Status changes', icon: <SwapHorizIcon /> },
     { page: 'transfers', to: '/staff/transfers', label: 'Transfers', icon: <MoveUpIcon /> },
-    { page: 'semesterRegistrations', to: '/staff/semester-registrations', label: 'Semester registration', icon: <HowToRegIcon /> },
-    { page: 'healthInsurance', to: '/staff/health-insurance', label: 'Health insurance', icon: <HealthIcon /> },
-    { page: 'graduations', to: '/staff/graduations', label: 'Graduation', icon: <GraduationIcon /> },
-    { page: 'alumni', to: '/staff/alumni', label: 'Alumni', icon: <AlumniIcon /> },
-    { page: 'nactvetReturns', to: '/staff/nactvet-returns', label: 'NACTVET returns', icon: <ReturnsIcon /> },
     { page: 'verifications', to: '/staff/verifications', label: 'Document checks', icon: <VerifiedIcon /> },
+    { page: 'healthInsurance', to: '/staff/health-insurance', label: 'Health insurance', icon: <HealthIcon /> },
+    { page: 'nactvetReturns', to: '/staff/nactvet-returns', label: 'NACTVET returns', icon: <ReturnsIcon /> },
   ] },
   { title: 'Teaching', items: [
-    { page: 'myTeaching', to: '/staff/my-teaching', label: 'My teaching', icon: <MyTeachingIcon /> },
-    { page: 'timetable', to: '/staff/timetable', label: 'Timetable', icon: <TimetableIcon /> },
     { page: 'calendar', to: '/staff/calendar', label: 'Academic calendar', icon: <CalendarIcon /> },
     { page: 'curricula', to: '/staff/curricula', label: 'Curricula', icon: <CurriculumIcon /> },
+    { page: 'timetable', to: '/staff/timetable', label: 'Timetable', icon: <TimetableIcon /> },
     { page: 'teaching', to: '/staff/teaching', label: 'Teaching & attendance', icon: <TeachingIcon /> },
     { page: 'marks', to: '/staff/marks', label: 'Marks', icon: <MarksIcon /> },
     { page: 'competence', to: '/staff/competence', label: 'Competence (NVA)', icon: <CompetenceIcon /> },
@@ -154,20 +154,16 @@ const GROUPS: { title?: string; items: Item[] }[] = [
     { page: 'amendments', to: '/staff/amendments', label: 'Result amendments', icon: <AmendIcon /> },
     { page: 'regulations', to: '/staff/regulations', label: 'Exam regulations', icon: <RulesIcon /> },
   ] },
-  { title: 'Student services', items: [
+  { title: 'Completion', items: [
     { page: 'clearance', to: '/staff/clearance', label: 'Clearance', icon: <ClearanceIcon /> },
+    { page: 'graduations', to: '/staff/graduations', label: 'Graduation', icon: <GraduationIcon /> },
+    { page: 'alumni', to: '/staff/alumni', label: 'Alumni', icon: <AlumniIcon /> },
+  ] },
+  { title: 'Student services', items: [
     { page: 'hostels', to: '/staff/hostels', label: 'Hostels', icon: <HostelIcon /> },
     { page: 'ipt', to: '/staff/ipt', label: 'Industrial training', icon: <IptIcon /> },
     { page: 'library', to: '/staff/library', label: 'Library', icon: <LibraryIcon /> },
     { page: 'welfare', to: '/staff/welfare', label: 'Discipline and welfare', icon: <WelfareIcon /> },
-  ] },
-  { title: 'Staff and property', items: [
-    { page: 'leave', to: '/staff/leave', label: 'Leave', icon: <LeaveIcon /> },
-    { page: 'payslips', to: '/staff/payslips', label: 'My payslips', icon: <PayslipIcon /> },
-    { page: 'hr', to: '/staff/hr', label: 'Human resources', icon: <HrIcon /> },
-    { page: 'payroll', to: '/staff/payroll', label: 'Payroll', icon: <PayrollIcon /> },
-    { page: 'procurement', to: '/staff/procurement', label: 'Procurement', icon: <ProcurementIcon /> },
-    { page: 'assets', to: '/staff/assets', label: 'Assets and stores', icon: <AssetsIcon /> },
   ] },
   { title: 'Finance', items: [
     { page: 'financeOverview', to: '/staff/finance-overview', label: 'Finance overview', icon: <FinanceIcon /> },
@@ -175,23 +171,31 @@ const GROUPS: { title?: string; items: Item[] }[] = [
     { page: 'sponsors', to: '/staff/sponsors', label: 'Sponsors', icon: <SponsorIcon /> },
     { page: 'waivers', to: '/staff/waivers', label: 'Waivers & refunds', icon: <WaiverIcon /> },
   ] },
+  { title: 'Staff and property', items: [
+    { page: 'hr', to: '/staff/hr', label: 'Human resources', icon: <HrIcon /> },
+    { page: 'payroll', to: '/staff/payroll', label: 'Payroll', icon: <PayrollIcon /> },
+    { page: 'procurement', to: '/staff/procurement', label: 'Procurement', icon: <ProcurementIcon /> },
+    { page: 'assets', to: '/staff/assets', label: 'Assets and stores', icon: <AssetsIcon /> },
+  ] },
   { title: 'Communication', items: [
     { page: 'notices', to: '/staff/notices', label: 'Notices', icon: <CampaignIcon /> },
     { page: 'messages', to: '/staff/messages', label: 'Messages', icon: <SmsIcon /> },
+    { page: 'almanac', to: '/staff/almanac', label: 'Almanac', icon: <AlmanacIcon /> },
+  ] },
+  { title: 'Administration', items: [
+    { page: 'institution', to: '/staff/institution', label: 'Institution', icon: <InstitutionIcon /> },
+    { page: 'organisation', to: '/staff/organisation', label: 'Organisation structure', icon: <OrganisationIcon /> },
+    { page: 'users', to: '/staff/users', label: 'Users & roles', icon: <UsersIcon /> },
+    { page: 'integrations', to: '/staff/integrations', label: 'Integrations', icon: <IntegrationIcon /> },
+    { page: 'imports', to: '/staff/imports', label: 'Data import', icon: <ImportIcon /> },
+    { page: 'letters', to: '/staff/letters', label: 'Letter wording', icon: <LetterIcon /> },
+    { page: 'security', to: '/staff/security', label: 'Security & privacy', icon: <SecurityIcon /> },
+    { page: 'audit', to: '/staff/audit', label: 'Audit trail', icon: <AuditIcon /> },
+    { page: 'subscription', to: '/staff/msingi-subscription', label: 'Msingi subscription', icon: <SubscriptionIcon /> },
   ] },
   { title: 'Help', items: [
     { page: 'helpdesk', to: '/staff/helpdesk', label: 'Helpdesk', icon: <SupportAgentIcon /> },
     { page: 'help', to: '/staff/help', label: 'Ask for help', icon: <HelpIcon /> },
-  ] },
-  { title: 'Administration', items: [
-    { page: 'users', to: '/staff/users', label: 'Users & roles', icon: <UsersIcon /> },
-    { page: 'audit', to: '/staff/audit', label: 'Audit trail', icon: <AuditIcon /> },
-    { page: 'imports', to: '/staff/imports', label: 'Data import', icon: <ImportIcon /> },
-    { page: 'letters', to: '/staff/letters', label: 'Letter wording', icon: <LetterIcon /> },
-    { page: 'integrations', to: '/staff/integrations', label: 'Integrations', icon: <IntegrationIcon /> },
-    { page: 'security', to: '/staff/security', label: 'Security & privacy', icon: <SecurityIcon /> },
-    { page: 'institution', to: '/staff/institution', label: 'Institution', icon: <InstitutionIcon /> },
-    { page: 'subscription', to: '/staff/msingi-subscription', label: 'Msingi subscription', icon: <SubscriptionIcon /> },
   ] },
 ];
 
@@ -258,6 +262,16 @@ export default function StaffLayout() {
   const onPassword = location.pathname.startsWith('/staff/password');
   const here = onPassword ? { group: undefined, item: { page: 'dashboard' as PageKey, to: '/staff/password', label: 'My account', icon: <KeyIcon /> } }
     : entryFor(groups, location.pathname);
+  // menu groups fold away (b101): the group of the open page stays open; the person's choice is kept on this device
+  const [unfolded, setUnfolded] = useState<Set<string>>(() => {
+    try { return new Set(JSON.parse(localStorage.getItem('cims.menu.open') ?? '[]') as string[]); } catch { return new Set(); }
+  });
+  const toggleGroup = (title: string) => setUnfolded((cur) => {
+    const next = new Set(cur);
+    if (next.has(title)) next.delete(title); else next.add(title);
+    try { localStorage.setItem('cims.menu.open', JSON.stringify([...next])); } catch { /* kept for this visit only */ }
+    return next;
+  });
   const deeper = !!here && location.pathname !== here.item.to;
   // the open page stays in sight in a long menu, and the browser tab is named after it
   const navRef = useRef<HTMLElement>(null);
@@ -287,16 +301,24 @@ export default function StaffLayout() {
       <List component="nav" ref={navRef} aria-label="Main menu" sx={{ px: 1, flexGrow: 1 }} dense>
         {groups.map((g, gi) => {
           const openGroup = !!g.title && here?.group === g.title;
+          const shown = !g.title || openGroup || unfolded.has(g.title) || groups.length <= 3;
+          const waitingHere = g.items.some((n) => (n.page === 'approvals' && waiting > 0) || (n.page === 'helpdesk' && helpdeskWaiting > 0));
           return (
-          <Box key={g.title ?? gi} role="group" aria-label={g.title ?? undefined} sx={{ mt: gi ? 1.5 : 0.5 }}>
+          <Box key={g.title ?? gi} role="group" aria-label={g.title ?? undefined} sx={{ mt: gi ? 0.75 : 0.5 }}>
             {g.title && (
-              <Typography component="div" sx={{ px: 1.5, pb: 0.5, fontSize: 12, fontWeight: openGroup ? 700 : 600, display: 'flex', alignItems: 'center', gap: 0.75,
-                color: openGroup ? MARK : 'rgba(230,235,242,0.55)', textTransform: openGroup ? 'uppercase' : 'none', letterSpacing: openGroup ? 0.6 : 0 }}>
-                {openGroup && <Box component="span" aria-hidden sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: MARK }} />}
-                <span>{g.title}</span>
-              </Typography>
+              <ListItemButton onClick={() => !openGroup && toggleGroup(g.title!)} aria-expanded={shown} disableRipple={openGroup}
+                sx={{ borderRadius: 2, px: 1.5, py: 0.5, minHeight: 32, cursor: openGroup ? 'default' : 'pointer',
+                  '&:hover': { bgcolor: openGroup ? 'transparent' : 'rgba(255,255,255,0.05)' } }}>
+                <Typography component="span" sx={{ flex: 1, fontSize: 12, fontWeight: 700, letterSpacing: 0.6, textTransform: 'uppercase',
+                  display: 'flex', alignItems: 'center', gap: 0.75, color: openGroup ? MARK : 'rgba(230,235,242,0.6)' }}>
+                  {openGroup && <Box component="span" aria-hidden sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: MARK }} />}
+                  {g.title}
+                  {!shown && waitingHere && <Box component="span" aria-label="Something waits here" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'warning.light' }} />}
+                </Typography>
+                {!openGroup && (shown ? <ExpandLessIcon sx={{ fontSize: 18, opacity: 0.6 }} /> : <ExpandMoreIcon sx={{ fontSize: 18, opacity: 0.6 }} />)}
+              </ListItemButton>
             )}
-            <Box sx={{ p: 0, m: 0 }}>
+            <Collapse in={shown} timeout="auto" unmountOnExit={false}>
               {g.items.map((n) => (
                 <ListItemButton
                   key={n.to}
@@ -307,12 +329,12 @@ export default function StaffLayout() {
                   sx={{ ...linkSx, '& .MuiListItemIcon-root': { color: 'inherit', minWidth: 38, opacity: 0.85 } }}
                 >
                   <ListItemIcon>{n.icon}</ListItemIcon>
-                  <ListItemText primary={n.label} primaryTypographyProps={{ fontSize: 15 }} />
+                  <ListItemText primary={n.label} primaryTypographyProps={{ fontSize: 14.5 }} />
                   {n.page === 'approvals' && waiting > 0 && <Badge badgeContent={waiting} color="warning" sx={{ mr: 1.5 }} aria-label={`${waiting} waiting`} />}
                   {n.page === 'helpdesk' && helpdeskWaiting > 0 && <Badge badgeContent={helpdeskWaiting} color="warning" sx={{ mr: 1.5 }} aria-label={`${helpdeskWaiting} waiting`} />}
                 </ListItemButton>
               ))}
-            </Box>
+            </Collapse>
           </Box>
           );
         })}

@@ -80,10 +80,12 @@ public class RegistryController {
     @PreAuthorize(READ)
     public PageResponse<StudentSummary> students(@RequestParam(required = false) Long programmeId,
                                                  @RequestParam(required = false) Student.Status status,
+                                                 @RequestParam(required = false) Long academicYearId,
+                                                 @RequestParam(required = false) Long intakeId,
                                                  @RequestParam(required = false) String q,
                                                  @RequestParam(defaultValue = "0") int page,
                                                  @RequestParam(defaultValue = "25") int size) {
-        return service.search(programmeId, status, q, page, size);
+        return service.search(programmeId, status, academicYearId, intakeId, q, page, size);
     }
 
     @GetMapping("/students/stats")

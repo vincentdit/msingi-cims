@@ -60,11 +60,11 @@ export default function UsersPage() {
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ p: 2 }}>
           <TextField size="small" placeholder="Search name, username or email" value={q} onChange={(e) => setQ(e.target.value)} sx={{ flexGrow: 1, minWidth: { md: 280 } }}
             slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
-          <TextField size="small" select label="Role" value={role} onChange={(e) => setRole(e.target.value)} sx={{ width: { md: 280 }, flexShrink: 0 }}>
+          <TextField fullWidth={false} size="small" select label="Role" value={role} onChange={(e) => setRole(e.target.value)} sx={{ width: { md: 280 }, flexShrink: 0 }}>
             <MenuItem value="">All roles</MenuItem>
             {roles.data?.map((r) => <MenuItem key={r.role} value={r.role}>{r.label}</MenuItem>)}
           </TextField>
-          <TextField size="small" select label="Status" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ width: { md: 180 }, flexShrink: 0 }}>
+          <TextField fullWidth={false} size="small" select label="Status" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ width: { md: 180 }, flexShrink: 0 }}>
             <MenuItem value="">Any status</MenuItem>
             {Object.entries(STATUS).filter(([k]) => k !== 'PENDING_VERIFICATION').map(([k, v]) => <MenuItem key={k} value={k}>{v.label}</MenuItem>)}
           </TextField>

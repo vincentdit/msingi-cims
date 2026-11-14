@@ -82,9 +82,9 @@ function Register({ canWrite }: { canWrite: boolean }) {
     <Card><CardContent>
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={1} sx={{ mb: 2 }}>
         <TextField size="small" fullWidth label="Tag, name, serial number, place or custodian" value={q} onChange={(e) => setQ(e.target.value)} />
-        <TextField select size="small" label="Category" value={category} onChange={(e) => setCategory(e.target.value)} sx={{ minWidth: 190 }}>
+        <TextField fullWidth={false} select size="small" label="Category" value={category} onChange={(e) => setCategory(e.target.value)} sx={{ minWidth: 190 }}>
           <MenuItem value="">All</MenuItem>{Object.entries(CATEGORY).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}</TextField>
-        <TextField select size="small" label="Status" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 160 }}>
+        <TextField fullWidth={false} select size="small" label="Status" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 160 }}>
           <MenuItem value="">Not disposed of</MenuItem>{Object.entries(STATUS).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}<MenuItem value="ALL">All</MenuItem></TextField>
         <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/assets/register${status ? `?status=${status}` : ''}`, 'staff', 'asset-register.xlsx')} sx={{ whiteSpace: 'nowrap' }}>Excel</Button>
         {canWrite && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setOpen('new')} sx={{ whiteSpace: 'nowrap' }}>Add</Button>}
@@ -327,7 +327,7 @@ function VerificationDialog({ id, canWrite, onClose }: { id: number; canWrite: b
                       <TableCell>{l.found == null ? '—' : l.found ? `Found${l.condition ? `, ${CONDITION[l.condition]}` : ''}` : 'Missing'}</TableCell>
                       <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                         {open && <>
-                          <TextField select size="small" value="" label="Found" sx={{ width: 120 }} onChange={(e) => check.mutate({ l, found: true, condition: e.target.value })}>
+                          <TextField fullWidth={false} select size="small" value="" label="Found" sx={{ width: 120 }} onChange={(e) => check.mutate({ l, found: true, condition: e.target.value })}>
                             {Object.entries(CONDITION).map(([k, x]) => <MenuItem key={k} value={k}>{x}</MenuItem>)}
                           </TextField>
                           <Button size="small" color="error" onClick={() => check.mutate({ l, found: false })}>Missing</Button>

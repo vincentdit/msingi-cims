@@ -67,7 +67,7 @@ export default function InstalmentsTab({ canEdit }: { canEdit: boolean }) {
           <CardContent>
             <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
               <Typography variant="h6">Instalment due dates</Typography>
-              <TextField select size="small" label="Academic year" value={yearId ?? ''} onChange={(e) => setYearId(Number(e.target.value))} sx={{ width: 160, flexShrink: 0, ml: 2 }}>
+              <TextField fullWidth={false} select size="small" label="Academic year" value={yearId ?? ''} onChange={(e) => setYearId(Number(e.target.value))} sx={{ width: 160, flexShrink: 0, ml: 2 }}>
                 {years.data?.map((y) => <MenuItem key={y.id} value={y.id}>{y.code}</MenuItem>)}
               </TextField>
             </Stack>
@@ -115,7 +115,7 @@ export default function InstalmentsTab({ canEdit }: { canEdit: boolean }) {
                   label="Remind sponsors whose share is overdue" />
                 <Typography variant="caption" color="text.secondary">Students who turned reminders off in the student app are not sent them; their guardians and sponsors still are.</Typography>
                 <Stack direction="row" spacing={1}>
-                  <TextField select size="small" label="Late payment penalty" value={r.penaltyMode} disabled={!canEdit} onChange={(e) => setR({ ...r, penaltyMode: e.target.value as Rules['penaltyMode'] })} sx={{ minWidth: 200 }}>
+                  <TextField fullWidth={false} select size="small" label="Late payment penalty" value={r.penaltyMode} disabled={!canEdit} onChange={(e) => setR({ ...r, penaltyMode: e.target.value as Rules['penaltyMode'] })} sx={{ minWidth: 200 }}>
                     <MenuItem value="NONE">No penalty</MenuItem><MenuItem value="PERCENT">Percentage of what is overdue</MenuItem><MenuItem value="FIXED">Fixed amount</MenuItem>
                   </TextField>
                   {r.penaltyMode !== 'NONE' && <TextField size="small" type="number" label={r.penaltyMode === 'PERCENT' ? 'Percent' : 'Amount (TZS)'} value={r.penaltyValue}

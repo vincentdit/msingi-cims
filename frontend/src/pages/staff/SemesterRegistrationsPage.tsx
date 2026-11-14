@@ -56,7 +56,7 @@ export default function SemesterRegistrationsPage() {
     <Container maxWidth="lg" disableGutters>
       <PageTitle title="Semester registration" subtitle="Students choose their electives and submit in the portal; Registry checks and approves."
         action={!!semesters.data?.length && (
-          <TextField select size="small" label="Semester" value={semesterId ?? ''} onChange={(e) => { setSemesterId(Number(e.target.value)); setResult(null); }} sx={{ minWidth: 240 }}>
+          <TextField fullWidth={false} select size="small" label="Semester" value={semesterId ?? ''} onChange={(e) => { setSemesterId(Number(e.target.value)); setResult(null); }} sx={{ minWidth: 240 }}>
             {semesters.data.map((x) => <MenuItem key={x.id} value={x.id}>{x.name} · {x.academicYear}</MenuItem>)}
           </TextField>
         )} />
@@ -97,7 +97,7 @@ export default function SemesterRegistrationsPage() {
       {semesterId && (
         <>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} justifyContent="space-between" sx={{ mb: 1.5 }}>
-            <TextField select size="small" label="Show" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 220 }}>
+            <TextField fullWidth={false} select size="small" label="Show" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 220 }}>
               <MenuItem value="">All registrations</MenuItem>
               {Object.entries(STATUS_LABEL).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
             </TextField>

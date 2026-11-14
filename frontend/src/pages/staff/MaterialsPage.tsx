@@ -152,7 +152,7 @@ function PostDialog({ offeringId, kind, onClose, onDone }: { offeringId: number;
             <>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <TextField type="datetime-local" label="Due" value={due} onChange={(e) => setDue(e.target.value)} required slotProps={{ inputLabel: { shrink: true } }} sx={{ flex: 1 }} />
-                <TextField type="number" label="Marked out of (optional)" value={maxScore} onChange={(e) => setMaxScore(e.target.value)} sx={{ width: { sm: 200 } }} />
+                <TextField fullWidth={false} type="number" label="Marked out of (optional)" value={maxScore} onChange={(e) => setMaxScore(e.target.value)} sx={{ width: { sm: 200 } }} />
               </Stack>
               <FormControlLabel control={<Switch checked={late} onChange={(e) => setLate(e.target.checked)} />} label="Accept work after the due time (marked late)" />
               <FormControlLabel control={<Switch checked={tell} onChange={(e) => setTell(e.target.checked)} disabled={!published} />} label="Tell the class by SMS" />
@@ -189,7 +189,7 @@ function EditDialog({ material, onClose, onDone }: { material: Material; onClose
           {material.kind === 'ASSIGNMENT' && (
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField type="datetime-local" label="Due" value={m.due} onChange={(e) => setM({ ...m, due: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} sx={{ flex: 1 }} />
-              <TextField type="number" label="Marked out of" value={m.maxScore} onChange={(e) => setM({ ...m, maxScore: e.target.value })} sx={{ width: { sm: 180 } }} />
+              <TextField fullWidth={false} type="number" label="Marked out of" value={m.maxScore} onChange={(e) => setM({ ...m, maxScore: e.target.value })} sx={{ width: { sm: 180 } }} />
             </Stack>
           )}
           {material.kind === 'ASSIGNMENT' && <FormControlLabel control={<Switch checked={m.acceptLate} onChange={(e) => setM({ ...m, acceptLate: e.target.checked })} />} label="Accept late work" />}

@@ -79,10 +79,10 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
           <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/imports/templates/${k.kind}`, 'staff', `${k.kind.toLowerCase()}-template.csv`)}>Template</Button>
           {k.kind === 'SELECTIONS' && (
             <>
-              <TextField select size="small" label="Admission window" value={windowId} onChange={(e) => setWindowId(e.target.value)} sx={{ minWidth: 260 }}>
+              <TextField fullWidth={false} select size="small" label="Admission window" value={windowId} onChange={(e) => setWindowId(e.target.value)} sx={{ minWidth: 260 }}>
                 {(windows.data ?? []).filter((w) => w.state !== 'DRAFT').map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
               </TextField>
-              <TextField select size="small" label="Selected by" value={body} onChange={(e) => setBody(e.target.value)} sx={{ minWidth: 200 }}>
+              <TextField fullWidth={false} select size="small" label="Selected by" value={body} onChange={(e) => setBody(e.target.value)} sx={{ minWidth: 200 }}>
                 {(bodies.data ?? []).map((b) => <MenuItem key={b} value={b}>{b.replace(/_/g, ' ')}</MenuItem>)}
               </TextField>
             </>

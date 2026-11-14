@@ -8,8 +8,31 @@ const Ui = ({ text }: { text: string }) => translateUi(text);
 const rows = ({ from, to, count }: { from: number; to: number; count: number }) =>
   `${from}–${to} ${uiLanguage() === 'sw' ? 'kati ya' : 'of'} ${count !== -1 ? count : uiLanguage() === 'sw' ? `zaidi ya ${to}` : `more than ${to}`}`;
 
+/** A colour's relative luminance (WCAG). */
+function luminance(hex: string) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return 0.1;
+  const v = parseInt(m[1], 16);
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255].map((c) => {
+    const x = c / 255;
+    return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  }).reduce((a, x, i) => a + x * [0.2126, 0.7152, 0.0722][i], 0);
+}
+
+/** Darkens a colour until white text on it (and it as text on white) reads at 4.5:1, so buttons never look faded. */
+export function readable(hex: string) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return hex;
+  let [r, g, b] = [0, 8, 16].map((sh) => (parseInt(m[1], 16) >> (16 - sh)) & 255);
+  const hexOf = () => `#${[r, g, b].map((c) => Math.round(c).toString(16).padStart(2, '0')).join('')}`;
+  for (let i = 0; i < 40 && 1.05 / (luminance(hexOf()) + 0.05) < 4.5; i++) { r *= 0.92; g *= 0.92; b *= 0.92; }
+  return hexOf();
+}
+
 /** Builds the portal theme from the institution's branding colours. */
-export function buildTheme(primary = '#1F4E8C', accent = '#12715B') {
+export function buildTheme(primaryIn = '#1F4E8C', accentIn = '#12715B') {
+  const primary = readable(primaryIn);
+  const accent = readable(accentIn);
   return createTheme({
     palette: {
       primary: { main: primary },
@@ -17,8 +40,9 @@ export function buildTheme(primary = '#1F4E8C', accent = '#12715B') {
       // darker than MUI's defaults so text and chips in these colours meet WCAG AA contrast (4.5:1)
       warning: { main: '#8A5A00' },
       info: { main: '#0277BD' },
-      background: { default: '#F6F7F9', paper: '#FFFFFF' },
+      background: { default: '#F4F6FA', paper: '#FFFFFF' },
       text: { primary: '#0F1B2D', secondary: '#4A5568' },
+      divider: '#E3E8EF',
     },
     shape: { borderRadius: 10 },
     typography: {
@@ -32,10 +56,33 @@ export function buildTheme(primary = '#1F4E8C', accent = '#12715B') {
       button: { textTransform: 'none', fontWeight: 600 },
     },
     components: {
-      MuiButton: { defaultProps: { disableElevation: true }, styleOverrides: { root: { borderRadius: 8, paddingInline: 18 } } },
-      MuiCard: { defaultProps: { variant: 'outlined' }, styleOverrides: { root: { borderColor: '#E2E6EC' } } },
+      // buttons keep their label on one line and their size in a row of fields (b101)
+      MuiButton: {
+        defaultProps: { disableElevation: true },
+        styleOverrides: {
+          root: { borderRadius: 8, paddingInline: 18, whiteSpace: 'nowrap', flexShrink: 0, minHeight: 38, lineHeight: 1.3 },
+          sizeSmall: { minHeight: 32, paddingInline: 12 },
+          outlined: { borderWidth: 1.5, '&:hover': { borderWidth: 1.5 } },
+        },
+      },
+      MuiIconButton: { styleOverrides: { root: { flexShrink: 0 } } },
+      MuiCard: {
+        defaultProps: { variant: 'outlined' },
+        styleOverrides: { root: { borderColor: '#E3E8EF', borderRadius: 12, boxShadow: '0 1px 2px rgba(15, 27, 45, 0.04), 0 2px 8px rgba(15, 27, 45, 0.03)' } },
+      },
       MuiTextField: { defaultProps: { fullWidth: true, size: 'medium' } },
+      MuiOutlinedInput: { styleOverrides: { root: { backgroundColor: '#FFFFFF' } } },
       MuiChip: { styleOverrides: { root: { fontWeight: 600 } } },
+      MuiTableCell: {
+        styleOverrides: {
+          head: { fontWeight: 700, fontSize: 13, color: '#4A5568', backgroundColor: '#F8FAFC', whiteSpace: 'nowrap' },
+          root: { borderColor: '#EDF1F6' },
+        },
+      },
+      MuiTableRow: { styleOverrides: { root: { '&.MuiTableRow-hover:hover': { backgroundColor: '#F5F8FC' } } } },
+      MuiTab: { styleOverrides: { root: { textTransform: 'none', fontWeight: 600, minHeight: 44 } } },
+      MuiDialogTitle: { styleOverrides: { root: { fontFamily: '"Sora", "Inter", sans-serif', fontWeight: 600 } } },
+      MuiAlert: { styleOverrides: { root: { borderRadius: 10 } } },
       // a table wider than the screen scrolls; keyboard users must be able to reach it (WCAG 2.1.1)
       MuiTableContainer: { defaultProps: { tabIndex: 0 } },
       // every progress bar needs a name for screen readers; pages give a precise one, this is the fallback

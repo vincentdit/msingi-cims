@@ -337,7 +337,7 @@ function ItemDialog({ id, canWrite, onClose }: { id: number | null; canWrite: bo
             {canWrite && (
               <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
                 <TextField size="small" label="New copy number" value={copy.barcode} onChange={(e) => setCopy({ ...copy, barcode: e.target.value })} />
-                <TextField size="small" type="number" label="Price (TZS)" value={copy.price} onChange={(e) => setCopy({ ...copy, price: e.target.value })} sx={{ width: 140 }} />
+                <TextField fullWidth={false} size="small" type="number" label="Price (TZS)" value={copy.price} onChange={(e) => setCopy({ ...copy, price: e.target.value })} sx={{ width: 140 }} />
                 <Button variant="outlined" disabled={!copy.barcode.trim() || addCopy.isPending} onClick={() => addCopy.mutate()}>Add copy</Button>
               </Stack>
             )}
@@ -391,7 +391,7 @@ function Loans({ canWrite }: { canWrite: boolean }) {
   return (
     <Card><CardContent>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-        <TextField select size="small" label="Show" value={which} onChange={(e) => setWhich(e.target.value)} sx={{ minWidth: 200 }}>
+        <TextField fullWidth={false} select size="small" label="Show" value={which} onChange={(e) => setWhich(e.target.value)} sx={{ minWidth: 200 }}>
           <MenuItem value="OVERDUE">Overdue</MenuItem><MenuItem value="OPEN">On loan</MenuItem><MenuItem value="FINES">Fines not paid</MenuItem><MenuItem value="ALL">All (latest 500)</MenuItem>
         </TextField>
         <TextField size="small" fullWidth label="Borrower, copy number or title" value={q} onChange={(e) => setQ(e.target.value)} />

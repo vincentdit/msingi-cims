@@ -557,12 +557,12 @@ function RegulationDialog({ form: initial, onClose, onSaved }: { form: RegForm; 
           <Grid size={12}><Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
             {n('caWeight', 'CA weight', 110)}{n('seWeight', 'SE weight', 110)}{n('caPassPercent', 'CA pass % of weight', 160)}{n('sePassPercent', 'SE pass % of weight', 160)}
             {n('gpaDecimals', 'GPA decimals', 120)}
-            <TextField select size="small" label="GPA" value={f.gpaRounding} sx={{ width: 130 }} onChange={(e) => setF({ ...f, gpaRounding: e.target.value as 'ROUND' | 'TRUNCATE' })}>
+            <TextField fullWidth={false} select size="small" label="GPA" value={f.gpaRounding} sx={{ width: 130 }} onChange={(e) => setF({ ...f, gpaRounding: e.target.value as 'ROUND' | 'TRUNCATE' })}>
               <MenuItem value="ROUND">Rounded</MenuItem><MenuItem value="TRUNCATE">Truncated</MenuItem></TextField>
           </Stack></Grid>
           <Grid size={12}><Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
             {n('suppMaxFailedPercent', 'Supp. if failed % below', 180)}
-            <TextField size="small" label="Supp. grade cap" value={f.suppMaxGrade ?? ''} sx={{ width: 140 }} onChange={(e) => setF({ ...f, suppMaxGrade: e.target.value.toUpperCase() })} />
+            <TextField fullWidth={false} size="small" label="Supp. grade cap" value={f.suppMaxGrade ?? ''} sx={{ width: 140 }} onChange={(e) => setF({ ...f, suppMaxGrade: e.target.value.toUpperCase() })} />
             {n('discontinueGpaBelow', 'Discontinue below GPA', 180, 'Else repeat')}
           </Stack></Grid>
         </Grid>
@@ -570,10 +570,10 @@ function RegulationDialog({ form: initial, onClose, onSaved }: { form: RegForm; 
         <Stack spacing={1}>
           {f.gradeBands.map((b, i) => (
             <Stack key={i} direction="row" spacing={1} alignItems="center">
-              <TextField size="small" label="Grade" value={b.grade} sx={{ width: 80 }} onChange={(e) => band(i, { grade: e.target.value.toUpperCase() })} />
-              <TextField size="small" type="number" label="From" value={b.minMark} sx={{ width: 80 }} onChange={(e) => band(i, { minMark: Number(e.target.value) })} />
-              <TextField size="small" type="number" label="To" value={b.maxMark} sx={{ width: 80 }} onChange={(e) => band(i, { maxMark: Number(e.target.value) })} />
-              <TextField size="small" type="number" label="Points" value={b.points} sx={{ width: 80 }} onChange={(e) => band(i, { points: Number(e.target.value) })} />
+              <TextField fullWidth={false} size="small" label="Grade" value={b.grade} sx={{ width: 80 }} onChange={(e) => band(i, { grade: e.target.value.toUpperCase() })} />
+              <TextField fullWidth={false} size="small" type="number" label="From" value={b.minMark} sx={{ width: 80 }} onChange={(e) => band(i, { minMark: Number(e.target.value) })} />
+              <TextField fullWidth={false} size="small" type="number" label="To" value={b.maxMark} sx={{ width: 80 }} onChange={(e) => band(i, { maxMark: Number(e.target.value) })} />
+              <TextField fullWidth={false} size="small" type="number" label="Points" value={b.points} sx={{ width: 80 }} onChange={(e) => band(i, { points: Number(e.target.value) })} />
               <TextField size="small" label="Remark" value={b.remark ?? ''} sx={{ flexGrow: 1 }} onChange={(e) => band(i, { remark: e.target.value })} />
               <FormControlLabel control={<Checkbox checked={b.passing} onChange={(e) => band(i, { passing: e.target.checked })} />} label="Pass" />
               <IconButton aria-label={`Remove grade ${b.grade}`} onClick={() => setF({ ...f, gradeBands: f.gradeBands.filter((_, j) => j !== i) })}><DeleteIcon /></IconButton>
@@ -586,8 +586,8 @@ function RegulationDialog({ form: initial, onClose, onSaved }: { form: RegForm; 
           {f.classifications.map((c, i) => (
             <Stack key={i} direction="row" spacing={1} alignItems="center">
               <TextField size="small" label="Class" value={c.name} sx={{ flexGrow: 1 }} onChange={(e) => cls(i, { name: e.target.value })} />
-              <TextField size="small" type="number" label="From GPA" value={c.minGpa} sx={{ width: 110 }} onChange={(e) => cls(i, { minGpa: Number(e.target.value) })} />
-              <TextField size="small" type="number" label="To GPA" value={c.maxGpa} sx={{ width: 110 }} onChange={(e) => cls(i, { maxGpa: Number(e.target.value) })} />
+              <TextField fullWidth={false} size="small" type="number" label="From GPA" value={c.minGpa} sx={{ width: 110 }} onChange={(e) => cls(i, { minGpa: Number(e.target.value) })} />
+              <TextField fullWidth={false} size="small" type="number" label="To GPA" value={c.maxGpa} sx={{ width: 110 }} onChange={(e) => cls(i, { maxGpa: Number(e.target.value) })} />
               <IconButton aria-label={`Remove ${c.name}`} onClick={() => setF({ ...f, classifications: f.classifications.filter((_, j) => j !== i) })}><DeleteIcon /></IconButton>
             </Stack>
           ))}

@@ -142,7 +142,7 @@ function PhonePay({ realm, invoiceId, phone, onPaid, amount, needsNetwork, provi
             <TextField size="small" label={t('phone.number')} value={number} inputProps={{ inputMode: 'tel' }}
               onChange={(e) => { setNumber(e.target.value); if (needsNetwork && !network) setNetwork(guessNetwork(e.target.value)); }} />
             {needsNetwork && (
-              <TextField select size="small" label={t('phone.network')} value={network} onChange={(e) => setNetwork(e.target.value)} sx={{ minWidth: 170 }}>
+              <TextField fullWidth={false} select size="small" label={t('phone.network')} value={network} onChange={(e) => setNetwork(e.target.value)} sx={{ minWidth: 170 }}>
                 {NETWORKS.map((n) => <MenuItem key={n.code} value={n.code}>{n.label}</MenuItem>)}
               </TextField>
             )}

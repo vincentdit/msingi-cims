@@ -42,7 +42,7 @@ export function OverviewSection() {
           <Typography variant="body2" color="text.secondary">Enrolment, intake, fees, results and demand for the academic year, by programme.</Typography>
         </Box>
         {o.year && (
-          <TextField select size="small" label="Academic year" value={yearId || o.year.id} onChange={(e) => setYearId(Number(e.target.value))} sx={{ width: { xs: '100%', sm: 230 }, flexShrink: 0 }}>
+          <TextField fullWidth={false} select size="small" label="Academic year" value={yearId || o.year.id} onChange={(e) => setYearId(Number(e.target.value))} sx={{ width: { xs: '100%', sm: 230 }, flexShrink: 0 }}>
             {o.years.map((y) => <MenuItem key={y.id} value={y.id}>{y.code}{y.current ? ' (current)' : ''}</MenuItem>)}
           </TextField>
         )}

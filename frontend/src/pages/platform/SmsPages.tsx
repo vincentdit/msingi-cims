@@ -281,7 +281,7 @@ function EmailCard() {
         </Table>
       )}
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
-        <TextField size="small" label="Send a test email to" type="email" value={to} onChange={(x) => setTo(x.target.value)} sx={{ minWidth: 320 }} />
+        <TextField fullWidth={false} size="small" label="Send a test email to" type="email" value={to} onChange={(x) => setTo(x.target.value)} sx={{ minWidth: 320 }} />
         <Button variant="outlined" disabled={test.isPending || !to.includes('@')} onClick={() => test.mutate()} sx={{ whiteSpace: 'nowrap' }}>Send a test email</Button>
       </Stack>
       <ErrorAlert error={test.error} />

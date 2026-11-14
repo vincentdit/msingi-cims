@@ -163,13 +163,13 @@ export function IntegrationsPage() {
     <>
       <PageTitle title="Integration health" subtitle="Calls to NECTA, NACTVET, GePG and the SMS gateway from every institution. Only references are kept, never what was sent." />
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }}>
-        <TextField select size="small" label="Institution" value={tenantId} sx={{ minWidth: 260 }}
+        <TextField fullWidth={false} select size="small" label="Institution" value={tenantId} sx={{ minWidth: 260 }}
           onChange={(e) => { const p = new URLSearchParams(params); if (e.target.value) p.set('tenantId', e.target.value); else p.delete('tenantId'); setParams(p); setPage(0); }}
           slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
           <MenuItem value="">All institutions</MenuItem>
           {(institutions.data ?? []).map((i) => <MenuItem key={i.id} value={String(i.id)}>{i.code} · {i.name}</MenuItem>)}
         </TextField>
-        <TextField select size="small" label="Period" value={hours} onChange={(e) => setHours(Number(e.target.value))} sx={{ minWidth: 170 }}>
+        <TextField fullWidth={false} select size="small" label="Period" value={hours} onChange={(e) => setHours(Number(e.target.value))} sx={{ minWidth: 170 }}>
           {PERIODS.map((p) => <MenuItem key={p.v} value={p.v}>{p.l}</MenuItem>)}
         </TextField>
       </Stack>
@@ -183,12 +183,12 @@ export function IntegrationsPage() {
         <CardContent sx={{ pb: 1 }}>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
             <Typography variant="h6" sx={{ flex: 1 }}>Calls</Typography>
-            <TextField select size="small" label="System" value={system} onChange={(e) => { setSystem(e.target.value); setPage(0); }} sx={{ minWidth: 220 }}
+            <TextField fullWidth={false} select size="small" label="System" value={system} onChange={(e) => { setSystem(e.target.value); setPage(0); }} sx={{ minWidth: 220 }}
               slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
               <MenuItem value="">All systems</MenuItem>
               {(health.data ?? []).map((h) => <MenuItem key={h.system} value={h.system}>{h.label}</MenuItem>)}
             </TextField>
-            <TextField select size="small" label="Outcome" value={outcome} onChange={(e) => { setOutcome(e.target.value); setPage(0); }} sx={{ minWidth: 150 }}
+            <TextField fullWidth={false} select size="small" label="Outcome" value={outcome} onChange={(e) => { setOutcome(e.target.value); setPage(0); }} sx={{ minWidth: 150 }}
               slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
               <MenuItem value="">All</MenuItem><MenuItem value="FAILURE">Failed</MenuItem><MenuItem value="SUCCESS">Succeeded</MenuItem>
             </TextField>
@@ -341,13 +341,13 @@ export function PlatformAuditPage() {
     <>
       <PageTitle title="Platform audit trail" subtitle="Everything Msingi staff did on the platform. It cannot be changed or deleted. What they did inside an institution also appears in that institution's own audit trail." />
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }}>
-        <TextField select size="small" label="Institution" value={tenantId} sx={{ minWidth: 260 }}
+        <TextField fullWidth={false} select size="small" label="Institution" value={tenantId} sx={{ minWidth: 260 }}
           onChange={(e) => { const p = new URLSearchParams(params); if (e.target.value) p.set('tenantId', e.target.value); else p.delete('tenantId'); setParams(p); setPage(0); }}
           slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
           <MenuItem value="">All</MenuItem>
           {(institutions.data ?? []).map((i) => <MenuItem key={i.id} value={String(i.id)}>{i.code} · {i.name}</MenuItem>)}
         </TextField>
-        <TextField select size="small" label="Action" value={action} onChange={(e) => { setAction(e.target.value); setPage(0); }} sx={{ minWidth: 260 }}
+        <TextField fullWidth={false} select size="small" label="Action" value={action} onChange={(e) => { setAction(e.target.value); setPage(0); }} sx={{ minWidth: 260 }}
           slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
           <MenuItem value="">All actions</MenuItem>
           {(actions.data ?? []).map((a) => <MenuItem key={a} value={a}>{actionLabel(a)}</MenuItem>)}

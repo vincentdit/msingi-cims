@@ -282,12 +282,18 @@ public class RegistryService {
 
     @Transactional(readOnly = true)
     public PageResponse<StudentSummary> search(Long programmeId, Student.Status status, String q, int page, int size) {
+        return search(programmeId, status, null, null, q, page, size);
+    }
+
+    /** Students by programme, status, the academic year and intake they entered in (b101), and name, number or phone. */
+    @Transactional(readOnly = true)
+    public PageResponse<StudentSummary> search(Long programmeId, Student.Status status, Long yearId, Long intakeId, String q, int page, int size) {
         var mine = scope.current();
         if (programmeId != null) scope.requireProgramme(programmeId);
         String text = q == null || q.isBlank() ? null : q.trim();
         PageRequest paging = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 100), Sort.by("registrationNo"));
-        Page<Student> p = mine.all() || programmeId != null ? students.search(programmeId, status, text, paging)
-                : students.searchIn(mine.programmeIds().isEmpty() ? java.util.List.of(-1L) : mine.programmeIds(), status, text, paging);
+        Page<Student> p = mine.all() || programmeId != null ? students.search(programmeId, status, yearId, intakeId, text, paging)
+                : students.searchIn(mine.programmeIds().isEmpty() ? java.util.List.of(-1L) : mine.programmeIds(), status, yearId, intakeId, text, paging);
         return PageResponse.of(p, StudentSummary::of);
     }
 

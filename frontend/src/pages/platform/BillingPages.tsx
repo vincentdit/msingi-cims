@@ -91,7 +91,7 @@ function OverviewTab() {
   return (
     <Stack spacing={2.5}>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} justifyContent="space-between" alignItems={{ sm: 'center' }}>
-        <TextField select size="small" label="Year" value={y} onChange={(e) => setY(Number(e.target.value))} sx={{ width: 140 }}>
+        <TextField fullWidth={false} select size="small" label="Year" value={y} onChange={(e) => setY(Number(e.target.value))} sx={{ width: 140 }}>
           {[year, year - 1, year - 2].map((v) => <MenuItem key={v} value={v}>{v}</MenuItem>)}
         </TextField>
         <Tooltip title={tr('The job runs every morning by itself: it prepares the invoices that fell due and sends reminders.')}>
@@ -192,7 +192,7 @@ function InvoicesTab() {
               {VIEWS.map((v) => <ToggleButton key={v.value} value={v.value} sx={{ textTransform: 'none' }}>{v.label}</ToggleButton>)}
             </ToggleButtonGroup>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-              <TextField size="small" placeholder="Invoice number, institution or reference" value={q} onChange={(e) => setQ(e.target.value)} sx={{ minWidth: 320 }}
+              <TextField fullWidth={false} size="small" placeholder="Invoice number, institution or reference" value={q} onChange={(e) => setQ(e.target.value)} sx={{ minWidth: 320 }}
                 InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> }} inputProps={{ 'aria-label': tr('Search invoices') }} />
               {tenantId && <Chip label="One institution" onDelete={() => setParam('tenantId', '')} sx={{ alignSelf: 'center' }} />}
             </Stack>
@@ -396,7 +396,7 @@ export function BillingInvoicePage() {
               <Stack spacing={0.5} sx={{ ml: 'auto', maxWidth: 320 }}>
                 <Total label="Subtotal" value={draft ? subtotal : v.subtotal} />
                 <Stack direction="row" justifyContent="space-between" alignItems="center">
-                  {draft ? <TextField size="small" label="VAT %" type="number" value={vat} onChange={(e) => setVat(e.target.value)} sx={{ width: 100 }} />
+                  {draft ? <TextField fullWidth={false} size="small" label="VAT %" type="number" value={vat} onChange={(e) => setVat(e.target.value)} sx={{ width: 100 }} />
                     : <Typography color="text.secondary">{`VAT ${v.vatPercent}%`}</Typography>}
                   <Typography>{tzs(draft ? vatAmount : v.vatAmount)}</Typography>
                 </Stack>
@@ -518,7 +518,7 @@ function PaymentsTab() {
     <Card>
       <CardContent>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} justifyContent="space-between" sx={{ mb: 2 }}>
-          <TextField size="small" placeholder="Receipt, reference or institution" value={q} onChange={(e) => setQ(e.target.value)} sx={{ minWidth: 300 }}
+          <TextField fullWidth={false} size="small" placeholder="Receipt, reference or institution" value={q} onChange={(e) => setQ(e.target.value)} sx={{ minWidth: 300 }}
             InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> }} inputProps={{ 'aria-label': tr('Search payments') }} />
           <Stack direction="row" spacing={1}>
             <Button variant="outlined" onClick={() => setImporting(true)}>Import bank statement</Button>
@@ -627,12 +627,12 @@ function SettingsTab() {
         <Stack spacing={1.5}>
           {f.channels.map((c, i) => (
             <Stack key={i} direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'center' }}>
-              <TextField select size="small" label="Bank or service" value={c.provider} onChange={(e) => setChannel(i, { provider: e.target.value })} sx={{ minWidth: 200 }}>
+              <TextField fullWidth={false} select size="small" label="Bank or service" value={c.provider} onChange={(e) => setChannel(i, { provider: e.target.value })} sx={{ minWidth: 200 }}>
                 {PROVIDERS.map((p) => <MenuItem key={p.code} value={p.code}>{p.label}</MenuItem>)}
               </TextField>
-              <TextField size="small" label="Account or business number" value={c.accountNumber} onChange={(e) => setChannel(i, { accountNumber: e.target.value })} sx={{ minWidth: 220 }} />
+              <TextField fullWidth={false} size="small" label="Account or business number" value={c.accountNumber} onChange={(e) => setChannel(i, { accountNumber: e.target.value })} sx={{ minWidth: 220 }} />
               <TextField size="small" label="Account name" value={c.accountName ?? ''} onChange={(e) => setChannel(i, { accountName: e.target.value })} fullWidth />
-              <TextField size="small" label="Branch" value={c.branch ?? ''} onChange={(e) => setChannel(i, { branch: e.target.value })} sx={{ minWidth: 140 }} />
+              <TextField fullWidth={false} size="small" label="Branch" value={c.branch ?? ''} onChange={(e) => setChannel(i, { branch: e.target.value })} sx={{ minWidth: 140 }} />
               <IconButton onClick={() => setF({ ...f, channels: f.channels.filter((_, j) => j !== i) })} aria-label={tr('Remove the account')}><DeleteIcon /></IconButton>
             </Stack>
           ))}

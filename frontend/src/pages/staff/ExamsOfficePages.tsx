@@ -49,7 +49,7 @@ export function ExamsOfficePage() {
     <>
       <PageTitle title="Examinations office" subtitle="Where this semester's examinations stand: marks, moderation, eligibility, result sheets, publication, resits, remarks and NACTVET."
         action={b?.semesters.length ? (
-          <TextField select size="small" label="Semester" value={semesterId || b.semester?.id || ''} onChange={(e) => setSemesterId(Number(e.target.value))} sx={{ minWidth: 240 }}>
+          <TextField fullWidth={false} select size="small" label="Semester" value={semesterId || b.semester?.id || ''} onChange={(e) => setSemesterId(Number(e.target.value))} sx={{ minWidth: 240 }}>
             {b.semesters.map((s) => <MenuItem key={s.id} value={s.id}>{s.name} · {s.academicYear}</MenuItem>)}
           </TextField>
         ) : undefined} />

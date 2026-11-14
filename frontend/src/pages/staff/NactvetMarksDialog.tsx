@@ -115,7 +115,7 @@ export default function NactvetMarksDialog({ semesterId, onClose }: { semesterId
                   <MenuItem key={p.id} value={p.id}>{pcode(p.code)} · {p.students} student{p.students === 1 ? '' : 's'}{p.fetched ? ` · ${p.fetched} fetched` : ''}</MenuItem>
                 ))}
               </TextField>
-              <TextField select size="small" label="Intake" value={intake} onChange={(e) => setIntake(e.target.value)} sx={{ minWidth: 160 }} disabled={busy}>
+              <TextField fullWidth={false} select size="small" label="Intake" value={intake} onChange={(e) => setIntake(e.target.value)} sx={{ minWidth: 160 }} disabled={busy}>
                 <MenuItem value="SEPT">September</MenuItem><MenuItem value="MARCH">March</MenuItem>
               </TextField>
               <Typography variant="body2" color="text.secondary" sx={{ alignSelf: 'center' }}>

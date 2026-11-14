@@ -47,7 +47,7 @@ export default function AlmanacPage() {
       <PageTitle title="Almanac" subtitle="The year of the whole institution: teaching and examinations, meetings, events, deadlines and holidays."
         action={
           <Stack direction="row" spacing={1} sx={{ '@media print': { display: 'none' } }}>
-            <TextField select size="small" label="Academic year" value={yearId ?? ''} onChange={(e) => setYearId(Number(e.target.value))} sx={{ minWidth: 170 }}>
+            <TextField fullWidth={false} select size="small" label="Academic year" value={yearId ?? ''} onChange={(e) => setYearId(Number(e.target.value))} sx={{ minWidth: 170 }}>
               {(years.data ?? []).map((y) => <MenuItem key={y.id} value={y.id}>{y.code}{y.current ? ' (current)' : ''}</MenuItem>)}
             </TextField>
             {canEdit && yearId && <Button variant="contained" startIcon={<AddIcon />} sx={{ whiteSpace: 'nowrap' }} onClick={() => setEv(newEvent(yearId, 'MEETING'))}>Add entry</Button>}

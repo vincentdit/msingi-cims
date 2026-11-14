@@ -84,7 +84,7 @@ function AllocationTab({ warden }: { warden: boolean }) {
     <>
       <ErrorAlert error={windows.error ?? apps.error ?? allocate.error ?? release.error} />
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ mb: 2 }} alignItems={{ md: 'center' }} justifyContent="space-between">
-        <TextField select size="small" label="Window" value={windowId ?? ''} onChange={(e) => setWindowId(Number(e.target.value))} sx={{ minWidth: 280 }}>
+        <TextField fullWidth={false} select size="small" label="Window" value={windowId ?? ''} onChange={(e) => setWindowId(Number(e.target.value))} sx={{ minWidth: 280 }}>
           {windows.data.map((x) => <MenuItem key={x.id} value={x.id}>{x.name}{x.open ? ' (open)' : ''}</MenuItem>)}
         </TextField>
         {warden && (

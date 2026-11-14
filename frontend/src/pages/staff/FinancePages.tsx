@@ -21,6 +21,7 @@ import InstalmentsTab from './InstalmentsTab';
 import PaymentMethodsTab from './PaymentMethodsTab';
 import { NamedListTab, useCategories } from './StructurePages';
 import ReconciliationTab from './ReconciliationTab';
+import { IntakeSelect } from '../../components/YearIntakeFilter';
 
 const staff = { realm: 'staff' as const };
 const CATEGORIES = ['TUITION', 'REGISTRATION', 'EXAMINATION', 'ACCOMMODATION', 'CAUTION', 'STUDENT_UNION', 'OTHER'];
@@ -87,6 +88,7 @@ function StructuresTab() {
   const qc = useQueryClient();
   const { canEdit, isBursar } = useRoles();
   const { years, yearId, setYearId } = useYears();
+  const [intakeFilter, setIntakeFilter] = useState('');
   const programmes = useQuery({ queryKey: ['staff', 'programmes'], queryFn: () => api<Programme[]>('/api/academic/programmes', staff) });
   const intakes = useQuery({ queryKey: ['staff', 'intakes'], queryFn: () => api<{ id: number; code: string; name: string }[]>('/api/academic/intakes', staff) });
   const categories = useCategories();
@@ -136,9 +138,12 @@ function StructuresTab() {
   return (
     <>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} justifyContent="space-between" sx={{ mb: 2 }}>
-        <TextField select size="small" label="Academic year" value={yearId ?? ''} onChange={(e) => setYearId(Number(e.target.value))} sx={{ minWidth: 200 }}>
-          {years.data?.map((y) => <MenuItem key={y.id} value={y.id}>{y.code}</MenuItem>)}
-        </TextField>
+        <Stack direction="row" spacing={1.5}>
+          <TextField fullWidth={false} select size="small" label="Academic year" value={yearId ?? ''} onChange={(e) => { setYearId(Number(e.target.value)); setIntakeFilter(''); }} sx={{ minWidth: 180 }}>
+            {years.data?.map((y) => <MenuItem key={y.id} value={y.id}>{y.code}</MenuItem>)}
+          </TextField>
+          <Box sx={{ minWidth: 170 }}><IntakeSelect yearId={yearId == null ? '' : String(yearId)} value={intakeFilter} onChange={setIntakeFilter} /></Box>
+        </Stack>
         {canEdit && (
           <Stack direction="row" spacing={1} sx={{ '& .MuiButton-root': { whiteSpace: 'nowrap' } }}>
             <Tooltip title="Issue annual invoices to new students and accepted applicants of this year who have none">
@@ -159,7 +164,7 @@ function StructuresTab() {
               <TableCell align="right">Annual (TZ)</TableCell><TableCell align="right">Other nationalities</TableCell><TableCell align="right">1st instalment</TableCell><TableCell>Approved</TableCell>
             </TableRow></TableHead>
             <TableBody>
-              {list.data?.map((s) => (
+              {list.data?.filter((s) => !intakeFilter || !s.intakeId || String(s.intakeId) === intakeFilter).map((s) => (
                 <TableRow key={s.id} hover sx={{ cursor: 'pointer', opacity: s.status === 'SUPERSEDED' ? 0.55 : 1 }} onClick={() => setViewing(s)}>
                   <TableCell>{s.programmeName}{variant(s) && <Typography variant="caption" display="block" color="text.secondary">{variant(s)}</Typography>}</TableCell>
                   <TableCell align="center">{s.yearOfStudy}</TableCell>
@@ -406,7 +411,7 @@ function GatesTab() {
                   <Typography variant="caption" color="text.secondary">{GATE_TEXT[g.gate]}</Typography>
                 </TableCell>
                 <TableCell><Switch checked={g.enabled} disabled={!isBursar} onChange={(e) => set({ enabled: e.target.checked })} /></TableCell>
-                <TableCell sx={{ width: 140 }}><TextField size="small" value={g.minPercentPaid} disabled={!isBursar || !g.enabled}
+                <TableCell sx={{ width: 140 }}><TextField fullWidth={false} size="small" value={g.minPercentPaid} disabled={!isBursar || !g.enabled}
                   onChange={(e) => set({ minPercentPaid: Math.min(100, Number(e.target.value.replace(/[^\d.]/g, '')) || 0) })}
                   slotProps={{ input: { endAdornment: <InputAdornment position="end">%</InputAdornment> } }} /></TableCell>
                 <TableCell><FormControlLabel control={<Checkbox checked={g.firstInstalmentRequired} disabled={!isBursar || !g.enabled} onChange={(e) => set({ firstInstalmentRequired: e.target.checked })} />} label="Required" /></TableCell>
@@ -509,7 +514,7 @@ function DebtorsTab() {
   return (
     <>
       <Stack direction="row" spacing={1.5} sx={{ mb: 2 }} alignItems="center">
-        <TextField select size="small" label="Academic year" value={yearId ?? ''} onChange={(e) => setYearId(Number(e.target.value))} sx={{ minWidth: 200 }}>
+        <TextField fullWidth={false} select size="small" label="Academic year" value={yearId ?? ''} onChange={(e) => setYearId(Number(e.target.value))} sx={{ minWidth: 200 }}>
           {years.data?.map((y) => <MenuItem key={y.id} value={y.id}>{y.code}</MenuItem>)}
         </TextField>
         <Box sx={{ flex: 1 }} />

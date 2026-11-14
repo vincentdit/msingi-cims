@@ -184,9 +184,10 @@ public class AdmissionAdminController {
             @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to,
             @RequestParam(required = false) Long programmeId, @RequestParam(defaultValue = "false") boolean firstChoice,
             @RequestParam(defaultValue = "false") boolean checksPending, @RequestParam(required = false) String q,
+            @RequestParam(required = false) Long academicYearId, @RequestParam(required = false) Long intakeId,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size, @RequestParam(required = false) String sort) {
         return files.search(new tz.co.msingi.cims.admission.service.ApplicantFileService.Filter(windowId, status, sex, feePaid, from, to, programmeId,
-                firstChoice, checksPending, q), page, size, sort);
+                firstChoice, checksPending, q, academicYearId, intakeId), page, size, sort);
     }
 
     @Operation(summary = "The applicant search as CSV (recorded in the audit trail)")
@@ -198,9 +199,10 @@ public class AdmissionAdminController {
             @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
             @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to,
             @RequestParam(required = false) Long programmeId, @RequestParam(defaultValue = "false") boolean firstChoice,
-            @RequestParam(defaultValue = "false") boolean checksPending, @RequestParam(required = false) String q) {
+            @RequestParam(defaultValue = "false") boolean checksPending, @RequestParam(required = false) String q,
+            @RequestParam(required = false) Long academicYearId, @RequestParam(required = false) Long intakeId) {
         byte[] csv = files.export(new tz.co.msingi.cims.admission.service.ApplicantFileService.Filter(windowId, status, sex, feePaid, from, to,
-                programmeId, firstChoice, checksPending, q));
+                programmeId, firstChoice, checksPending, q, academicYearId, intakeId));
         return org.springframework.http.ResponseEntity.ok()
                 .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"applicants.csv\"")
                 .contentType(org.springframework.http.MediaType.parseMediaType("text/csv; charset=UTF-8")).body(csv);

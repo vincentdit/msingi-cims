@@ -88,9 +88,9 @@ function Requisitions({ all }: { all: boolean }) {
     <Card><CardContent>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mb: 2 }} alignItems={{ sm: 'center' }}>
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => setAdding(true)}>Ask to buy</Button>
-        <TextField select size="small" label="Status" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 200 }}>
+        <TextField fullWidth={false} select size="small" label="Status" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 200 }}>
           <MenuItem value="">All</MenuItem>{Object.entries(REQ_STATUS).map(([k, v]) => <MenuItem key={k} value={k}>{v.label}</MenuItem>)}</TextField>
-        <FormControlLabel control={<Switch checked={mine} onChange={(e) => setMine(e.target.checked)} />} label="Only mine" />
+        <FormControlLabel sx={{ whiteSpace: "nowrap" }} control={<Switch checked={mine} onChange={(e) => setMine(e.target.checked)} />} label="Only mine" />
       </Stack>
       <ErrorAlert error={list.error} />
       {list.isLoading && <Loading />}

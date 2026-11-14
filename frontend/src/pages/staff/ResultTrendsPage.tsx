@@ -28,11 +28,11 @@ export default function ResultTrendsPage() {
       <Button component={StaffLink} to="/staff/results" startIcon={<ArrowBackIcon />} sx={{ mb: 1 }}>Results</Button>
       <PageTitle title="Results across years" subtitle="Pass rates, mean GPA, grades and module performance year on year, from confirmed results and results brought in from before CIMS." />
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }}>
-        <TextField select size="small" label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)} sx={{ minWidth: 320 }}>
+        <TextField fullWidth={false} select size="small" label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)} sx={{ minWidth: 320 }}>
           <MenuItem value="">All my programmes</MenuItem>
           {(programmes.data ?? []).map((p) => <MenuItem key={p.id} value={p.id}>{pcode(p.code)} · {p.name}</MenuItem>)}
         </TextField>
-        <TextField select size="small" label="Year of study" value={year} onChange={(e) => setYear(e.target.value)} sx={{ minWidth: 160 }}>
+        <TextField fullWidth={false} select size="small" label="Year of study" value={year} onChange={(e) => setYear(e.target.value)} sx={{ minWidth: 160 }}>
           <MenuItem value="">All years</MenuItem>
           {[1, 2, 3, 4].map((y) => <MenuItem key={y} value={y}>Year {y}</MenuItem>)}
         </TextField>

@@ -61,7 +61,7 @@ export function UsagePage() {
     <>
       <PageTitle title="Usage" subtitle="How each college uses CIMS in a month: who signed in, applications, SMS, fees collected and what it paid Msingi. Arrows compare with the month before; click a college for its last 12 months." />
       <Stack direction="row" spacing={1.5} sx={{ mb: 2 }}>
-        <TextField select size="small" label="Month" value={month} onChange={(e) => { setMonth(e.target.value); setOpen(null); }} sx={{ minWidth: 200 }}>
+        <TextField fullWidth={false} select size="small" label="Month" value={month} onChange={(e) => { setMonth(e.target.value); setOpen(null); }} sx={{ minWidth: 200 }}>
           {lastMonths.map((x) => <MenuItem key={x} value={x}>{monthName(x)}</MenuItem>)}
         </TextField>
       </Stack>
@@ -122,7 +122,7 @@ function TrendPanel({ id, month }: { id: number; month: string }) {
     <CardContent sx={{ p: 1 }}>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }} sx={{ mb: 1 }}>
         <Typography variant="subtitle2">{q.data.name}, last 12 months</Typography>
-        <TextField select size="small" value={measure} onChange={(e) => setMeasure(e.target.value as keyof Usage)} sx={{ minWidth: 260 }}>
+        <TextField fullWidth={false} select size="small" value={measure} onChange={(e) => setMeasure(e.target.value as keyof Usage)} sx={{ minWidth: 260 }}>
           {MEASURES.map((x) => <MenuItem key={x.key} value={x.key}>{x.label}</MenuItem>)}
         </TextField>
       </Stack>

@@ -69,7 +69,7 @@ export default function NactvetUpdatesCard() {
         is approved, students starting a new NTA level, and students' particulars. Send them when ready; NACTVET's answer is kept with each.
       </Typography>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mb: 1.5 }} useFlexGap flexWrap="wrap" alignItems={{ sm: 'center' }}>
-        <TextField select size="small" label="Academic year" value={year} onChange={(e) => setYearId(e.target.value)} sx={{ minWidth: 160 }}>
+        <TextField fullWidth={false} select size="small" label="Academic year" value={year} onChange={(e) => setYearId(e.target.value)} sx={{ minWidth: 160 }}>
           {(years.data ?? []).map((y) => <MenuItem key={y.id} value={String(y.id)}>{y.code}</MenuItem>)}
         </TextField>
         <Button size="small" disabled={!year || prepare.isPending} onClick={() => prepare.mutate('next-level')}>Add students starting a new NTA level</Button>

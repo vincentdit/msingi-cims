@@ -256,7 +256,7 @@ function PhonePrompt({ invoiceId, amount, needsNetwork, provider, onPaid }: {
             <TextField size="small" label="Phone number" placeholder="0712 345 678" sx={{ flex: 1 }} value={number} inputProps={{ inputMode: 'tel' }}
               onChange={(e) => { setNumber(e.target.value); if (needsNetwork && !network) setNetwork(guessNetwork(e.target.value)); }} />
             {needsNetwork && (
-              <TextField select size="small" label="Mobile money" value={network} onChange={(e) => setNetwork(e.target.value)} sx={{ minWidth: 170 }}>
+              <TextField fullWidth={false} select size="small" label="Mobile money" value={network} onChange={(e) => setNetwork(e.target.value)} sx={{ minWidth: 170 }}>
                 {NETWORKS.map((x) => <MenuItem key={x.code} value={x.code}>{x.label}</MenuItem>)}
               </TextField>
             )}

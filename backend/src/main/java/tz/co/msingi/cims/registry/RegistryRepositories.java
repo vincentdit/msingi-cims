@@ -30,11 +30,13 @@ public final class RegistryRepositories {
                 select s from Student s
                 where (:programmeId is null or s.programme.id = :programmeId)
                   and (:status is null or s.status = :status)
+                  and (:yearId is null or s.entryAcademicYear.id = :yearId)
+                  and (:intakeId is null or s.intake.id = :intakeId)
                   and (:q is null or lower(s.firstName) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.surname) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.registrationNo) like lower(concat('%', cast(:q as string), '%'))
                        or s.phone like concat('%', cast(:q as string), '%'))""")
-        Page<Student> search(Long programmeId, Student.Status status, String q, Pageable pageable);
+        Page<Student> search(Long programmeId, Student.Status status, Long yearId, Long intakeId, String q, Pageable pageable);
 
         @EntityGraph(attributePaths = {"programme", "entryAcademicYear", "intake"})
         List<Student> findByProgrammeIdAndStatusInOrderBySurnameAscFirstNameAsc(Long programmeId, Collection<Student.Status> statuses);
@@ -63,11 +65,13 @@ public final class RegistryRepositories {
                 select s from Student s
                 where s.programme.id in :programmeIds
                   and (:status is null or s.status = :status)
+                  and (:yearId is null or s.entryAcademicYear.id = :yearId)
+                  and (:intakeId is null or s.intake.id = :intakeId)
                   and (:q is null or lower(s.firstName) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.surname) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.registrationNo) like lower(concat('%', cast(:q as string), '%'))
                        or s.phone like concat('%', cast(:q as string), '%'))""")
-        Page<Student> searchIn(Collection<Long> programmeIds, Student.Status status, String q, Pageable pageable);
+        Page<Student> searchIn(Collection<Long> programmeIds, Student.Status status, Long yearId, Long intakeId, String q, Pageable pageable);
     }
 
     public interface FirstRegistrationRepository extends JpaRepository<FirstRegistration, Long> {

@@ -47,7 +47,7 @@ export function InstitutionsPage() {
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
             <TextField size="small" placeholder="Code, name, address or NACTVET number" value={q} onChange={(e) => setQ(e.target.value)} sx={{ flex: 1 }}
               slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
-            <TextField select size="small" label="Status" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 160 }}
+            <TextField select size="small" label="Status" value={status} onChange={(e) => setStatus(e.target.value)} fullWidth={false} sx={{ width: { xs: "100%", sm: 200 }, flexShrink: 0 }}
               slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
               <MenuItem value="">All</MenuItem>
               <MenuItem value="ACTIVE">Active</MenuItem>

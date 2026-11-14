@@ -95,6 +95,8 @@ public final class AdmissionRepositories {
         @Query("""
                 select a from Application a
                 where (:windowId is null or a.window.id = :windowId)
+                  and (:yearId is null or a.window.academicYear.id = :yearId)
+                  and (:intakeId is null or a.window.intake.id = :intakeId)
                   and (:status is null or a.status = :status)
                   and (:sex is null or a.applicant.sex = :sex)
                   and (:feePaid is null or a.feePaid = :feePaid)
@@ -112,7 +114,7 @@ public final class AdmissionRepositories {
                        or upper(a.applicant.nectaIndexNumber) like upper(concat('%', cast(:q as string), '%'))
                        or a.referenceNo like concat('%', cast(:q as string), '%')
                        or a.applicant.phone like concat('%', cast(:q as string), '%'))""")
-        Page<Application> find(Long windowId, Application.Status status, String sex, Boolean feePaid, java.time.OffsetDateTime fromTs,
+        Page<Application> find(Long windowId, Long yearId, Long intakeId, Application.Status status, String sex, Boolean feePaid, java.time.OffsetDateTime fromTs,
                                java.time.OffsetDateTime toTs, Long programmeId, boolean firstChoice, boolean checksPending, String q, Pageable pageable);
 
         @EntityGraph(attributePaths = {"applicant", "choices", "choices.windowProgramme"})

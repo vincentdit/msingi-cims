@@ -77,7 +77,7 @@ function QueueTab({ offices, onOpen }: { offices: ClearanceOffice[]; onOpen: (id
     <>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }} alignItems={{ sm: 'center' }}>
         {offices.length > 1 && (
-          <TextField select size="small" label="Office" value={officeId ?? ''} onChange={(e) => setOfficeId(Number(e.target.value))} sx={{ minWidth: 220 }}>
+          <TextField fullWidth={false} select size="small" label="Office" value={officeId ?? ''} onChange={(e) => setOfficeId(Number(e.target.value))} sx={{ minWidth: 220 }}>
             {offices.map((o) => <MenuItem key={o.id} value={o.id}>{o.name}</MenuItem>)}
           </TextField>
         )}
@@ -362,7 +362,7 @@ function OfficeDialog({ office, onClose, onDone }: { office: ClearanceOffice | n
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
           <Stack direction="row" spacing={1.5}>
-            <TextField label="Code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} disabled={!!office} sx={{ width: 140 }} slotProps={{ htmlInput: { maxLength: 20 } }} />
+            <TextField fullWidth={false} label="Code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} disabled={!!office} sx={{ width: 140 }} slotProps={{ htmlInput: { maxLength: 20 } }} />
             <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} fullWidth slotProps={{ htmlInput: { maxLength: 120 } }} />
           </Stack>
           <TextField select label="Who clears" value={kind} onChange={(e) => setKind(e.target.value as OfficeKind)}>
@@ -377,7 +377,7 @@ function OfficeDialog({ office, onClose, onDone }: { office: ClearanceOffice | n
           <TextField label="What the student must do" value={instructions} onChange={(e) => setInstructions(e.target.value)} multiline minRows={2}
             slotProps={{ htmlInput: { maxLength: 500 } }} />
           <Stack direction="row" spacing={2} alignItems="center">
-            <TextField type="number" label="Order" value={order} onChange={(e) => setOrder(Number(e.target.value))} sx={{ width: 110 }} />
+            <TextField fullWidth={false} type="number" label="Order" value={order} onChange={(e) => setOrder(Number(e.target.value))} sx={{ width: 110 }} />
             <FormControlLabel control={<Switch checked={active} onChange={(e) => setActive(e.target.checked)} />} label="Active (new clearances include it)" />
           </Stack>
           <ErrorAlert error={save.error} />

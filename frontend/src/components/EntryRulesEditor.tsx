@@ -130,12 +130,12 @@ function ConditionRow({ condition: c, first, onChange, onRemove }: { condition: 
   return (
     <Stack direction={{ xs: 'column', md: 'row' }} spacing={1} alignItems={{ md: 'center' }}>
       <Typography variant="caption" color="text.secondary" sx={{ width: 32, flexShrink: 0 }}>{first ? '' : 'and'}</Typography>
-      <TextField select size="small" label="Condition" value={c.type} onChange={(e) => onChange(blankCondition(e.target.value as ConditionType))} sx={{ width: { md: 250 }, flexShrink: 0 }}>
+      <TextField fullWidth={false} select size="small" label="Condition" value={c.type} onChange={(e) => onChange(blankCondition(e.target.value as ConditionType))} sx={{ width: { md: 250 }, flexShrink: 0 }}>
         {TYPES.map((t) => <MenuItem key={t.value} value={t.value}>{t.label}</MenuItem>)}
       </TextField>
       {c.type === 'PRIOR_AWARD' ? (
         <>
-          <TextField select size="small" label="Award" value={c.family ?? 'NVA'} onChange={(e) => set({ family: e.target.value })} sx={{ width: { md: 110 }, flexShrink: 0 }}>
+          <TextField fullWidth={false} select size="small" label="Award" value={c.family ?? 'NVA'} onChange={(e) => set({ family: e.target.value })} sx={{ width: { md: 110 }, flexShrink: 0 }}>
             <MenuItem value="NVA">NVA</MenuItem><MenuItem value="NTA">NTA</MenuItem>
           </TextField>
           <TextField size="small" type="number" label="Min. level" value={c.minLevel ?? ''} onChange={(e) => set({ minLevel: e.target.value === '' ? null : Number(e.target.value) })}
@@ -145,7 +145,7 @@ function ConditionRow({ condition: c, first, onChange, onRemove }: { condition: 
         <>
           <TextField size="small" type="number" label={subjectsType ? 'Number' : 'Passes'} value={c.count ?? ''}
             onChange={(e) => set({ count: e.target.value === '' ? null : Number(e.target.value) })} sx={{ width: { md: 100 }, flexShrink: 0 }} inputProps={{ min: 1, max: 10 }} />
-          <TextField select size="small" label="Min. grade" value={c.minGrade ?? (exam(c.type) === 'CSEE' ? 'D' : 'E')} onChange={(e) => set({ minGrade: e.target.value })} sx={{ width: { md: 110 }, flexShrink: 0 }}>
+          <TextField fullWidth={false} select size="small" label="Min. grade" value={c.minGrade ?? (exam(c.type) === 'CSEE' ? 'D' : 'E')} onChange={(e) => set({ minGrade: e.target.value })} sx={{ width: { md: 110 }, flexShrink: 0 }}>
             {GRADES[exam(c.type)].map((g) => <MenuItem key={g} value={g}>{g}</MenuItem>)}
           </TextField>
           {subjectsType && (

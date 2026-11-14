@@ -64,7 +64,7 @@ export function CampusesTab({ canEdit }: { canEdit: boolean }) {
           <DialogContent>
             <Stack spacing={2} sx={{ mt: 1 }}>
               <Stack direction="row" spacing={2}>
-                <TextField label="Code" required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} sx={{ width: 160 }}
+                <TextField fullWidth={false} label="Code" required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} sx={{ width: 160 }}
                   error={!!form.code && !CODE.test(form.code)} helperText="e.g. MAIN, ARUSHA" />
                 <TextField label="Name" required fullWidth value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </Stack>
@@ -126,7 +126,7 @@ export function DepartmentsTab({ canEdit }: { canEdit: boolean }) {
           <DialogContent>
             <Stack spacing={2} sx={{ mt: 1 }}>
               <Stack direction="row" spacing={2}>
-                <TextField label="Code" required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} sx={{ width: 160 }} />
+                <TextField fullWidth={false} label="Code" required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} sx={{ width: 160 }} />
                 <TextField label="Name" required fullWidth value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </Stack>
               <TextField select label="Faculty or school (optional)" value={form.facultyId} onChange={(e) => setForm({ ...form, facultyId: e.target.value })}

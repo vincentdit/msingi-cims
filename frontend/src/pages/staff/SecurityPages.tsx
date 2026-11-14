@@ -211,7 +211,7 @@ function RequestsTab() {
           <Typography variant="h6">Requests from applicants, students and staff</Typography>
           <Typography variant="body2" color="text.secondary">Answer within 30 days. A person can download a copy of their data themselves at any time from their account.</Typography>
         </Box>
-        <TextField select size="small" label="Show" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 160 }}>
+        <TextField fullWidth={false} select size="small" label="Show" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 160 }}>
           <MenuItem value="OPEN">Waiting</MenuItem><MenuItem value="COMPLETED">Done</MenuItem><MenuItem value="REJECTED">Not done</MenuItem><MenuItem value="">All</MenuItem>
         </TextField>
       </Stack>

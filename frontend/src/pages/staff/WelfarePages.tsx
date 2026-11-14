@@ -91,7 +91,7 @@ function Cases() {
     <Card><CardContent>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mb: 2 }}>
         <TextField size="small" fullWidth label="Registration number, name or case number" value={q} onChange={(e) => setQ(e.target.value)} />
-        <TextField select size="small" label="Status" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 180 }}>
+        <TextField fullWidth={false} select size="small" label="Status" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 180 }}>
           <MenuItem value="OPEN">Not yet closed</MenuItem>{Object.entries(STATUS).map(([k, v]) => <MenuItem key={k} value={k}>{v.label}</MenuItem>)}<MenuItem value="">All</MenuItem>
         </TextField>
       </Stack>

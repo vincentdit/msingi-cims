@@ -50,7 +50,7 @@ export function useSemesterChoice() {
   }, [semesters.data, semesterId]);
   // no picker until a semester exists: an empty list would open as a blank menu
   const picker = semesters.data?.length ? (
-    <TextField select size="small" label="Semester" value={semesterId ?? ''} onChange={(e) => setSemesterId(Number(e.target.value))} sx={{ minWidth: 240 }}>
+    <TextField fullWidth={false} select size="small" label="Semester" value={semesterId ?? ''} onChange={(e) => setSemesterId(Number(e.target.value))} sx={{ minWidth: 240 }}>
       {semesters.data.map((s) => <MenuItem key={s.id} value={s.id}>{s.name} · {s.academicYear}</MenuItem>)}
     </TextField>
   ) : null;
@@ -384,7 +384,7 @@ export function OfferingPage() {
                         return (
                           <TableCell key={c.id} align="center" sx={{ py: 0.5 }}>
                             {editable(c, r) ? (
-                              <TextField size="small" value={value} error={bad} sx={{ width: 76, '& input': { textAlign: 'center', py: 0.75 },
+                              <TextField fullWidth={false} size="small" value={value} error={bad} sx={{ width: 76, '& input': { textAlign: 'center', py: 0.75 },
                                 '& .MuiOutlinedInput-root': { bgcolor: edits[k] != null ? 'action.hover' : undefined } }}
                                 slotProps={{ htmlInput: { 'data-cell': `${ri}-${ci}`, 'aria-label': `${r.registrationNo} ${c.name}`, inputMode: 'decimal' } }}
                                 onChange={(e) => {
@@ -538,11 +538,11 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
           {items.map((c, i) => (
             <Stack key={c.id ?? `new-${i}`} direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
               <TextField size="small" label="Item" value={c.name} onChange={(e) => set(i, { name: e.target.value })} sx={{ flexGrow: 1 }} />
-              <TextField select size="small" label="Category" value={c.category} onChange={(e) => set(i, { category: e.target.value as 'CA' | 'SE' })} sx={{ width: 170 }}>
+              <TextField fullWidth={false} select size="small" label="Category" value={c.category} onChange={(e) => set(i, { category: e.target.value as 'CA' | 'SE' })} sx={{ width: 170 }}>
                 <MenuItem value="CA">Coursework (CA)</MenuItem><MenuItem value="SE">Examination (SE)</MenuItem>
               </TextField>
-              <TextField size="small" type="number" label="Weight %" value={c.weight} onChange={(e) => set(i, { weight: e.target.value as unknown as number })} sx={{ width: 110 }} />
-              <TextField size="small" type="number" label="Marked out of" value={c.maxScore} onChange={(e) => set(i, { maxScore: e.target.value as unknown as number })} sx={{ width: 130 }} />
+              <TextField fullWidth={false} size="small" type="number" label="Weight %" value={c.weight} onChange={(e) => set(i, { weight: e.target.value as unknown as number })} sx={{ width: 110 }} />
+              <TextField fullWidth={false} size="small" type="number" label="Marked out of" value={c.maxScore} onChange={(e) => set(i, { maxScore: e.target.value as unknown as number })} sx={{ width: 130 }} />
               <IconButton aria-label={`Remove ${c.name}`} onClick={() => setItems(items.filter((_, j) => j !== i))} disabled={items.length === 1}><DeleteIcon /></IconButton>
             </Stack>
           ))}
@@ -632,7 +632,7 @@ function ResitMarksCard({ offeringId }: { offeringId: number }) {
                   <TableCell align="right">{num(x.caTotal)}</TableCell>
                   <TableCell align="center">
                     {!x.paid ? <Chip size="small" variant="outlined" color="warning" label="Not paid" />
-                      : r.canEnter ? <TextField size="small" value={value} sx={{ width: 76, '& input': { textAlign: 'center', py: 0.75 } }}
+                      : r.canEnter ? <TextField fullWidth={false} size="small" value={value} sx={{ width: 76, '& input': { textAlign: 'center', py: 0.75 } }}
                         slotProps={{ htmlInput: { 'aria-label': `${x.registrationNo} resit` } }}
                         onChange={(e) => setEdits({ ...edits, [x.resitId]: e.target.value })} />
                       : (value || '—')}

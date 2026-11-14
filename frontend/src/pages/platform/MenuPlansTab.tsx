@@ -92,9 +92,9 @@ function PlanDialog({ plan, pages, onClose }: { plan: MenuPlan | null; pages: Pa
       <DialogTitle>{plan ? `Plan ${plan.name}` : 'New menu plan'}</DialogTitle>
       <DialogContent dividers>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }}>
-          <TextField label="Code" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })} inputProps={{ maxLength: 30 }} sx={{ minWidth: 140 }} />
+          <TextField fullWidth={false} label="Code" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })} inputProps={{ maxLength: 30 }} sx={{ minWidth: 140 }} />
           <TextField label="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} inputProps={{ maxLength: 80 }} fullWidth />
-          <TextField label="Order" type="number" value={f.sortOrder} onChange={(e) => setF({ ...f, sortOrder: e.target.value })} sx={{ width: 100 }} />
+          <TextField fullWidth={false} label="Order" type="number" value={f.sortOrder} onChange={(e) => setF({ ...f, sortOrder: e.target.value })} sx={{ width: 100 }} />
         </Stack>
         <TextField label="Description (optional)" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} fullWidth multiline
           inputProps={{ maxLength: 500 }} sx={{ mb: 1 }} />

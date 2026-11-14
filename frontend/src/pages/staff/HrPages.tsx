@@ -99,10 +99,10 @@ function StaffList({ canWrite }: { canWrite: boolean }) {
     <Card><CardContent>
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={1} sx={{ mb: 2 }}>
         <TextField size="small" fullWidth label="Name, staff number or job title" value={q} onChange={(e) => setQ(e.target.value)} />
-        <TextField select size="small" label="Category" value={category} onChange={(e) => setCategory(e.target.value)} sx={{ minWidth: 180 }}>
+        <TextField fullWidth={false} select size="small" label="Category" value={category} onChange={(e) => setCategory(e.target.value)} sx={{ minWidth: 180 }}>
           <MenuItem value="">All</MenuItem>{Object.entries(CATEGORY).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
         </TextField>
-        <TextField select size="small" label="Status" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 140 }}>
+        <TextField fullWidth={false} select size="small" label="Status" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 140 }}>
           <MenuItem value="ACTIVE">Working</MenuItem><MenuItem value="LEFT">Left</MenuItem><MenuItem value="ALL">All</MenuItem>
         </TextField>
         {canWrite && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setAdding(true)} sx={{ whiteSpace: 'nowrap' }}>Add</Button>}

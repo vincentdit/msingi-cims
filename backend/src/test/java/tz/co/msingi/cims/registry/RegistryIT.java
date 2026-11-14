@@ -131,6 +131,14 @@ class RegistryIT {
 
         // lists, statistics and class list
         s.call(get("/api/registry/students?status=ACTIVE"), registrar, null).andExpect(jsonPath("$.totalElements").value(1));
+        long[] yearIntake = TenantContext.callAs(s.inst.info(), () -> tx.execute(t -> students.findAll().stream()
+                .filter(x -> x.getRegistrationNo().equals(regNo)).findFirst()
+                .map(x -> new long[]{x.getEntryAcademicYear().getId(), x.getIntake().getId()}).orElseThrow()));
+        s.call(get("/api/registry/students?academicYearId=" + yearIntake[0] + "&q=" + regNo), registrar, null).andExpect(jsonPath("$.totalElements").value(1));
+        s.call(get("/api/registry/students?academicYearId=" + yearIntake[0] + "&intakeId=" + yearIntake[1] + "&q=" + regNo), registrar, null)
+                .andExpect(jsonPath("$.totalElements").value(1));
+        s.call(get("/api/registry/students?intakeId=999999"), registrar, null).andExpect(jsonPath("$.totalElements").value(0));
+        s.call(get("/api/registry/students?academicYearId=999999"), registrar, null).andExpect(jsonPath("$.totalElements").value(0));
         s.call(get("/api/registry/students/stats"), registrar, null)
                 .andExpect(jsonPath("$.ACTIVE").value(1)).andExpect(jsonPath("$.ADMITTED").value(1));
         String csv = s.text(s.call(get("/api/registry/programmes/" + s.inst.programmeId() + "/class-list"), registrar, null).andExpect(status().isOk()));

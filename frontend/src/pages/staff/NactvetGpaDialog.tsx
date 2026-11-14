@@ -53,7 +53,7 @@ export default function NactvetGpaDialog({ open, onClose }: { open: boolean; onC
           those whose GPA differs by more than 0.05, or whom NACTVET does not have. It runs in the background: you can close this and come back.
         </Typography>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }} sx={{ mb: 2 }}>
-          <TextField select size="small" label="Academic year" value={year} onChange={(e) => setYearId(e.target.value)} sx={{ minWidth: 160 }} disabled={running}>
+          <TextField fullWidth={false} select size="small" label="Academic year" value={year} onChange={(e) => setYearId(e.target.value)} sx={{ minWidth: 160 }} disabled={running}>
             {(years.data ?? []).map((y) => <MenuItem key={y.id} value={String(y.id)}>{y.code}</MenuItem>)}
           </TextField>
           {running

@@ -207,7 +207,7 @@ export function ReplyBox({ onSend, sending, staff, placeholder, statuses, draft 
         <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap justifyContent="flex-end">
           {staff && <FormControlLabel control={<Switch checked={internal} onChange={(e) => setInternal(e.target.checked)} />} label="Note for staff only" />}
           {staff && !internal && statuses && (
-            <TextField select size="small" label="Then" value={statusAfter} onChange={(e) => setStatusAfter(e.target.value)} sx={{ minWidth: 200 }}>
+            <TextField fullWidth={false} select size="small" label="Then" value={statusAfter} onChange={(e) => setStatusAfter(e.target.value)} sx={{ minWidth: 200 }}>
               <MenuItem value="">Keep working on it</MenuItem>
               {statuses.map((s) => <MenuItem key={s.value} value={s.value}>{s.label}</MenuItem>)}
             </TextField>

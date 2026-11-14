@@ -5,7 +5,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import {
   Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Drawer,
   IconButton, InputAdornment, MenuItem, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow,
-  TextField, Typography, Checkbox, FormControlLabel, TableSortLabel, Tab, Tabs,
+  TextField, Typography, TableSortLabel, Tab, Tabs,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import CloseIcon from '@mui/icons-material/Close';
@@ -37,7 +37,7 @@ import { CampusPicker, CampusesTab, DepartmentsTab, NamedListTab, useCampuses, u
 import { WindowFormDialog, WindowHistoryCard, WindowLifecycle, WindowStateChip, useWindowRoles } from './WindowAdmin';
 import { StaffLink } from '../../components/StaffLink';
 import { PasswordField } from '../../components/PasswordFields';
-import { pcode } from '../../components/programmeCodes';
+import { IntakeSelect, YearSelect } from '../../components/YearIntakeFilter';
 
 const staff = { realm: 'staff' as const };
 
@@ -188,7 +188,7 @@ const STATUSES = ['DRAFT', 'PAYMENT_PENDING', 'SUBMITTED', 'UNDER_REVIEW', 'SELE
 
 /** The Admissions Office's applicant search (as NOAS): filters, the list, CSV export, and each application's file. */
 export function ApplicationsPage() {
-  const empty = { windowId: '', status: '', programmeId: '', firstChoice: false, sex: '', feePaid: '', checksPending: false, from: '', to: '', q: '' };
+  const empty = { academicYearId: '', intakeId: '', windowId: '', status: '', programmeId: '', firstChoice: false, sex: '', feePaid: '', checksPending: false, from: '', to: '', q: '' };
   const [f, setF] = useState(empty);
   const [text, setText] = useState('');
   const [sort, setSort] = useState('created');
@@ -212,51 +212,61 @@ export function ApplicationsPage() {
       <Card sx={{ mb: 2 }}>
         <CardContent>
           <Grid container spacing={1.5}>
-            <Grid size={{ xs: 12, md: 6 }}>
-              <TextField size="small" fullWidth placeholder="Name, index number (S0101/0001), phone, email or reference" value={text}
+            <Grid size={{ xs: 12 }}>
+              <TextField size="small" fullWidth placeholder="Search by name, index number (S0101/0001), phone, email or reference, then press Enter" value={text}
                 onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') set({ q: text.trim() }); }}
                 onBlur={() => text.trim() !== f.q && set({ q: text.trim() })}
                 slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }} />
             </Grid>
+            <Grid size={{ xs: 6, md: 2 }}>
+              <YearSelect value={f.academicYearId} onChange={(v) => set({ academicYearId: v, intakeId: '', windowId: '' })} />
+            </Grid>
+            <Grid size={{ xs: 6, md: 2 }}>
+              <IntakeSelect yearId={f.academicYearId} value={f.intakeId} onChange={(v) => set({ intakeId: v, windowId: '' })} />
+            </Grid>
             <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <TextField size="small" fullWidth select label="Admission window" value={f.windowId} onChange={(e) => set({ windowId: e.target.value })}>
+              <TextField size="small" fullWidth select label="Admission window" value={f.windowId} onChange={(e) => set({ windowId: e.target.value })} slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">All windows</MenuItem>
-                {windows.data?.map((w) => <MenuItem key={w.id} value={String(w.id)}>{w.name}</MenuItem>)}
+                {windows.data?.filter((w) => (!f.academicYearId || String(w.academicYearId) === f.academicYearId) && (!f.intakeId || String(w.intakeId) === f.intakeId))
+                  .map((w) => <MenuItem key={w.id} value={String(w.id)}>{w.name}</MenuItem>)}
+              </TextField>
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6, md: 5 }}>
+              <TextField size="small" fullWidth select label="Programme chosen" value={f.programmeId} onChange={(e) => set({ programmeId: e.target.value })} slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
+                <MenuItem value="">Any programme</MenuItem>
+                {programmes.data?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{p.name}</MenuItem>)}
               </TextField>
             </Grid>
             <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <TextField size="small" fullWidth select label="Status" value={f.status} onChange={(e) => set({ status: e.target.value })}>
+              <TextField size="small" fullWidth select label="Application status" value={f.status} onChange={(e) => set({ status: e.target.value })} slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">Any status</MenuItem>
                 {STATUSES.map((st) => <MenuItem key={st} value={st}>{humanise(st)}</MenuItem>)}
               </TextField>
             </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <TextField size="small" fullWidth select label="Programme chosen" value={f.programmeId} onChange={(e) => set({ programmeId: e.target.value })}>
-                <MenuItem value="">Any programme</MenuItem>
-                {programmes.data?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)} · {p.name}</MenuItem>)}
+            <Grid size={{ xs: 6, sm: 3, md: 2 }}>
+              <TextField size="small" fullWidth select label="Sex" value={f.sex} onChange={(e) => set({ sex: e.target.value })} slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
+                <MenuItem value="">Any</MenuItem><MenuItem value="F">Female</MenuItem><MenuItem value="M">Male</MenuItem>
               </TextField>
             </Grid>
-            <Grid size={{ xs: 6, sm: 3, md: 1.5 }}>
-              <TextField size="small" fullWidth select label="Sex" value={f.sex} onChange={(e) => set({ sex: e.target.value })}>
-                <MenuItem value="">Both</MenuItem><MenuItem value="F">Female</MenuItem><MenuItem value="M">Male</MenuItem>
-              </TextField>
-            </Grid>
-            <Grid size={{ xs: 6, sm: 3, md: 1.5 }}>
-              <TextField size="small" fullWidth select label="Fee" value={f.feePaid} onChange={(e) => set({ feePaid: e.target.value })}>
+            <Grid size={{ xs: 6, sm: 3, md: 2 }}>
+              <TextField size="small" fullWidth select label="Application fee" value={f.feePaid} onChange={(e) => set({ feePaid: e.target.value })} slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">Paid or not</MenuItem><MenuItem value="true">Paid</MenuItem><MenuItem value="false">Not paid</MenuItem>
               </TextField>
             </Grid>
-            <Grid size={{ xs: 6, sm: 3, md: 1.5 }}>
-              <TextField size="small" fullWidth type="date" label="Submitted from" value={f.from} onChange={(e) => set({ from: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
+            <Grid size={{ xs: 6, md: 2.5 }}>
+              <TextField size="small" fullWidth type="date" label="Submitted on or after" value={f.from} onChange={(e) => set({ from: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
             </Grid>
-            <Grid size={{ xs: 6, sm: 3, md: 1.5 }}>
-              <TextField size="small" fullWidth type="date" label="to" value={f.to} onChange={(e) => set({ to: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
+            <Grid size={{ xs: 6, md: 2.5 }}>
+              <TextField size="small" fullWidth type="date" label="Submitted on or before" value={f.to} onChange={(e) => set({ to: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
             </Grid>
-            <Grid size={{ xs: 12, md: 3 }}>
-              <Stack direction="row" spacing={1} alignItems="center" sx={{ height: '100%' }} flexWrap="wrap" useFlexGap>
-                {f.programmeId && <FormControlLabel control={<Checkbox size="small" checked={f.firstChoice} onChange={(e) => set({ firstChoice: e.target.checked })} />} label="1st choice only" />}
-                <FormControlLabel control={<Checkbox size="small" checked={f.checksPending} onChange={(e) => set({ checksPending: e.target.checked })} />} label="Qualifications to check" />
-                {any && <Button size="small" onClick={() => { setF(empty); setText(''); setPage(0); }}>Clear</Button>}
+            <Grid size={12}>
+              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                <Chip clickable label="Declared qualifications to check" color={f.checksPending ? 'primary' : 'default'} variant={f.checksPending ? 'filled' : 'outlined'}
+                  onClick={() => set({ checksPending: !f.checksPending })} />
+                {f.programmeId && <Chip clickable label="First choice only" color={f.firstChoice ? 'primary' : 'default'} variant={f.firstChoice ? 'filled' : 'outlined'}
+                  onClick={() => set({ firstChoice: !f.firstChoice })} />}
+                <Box sx={{ flex: 1 }} />
+                {any && <Button size="small" onClick={() => { setF(empty); setText(''); setPage(0); }}>Clear filters</Button>}
               </Stack>
             </Grid>
           </Grid>

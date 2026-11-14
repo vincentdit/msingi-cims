@@ -99,7 +99,7 @@ export function CataloguePage() {
               slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
             <Select label="Region" value={region} onChange={(v) => { setRegion(v); setPage(0); }} options={s?.regions ?? []} all="All regions" />
             <Select label="Ownership" value={ownership} onChange={(v) => { setOwnership(v); setPage(0); }} options={s?.ownerships ?? []} all="All" />
-            <TextField select size="small" label="On CIMS" value={onboarded} onChange={(e) => { setOnboarded(e.target.value); setPage(0); }} sx={{ minWidth: 150 }}
+            <TextField fullWidth={false} select size="small" label="On CIMS" value={onboarded} onChange={(e) => { setOnboarded(e.target.value); setPage(0); }} sx={{ minWidth: 150 }}
               slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
               <MenuItem value="">All</MenuItem><MenuItem value="no">Not yet</MenuItem><MenuItem value="yes">Onboarded</MenuItem>
             </TextField>
@@ -160,7 +160,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 function Select({ label, value, onChange, options, all }: { label: string; value: string; onChange: (v: string) => void; options: string[]; all: string }) {
   return (
-    <TextField select size="small" label={label} value={value} onChange={(e) => onChange(e.target.value)} sx={{ minWidth: 170 }}
+    <TextField fullWidth={false} select size="small" label={label} value={value} onChange={(e) => onChange(e.target.value)} sx={{ minWidth: 170 }}
       slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
       <MenuItem value="">{all}</MenuItem>
       {options.map((o) => <MenuItem key={o} value={o}>{o}</MenuItem>)}

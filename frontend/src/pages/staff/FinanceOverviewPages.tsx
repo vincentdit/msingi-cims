@@ -78,7 +78,7 @@ export function FinanceOverviewPage() {
         action={(
           <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" justifyContent="flex-end">
             {d && d.years.length > 0 && (
-              <TextField select size="small" label="Academic year" value={yearId || d.academicYearId || ''} onChange={(e) => setYearId(Number(e.target.value))} sx={{ minWidth: 170 }}>
+              <TextField fullWidth={false} select size="small" label="Academic year" value={yearId || d.academicYearId || ''} onChange={(e) => setYearId(Number(e.target.value))} sx={{ minWidth: 170 }}>
                 {d.years.map((y) => <MenuItem key={y.id} value={y.id}>{y.code}</MenuItem>)}
               </TextField>
             )}
@@ -273,7 +273,7 @@ function TargetsDialog({ yearId, year, onClose }: { yearId: number; year: string
           {(rows ?? []).map((r, i) => (
             <Stack key={i} direction="row" spacing={1} alignItems="center">
               <TextField size="small" type="date" label="By" value={r.dueDate} onChange={(e) => set(i, { dueDate: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
-              <TextField size="small" type="number" label="% of annual fees" value={r.percent} onChange={(e) => set(i, { percent: e.target.value })} sx={{ width: 160 }}
+              <TextField fullWidth={false} size="small" type="number" label="% of annual fees" value={r.percent} onChange={(e) => set(i, { percent: e.target.value })} sx={{ width: 160 }}
                 slotProps={{ htmlInput: { min: 1, max: 100 } }} />
               <IconButton aria-label="Remove milestone" onClick={() => setRows((rs) => (rs ?? []).filter((_, j) => j !== i))}><DeleteIcon /></IconButton>
             </Stack>
@@ -433,7 +433,7 @@ export function SponsorDetailPage() {
           <PageTitle title={d.sponsor.name} subtitle={`${d.sponsor.code} · ${KIND_LABEL[d.sponsor.kind]}${d.sponsor.contactName ? ` · ${d.sponsor.contactName}` : ''}${d.sponsor.contactPhone ? ` · ${d.sponsor.contactPhone}` : ''}`}
             action={(
               <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" justifyContent="flex-end">
-                <TextField select size="small" label="Academic year" value={yearId || d.academicYearId || ''} onChange={(e) => setYearId(Number(e.target.value))} sx={{ minWidth: 150 }}>
+                <TextField fullWidth={false} select size="small" label="Academic year" value={yearId || d.academicYearId || ''} onChange={(e) => setYearId(Number(e.target.value))} sx={{ minWidth: 150 }}>
                   {d.years.map((y) => <MenuItem key={y.id} value={y.id}>{y.code}</MenuItem>)}
                 </TextField>
                 <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/finance/sponsors/${id}/statement.xlsx?academicYearId=${d.academicYearId}`, 'staff', `sponsor-statement-${d.sponsor.code}.xlsx`).catch(setErr)}>Statement</Button>
@@ -752,7 +752,7 @@ function SchemesTab({ canEdit }: { canEdit: boolean }) {
           <DialogContent>
             <Stack spacing={2} sx={{ mt: 1 }}>
               <Stack direction="row" spacing={1}>
-                <TextField size="small" label="Code" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })} sx={{ width: 150 }} />
+                <TextField fullWidth={false} size="small" label="Code" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })} sx={{ width: 150 }} />
                 <TextField size="small" fullWidth label="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
               </Stack>
               <Stack direction="row" spacing={1}>

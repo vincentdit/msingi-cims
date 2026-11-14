@@ -286,6 +286,12 @@ public class HealthCoverService {
     /** Current students with their cover for the year; {@code status} as shown (NONE for no cover), at most 1,000 rows. */
     @Transactional(readOnly = true)
     public List<Cover> list(Long academicYearId, String status, Long programmeId, String q) {
+        return list(academicYearId, null, status, programmeId, q);
+    }
+
+    /** As above, for the students of one intake (b101). */
+    @Transactional(readOnly = true)
+    public List<Cover> list(Long academicYearId, Long intakeId, String status, Long programmeId, String q) {
         Map<String, Object> y = year(academicYearId);
         Long yid = (Long) y.get("id");
         List<Object> args = new ArrayList<>(List.of(today(), yid));
@@ -298,6 +304,10 @@ public class HealthCoverService {
         if (programmeId != null) {
             where.append(" and p.id = ?");
             args.add(programmeId);
+        }
+        if (intakeId != null) {
+            where.append(" and s.intake_id = ?");
+            args.add(intakeId);
         }
         if (q != null && !q.isBlank()) {
             where.append(" and (upper(s.registration_no) like ? or upper(concat_ws(' ', s.first_name, s.middle_name, s.surname)) like ? or c.card_no like ?"

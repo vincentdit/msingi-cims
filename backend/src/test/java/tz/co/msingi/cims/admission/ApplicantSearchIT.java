@@ -66,6 +66,17 @@ class ApplicantSearchIT {
 
         assertThat(search("?programmeId=" + inst.programmeId() + "&firstChoice=true").get("totalElements").asLong()).isEqualTo(2);
         assertThat(search("?programmeId=999999").get("totalElements").asLong()).isZero();
+        // b101: by the window's academic year and intake
+        JsonNode window = null;
+        for (JsonNode w : s.body(s.call(get("/api/admission/windows"), admissions, null))) {
+            if (w.get("id").asLong() == inst.windowId()) window = w;
+        }
+        assertThat(window).isNotNull();
+        long yearId = window.get("academicYearId").asLong(), intakeId = window.get("intakeId").asLong();
+        assertThat(search("?academicYearId=" + yearId).get("totalElements").asLong()).isEqualTo(2);
+        assertThat(search("?academicYearId=" + yearId + "&intakeId=" + intakeId).get("totalElements").asLong()).isEqualTo(2);
+        assertThat(search("?intakeId=999999").get("totalElements").asLong()).isZero();
+        assertThat(search("?academicYearId=999999").get("totalElements").asLong()).isZero();
         assertThat(search("?checksPending=true").get("content").findValuesAsString("id")).containsExactly(String.valueOf(b.applicationId()));
         assertThat(search("?checksPending=true").get("content").get(0).get("checksPending").asLong()).isEqualTo(1);
         assertThat(search("?status=SUBMITTED&feePaid=true").get("totalElements").asLong()).isEqualTo(2);

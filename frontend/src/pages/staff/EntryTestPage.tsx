@@ -86,10 +86,10 @@ export default function EntryTestPage() {
               <FormControlLabel sx={{ mt: 1 }} control={<Checkbox checked={hasAcsee} onChange={(e) => setHasAcsee(e.target.checked)} />} label="Also has Form Six (ACSEE) results" />
               {hasAcsee && <SubjectsEditor title="Form Six (ACSEE)" exam="ACSEE" rows={acsee} onChange={setAcsee} />}
               <Stack direction="row" spacing={2} sx={{ mt: 2 }}>
-                <TextField select label="NACTVET or VETA award" value={award.family} onChange={(e) => setAward({ ...award, family: e.target.value as '' | 'NTA' | 'NVA' })} sx={{ minWidth: 200 }}>
+                <TextField fullWidth={false} select label="NACTVET or VETA award" value={award.family} onChange={(e) => setAward({ ...award, family: e.target.value as '' | 'NTA' | 'NVA' })} sx={{ minWidth: 200 }}>
                   <MenuItem value="">None</MenuItem><MenuItem value="NTA">NTA award</MenuItem><MenuItem value="NVA">NVA (VETA) award</MenuItem>
                 </TextField>
-                {award.family && <TextField select label="Level" value={award.level} onChange={(e) => setAward({ ...award, level: e.target.value })} sx={{ minWidth: 100 }}>
+                {award.family && <TextField fullWidth={false} select label="Level" value={award.level} onChange={(e) => setAward({ ...award, level: e.target.value })} sx={{ minWidth: 100 }}>
                   {(award.family === 'NVA' ? [1, 2, 3] : [4, 5, 6, 7, 8]).map((l) => <MenuItem key={l} value={String(l)}>{l}</MenuItem>)}
                 </TextField>}
               </Stack>
@@ -103,13 +103,13 @@ export default function EntryTestPage() {
                   </TextField>
                   <Stack direction="row" spacing={2}>
                     <TextField label="CSEE passes (0 = none)" value={draft.passes} onChange={(e) => setDraft({ ...draft, passes: e.target.value })} />
-                    <TextField select label="Minimum grade" value={draft.minGrade} onChange={(e) => setDraft({ ...draft, minGrade: e.target.value })} sx={{ minWidth: 120 }}>
+                    <TextField fullWidth={false} select label="Minimum grade" value={draft.minGrade} onChange={(e) => setDraft({ ...draft, minGrade: e.target.value })} sx={{ minWidth: 120 }}>
                       {['A', 'B', 'C', 'D'].map((g) => <MenuItem key={g} value={g}>{g}</MenuItem>)}
                     </TextField>
                   </Stack>
                   <TextField label="Required subjects (comma separated)" value={draft.subjects} onChange={(e) => setDraft({ ...draft, subjects: e.target.value })} />
                   <Stack direction="row" spacing={2}>
-                    <TextField select label="Alternative: prior award" value={draft.altFamily} onChange={(e) => setDraft({ ...draft, altFamily: e.target.value })} sx={{ minWidth: 180 }}>
+                    <TextField fullWidth={false} select label="Alternative: prior award" value={draft.altFamily} onChange={(e) => setDraft({ ...draft, altFamily: e.target.value })} sx={{ minWidth: 180 }}>
                       <MenuItem value="">None</MenuItem><MenuItem value="NVA">NVA</MenuItem><MenuItem value="NTA">NTA</MenuItem>
                     </TextField>
                     <TextField label="Minimum level" value={draft.altLevel} onChange={(e) => setDraft({ ...draft, altLevel: e.target.value })} disabled={!draft.altFamily} />
@@ -194,7 +194,7 @@ function SubjectsEditor({ title, exam, rows, onChange }: { title: string; exam: 
           <Stack key={i} direction="row" spacing={1} alignItems="center">
             <Autocomplete freeSolo options={options} value={r.name} onInputChange={(_, v) => set(i, { name: v })} sx={{ flexGrow: 1 }}
               renderInput={(p) => <TextField {...p} size="small" label={`Subject ${i + 1}`} />} />
-            <TextField select size="small" label="Grade" value={r.grade} onChange={(e) => set(i, { grade: e.target.value })} sx={{ width: 90 }}>
+            <TextField fullWidth={false} select size="small" label="Grade" value={r.grade} onChange={(e) => set(i, { grade: e.target.value })} sx={{ width: 90 }}>
               {GRADES[exam].map((g) => <MenuItem key={g} value={g}>{g}</MenuItem>)}
             </TextField>
             <Tooltip title="Remove"><IconButton size="small" aria-label={`Remove subject ${i + 1}`} onClick={() => onChange(rows.filter((_, j) => j !== i))}><DeleteIcon fontSize="small" /></IconButton></Tooltip>

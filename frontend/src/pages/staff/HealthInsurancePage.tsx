@@ -19,6 +19,7 @@ import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { HEALTH_COLOUR, type HealthCover } from '../../components/HealthCoverCard';
 import { StaffLink } from '../../components/StaffLink';
 import { pcode } from '../../components/programmeCodes';
+import { IntakeSelect } from '../../components/YearIntakeFilter';
 
 const staff = { realm: 'staff' as const };
 
@@ -51,6 +52,7 @@ export default function HealthInsurancePage() {
   const registry = has(roles, 'INSTITUTION_ADMIN', 'REGISTRAR');
   const qc = useQueryClient();
   const [yearId, setYearId] = useState<number | ''>('');
+  const [intakeId, setIntakeId] = useState('');
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
   const [notice, setNotice] = useState<{ text: string; problems?: string[] } | null>(null);
@@ -62,8 +64,8 @@ export default function HealthInsurancePage() {
   const years = useQuery({ queryKey: ['staff', 'years'], queryFn: () => api<AcademicYear[]>('/api/academic/years', staff) });
   const o = useQuery({ queryKey: ['health', 'overview', yearId], queryFn: () => api<Overview>(`/api/health-covers/overview?${yq}`, staff) });
   const list = useQuery({
-    queryKey: ['health', 'list', yearId, status, search],
-    queryFn: () => api<HealthCover[]>(`/api/health-covers?${[yq, status && `status=${status}`, search.trim() && `q=${encodeURIComponent(search.trim())}`].filter(Boolean).join('&')}`, staff),
+    queryKey: ['health', 'list', yearId, intakeId, status, search],
+    queryFn: () => api<HealthCover[]>(`/api/health-covers?${[yq, intakeId && `intakeId=${intakeId}`, status && `status=${status}`, search.trim() && `q=${encodeURIComponent(search.trim())}`].filter(Boolean).join('&')}`, staff),
   });
   const batchItems = useQuery({ queryKey: ['health', 'items', items?.id], enabled: !!items,
     queryFn: () => api<HealthCover[]>(`/api/health-covers/registrations/${items!.id}/items`, staff) });
@@ -106,10 +108,13 @@ export default function HealthInsurancePage() {
         </Alert>
       )}
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 2 }} alignItems={{ sm: 'center' }}>
-        <TextField select size="small" label="Academic year" value={yearId === '' ? d.academicYearId : yearId} sx={{ width: { xs: '100%', sm: 200 }, flexShrink: 0 }}
-          onChange={(e) => setYearId(Number(e.target.value))}>
+        <TextField fullWidth={false} select size="small" label="Academic year" value={yearId === '' ? d.academicYearId : yearId} sx={{ width: { xs: '100%', sm: 200 }, flexShrink: 0 }}
+          onChange={(e) => { setYearId(Number(e.target.value)); setIntakeId(''); }}>
           {(years.data ?? []).map((y) => <MenuItem key={y.id} value={y.id}>{y.code}</MenuItem>)}
         </TextField>
+        <Box sx={{ width: { xs: '100%', sm: 180 }, flexShrink: 0 }}>
+          <IntakeSelect yearId={String(yearId === '' ? d.academicYearId : yearId)} value={intakeId} onChange={setIntakeId} />
+        </Box>
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
           <Chip size="small" variant="outlined" label={`Contribution ${formatTzs(d.contribution)}`} />
           <Chip size="small" variant="outlined" color={d.required ? 'warning' : 'default'} label={d.required ? 'Needed before semester registration' : 'Not needed for registration'} />
@@ -176,7 +181,7 @@ export default function HealthInsurancePage() {
       <Card sx={{ mb: 2 }}><CardContent>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 1.5 }} alignItems={{ sm: 'center' }}>
           <Typography variant="subtitle2" sx={{ flex: 1 }}>Students</Typography>
-          <TextField select size="small" label="Situation" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 200 }}>
+          <TextField fullWidth={false} select size="small" label="Situation" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 200 }}>
             <MenuItem value="">All</MenuItem>
             {ORDER.map((k) => <MenuItem key={k} value={k}>{LABEL[k]} ({d.counts[k] ?? 0})</MenuItem>)}
           </TextField>

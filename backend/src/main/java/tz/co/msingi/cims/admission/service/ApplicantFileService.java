@@ -69,7 +69,11 @@ public class ApplicantFileService {
 
     /** What the office searches by. */
     public record Filter(Long windowId, Application.Status status, String sex, Boolean feePaid, LocalDate from, LocalDate to,
-                         Long programmeId, boolean firstChoice, boolean checksPending, String q) {
+                         Long programmeId, boolean firstChoice, boolean checksPending, String q, Long academicYearId, Long intakeId) {
+        public Filter(Long windowId, Application.Status status, String sex, Boolean feePaid, LocalDate from, LocalDate to,
+                      Long programmeId, boolean firstChoice, boolean checksPending, String q) {
+            this(windowId, status, sex, feePaid, from, to, programmeId, firstChoice, checksPending, q, null, null);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -125,7 +129,7 @@ public class ApplicantFileService {
         }
         String sex = f.sex() == null || f.sex().isBlank() ? null : f.sex().trim().toUpperCase(Locale.ROOT);
         if (sex != null && !sex.matches("[FM]")) throw new BusinessRuleException("INVALID_FILTER", "Sex is F or M");
-        return applications.find(f.windowId(), f.status(), sex, f.feePaid(),
+        return applications.find(f.windowId(), f.academicYearId(), f.intakeId(), f.status(), sex, f.feePaid(),
                 f.from() == null ? null : f.from().atStartOfDay(ZONE).toOffsetDateTime(),
                 f.to() == null ? null : f.to().plusDays(1).atStartOfDay(ZONE).toOffsetDateTime(),
                 f.programmeId(), f.firstChoice(), f.checksPending(), f.q() == null || f.q().isBlank() ? null : f.q().trim(), paging);
@@ -157,6 +161,8 @@ public class ApplicantFileService {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("rows", rows);
         if (f.windowId() != null) m.put("windowId", f.windowId());
+        if (f.academicYearId() != null) m.put("academicYearId", f.academicYearId());
+        if (f.intakeId() != null) m.put("intakeId", f.intakeId());
         if (f.status() != null) m.put("status", f.status().name());
         if (f.programmeId() != null) m.put("programmeId", f.programmeId());
         if (f.sex() != null) m.put("sex", f.sex());

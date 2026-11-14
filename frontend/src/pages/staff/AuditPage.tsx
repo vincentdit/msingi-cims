@@ -123,14 +123,14 @@ function ChangesTrail({ tabs }: { tabs: React.ReactNode }) {
               <TextField size="small" placeholder="Search names, records, details or IP address" value={search} sx={{ flexGrow: 1, minWidth: { md: 260 } }}
                 onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && set({ q: search.trim() })} onBlur={() => search.trim() !== f.q && set({ q: search.trim() })}
                 slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
-              <TextField size="small" select label="Area" value={f.area} onChange={(e) => set({ area: e.target.value })} sx={{ width: { md: 180 }, flexShrink: 0 }}>
+              <TextField fullWidth={false} size="small" select label="Area" value={f.area} onChange={(e) => set({ area: e.target.value })} sx={{ width: { md: 180 }, flexShrink: 0 }}>
                 <MenuItem value="">All areas</MenuItem>
                 {facets.data?.areas.map((a) => <MenuItem key={a} value={a}>{a}</MenuItem>)}
               </TextField>
               <Autocomplete size="small" options={actors} value={actor} getOptionLabel={(o) => o.label} isOptionEqualToValue={(a, b) => a.key === b.key}
                 onChange={(_, v) => set({ actorId: v ? Number(v.key) : null })} sx={{ width: { md: 220 }, flexShrink: 0 }}
                 renderInput={(p) => <TextField {...p} label="Person" />} />
-              <TextField size="small" select label="Action" value={f.action} onChange={(e) => set({ action: e.target.value })} sx={{ width: { md: 220 }, flexShrink: 0 }}>
+              <TextField fullWidth={false} size="small" select label="Action" value={f.action} onChange={(e) => set({ action: e.target.value })} sx={{ width: { md: 220 }, flexShrink: 0 }}>
                 <MenuItem value="">All actions</MenuItem>
                 {facets.data?.actions.map((a) => <MenuItem key={a.key} value={a.key}>{actionLabel(a.key)}</MenuItem>)}
               </TextField>
@@ -255,12 +255,12 @@ function IntegrationLog({ tabs }: { tabs: React.ReactNode }) {
       </Stack>
       <Card>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ p: 2, pb: 1 }}>
-          <TextField select size="small" label="System" value={system} onChange={(e) => { setSystem(e.target.value); setPage(0); }} sx={{ minWidth: 240 }}
+          <TextField fullWidth={false} select size="small" label="System" value={system} onChange={(e) => { setSystem(e.target.value); setPage(0); }} sx={{ minWidth: 240 }}
             slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
             <MenuItem value="">All systems</MenuItem>
             {(health.data ?? []).filter((h) => gepg || h.system !== 'GEPG').map((h) => <MenuItem key={h.system} value={h.system}>{h.label}</MenuItem>)}
           </TextField>
-          <TextField select size="small" label="Outcome" value={outcome} onChange={(e) => { setOutcome(e.target.value); setPage(0); }} sx={{ minWidth: 150 }}
+          <TextField fullWidth={false} select size="small" label="Outcome" value={outcome} onChange={(e) => { setOutcome(e.target.value); setPage(0); }} sx={{ minWidth: 150 }}
             slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
             <MenuItem value="">All</MenuItem><MenuItem value="FAILURE">Failed</MenuItem><MenuItem value="SUCCESS">Succeeded</MenuItem>
           </TextField>

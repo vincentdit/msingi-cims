@@ -83,10 +83,10 @@ export default function NactvetCurriculumDialog({ onClose }: { onClose: () => vo
           programme's draft curriculum. The Deputy Principal (Academic) then checks and approves it as usual.
         </Typography>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }}>
-          <TextField select size="small" label="For students joining in" value={year} onChange={(e) => setYearId(e.target.value)} sx={{ minWidth: 200 }} disabled={running}>
+          <TextField fullWidth={false} select size="small" label="For students joining in" value={year} onChange={(e) => setYearId(e.target.value)} sx={{ minWidth: 200 }} disabled={running}>
             {(years.data ?? []).map((y) => <MenuItem key={y.id} value={String(y.id)}>{y.code}</MenuItem>)}
           </TextField>
-          <TextField select size="small" label="Intake" value={intake} onChange={(e) => setIntake(e.target.value)} sx={{ minWidth: 160 }} disabled={running}>
+          <TextField fullWidth={false} select size="small" label="Intake" value={intake} onChange={(e) => setIntake(e.target.value)} sx={{ minWidth: 160 }} disabled={running}>
             <MenuItem value="SEPT">September</MenuItem><MenuItem value="MARCH">March</MenuItem>
           </TextField>
         </Stack>

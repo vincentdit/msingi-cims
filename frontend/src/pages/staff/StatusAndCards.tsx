@@ -453,7 +453,7 @@ export function IdCardBatchDialog({ open, onClose, programmes }: { open: boolean
           <TextField select label="Programme" value={programmeId} onChange={(e) => setProgrammeId(Number(e.target.value))} fullWidth>
             {programmes.map((x) => <MenuItem key={x.id} value={x.id}>{pcode(x.code)} · {x.name}</MenuItem>)}
           </TextField>
-          <TextField select label="Year of study" value={year} onChange={(e) => setYear(e.target.value === '' ? '' : Number(e.target.value))} sx={{ minWidth: 150 }}
+          <TextField fullWidth={false} select label="Year of study" value={year} onChange={(e) => setYear(e.target.value === '' ? '' : Number(e.target.value))} sx={{ minWidth: 150 }}
             slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
             <MenuItem value="">All years</MenuItem>
             {[1, 2, 3].map((y) => <MenuItem key={y} value={y}>Year {y}</MenuItem>)}

@@ -358,7 +358,7 @@ function TamisemiTab() {
           window: a second person signs it off, and each gets an applicant account, a SELECTED application and an SMS.
         </Typography>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }}>
-          <TextField label="Selection year" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))} sx={{ width: 140 }} disabled={running} />
+          <TextField fullWidth={false} label="Selection year" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))} sx={{ width: 140 }} disabled={running} />
           {running
             ? <Button color="warning" disabled={stop.isPending} onClick={() => stop.mutate()}>Stop</Button>
             : <Button variant="contained" disabled={year.length !== 4 || start.isPending} onClick={() => start.mutate()}>Read the selections</Button>}
@@ -381,7 +381,7 @@ function TamisemiTab() {
         )}
         {sc?.status === 'DONE' && sc.ready > 0 && (
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }} sx={{ mt: 2 }}>
-            <TextField select label="Admission window" value={windowId} onChange={(e) => setWindowId(Number(e.target.value))} sx={{ minWidth: 260 }}>
+            <TextField fullWidth={false} select label="Admission window" value={windowId} onChange={(e) => setWindowId(Number(e.target.value))} sx={{ minWidth: 260 }}>
               {(windows.data ?? []).filter((w) => w.state !== 'DRAFT').map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
             </TextField>
             <Button variant="contained" disabled={!windowId || bring.isPending} onClick={() => bring.mutate()}>Put into Data import</Button>

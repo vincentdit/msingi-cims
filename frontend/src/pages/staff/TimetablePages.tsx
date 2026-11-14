@@ -294,15 +294,15 @@ function ClassTimetable() {
         <Grid container spacing={2}>
           <Grid size={{ xs: 12, lg: 9 }}>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 1.5 }}>
-              <TextField select size="small" label="Class (programme and year)" value={cohort} onChange={(e) => setCohort(e.target.value)} sx={{ minWidth: 220 }}>
+              <TextField fullWidth={false} select size="small" label="Class (programme and year)" value={cohort} onChange={(e) => setCohort(e.target.value)} sx={{ minWidth: 220 }}>
                 <MenuItem value="">All</MenuItem>
                 {cohorts.map(([k, label]) => <MenuItem key={k} value={k}>{label}</MenuItem>)}
               </TextField>
-              <TextField select size="small" label="Venue" value={venue} onChange={(e) => setVenue(e.target.value === '' ? '' : Number(e.target.value))} sx={{ minWidth: 180 }}>
+              <TextField fullWidth={false} select size="small" label="Venue" value={venue} onChange={(e) => setVenue(e.target.value === '' ? '' : Number(e.target.value))} sx={{ minWidth: 180 }}>
                 <MenuItem value="">All</MenuItem>
                 {t.venues.map((v) => <MenuItem key={v.id} value={v.id}>{v.code} · {v.name}</MenuItem>)}
               </TextField>
-              <TextField select size="small" label="Lecturer" value={lecturer} onChange={(e) => setLecturer(e.target.value)} sx={{ minWidth: 200 }}>
+              <TextField fullWidth={false} select size="small" label="Lecturer" value={lecturer} onChange={(e) => setLecturer(e.target.value)} sx={{ minWidth: 200 }}>
                 <MenuItem value="">All</MenuItem>
                 {lecturers.flatMap((l) => l.split(', ')).filter((v, i, a) => a.indexOf(v) === i).map((l) => <MenuItem key={l} value={l}>{l}</MenuItem>)}
               </TextField>
@@ -549,7 +549,7 @@ function MyTimetableView() {
   return (
     <Stack spacing={2}>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
-        <TextField select size="small" label="Semester" value={d.semester.id} onChange={(e) => setSemesterId(Number(e.target.value))} sx={{ minWidth: 240, flex: '0 0 auto' }}>
+        <TextField fullWidth={false} select size="small" label="Semester" value={d.semester.id} onChange={(e) => setSemesterId(Number(e.target.value))} sx={{ minWidth: 240, flex: '0 0 auto' }}>
           {d.semesters.map((s) => <MenuItem key={s.id} value={s.id}>{s.name} · {s.yearCode}</MenuItem>)}
         </TextField>
         <Chip label={d.classPublished ? 'Class timetable published' : 'Class timetable not published yet'} color={d.classPublished ? 'success' : 'default'} />

@@ -111,7 +111,7 @@ function PlacementsTab({ coord, onOpen }: { coord: boolean; onOpen: (id: number)
     <>
       <ErrorAlert error={periods.error ?? list.error ?? transfer.error} />
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ mb: 1.5 }} alignItems={{ md: 'center' }} justifyContent="space-between">
-        <TextField select size="small" label="Period" value={periodId ?? ''} onChange={(e) => setPeriodId(Number(e.target.value))} sx={{ minWidth: 280 }}>
+        <TextField fullWidth={false} select size="small" label="Period" value={periodId ?? ''} onChange={(e) => setPeriodId(Number(e.target.value))} sx={{ minWidth: 280 }}>
           {periods.data.map((x) => <MenuItem key={x.id} value={x.id}>{x.name} · {x.semester}</MenuItem>)}
         </TextField>
         {coord && p?.moduleCode && (
@@ -323,7 +323,7 @@ function PlacementDialog({ id, onClose }: { id: number; onClose: () => void }) {
                   <Stack spacing={1} sx={{ mt: 1 }}>
                     <Stack direction="row" spacing={1}>
                       <TextField size="small" type="date" label="Date" value={visit.visitedOn} onChange={(e) => setVisit({ ...visit, visitedOn: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
-                      <TextField size="small" select label="How" value={visit.mode} onChange={(e) => setVisit({ ...visit, mode: e.target.value })} sx={{ minWidth: 110 }}>
+                      <TextField fullWidth={false} size="small" select label="How" value={visit.mode} onChange={(e) => setVisit({ ...visit, mode: e.target.value })} sx={{ minWidth: 110 }}>
                         <MenuItem value="VISIT">Visit</MenuItem><MenuItem value="PHONE">Phone</MenuItem><MenuItem value="ONLINE">Online</MenuItem>
                       </TextField>
                     </Stack>

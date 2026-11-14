@@ -60,7 +60,7 @@ export function AlmanacView({ almanac, showAudience, onEdit, title }: {
         <Typography variant="h5">{title ?? `Almanac ${almanac.academicYear}`}</Typography>
       </Box>
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'center' }} sx={{ mb: 2, '@media print': { display: 'none' } }}>
-        <TextField size="small" placeholder="Search the almanac" value={q} onChange={(e) => setQ(e.target.value)} sx={{ minWidth: 240 }}
+        <TextField fullWidth={false} size="small" placeholder="Search the almanac" value={q} onChange={(e) => setQ(e.target.value)} sx={{ minWidth: 240 }}
           slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
         <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ flexGrow: 1 }}>
           {present.map((k) => {

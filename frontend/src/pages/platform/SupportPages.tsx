@@ -53,7 +53,7 @@ export function SupportPage() {
               ))}
             </ToggleButtonGroup>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-              <TextField select size="small" label="Institution" value={tenantId} onChange={(e) => set('tenantId', e.target.value)} sx={{ minWidth: 220 }}>
+              <TextField fullWidth={false} select size="small" label="Institution" value={tenantId} onChange={(e) => set('tenantId', e.target.value)} sx={{ minWidth: 220 }}>
                 <MenuItem value="">All institutions</MenuItem>
                 {institutions.data?.map((i) => <MenuItem key={i.id} value={String(i.id)}>{i.name}</MenuItem>)}
               </TextField>

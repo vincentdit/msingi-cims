@@ -29,7 +29,7 @@ export function PublishedAlmanac({ realm }: { realm?: 'student' }) {
           <Typography color="text.secondary">{`The year at ${inst.name}: teaching, examinations, events, deadlines and holidays.`}</Typography>
         </Box>
         {(years.data?.length ?? 0) > 1 && (
-          <TextField select size="small" label="Academic year" value={yearId ?? ''} onChange={(e) => setYearId(Number(e.target.value))} sx={{ minWidth: 160, '@media print': { display: 'none' } }}>
+          <TextField fullWidth={false} select size="small" label="Academic year" value={yearId ?? ''} onChange={(e) => setYearId(Number(e.target.value))} sx={{ minWidth: 160, '@media print': { display: 'none' } }}>
             {years.data!.map((y) => <MenuItem key={y.id} value={y.id}>{y.code}</MenuItem>)}
           </TextField>
         )}

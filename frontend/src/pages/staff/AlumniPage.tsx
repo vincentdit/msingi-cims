@@ -55,10 +55,10 @@ function AlumniTab() {
     <Stack spacing={2}>
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5}>
         <TextField size="small" label="Search name, number or employer" value={q} onChange={(e) => setQ(e.target.value)} sx={{ flex: 1 }} />
-        <TextField select size="small" label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)} sx={{ minWidth: 240 }}>
+        <TextField fullWidth={false} select size="small" label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)} sx={{ minWidth: 240 }}>
           <MenuItem value="">All</MenuItem>{(programmes.data ?? []).map((p) => <MenuItem key={p.id} value={p.id}>{pcode(p.code)}</MenuItem>)}
         </TextField>
-        <TextField select size="small" label="Doing now" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 200 }}>
+        <TextField fullWidth={false} select size="small" label="Doing now" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 200 }}>
           <MenuItem value="">All</MenuItem>{Object.entries(EMPLOYMENT).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
         </TextField>
         <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/alumni/export?${params}`, 'staff', 'alumni.csv')}>CSV</Button>

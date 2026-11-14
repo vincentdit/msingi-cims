@@ -97,7 +97,7 @@ export function CalendarPage() {
     <Container maxWidth="lg" disableGutters>
       <PageTitle title="Academic calendar" subtitle="Semesters with their registration windows, and the key dates of the year."
         action={
-          <TextField select size="small" label="Academic year" value={yearId ?? ''} onChange={(e) => setYearId(Number(e.target.value))} sx={{ minWidth: 180 }}>
+          <TextField fullWidth={false} select size="small" label="Academic year" value={yearId ?? ''} onChange={(e) => setYearId(Number(e.target.value))} sx={{ minWidth: 180 }}>
             {(years.data ?? []).map((y) => <MenuItem key={y.id} value={y.id}>{y.code}{y.current ? ' (current)' : ''}</MenuItem>)}
           </TextField>
         } />
@@ -359,7 +359,7 @@ function YearDialog({ form, years, intakes, onClose, onEdit }: {
                     ) : (
                       <Stack direction="row" alignItems="center" sx={{ minWidth: 170 }}>
                         <Switch checked={l.on} onChange={(e) => line(l.key, { on: e.target.checked })} slotProps={{ input: { 'aria-label': 'Take this new intake' } }} />
-                        <TextField size="small" label="New intake" value={l.name} placeholder="e.g. June" onChange={(e) => line(l.key, { name: e.target.value })} sx={{ width: 130 }} />
+                        <TextField fullWidth={false} size="small" label="New intake" value={l.name} placeholder="e.g. June" onChange={(e) => line(l.key, { name: e.target.value })} sx={{ width: 130 }} />
                       </Stack>
                     )}
                     <TextField size="small" type="date" label="Starts" value={l.startDate} disabled={!l.on} required={l.on}
@@ -555,7 +555,7 @@ function CurriculumList() {
   return (
     <>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }} justifyContent="space-between">
-        <TextField select size="small" label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)} sx={{ width: { xs: '100%', sm: 360 } }}>
+        <TextField fullWidth={false} select size="small" label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)} sx={{ width: { xs: '100%', sm: 360 } }}>
           <MenuItem value="">All programmes</MenuItem>
           {programmes.data?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)} · {p.name}</MenuItem>)}
         </TextField>
@@ -650,7 +650,7 @@ function ModuleCatalogue() {
   return (
     <>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }} justifyContent="space-between">
-        <TextField size="small" label="Search code or title" value={q} onChange={(e) => setQ(e.target.value)} sx={{ minWidth: 280 }} />
+        <TextField fullWidth={false} size="small" label="Search code or title" value={q} onChange={(e) => setQ(e.target.value)} sx={{ minWidth: 280 }} />
         {can(PREPARERS) && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setForm({
           code: '', title: '', credits: '10', ntaLevel: '4', assessmentType: 'GRADED', departmentId: '', description: '', active: true,
         })}>New module</Button>}
@@ -860,7 +860,7 @@ export function CurriculumEditorPage() {
                         <Typography variant="body2" sx={{ whiteSpace: 'nowrap' }}>{num(m.credits)} cr</Typography>
                         {editable ? (
                           <>
-                            <TextField select size="small" value={m.category} sx={{ width: 118 }} aria-label={`${m.code} category`}
+                            <TextField fullWidth={false} select size="small" value={m.category} sx={{ width: 118 }} aria-label={`${m.code} category`}
                               onChange={(e) => change({ modules: draft.modules.map((x) => x === m ? { ...x, category: e.target.value as 'CORE' | 'ELECTIVE' } : x) })}>
                               <MenuItem value="CORE">Core</MenuItem><MenuItem value="ELECTIVE">Elective</MenuItem>
                             </TextField>
@@ -875,9 +875,9 @@ export function CurriculumEditorPage() {
                     editable ? (
                       <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
                         <Typography variant="body2">Students choose</Typography>
-                        <TextField size="small" type="number" label="at least" value={rule?.minElectives ?? ''} sx={{ width: 90 }}
+                        <TextField fullWidth={false} size="small" type="number" label="at least" value={rule?.minElectives ?? ''} sx={{ width: 90 }}
                           onChange={(e) => setRule('minElectives', Number(e.target.value))} slotProps={{ htmlInput: { min: 0, max: electives.length } }} />
-                        <TextField size="small" type="number" label="at most" value={rule?.maxElectives ?? ''} sx={{ width: 90 }}
+                        <TextField fullWidth={false} size="small" type="number" label="at most" value={rule?.maxElectives ?? ''} sx={{ width: 90 }}
                           onChange={(e) => setRule('maxElectives', Number(e.target.value))} slotProps={{ htmlInput: { min: 0, max: electives.length } }} />
                         <Typography variant="body2">of {electives.length}</Typography>
                       </Stack>

@@ -130,7 +130,7 @@ export function StudentTransferCard({ student }: { student: StudentDetail }) {
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3} sx={{ mb: 1.5 }} alignItems={{ sm: 'center' }}>
           <Box sx={{ minWidth: 180 }}><Typography variant="caption" color="text.secondary">Campus</Typography><Typography>{student.campus ?? '—'}</Typography></Box>
           {(categories.data?.length ?? 0) > 0 && (
-            <TextField select size="small" label="Fee category" sx={{ width: 240 }} value={student.studentCategoryId ? String(student.studentCategoryId) : ''}
+            <TextField fullWidth={false} select size="small" label="Fee category" sx={{ width: 240 }} value={student.studentCategoryId ? String(student.studentCategoryId) : ''}
               disabled={!canCategory || setCategory.isPending} onChange={(e) => setCategory.mutate(e.target.value)}
               slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
               helperText="Used for invoices from now on">

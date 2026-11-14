@@ -112,7 +112,7 @@ function NectaSitting({ onAdded }: { onAdded: () => void }) {
     <Panel title={t('other.nectaText')}>
       <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-          <TextField select size="small" label={t('app.examType')} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} sx={{ minWidth: 170 }}>
+          <TextField fullWidth={false} select size="small" label={t('app.examType')} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} sx={{ minWidth: 170 }}>
             <MenuItem value="CSEE">CSEE (Form Four)</MenuItem>
             <MenuItem value="ACSEE">ACSEE (Form Six)</MenuItem>
           </TextField>
@@ -161,7 +161,7 @@ function NvaAward({ onAdded }: { onAdded: () => void }) {
       <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
           <TextField size="small" label={t('other.certNo')} value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} required sx={{ flex: 1 }} />
-          <TextField select size="small" label={t('app.level')} value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })} sx={{ minWidth: 110 }}>
+          <TextField fullWidth={false} select size="small" label={t('app.level')} value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })} sx={{ minWidth: 110 }}>
             {[1, 2, 3].map((l) => <MenuItem key={l} value={String(l)}>NVA {l}</MenuItem>)}
           </TextField>
           <TextField size="small" label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: e.target.value.replace(/\D/g, '') })} required sx={{ maxWidth: { sm: 110 } }} />
@@ -188,14 +188,14 @@ function OtherAward({ onAdded }: { onAdded: () => void }) {
         <Stack spacing={1.5}>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
             <TextField size="small" fullWidth label={t('other.awardName')} placeholder={t('other.awardNameHint')} value={f.awardName} onChange={(e) => setF({ ...f, awardName: e.target.value })} required />
-            <TextField select size="small" label={t('app.level')} value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })} sx={{ minWidth: 190 }}>
+            <TextField fullWidth={false} select size="small" label={t('app.level')} value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })} sx={{ minWidth: 190 }}>
               {OTHER_LEVELS.map((l) => <MenuItem key={l} value={l}>{t(`other.level_${l}`)}</MenuItem>)}
             </TextField>
           </Stack>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
             <TextField size="small" fullWidth label={t('other.institution')} value={f.institution} onChange={(e) => setF({ ...f, institution: e.target.value })} required />
             <TextField size="small" label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: e.target.value.replace(/\D/g, '') })} required sx={{ maxWidth: { sm: 110 } }} />
-            <TextField size="small" label={t('other.reference')} value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} sx={{ minWidth: 200 }} />
+            <TextField fullWidth={false} size="small" label={t('other.reference')} value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} sx={{ minWidth: 200 }} />
           </Stack>
           <Box><Button type="submit" variant="contained" disabled={m.isPending || !f.awardName.trim() || !f.institution.trim()}>{t('app.add')}</Button></Box>
         </Stack>

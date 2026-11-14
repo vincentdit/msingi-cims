@@ -70,7 +70,7 @@ function MonthView({ month, setMonth, canWork, isBursar, onOpen, onImport }: {
   return (
     <>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }} alignItems={{ sm: 'center' }}>
-        <TextField size="small" type="month" label="Month" sx={{ width: 190, flexShrink: 0 }} value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+        <TextField fullWidth={false} size="small" type="month" label="Month" sx={{ width: 190, flexShrink: 0 }} value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
         <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>
           {gepg ? 'Import GePG’s reconciliation file each day.' : 'Import the day’s mobile money or collector statement, and the bank statement, each day.'} Matched payments need nothing; exceptions are resolved before the day is closed.
         </Typography>

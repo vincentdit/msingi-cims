@@ -374,7 +374,7 @@ export function ServicesTab() {
       <Card><CardContent>
         <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }} flexWrap="wrap" useFlexGap>
           <Typography variant="h6" sx={{ flex: 1 }}>Requests</Typography>
-          <TextField select size="small" value={view} onChange={(e) => setView(e.target.value)} sx={{ minWidth: 200 }}>
+          <TextField fullWidth={false} select size="small" value={view} onChange={(e) => setView(e.target.value)} sx={{ minWidth: 200 }}>
             <MenuItem value="PAID">Paid: to deliver</MenuItem><MenuItem value="REQUESTED">Waiting for payment</MenuItem>
             <MenuItem value="DELIVERED">Delivered</MenuItem><MenuItem value="all">All</MenuItem>
           </TextField>

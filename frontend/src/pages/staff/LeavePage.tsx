@@ -149,7 +149,7 @@ export function LeaveRequestsCard({ hr }: { hr?: boolean }) {
       <Stack direction="row" alignItems="center" sx={{ mb: 1.5 }}>
         <Typography variant="h6" sx={{ flexGrow: 1 }}>Leave requests</Typography>
         {hr && (
-          <TextField select size="small" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 200 }}>
+          <TextField fullWidth={false} select size="small" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 200 }}>
             <MenuItem value="SUBMITTED">Waiting for a decision</MenuItem><MenuItem value="APPROVED">Approved this year</MenuItem>
             <MenuItem value="REJECTED">Not approved this year</MenuItem><MenuItem value="ALL">All this year</MenuItem>
           </TextField>

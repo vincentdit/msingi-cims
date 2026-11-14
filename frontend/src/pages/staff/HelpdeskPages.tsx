@@ -107,11 +107,11 @@ function Queue() {
             ))}
           </ToggleButtonGroup>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-            <TextField select size="small" label="Category" value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setPage(0); }} sx={{ minWidth: 200 }}>
+            <TextField fullWidth={false} select size="small" label="Category" value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setPage(0); }} sx={{ minWidth: 200 }}>
               <MenuItem value="">All categories</MenuItem>
               {categories.data?.map((c) => <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>)}
             </TextField>
-            <TextField size="small" placeholder="Number, subject, name or phone" value={q} onChange={(e) => setQ(e.target.value)} sx={{ minWidth: 300 }}
+            <TextField fullWidth={false} size="small" placeholder="Number, subject, name or phone" value={q} onChange={(e) => setQ(e.target.value)} sx={{ minWidth: 300 }}
               InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> }} inputProps={{ 'aria-label': tr('Search requests') }} />
           </Stack>
         </Stack>
@@ -360,7 +360,7 @@ function PerformanceTab() {
       <CardContent>
         <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
           <Typography variant="h6">How requests are answered</Typography>
-          <TextField select size="small" label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))} sx={{ width: 190, flexShrink: 0 }}>
+          <TextField fullWidth={false} select size="small" label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))} sx={{ width: 190, flexShrink: 0 }}>
             <MenuItem value={7}>Last 7 days</MenuItem><MenuItem value={30}>Last 30 days</MenuItem><MenuItem value={90}>Last 90 days</MenuItem><MenuItem value={365}>Last 12 months</MenuItem>
           </TextField>
         </Stack>
@@ -538,7 +538,7 @@ function Gaps({ onWrite }: { onWrite: (g: Gap) => void }) {
             </Stack>
             <Typography variant="body2" color="text.secondary">Requests that are alike and that no published answer covers. Writing an answer lets people solve these themselves.</Typography>
           </Box>
-          <TextField select size="small" label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))} sx={{ width: 190, flexShrink: 0 }}>
+          <TextField fullWidth={false} select size="small" label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))} sx={{ width: 190, flexShrink: 0 }}>
             <MenuItem value={30}>Last 30 days</MenuItem><MenuItem value={90}>Last 90 days</MenuItem><MenuItem value={365}>Last 12 months</MenuItem>
           </TextField>
         </Stack>

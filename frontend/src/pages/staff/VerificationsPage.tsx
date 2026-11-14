@@ -30,7 +30,7 @@ export default function VerificationsPage() {
     <Container maxWidth="lg" disableGutters>
       <PageTitle title="Document checks" subtitle="Admission letters, statements of results, certificates and ID cards checked on the public verification page."
         action={
-          <TextField select size="small" label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))} sx={{ width: 180 }}>
+          <TextField fullWidth={false} select size="small" label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))} sx={{ width: 180 }}>
             {[7, 30, 90, 365].map((d) => <MenuItem key={d} value={d}>Last {d} days</MenuItem>)}
           </TextField>
         } />

@@ -34,6 +34,7 @@ import PortalAccessDialog, { PortalAccessCard } from './PortalAccessDialog';
 
 import FamilyLinksCard from './FamilyLinksCard';
 import { pcode } from '../../components/programmeCodes';
+import { IntakeSelect, YearSelect } from '../../components/YearIntakeFilter';
 const staff = { realm: 'staff' as const };
 const REGISTRY_ROLES = ['INSTITUTION_ADMIN', 'REGISTRAR'];
 
@@ -219,6 +220,8 @@ export function StudentsPage() {
   const [search, setSearch] = useState('');
   const [programmeId, setProgrammeId] = useState('');
   const [status, setStatus] = useState('');
+  const [yearId, setYearId] = useState('');
+  const [intakeId, setIntakeId] = useState('');
   const [page, setPage] = useState(0);
   const [numbering, setNumbering] = useState(false);
   const [cards, setCards] = useState(false);
@@ -235,8 +238,10 @@ export function StudentsPage() {
   if (search) params.set('q', search);
   if (programmeId) params.set('programmeId', programmeId);
   if (status) params.set('status', status);
+  if (yearId) params.set('academicYearId', yearId);
+  if (intakeId) params.set('intakeId', intakeId);
   const list = useQuery({ queryKey: ['staff', 'students', params.toString()], queryFn: () => api<Page<StudentSummary>>(`/api/registry/students?${params}`, staff) });
-  const programmeName = programmes.data?.find((p) => String(p.id) === programmeId)?.code;
+  const programmeName = programmes.data?.find((p) => String(p.id) === programmeId)?.name;
 
   return (
     <Container maxWidth="lg" disableGutters>
@@ -247,10 +252,6 @@ export function StudentsPage() {
           {canNactvet && <Button variant="outlined" onClick={() => setNactvetNumbers(true)}>NACTVET numbers</Button>}
           {canNactvet && <Button variant="outlined" onClick={() => setPortalAccess(true)}>Portal sign-in</Button>}
           <Button variant="outlined" startIcon={<NumbersIcon />} onClick={() => setNumbering(true)}>Numbering</Button>
-          <Button variant="outlined" startIcon={<DownloadIcon />} disabled={!programmeId}
-            onClick={() => download(`/api/registry/programmes/${programmeId}/class-list`, 'staff', `class-list-${programmeName}.csv`).catch(setDlError)}>
-            Class list
-          </Button>
         </Stack>} />
       <ErrorAlert error={list.error ?? dlError} />
       {stats.data && (
@@ -264,23 +265,38 @@ export function StudentsPage() {
       <Card>
         <CardContent sx={{ pb: 1 }}>
           <Grid container spacing={1.5}>
-            <Grid size={{ xs: 12, md: 5 }}>
-              <TextField fullWidth size="small" placeholder="Name, registration number or phone" value={q} onChange={(e) => setQ(e.target.value)}
+            <Grid size={12}>
+              <TextField fullWidth size="small" placeholder="Search by name, registration number or phone" value={q} onChange={(e) => setQ(e.target.value)}
                 slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
             </Grid>
-            <Grid size={{ xs: 12, sm: 7, md: 4 }}>
+            <Grid size={{ xs: 12, md: 4 }}>
               <TextField select fullWidth size="small" label="Programme" value={programmeId} onChange={(e) => { setProgrammeId(e.target.value); setPage(0); }}
-                helperText={!programmeId ? 'Choose a programme for its class list' : ' '}>
+                slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">All programmes</MenuItem>
                 {programmes.data?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{p.name}</MenuItem>)}
               </TextField>
             </Grid>
-            <Grid size={{ xs: 12, sm: 5, md: 3 }}>
-              <TextField select fullWidth size="small" label="Status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }}>
+            <Grid size={{ xs: 6, md: 3 }}>
+              <YearSelect label="Joined in" value={yearId} onChange={(v) => { setYearId(v); setIntakeId(''); setPage(0); }} />
+            </Grid>
+            <Grid size={{ xs: 6, md: 2.5 }}>
+              <IntakeSelect yearId={yearId} value={intakeId} onChange={(v) => { setIntakeId(v); setPage(0); }} />
+            </Grid>
+            <Grid size={{ xs: 12, md: 2.5 }}>
+              <TextField select fullWidth size="small" label="Status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }}
+                slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">Any status</MenuItem>
                 {STATUSES.map((s) => <MenuItem key={s} value={s}>{humanise(s)}</MenuItem>)}
               </TextField>
             </Grid>
+            {programmeId && (
+              <Grid size={12} sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <Button size="small" startIcon={<DownloadIcon />}
+                  onClick={() => download(`/api/registry/programmes/${programmeId}/class-list`, 'staff', `class-list-${programmeName}.csv`).catch(setDlError)}>
+                  Class list of {programmeName}
+                </Button>
+              </Grid>
+            )}
           </Grid>
         </CardContent>
         {list.isLoading ? <Loading /> : (

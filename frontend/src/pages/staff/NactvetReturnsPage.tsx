@@ -42,7 +42,7 @@ export default function NactvetReturnsPage() {
     <Container maxWidth="lg" disableGutters>
       <PageTitle title="NACTVET returns" subtitle="Student registration, results and graduand lists for the year, and what to put right before sending them."
         action={r && (
-          <TextField select size="small" label="Academic year" value={yearId || r.year.id} onChange={(e) => setYearId(Number(e.target.value))} sx={{ width: 220 }}>
+          <TextField fullWidth={false} select size="small" label="Academic year" value={yearId || r.year.id} onChange={(e) => setYearId(Number(e.target.value))} sx={{ width: 220 }}>
             {r.years.map((y) => <MenuItem key={y.id} value={y.id}>{y.code}{y.current ? ' (current)' : ''}</MenuItem>)}
           </TextField>
         )} />

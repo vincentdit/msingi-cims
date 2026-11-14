@@ -139,7 +139,7 @@ function WeekForm({ weekNo, weekStarting, entry, onDone }: { weekNo: number; wee
         <TextField size="small" label={t('ipt.skills')} value={f.skills} onChange={(e) => setF({ ...f, skills: e.target.value })} />
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25}>
           <TextField size="small" fullWidth label={t('ipt.challenges')} value={f.challenges} onChange={(e) => setF({ ...f, challenges: e.target.value })} />
-          <TextField size="small" type="number" label={t('ipt.hours')} value={f.hours} onChange={(e) => setF({ ...f, hours: e.target.value })} sx={{ width: { sm: 110 } }} />
+          <TextField fullWidth={false} size="small" type="number" label={t('ipt.hours')} value={f.hours} onChange={(e) => setF({ ...f, hours: e.target.value })} sx={{ width: { sm: 110 } }} />
         </Stack>
         <ErrorAlert error={m.error} />
         <Stack direction="row" spacing={1} justifyContent="flex-end">
