@@ -302,6 +302,43 @@ public class VerificationService {
         return apply(sub, pending, outcomes, "FILE");
     }
 
+    /**
+     * Withdraws a batch NACTVET has answered for none of its applicants (b91), e.g. to send them by the other method. The
+     * applicants go back to Ready to submit; the batch stays as history, marked withdrawn. CIMS cannot take back what NACTVET
+     * already received: an API upload, or a file already uploaded on NACTVET's site, has to be removed there too.
+     */
+    @Transactional
+    public SubmissionView withdraw(Long submissionId, String reason) {
+        NactvetSubmission sub = requireSubmission(submissionId);
+        if (sub.getStatus() != NactvetSubmission.Status.SUBMITTED) {
+            throw new BusinessRuleException("NOT_PENDING", sub.getStatus() == NactvetSubmission.Status.WITHDRAWN
+                    ? "This batch is already withdrawn" : "NACTVET has answered for every applicant in this batch, so it cannot be withdrawn");
+        }
+        List<NactvetSubmissionItem> all = items.findBySubmissionIdOrderByIdAsc(submissionId);
+        long answered = all.stream().filter(i -> i.getOutcome() != NactvetSubmissionItem.Outcome.PENDING).count();
+        if (answered > 0) {
+            throw new BusinessRuleException("PARTLY_ANSWERED", "NACTVET has already answered for " + answered
+                    + " applicant(s) in this batch, so it cannot be withdrawn. Record the remaining outcomes instead.");
+        }
+        OffsetDateTime now = OffsetDateTime.now();
+        for (NactvetSubmissionItem i : all) {
+            i.setOutcome(NactvetSubmissionItem.Outcome.WITHDRAWN);
+            i.setOutcomeAt(now);
+            Application app = i.getApplication();
+            if (app.getStatus() == Status.PENDING_VERIFICATION) {
+                app.setStatus(Status.SELECTED);
+            }
+        }
+        sub.setStatus(NactvetSubmission.Status.WITHDRAWN);
+        sub.setWithdrawnAt(now);
+        sub.setWithdrawnByName(CurrentUser.name());
+        sub.setWithdrawReason(reason.trim());
+        items.flush();
+        audit.record("NACTVET_SUBMISSION_WITHDRAWN", "NactvetSubmission", sub.getId(), Map.of("batchNo", sub.getBatchNo(),
+                "channel", sub.getChannel().name(), "applicants", all.size(), "reason", reason.trim()));
+        return submissionView(sub);
+    }
+
     /** Records how a NACTVET query was resolved; the applicant goes back to the next submission (BP-04 step 3). */
     @Transactional
     public ApplicantRow resolveQuery(Long applicationId, String remarks) {
@@ -558,10 +595,13 @@ public class VerificationService {
     private static SubmissionView withNotSent(SubmissionView v, List<String> notSent) {
         return new SubmissionView(v.id(), v.batchNo(), v.channel(), v.status(), v.externalRef(), v.submittedAt(), v.submittedByName(),
                 v.lastOutcomeAt(), v.completedAt(), v.total(), v.pending(), v.verified(), v.queried(), v.rejected(),
-                v.paymentReference(), List.copyOf(notSent));
+                v.paymentReference(), List.copyOf(notSent), v.withdrawnAt(), v.withdrawnByName(), v.withdrawReason());
     }
 
     private List<NactvetSubmissionItem> requireOpen(NactvetSubmission sub) {
+        if (sub.getStatus() == NactvetSubmission.Status.WITHDRAWN) {
+            throw new BusinessRuleException("SUBMISSION_WITHDRAWN", "This batch was withdrawn; its applicants were sent back to Ready to submit");
+        }
         List<NactvetSubmissionItem> pending = items.findBySubmissionIdAndOutcome(sub.getId(), NactvetSubmissionItem.Outcome.PENDING);
         if (pending.isEmpty()) {
             throw new BusinessRuleException("SUBMISSION_COMPLETE", "NACTVET has already returned an outcome for every applicant in this batch");
@@ -591,7 +631,7 @@ public class VerificationService {
                 s.getSubmittedAt(), s.getSubmittedByName(), s.getLastOutcomeAt(), s.getCompletedAt(), total,
                 c.getOrDefault(NactvetSubmissionItem.Outcome.PENDING, 0L), c.getOrDefault(NactvetSubmissionItem.Outcome.VERIFIED, 0L),
                 c.getOrDefault(NactvetSubmissionItem.Outcome.QUERIED, 0L), c.getOrDefault(NactvetSubmissionItem.Outcome.REJECTED, 0L),
-                s.getPaymentReference(), null);
+                s.getPaymentReference(), null, s.getWithdrawnAt(), s.getWithdrawnByName(), s.getWithdrawReason());
     }
 
     private static ApplicantRow row(Application a, String indexNumber, OffsetDateTime now, AdmissionLetter letter) {

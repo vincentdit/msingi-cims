@@ -4,6 +4,7 @@ import BlockIcon from '@mui/icons-material/Block';
 import CloudSyncIcon from '@mui/icons-material/CloudSync';
 import DownloadIcon from '@mui/icons-material/Download';
 import SendIcon from '@mui/icons-material/Send';
+import UndoIcon from '@mui/icons-material/Undo';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import {
   Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton,
@@ -114,7 +115,22 @@ export default function VerificationPage() {
   const offers = d.applicants.filter((a) => OFFER_STATUSES.includes(a.status));
   const rejected = d.applicants.filter((a) => a.status === 'NACTVET_REJECTED');
   const atNactvet = d.applicants.filter((a) => a.status === 'PENDING_VERIFICATION');
-  const busy = submit.isPending || fetchOutcomes.isPending || importOutcomes.isPending || resolve.isPending || issueLetters.isPending;
+  // a batch NACTVET has answered for none of its applicants can be withdrawn, to send them again by the other method
+  const [withdrawing, setWithdrawing] = useState<NactvetSubmission | null>(null);
+  const [withdrawReason, setWithdrawReason] = useState('');
+  const other = (c: string) => (c === 'FILE' ? 'API' : 'FILE') as 'API' | 'FILE';
+  const withdraw = useMutation({
+    mutationFn: () => api<NactvetSubmission>(`/api/admission/nactvet-submissions/${withdrawing!.id}/withdraw`, { method: 'POST', ...staff,
+      body: { reason: withdrawReason.trim() } }),
+    onSuccess: (s) => {
+      setWithdrawing(null);
+      setNotice(`Batch ${s.batchNo} withdrawn: its ${s.total} applicant(s) are back in Ready to submit. Submit them ${other(s.channel) === 'API' ? 'by API' : 'as a file'} now.`);
+      setChannel(other(s.channel));
+      setTab('ready');
+      refresh();
+    },
+  });
+  const busy = withdraw.isPending || submit.isPending || fetchOutcomes.isPending || importOutcomes.isPending || resolve.isPending || issueLetters.isPending;
 
   const onFile = (f?: File) => {
     setFileError(null);
@@ -212,11 +228,25 @@ export default function VerificationPage() {
                         {!!s.pending && <Chip size="small" color="info" label={`${s.pending} pending`} />}
                       </Stack>
                     </TableCell>
-                    <TableCell><Chip size="small" color={s.status === 'COMPLETED' ? 'success' : 'info'} label={s.status === 'COMPLETED' ? 'Completed' : 'Awaiting NACTVET'} /></TableCell>
+                    <TableCell>
+                      <Chip size="small" color={s.status === 'COMPLETED' ? 'success' : s.status === 'WITHDRAWN' ? 'default' : 'info'}
+                        label={s.status === 'COMPLETED' ? 'Completed' : s.status === 'WITHDRAWN' ? 'Withdrawn' : 'Awaiting NACTVET'} />
+                      {s.status === 'WITHDRAWN' && s.withdrawnAt && (
+                        <Typography variant="caption" display="block" color="text.secondary">
+                          {formatDateTime(s.withdrawnAt)} · {s.withdrawnByName}{s.withdrawReason ? ` · ${s.withdrawReason}` : ''}
+                        </Typography>
+                      )}
+                    </TableCell>
                     <TableCell align="right">
                       <Stack direction="row" spacing={0.5} justifyContent="flex-end" useFlexGap flexWrap="wrap">
                         {office && s.channel === 'API' && s.pending > 0 && <Button size="small" startIcon={<CloudSyncIcon />} disabled={busy} onClick={() => fetchOutcomes.mutate(s.id)}>Fetch outcomes</Button>}
                         {office && s.pending > 0 && <Button size="small" startIcon={<UploadFileIcon />} disabled={busy} onClick={() => { setImporting(s); setCsv(null); setFileError(null); }}>Import outcomes</Button>}
+                        {office && s.status === 'SUBMITTED' && s.total > 0 && s.pending === s.total && (
+                          <Tooltip title={`NACTVET has not answered for anyone in this batch yet: withdraw it to send them ${other(s.channel) === 'API' ? 'by API' : 'as a file'} instead`}>
+                            <Button size="small" color="warning" startIcon={<UndoIcon />} disabled={busy}
+                              onClick={() => { setWithdrawing(s); setWithdrawReason(`To send ${other(s.channel) === 'API' ? 'by API' : 'as a file'} instead`); }}>Withdraw</Button>
+                          </Tooltip>
+                        )}
                         <Button size="small" startIcon={<DownloadIcon />} onClick={() => dl(`/api/admission/nactvet-submissions/${s.id}/file`, `nactvet-batch-${s.batchNo}.csv`)}>File</Button>
                       </Stack>
                     </TableCell>
@@ -301,6 +331,27 @@ export default function VerificationPage() {
       </Dialog>
 
       {/* import outcomes */}
+      <Dialog open={!!withdrawing} onClose={() => setWithdrawing(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>Withdraw batch #{withdrawing?.batchNo}?</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" sx={{ mb: 2 }}>
+            Its {withdrawing?.total} applicant(s) go back to Ready to submit, so you can send them {withdrawing && other(withdrawing.channel) === 'API' ? 'by API' : 'as a file'}.
+            The batch stays in the list, marked withdrawn.
+          </Typography>
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            {withdrawing?.channel === 'FILE'
+              ? 'If you already uploaded this file on NACTVET\'s site, remove it there too, or NACTVET will see the applicants twice.'
+              : 'NACTVET already received this upload. Ask NACTVET to remove it before sending the applicants again, or they will be there twice.'}
+          </Alert>
+          <TextField fullWidth required label="Reason" value={withdrawReason} onChange={(e) => setWithdrawReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 300 } }} />
+          <ErrorAlert error={withdraw.error} />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setWithdrawing(null)}>Cancel</Button>
+          <Button variant="contained" color="warning" startIcon={<UndoIcon />} disabled={!withdrawReason.trim() || withdraw.isPending} onClick={() => withdraw.mutate()}>Withdraw</Button>
+        </DialogActions>
+      </Dialog>
+
       <Dialog open={!!importing} onClose={() => setImporting(null)} maxWidth="sm" fullWidth>
         <DialogTitle>Import NACTVET outcomes — batch {importing?.batchNo}</DialogTitle>
         <DialogContent>

@@ -470,7 +470,11 @@ export interface NactvetSubmission {
   id: number;
   batchNo: number;
   channel: 'API' | 'FILE';
-  status: 'SUBMITTED' | 'COMPLETED';
+  status: 'SUBMITTED' | 'COMPLETED' | 'WITHDRAWN';
+  /** Withdrawn while NACTVET had answered for none of its applicants (b91) */
+  withdrawnAt?: string;
+  withdrawnByName?: string;
+  withdrawReason?: string;
   /** API batch: NACTVET application year and intake of the feedback, e.g. 2026/SEPTEMBER */
   externalRef?: string;
   paymentReference?: string;

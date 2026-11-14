@@ -20,6 +20,10 @@ public final class VerificationDtos {
     public record SubmitRequest(@NotNull NactvetSubmission.Channel channel, @Size(max = 60) String paymentReference) {
     }
 
+    /** Why a batch is withdrawn, e.g. "To send by API instead of the file". */
+    public record WithdrawRequest(@NotBlank @Size(max = 300) String reason) {
+    }
+
     public record ResolveQueryRequest(@NotBlank @Size(max = 300) String remarks) {
     }
 
@@ -35,7 +39,8 @@ public final class VerificationDtos {
     public record SubmissionView(Long id, int batchNo, String channel, String status, String externalRef,
                                  OffsetDateTime submittedAt, String submittedByName, OffsetDateTime lastOutcomeAt,
                                  OffsetDateTime completedAt, long total, long pending, long verified, long queried, long rejected,
-                                 String paymentReference, List<String> notSent) {
+                                 String paymentReference, List<String> notSent, OffsetDateTime withdrawnAt, String withdrawnByName,
+                                 String withdrawReason) {
     }
 
     public record ApplicantRow(Long applicationId, String referenceNo, String applicantName, String phone, String sex,

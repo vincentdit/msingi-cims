@@ -183,12 +183,44 @@ class VerificationIT {
                 .andExpect(jsonPath("$.applied").value(1))
                 .andExpect(jsonPath("$.submission.status").value("SUBMITTED"));
         assertThat(app(a).at("/offer/verificationNo").asString()).isEqualTo("NV/2026/123456");
+        s.call(post("/api/admission/nactvet-submissions/" + id + "/withdraw"), officer, "{\"reason\":\"Send by API\"}")
+                .andExpect(jsonPath("$.code").value("PARTLY_ANSWERED"));
 
         s.call(post("/api/admission/nactvet-submissions/" + id + "/outcomes"), officer,
                         csvBody("reference,outcome,reason\n\"" + refB + "\",rejected,\"Age, below minimum\"\n"))
                 .andExpect(jsonPath("$.rejected").value(1))
                 .andExpect(jsonPath("$.submission.status").value("COMPLETED"));
         assertThat(app(b).at("/offer/rejectionReason").asString()).isEqualTo("Age, below minimum");
+    }
+
+    @Test
+    void aPendingBatchIsWithdrawnAndSentByTheOtherMethod() throws Exception {
+        Applicant a = s.apply("S0101/0001");
+        s.selectAndApprove(officer, chair);
+        long file = s.body(submit("FILE").andExpect(status().isOk())).get("id").asLong();
+        assertThat(statusOf(a)).isEqualTo("PENDING_VERIFICATION");
+        s.call(post("/api/admission/nactvet-submissions/" + file + "/withdraw"), s.staffToken("viewer"), "{\"reason\":\"x\"}").andExpect(status().isForbidden());
+        s.call(post("/api/admission/nactvet-submissions/" + file + "/withdraw"), officer, "{\"reason\":\"\"}").andExpect(status().isBadRequest());
+
+        JsonNode w = s.body(s.call(post("/api/admission/nactvet-submissions/" + file + "/withdraw"), officer, "{\"reason\":\"To send by API instead\"}")
+                .andExpect(status().isOk()));
+        assertThat(w.get("status").asString()).isEqualTo("WITHDRAWN");
+        assertThat(w.get("withdrawReason").asString()).isEqualTo("To send by API instead");
+        assertThat(w.get("pending").asLong()).isZero();
+        assertThat(statusOf(a)).isEqualTo("SELECTED");
+        assertThat(overview().get("ready")).hasSize(1);
+        s.call(post("/api/admission/nactvet-submissions/" + file + "/withdraw"), officer, "{\"reason\":\"again\"}")
+                .andExpect(jsonPath("$.code").value("NOT_PENDING"));
+        s.call(post("/api/admission/nactvet-submissions/" + file + "/outcomes"), officer,
+                csvBody("reference,outcome,reason\n\"" + app(a).get("referenceNo").asString() + "\",rejected,\"x\"\n"))
+                .andExpect(jsonPath("$.code").value("SUBMISSION_WITHDRAWN"));
+
+        // the same applicant goes by API now, and NACTVET's answer comes back as usual
+        long api = s.body(submit("API").andExpect(status().isOk())).get("id").asLong();
+        assertThat(statusOf(a)).isEqualTo("PENDING_VERIFICATION");
+        s.call(post("/api/admission/nactvet-submissions/" + api + "/fetch-outcomes"), officer, null).andExpect(status().isOk());
+        JsonNode subs = overview().get("submissions");
+        assertThat(subs.findValuesAsString("status")).contains("WITHDRAWN");
     }
 
     @Test

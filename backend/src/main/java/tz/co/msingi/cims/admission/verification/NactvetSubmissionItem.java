@@ -24,7 +24,7 @@ import java.time.OffsetDateTime;
 @Table(name = "nactvet_submission_items")
 public class NactvetSubmissionItem extends TenantScopedEntity {
 
-    public enum Outcome { PENDING, VERIFIED, QUERIED, REJECTED }
+    public enum Outcome { PENDING, VERIFIED, QUERIED, REJECTED, WITHDRAWN }
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "submission_id")

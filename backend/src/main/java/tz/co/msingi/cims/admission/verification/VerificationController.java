@@ -22,6 +22,7 @@ import tz.co.msingi.cims.admission.verification.VerificationDtos.Overview;
 import tz.co.msingi.cims.admission.verification.VerificationDtos.ResolveQueryRequest;
 import tz.co.msingi.cims.admission.verification.VerificationDtos.SubmissionView;
 import tz.co.msingi.cims.admission.verification.VerificationDtos.SubmitRequest;
+import tz.co.msingi.cims.admission.verification.VerificationDtos.WithdrawRequest;
 
 import java.nio.charset.StandardCharsets;
 
@@ -49,6 +50,13 @@ public class VerificationController {
     @PreAuthorize(OFFICE)
     public SubmissionView submit(@PathVariable Long windowId, @Valid @RequestBody SubmitRequest req) {
         return service.submit(windowId, req.channel(), req.paymentReference());
+    }
+
+    @Operation(summary = "Withdraw a batch NACTVET has answered for none of its applicants; they go back to Ready to submit")
+    @PostMapping("/nactvet-submissions/{id}/withdraw")
+    @PreAuthorize(OFFICE)
+    public SubmissionView withdraw(@PathVariable Long id, @Valid @RequestBody WithdrawRequest req) {
+        return service.withdraw(id, req.reason());
     }
 
     @Operation(summary = "Fetch outcomes of an API submission from NACTVET")

@@ -24,7 +24,7 @@ public class NactvetSubmission extends BaseEntity {
 
     public enum Channel { API, FILE }
 
-    public enum Status { SUBMITTED, COMPLETED }
+    public enum Status { SUBMITTED, COMPLETED, WITHDRAWN }
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "window_id")
@@ -61,4 +61,9 @@ public class NactvetSubmission extends BaseEntity {
 
     private OffsetDateTime lastOutcomeAt;
     private OffsetDateTime completedAt;
+
+    /** Withdrawn while NACTVET had answered for none of its applicants (b91): who, when and why. */
+    private OffsetDateTime withdrawnAt;
+    private String withdrawnByName;
+    private String withdrawReason;
 }
