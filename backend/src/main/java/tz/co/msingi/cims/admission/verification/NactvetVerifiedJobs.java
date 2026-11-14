@@ -353,7 +353,7 @@ public class NactvetVerifiedJobs implements JobHandler {
             FeedbackRow r = e.getValue();
             NactvetGateway.Result res = NactvetGateway.classify(r.status(), r.eligibility());
             String[] v = {e.getKey().substring(0, e.getKey().indexOf('|')), prog(r.programmeId()), cut(r.userId(), 60),
-                    cut(r.verificationId(), 80), cut(r.firstName(), 80), cut(r.middleName(), 80), cut(r.surname(), 80), cut(r.sex(), 10),
+                    cut(notBlank(r.verificationId()) ? r.verificationId() : r.userId(), 80), cut(r.firstName(), 80), cut(r.middleName(), 80), cut(r.surname(), 80), cut(r.sex(), 10),
                     r.dateOfBirth() == null ? null : r.dateOfBirth().toString(), cut(r.disability(), 100), cut(r.institutionId(), 80),
                     cut(r.status(), 80), cut(r.eligibility(), 80), cut(r.multipleSelection(), 40), cut(r.remarks(), 1000),
                     res == null ? "PENDING" : res.name()};

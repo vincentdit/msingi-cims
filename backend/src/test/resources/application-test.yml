@@ -9,6 +9,7 @@ cims:
   nactvet:
     verification:
       shared-page-minutes: 0      # a pull never takes a page read before it was asked for (tests pull the same pages again)
+      sweep-cron: "-"             # tests call the sweep themselves
   platform:
     console-hosts: ""             # MockMvc requests come to localhost; TenantResolutionFilterTest checks the restriction
   security:

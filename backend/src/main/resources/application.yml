@@ -146,6 +146,8 @@ cims:
       # good for another college's pull asked for later (shared through Redis when it is on)
       fetchers: ${CIMS_NACTVET_FETCHERS:4}
       shared-page-minutes: ${CIMS_NACTVET_SHARED_PAGE_MINUTES:15}
+      # b105: every two minutes, jobs whose worker stopped carry on and waiting jobs get a worker
+      sweep-cron: ${CIMS_NACTVET_SWEEP_CRON:20 */2 * * * *}
       authorization: ${CIMS_NACTVET_VERIFICATION_AUTHORIZATION:${cims.nactvet.awards.authorization}}
       api-code: ${CIMS_NACTVET_VERIFICATION_API_CODE:${cims.nactvet.awards.api-code}}
       # Development against nactvet-mock only: show the confirmation code the mock "sent by SMS" on screen

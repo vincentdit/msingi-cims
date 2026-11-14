@@ -51,6 +51,7 @@ class NactvetVerifiedIT {
     @Autowired TransactionTemplate tx;
     @Autowired NactvetGateway gateway;
     @Autowired NactvetVerifiedService service;
+    @Autowired NactvetVerifiedSweep sweep;
     @Autowired NactvetEnrolmentClient enrolmentClient;
     @Autowired NactvetStudentClient studentClient;
 
@@ -206,6 +207,16 @@ class NactvetVerifiedIT {
         JsonNode stale = settled().get(0);
         assertThat(stale.get("status").asString()).isEqualTo("FAILED");
         assertThat(stale.get("message").asString()).contains("Resume");
+
+        // b105: a job whose worker stopped carries on by itself, from where it stopped
+        db(() -> jdbc.update("update nactvet_verified_pulls set status = 'RUNNING', next_page = 2, heartbeat_at = now() - interval '11 minutes' where id = ?", failed));
+        sweep.runNow();
+        JsonNode carried = settled().get(0);
+        assertThat(carried.get("status").asString()).as(carried.toString()).isEqualTo("DONE");
+
+        // b105: NACTVET's results have no SVID field: the user_id is the id it verified the applicant under
+        JsonNode noSvid = s.body(s.call(get("/api/admission/nactvet-verified?q=S0101/0006"), office, null)).get("content").get(0);
+        assertThat(noSvid.get("verificationId").asString()).isEqualTo("S0101/0006/2025");
 
         // another college sees none of it
         String other = "W" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
