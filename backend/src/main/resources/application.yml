@@ -74,6 +74,9 @@ springdoc:
 
 cims:
   platform:
+    # The only addresses the Msingi platform console (/platform, /api/platform) answers on; a college's address never serves it.
+    # Comma-separated; empty allows any host (development).
+    console-hosts: ${CIMS_CONSOLE_HOST:app.cims.ac.tz}
     # The first Msingi platform administrator, created at start-up when there is none (must change the password at first sign-in)
     bootstrap-username: ${CIMS_PLATFORM_BOOTSTRAP_USERNAME:msingi}
     bootstrap-password: ${CIMS_PLATFORM_BOOTSTRAP_PASSWORD:}
@@ -270,3 +273,13 @@ cims:
 logging:
   level:
     tz.co.msingi.cims: INFO
+
+---
+# Development (vite on localhost): the console answers on any host. Production sets CIMS_CONSOLE_HOST (default app.cims.ac.tz).
+spring:
+  config:
+    activate:
+      on-profile: dev
+cims:
+  platform:
+    console-hosts: ${CIMS_CONSOLE_HOST:}

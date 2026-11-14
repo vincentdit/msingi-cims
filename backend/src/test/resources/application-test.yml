@@ -6,6 +6,8 @@ spring:
   flyway:
     clean-disabled: false
 cims:
+  platform:
+    console-hosts: ""             # MockMvc requests come to localhost; TenantResolutionFilterTest checks the restriction
   security:
     sign-in-per-minute: 100000    # every test signs in from 127.0.0.1; SignInThrottleFilterTest checks the limit itself
     sign-in-per-hour: 1000000

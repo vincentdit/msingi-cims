@@ -18,8 +18,9 @@ public class TenancyConfig {
 
     /** Runs before the Spring Security filter chain so JWT validation can compare tenants. */
     @Bean
-    public FilterRegistrationBean<TenantResolutionFilter> tenantResolutionFilter(TenantLookupService lookup) {
-        FilterRegistrationBean<TenantResolutionFilter> reg = new FilterRegistrationBean<>(new TenantResolutionFilter(lookup));
+    public FilterRegistrationBean<TenantResolutionFilter> tenantResolutionFilter(TenantLookupService lookup,
+            @org.springframework.beans.factory.annotation.Value("${cims.platform.console-hosts:app.cims.ac.tz}") java.util.List<String> consoleHosts) {
+        FilterRegistrationBean<TenantResolutionFilter> reg = new FilterRegistrationBean<>(new TenantResolutionFilter(lookup, consoleHosts));
         reg.setOrder(SecurityFilterProperties.DEFAULT_FILTER_ORDER - 10);
         reg.addUrlPatterns("/*");
         return reg;
