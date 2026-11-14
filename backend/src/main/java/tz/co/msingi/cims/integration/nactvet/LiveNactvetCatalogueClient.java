@@ -157,7 +157,8 @@ public class LiveNactvetCatalogueClient implements NactvetCatalogueClient {
                     first(r, "institution_code", "institutioncode"), first(r, "region", "region_name"), first(r, "district", "district_name"),
                     first(r, "registration_number", "reg_number"), first(r, "mobile_number", "phone", "mobile"),
                     first(r, "ownership", "ownership_type", "owner"),
-                    programmeId, programmeName, first(r, "programme_level", "nta_level", "level"), first(r, "course_code", "coursecode"),
+                    programmeId, programmeName, first(r, "programme_level", "nta_level", "level"),
+                    first(r, "programe_code", "programme_code", "program_code", "course_code", "coursecode"),
                     first(r, "board_name", "boardname"), first(r, "board_code", "boardcode"), first(r, "category_name", "categoryname"),
                     first(r, "category_code", "categorycode"), first(r, "programme_fee", "program_fee", "fee"),
                     first(r, "entry_requirement", "entry_requirements"), first(r, "selection_criteria", "selectioncriteria"),
@@ -165,7 +166,8 @@ public class LiveNactvetCatalogueClient implements NactvetCatalogueClient {
                     joinArray(r, "specefic_nta_requirement", "specific_nta_requirement"),
                     nta[0], nta[1],
                     firstInt(r, "duration", "duration_years"), firstInt(r, "male_capacity", "malecapacity"),
-                    firstInt(r, "female_capacity", "femalecapacity"), firstInt(r, "total_capacity", "capacity", "totalcapacity")));
+                    firstInt(r, "female_capacity", "femalecapacity"), firstInt(r, "total_capacity", "capacity", "totalcapacity"),
+                    r.toString()));
         }
         return out;
     }
@@ -187,7 +189,8 @@ public class LiveNactvetCatalogueClient implements NactvetCatalogueClient {
     private static String first(JsonNode node, String... names) {
         for (String n : names) {
             JsonNode v = node.get(n);
-            if (v != null && !v.isNull() && !v.isContainer() && !v.asString().isBlank()) return v.asString().trim();
+            // NACTVET leaves an empty value as " ", "-" or " -"
+            if (v != null && !v.isNull() && !v.isContainer() && !v.asString().isBlank() && !v.asString().trim().matches("-+")) return v.asString().trim();
         }
         return null;
     }

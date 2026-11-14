@@ -35,6 +35,7 @@ public class AcademicController {
     private static final String WRITE = "hasAnyRole('INSTITUTION_ADMIN','DEPUTY_PRINCIPAL_ACADEMIC')";
 
     private final AcademicService service;
+    private final tz.co.msingi.cims.academic.service.ProgrammeNactvetLink nactvetLink;
 
     @GetMapping("/years")
     @PreAuthorize(READ)
@@ -103,6 +104,14 @@ public class AcademicController {
     @PreAuthorize(READ)
     public ProgrammeView programme(@PathVariable Long id) {
         return service.getProgramme(id);
+    }
+
+    @io.swagger.v3.oas.annotations.Operation(summary = "What NACTVET's catalogue says about the programme (204 when it is not in the catalogue)")
+    @GetMapping("/programmes/{id}/nactvet")
+    @PreAuthorize(READ)
+    public org.springframework.http.ResponseEntity<tz.co.msingi.cims.academic.service.ProgrammeNactvetLink.CatalogueEntry> programmeNactvet(@PathVariable Long id) {
+        service.getProgramme(id);
+        return nactvetLink.entry(id).map(org.springframework.http.ResponseEntity::ok).orElse(org.springframework.http.ResponseEntity.noContent().build());
     }
 
     @PostMapping("/programmes")

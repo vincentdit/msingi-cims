@@ -457,18 +457,16 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
       <ErrorAlert error={list.error} />
       <Card><TableContainer>
         <Table size="small">
-          <TableHead><TableRow><TableCell>Programme</TableCell><TableCell>NACTVET programme ID</TableCell><TableCell>Award</TableCell><TableCell>Admits at</TableCell><TableCell>Department</TableCell>{multiCampus && <TableCell>Campus</TableCell>}<TableCell align="right">Capacity</TableCell></TableRow></TableHead>
+          <TableHead><TableRow><TableCell>Code</TableCell><TableCell>Programme</TableCell><TableCell>Award</TableCell><TableCell>Admits at</TableCell><TableCell>Department</TableCell>{multiCampus && <TableCell>Campus</TableCell>}<TableCell align="right">Capacity</TableCell></TableRow></TableHead>
           <TableBody>
             {list.data?.map((p) => (
               <TableRow key={p.id} hover={canEdit} sx={{ cursor: canEdit ? 'pointer' : 'default' }} onClick={() => canEdit && edit(p)}>
+                <TableCell sx={{ whiteSpace: 'nowrap' }}>{p.code}</TableCell>
                 <TableCell>
                   {p.name}
-                  {p.nactvetCategory && <Typography variant="caption" display="block" color="text.secondary">{p.nactvetCategory}</Typography>}
-                </TableCell>
-                <TableCell>
-                  {p.nactvetProgrammeId
-                    ? <Typography variant="caption" sx={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>{p.nactvetProgrammeId}</Typography>
-                    : <Typography variant="caption" color="warning.main">Not set</Typography>}
+                  {p.nactvetCategory
+                    ? <Typography variant="caption" display="block" color="text.secondary">{p.nactvetCategory}</Typography>
+                    : !p.nactvetProgrammeId && <Typography variant="caption" display="block" color="warning.main">No NACTVET programme ID</Typography>}
                 </TableCell>
                 <TableCell>{p.awardName}</TableCell>
                 <TableCell>{p.awardFamily} Level {p.entryLevel}</TableCell>
@@ -490,8 +488,9 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
               <TextField label="NACTVET programme ID" value={form.nactvetProgrammeId} onChange={(e) => setForm({ ...form, nactvetProgrammeId: e.target.value.trim() })}
                 placeholder="e.g. 1b6c88deba258d0f16439fc782e76a5d62a9d6c0" slotProps={{ htmlInput: { style: { fontFamily: 'monospace' }, maxLength: 64 } }}
                 helperText={form.nactvetCategory ? `NACTVET category: ${form.nactvetCategory}` : 'As NACTVET lists the programme; the category comes from NACTVET with it'} />
-              {!form.id && <TextField label="Short code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
-                helperText="CIMS's own short name for the programme, e.g. ODIT" />}
+              <TextField label="Code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
+                helperText="NACTVET's category code for programmes from NACTVET, e.g. BT0011, TC0011, OD0011" />
+              {!!form.id && <NactvetEntry programmeId={form.id} />}
               <Stack direction="row" spacing={2}>
                 <TextField select label="Award" value={form.awardFamily} onChange={(e) => setForm({ ...form, awardFamily: e.target.value, awardLevel: e.target.value === 'NVA' ? '1' : '4', entryLevel: '' })}>
                   <MenuItem value="NTA">NTA</MenuItem><MenuItem value="NVA">NVA</MenuItem>
@@ -516,6 +515,42 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
         <DialogActions><Button onClick={() => setForm(null)}>Cancel</Button><Button variant="contained" onClick={() => form && save.mutate(form)} disabled={save.isPending}>Save</Button></DialogActions>
       </Dialog>
     </>
+  );
+}
+
+interface CatalogueEntry {
+  programmeId: string; name: string; programmeCode?: string; level?: string; categoryName?: string; categoryCode?: string; boardName?: string;
+  fee?: string; maleCapacity?: number; femaleCapacity?: number; totalCapacity?: number; durationYears?: number; entryRequirement?: string;
+  nectaSubjects?: { subject_name?: string; subject_code?: string; minimum_points?: number }[];
+  ntaRoutes?: { programme_dip_name?: string; programme_dip_code?: string; minimum_GPA?: string; exam_type?: number }[];
+  lastSeenAt?: string;
+}
+
+/** What NACTVET's catalogue (institutionprogrammeall) says about the programme, as NACTVET gives it. */
+function NactvetEntry({ programmeId }: { programmeId: number }) {
+  const q = useQuery({ queryKey: ['staff', 'programme-nactvet', programmeId], queryFn: () => api<CatalogueEntry | null>(`/api/academic/programmes/${programmeId}/nactvet`, staff) });
+  const e = q.data;
+  if (!e) return null;
+  const row = (label: string, value?: string | number | null) => value === undefined || value === null || value === '' ? null : (
+    <Stack direction="row" spacing={1}><Typography variant="body2" color="text.secondary" sx={{ minWidth: 150 }}>{label}</Typography><Typography variant="body2">{value}</Typography></Stack>
+  );
+  return (
+    <Card variant="outlined" sx={{ p: 1.5 }}>
+      <Typography variant="subtitle2" sx={{ mb: 1 }}>From NACTVET</Typography>
+      <Stack spacing={0.5}>
+        {row('Registered as', e.name)}
+        {row('Category', [e.categoryName, e.categoryCode].filter(Boolean).join(' · '))}
+        {row('NACTVET code', e.programmeCode)}
+        {row('Level', e.level)}
+        {row('Board', e.boardName)}
+        {row('Fee (TZS)', e.fee ? Number(e.fee).toLocaleString('en-GB') : undefined)}
+        {row('Capacity', e.totalCapacity ? `${e.totalCapacity}${e.maleCapacity || e.femaleCapacity ? ` (male ${e.maleCapacity ?? 0}, female ${e.femaleCapacity ?? 0})` : ''}` : undefined)}
+        {row('Entry requirement', e.entryRequirement)}
+        {row('CSEE/ACSEE subjects', e.nectaSubjects?.length ? e.nectaSubjects.map((x) => x.subject_name).join(', ') : undefined)}
+        {row('From NTA awards', e.ntaRoutes?.length ? e.ntaRoutes.map((x) => `${x.programme_dip_name} (${x.programme_dip_code}, GPA ${x.minimum_GPA})`).join('; ') : undefined)}
+        {row('NACTVET programme ID', e.programmeId)}
+      </Stack>
+    </Card>
   );
 }
 

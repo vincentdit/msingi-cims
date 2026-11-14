@@ -47,6 +47,12 @@ public class SimulatedNactvetCatalogueClient implements NactvetCatalogueClient {
                     List.of(f(SAT, "SAT", "Information Technology", "Information Technology", "IT"), f(BTP, "BTP", "Business Administration", "Business Administration", "BA"),
                             f(BTP, "BTP", "Accountancy", "Accountancy", "ACC"), f(SAT, "SAT", "Laboratory Technology", "Science and Laboratory Technology", "SLT"))));
 
+    /** NACTVET's category codes: BT (NTA 4), TC (NTA 5) or OD (NTA 6) and a number per category, e.g. BT0011, TC0011, OD0011. */
+    static String categoryCode(int level, String category) {
+        String prefix = level == 4 ? "BT" : level == 5 ? "TC" : "OD";
+        return prefix + String.format("%04d", Math.floorMod(category.toUpperCase().hashCode(), 9000) + 1);
+    }
+
     @Override
     public List<Offering> fetchOfferings() {
         List<Offering> out = new ArrayList<>();
@@ -65,7 +71,7 @@ public class SimulatedNactvetCatalogueClient implements NactvetCatalogueClient {
                     String necta = health ? "Chemistry:D,Biology:D,Physics:D" : level == 4 ? "Basic Mathematics:D,English Language:D" : null;
                     String fee = String.valueOf(level == 6 ? (health ? 1_650_000 : 1_250_000) : (health ? 1_400_000 : 950_000));
                     out.add(new Offering(i.id(), i.name(), i.code(), i.region(), i.district(), i.reg(), i.phone(), i.ownership(),
-                            String.valueOf(pid), prefix + fd[3], "NTA" + level, fd[4] + level, fd[0], fd[1], fd[2], fd[1] + "0" + (level - 3), fee,
+                            String.valueOf(pid), prefix + fd[3], "NTA" + level, fd[4] + level, fd[0], fd[1], fd[2], categoryCode(level, fd[2]), fee,
                             switch (level) {
                                 case 4 -> "Certificate of Secondary Education Examination (CSEE) with at least four passes" + (health ? " in Chemistry, Biology and Physics" : "");
                                 case 5 -> "Basic Technician Certificate (NTA Level 4) in " + fd[3] + " or a related field";

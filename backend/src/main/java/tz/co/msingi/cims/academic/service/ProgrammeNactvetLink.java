@@ -31,6 +31,42 @@ public class ProgrammeNactvetLink {
 
     private final JdbcTemplate jdbc;
 
+    /**
+     * What NACTVET's catalogue says about a programme the college offers (b95), for any part of CIMS that needs it: NACTVET's own
+     * programme code, category, board, level, fee, capacities, duration, entry requirements, the CSEE/ACSEE subjects
+     * (subject_name, subject_code, minimum_points, exam_type) and the NTA routes into it (programme_dip_name, programme_dip_code,
+     * minimum_GPA, priority, exam_type), and the row as NACTVET sent it.
+     */
+    public record CatalogueEntry(String programmeId, String name, String programmeCode, String level, Integer ntaLevel, String categoryName,
+                                 String categoryCode, String boardName, String boardCode, String fee, Integer maleCapacity, Integer femaleCapacity,
+                                 Integer totalCapacity, Integer durationYears, String entryRequirement, String selectionCriteria,
+                                 tools.jackson.databind.JsonNode nectaSubjects, tools.jackson.databind.JsonNode ntaRoutes,
+                                 tools.jackson.databind.JsonNode raw, boolean active, java.time.OffsetDateTime lastSeenAt) {
+    }
+
+    /** The catalogue entry of a programme of the current college, matched by its NACTVET programme ID. */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public java.util.Optional<CatalogueEntry> entry(long programmeId) {
+        var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
+        java.util.function.Function<String, tools.jackson.databind.JsonNode> json = v -> v == null ? null : mapper.readTree(v);
+        return jdbc.query("""
+                select np.*, np.necta_subjects::text as necta_json, np.nta_routes::text as nta_json, np.raw::text as raw_json
+                from programmes p
+                join nactvet_institutions ni on ni.tenant_id = p.tenant_id
+                join nactvet_programmes np on np.institution_id = ni.id and np.nactvet_programme_id = p.nactvet_programme_id
+                where p.id = ? order by np.active desc limit 1""", rs -> {
+            if (!rs.next()) return java.util.Optional.<CatalogueEntry>empty();
+            return java.util.Optional.of(new CatalogueEntry(rs.getString("nactvet_programme_id"), rs.getString("name"), rs.getString("course_code"),
+                    rs.getString("programme_level"), (Integer) rs.getObject("nta_level", Integer.class), rs.getString("category_name"),
+                    rs.getString("category_code"), rs.getString("board_name"), rs.getString("board_code"), rs.getString("programme_fee"),
+                    (Integer) rs.getObject("male_capacity", Integer.class), (Integer) rs.getObject("female_capacity", Integer.class),
+                    (Integer) rs.getObject("total_capacity", Integer.class), (Integer) rs.getObject("duration_years", Integer.class),
+                    rs.getString("entry_requirement"), rs.getString("selection_criteria"), json.apply(rs.getString("necta_json")),
+                    json.apply(rs.getString("nta_json")), json.apply(rs.getString("raw_json")), rs.getBoolean("active"),
+                    rs.getObject("last_seen_at", java.time.OffsetDateTime.class)));
+        }, programmeId);
+    }
+
     /** Brings every programme of the current college up to date with the catalogue; returns how many changed. */
     public int refreshAll() {
         return jdbc.update(REFRESH, new Object[]{null, null});

@@ -163,8 +163,11 @@ public class CatalogueService {
             Boolean inserted = jdbc.queryForObject("""
                     insert into nactvet_programmes (institution_id, programme_key, nactvet_programme_id, course_code, name, programme_level, nta_level,
                         board_name, board_code, category_name, category_code, programme_fee, entry_requirement, selection_criteria, necta_requirement,
-                        nta_requirement, nta_entry_min_gpa, nta_entry_holder_level, duration_years, male_capacity, female_capacity, total_capacity)
-                    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        nta_requirement, nta_entry_min_gpa, nta_entry_holder_level, duration_years, male_capacity, female_capacity, total_capacity,
+                        raw, necta_subjects, nta_routes)
+                    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, cast(? as jsonb),
+                        coalesce(cast(? as jsonb) -> 'specefic_necta_requirement', cast(? as jsonb) -> 'specific_necta_requirement'),
+                        coalesce(cast(? as jsonb) -> 'specefic_nta_requirement', cast(? as jsonb) -> 'specific_nta_requirement'))
                     on conflict (institution_id, programme_key) do update set nactvet_programme_id = excluded.nactvet_programme_id,
                         course_code = excluded.course_code, name = excluded.name, programme_level = excluded.programme_level, nta_level = excluded.nta_level,
                         board_name = excluded.board_name, board_code = excluded.board_code, category_name = excluded.category_name,
@@ -173,14 +176,15 @@ public class CatalogueService {
                         nta_requirement = excluded.nta_requirement, nta_entry_min_gpa = excluded.nta_entry_min_gpa,
                         nta_entry_holder_level = excluded.nta_entry_holder_level, duration_years = excluded.duration_years,
                         male_capacity = excluded.male_capacity, female_capacity = excluded.female_capacity, total_capacity = excluded.total_capacity,
-                        active = true, last_seen_at = now()
+                        raw = coalesce(excluded.raw, nactvet_programmes.raw), necta_subjects = coalesce(excluded.necta_subjects, nactvet_programmes.necta_subjects),
+                        nta_routes = coalesce(excluded.nta_routes, nactvet_programmes.nta_routes), active = true, last_seen_at = now()
                     returning (xmax = 0)""", Boolean.class,
                     instId, cut(progKey, 80), cut(o.programmeId(), 64), cut(o.courseCode(), 30), cut(o.programmeName(), 200), cut(o.programmeLevel(), 20),
                     level, cut(o.boardName(), 150), cut(o.boardCode(), 30), cut(o.categoryName(), 150), cut(o.categoryCode(), 30),
                     cut(o.programmeFee(), 40), o.entryRequirement(), cut(o.selectionCriteria(), 1000), cut(o.specificNectaRequirement(), 1000),
                     cut(o.specificNtaRequirement(), 1000), gpa(o.ntaEntryMinGpa()), holder,
                     o.duration() == null || o.duration() < 1 || o.duration() > 8 ? null : o.duration(),
-                    o.maleCapacity(), o.femaleCapacity(), o.totalCapacity());
+                    o.maleCapacity(), o.femaleCapacity(), o.totalCapacity(), o.raw(), o.raw(), o.raw(), o.raw(), o.raw());
             programmes++;
             if (Boolean.TRUE.equals(inserted)) newProgrammes++;
         }

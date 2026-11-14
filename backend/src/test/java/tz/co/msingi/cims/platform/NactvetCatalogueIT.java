@@ -124,7 +124,8 @@ class NactvetCatalogueIT {
             if (p.get("awardLevel").asInt() == 5) cert = p;
             if (p.get("awardLevel").asInt() == 6) diploma = p;
         }
-        assertThat(cert.get("code").asString()).isEqualTo("CE5");
+        // its code is NACTVET's category code
+        assertThat(cert.get("code").asString()).isEqualTo(cert.get("nactvetCategoryCode").asString()).startsWith("TC");
         assertThat(cert.get("awardName").asString()).isEqualTo("Technician Certificate (NTA Level 5)");
         assertThat(cert.get("durationSemesters").asInt()).isEqualTo(2);
         assertThat(cert.get("entryLevel").asInt()).isEqualTo(5);
@@ -134,15 +135,19 @@ class NactvetCatalogueIT {
         String certId = tc.get("nactvetProgrammeId").asString();
         assertThat(cert.get("nactvetProgrammeId").asString()).isEqualTo(certId);
         assertThat(cert.get("nactvetCategory").asString()).isEqualTo("Civil Engineering");
-        assertThat(cert.get("nactvetCategoryCode").asString()).isEqualTo("SAT02");
+        assertThat(cert.get("nactvetCategoryCode").asString()).matches("TC\\d{4}");
+        JsonNode entry = body(call(get("/api/academic/programmes/" + cert.get("id").asLong() + "/nactvet"), admin, code, null).andExpect(status().isOk()));
+        assertThat(entry.get("categoryCode").asString()).isEqualTo(cert.get("code").asString());
+        assertThat(entry.get("totalCapacity").asInt()).isEqualTo(80);
+        assertThat(entry.get("boardCode").asString()).isEqualTo("SAT");
         String put = """
-                {"departmentId":%d,"code":"CE5","name":"%s","awardFamily":"NTA","awardLevel":5,"durationSemesters":2,"active":true,"nactvetProgrammeId":"%s"}""";
+                {"departmentId":%d,"code":"%s","name":"%s","awardFamily":"NTA","awardLevel":5,"durationSemesters":2,"active":true,"nactvetProgrammeId":"%s"}""";
         long certPk = cert.get("id").asLong(), dept = cert.get("departmentId").asLong();
-        JsonNode cleared = body(call(put("/api/academic/programmes/" + certPk), admin, code, put.formatted(dept, cert.get("name").asString(), ""))
+        JsonNode cleared = body(call(put("/api/academic/programmes/" + certPk), admin, code, put.formatted(dept, cert.get("code").asString(), cert.get("name").asString(), ""))
                 .andExpect(status().isOk()));
         assertThat(cleared.hasNonNull("nactvetProgrammeId")).isFalse();
         assertThat(cleared.hasNonNull("nactvetCategory")).isFalse();
-        JsonNode restored = body(call(put("/api/academic/programmes/" + certPk), admin, code, put.formatted(dept, cert.get("name").asString(), certId))
+        JsonNode restored = body(call(put("/api/academic/programmes/" + certPk), admin, code, put.formatted(dept, cert.get("code").asString(), cert.get("name").asString(), certId))
                 .andExpect(status().isOk()));
         assertThat(restored.get("nactvetProgrammeId").asString()).isEqualTo(certId);
         assertThat(restored.get("nactvetCategory").asString()).isEqualTo("Civil Engineering");
