@@ -21,6 +21,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -129,6 +130,22 @@ class NactvetCatalogueIT {
         assertThat(cert.get("entryLevel").asInt()).isEqualTo(5);
         assertThat(cert.get("accreditedCapacity").asInt()).isEqualTo(80);
         assertThat(cert.get("nactvetCode").asString()).isNotBlank();
+        // NACTVET's programme ID and programme category as the catalogue gives them
+        String certId = tc.get("nactvetProgrammeId").asString();
+        assertThat(cert.get("nactvetProgrammeId").asString()).isEqualTo(certId);
+        assertThat(cert.get("nactvetCategory").asString()).isEqualTo("Civil Engineering");
+        assertThat(cert.get("nactvetCategoryCode").asString()).isEqualTo("SAT02");
+        String put = """
+                {"departmentId":%d,"code":"CE5","name":"%s","awardFamily":"NTA","awardLevel":5,"durationSemesters":2,"active":true,"nactvetProgrammeId":"%s"}""";
+        long certPk = cert.get("id").asLong(), dept = cert.get("departmentId").asLong();
+        JsonNode cleared = body(call(put("/api/academic/programmes/" + certPk), admin, code, put.formatted(dept, cert.get("name").asString(), ""))
+                .andExpect(status().isOk()));
+        assertThat(cleared.hasNonNull("nactvetProgrammeId")).isFalse();
+        assertThat(cleared.hasNonNull("nactvetCategory")).isFalse();
+        JsonNode restored = body(call(put("/api/academic/programmes/" + certPk), admin, code, put.formatted(dept, cert.get("name").asString(), certId))
+                .andExpect(status().isOk()));
+        assertThat(restored.get("nactvetProgrammeId").asString()).isEqualTo(certId);
+        assertThat(restored.get("nactvetCategory").asString()).isEqualTo("Civil Engineering");
         assertThat(diploma.get("durationSemesters").asInt()).isEqualTo(6);
         assertThat(diploma.get("entryLevel").asInt()).isEqualTo(4);
         JsonNode depts = body(call(get("/api/academic/departments"), admin, code, null));

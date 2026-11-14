@@ -49,13 +49,16 @@ public class CatalogueService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final PlatformAuditService audit;
+    private final tz.co.msingi.cims.academic.service.ProgrammeNactvetLink nactvetLink;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "nactvet-catalogue-sync");
         t.setDaemon(true);
         return t;
     });
 
-    public CatalogueService(NactvetCatalogueClient client, JdbcTemplate jdbc, TransactionTemplate tx, PlatformAuditService audit) {
+    public CatalogueService(NactvetCatalogueClient client, JdbcTemplate jdbc, TransactionTemplate tx, PlatformAuditService audit,
+                            tz.co.msingi.cims.academic.service.ProgrammeNactvetLink nactvetLink) {
+        this.nactvetLink = nactvetLink;
         this.client = client;
         this.jdbc = jdbc;
         this.tx = tx;
@@ -103,6 +106,7 @@ public class CatalogueService {
         try {
             List<Offering> offerings = client.fetchOfferings();
             Map<String, Object> result = tx.execute(s -> store(offerings, start));
+            result.put("collegeProgrammesUpdated", refreshColleges());
             tx.executeWithoutResult(s -> {
                 jdbc.update("update nactvet_catalogue_syncs set status = 'DONE', finished_at = now(), offerings = ?, institutions = ?, programmes = ?,"
                                 + " new_institutions = ?, new_programmes = ?, withdrawn = ? where id = ?",
@@ -171,7 +175,7 @@ public class CatalogueService {
                         male_capacity = excluded.male_capacity, female_capacity = excluded.female_capacity, total_capacity = excluded.total_capacity,
                         active = true, last_seen_at = now()
                     returning (xmax = 0)""", Boolean.class,
-                    instId, cut(progKey, 80), cut(o.programmeId(), 40), cut(o.courseCode(), 30), cut(o.programmeName(), 200), cut(o.programmeLevel(), 20),
+                    instId, cut(progKey, 80), cut(o.programmeId(), 64), cut(o.courseCode(), 30), cut(o.programmeName(), 200), cut(o.programmeLevel(), 20),
                     level, cut(o.boardName(), 150), cut(o.boardCode(), 30), cut(o.categoryName(), 150), cut(o.categoryCode(), 30),
                     cut(o.programmeFee(), 40), o.entryRequirement(), cut(o.selectionCriteria(), 1000), cut(o.specificNectaRequirement(), 1000),
                     cut(o.specificNtaRequirement(), 1000), gpa(o.ntaEntryMinGpa()), holder,
@@ -282,6 +286,27 @@ public class CatalogueService {
         d.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         d.setReadOnly(true);
         return d;
+    }
+
+    /**
+     * After a sync: each college linked to its NACTVET institution gets NACTVET's programme ID in full and the programme category
+     * on its programmes, read as that college (programmes are row-level secured). A college that fails is logged and skipped.
+     */
+    private int refreshColleges() {
+        List<Long> tenants = tx.execute(s -> jdbc.queryForList("select tenant_id from nactvet_institutions where tenant_id is not null", Long.class));
+        int changed = 0;
+        for (Long tenantId : tenants == null ? List.<Long>of() : tenants) {
+            try {
+                var write = new org.springframework.transaction.support.DefaultTransactionDefinition();
+                write.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                Integer n = tz.co.msingi.cims.platform.tenancy.TenantContext.callAs(new tz.co.msingi.cims.platform.tenancy.TenantContext.TenantInfo(tenantId, null),
+                        () -> new TransactionTemplate(java.util.Objects.requireNonNull(tx.getTransactionManager()), write).execute(s -> nactvetLink.refreshAll()));
+                changed += n == null ? 0 : n;
+            } catch (RuntimeException e) {
+                log.warn("NACTVET programme IDs and categories not brought up to date for institution {}: {}", tenantId, e.getMessage());
+            }
+        }
+        return changed;
     }
 
     /** The NACTVET institution linked to a CIMS institution, if any. */

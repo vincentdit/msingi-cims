@@ -426,15 +426,15 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
   const [campusIds, setCampusIds] = useState<number[]>([]);
   const list = useQuery({ queryKey: ['staff', 'programmes'], queryFn: () => api<Programme[]>('/api/academic/programmes', staff) });
   const depts = useQuery({ queryKey: ['staff', 'departments'], queryFn: () => api<Department[]>('/api/academic/departments', staff) });
-  const empty = { id: 0, departmentId: '', code: '', nactvetCode: '', name: '', awardFamily: 'NTA', awardLevel: '4', durationSemesters: '2', accreditedCapacity: '', entryLevel: '' };
+  const empty = { id: 0, departmentId: '', code: '', nactvetProgrammeId: '', nactvetCategory: '', name: '', awardFamily: 'NTA', awardLevel: '4', durationSemesters: '2', accreditedCapacity: '', entryLevel: '' };
   const [form, setForm] = useState<typeof empty | null>(null);
-  const edit = (p: Programme) => { setCampusIds(pc.data?.[String(p.id)] ?? []); setForm({ id: p.id, departmentId: String(p.departmentId), code: p.code, nactvetCode: p.nactvetCode ?? '', name: p.name,
+  const edit = (p: Programme) => { setCampusIds(pc.data?.[String(p.id)] ?? []); setForm({ id: p.id, departmentId: String(p.departmentId), code: p.code, nactvetProgrammeId: p.nactvetProgrammeId ?? '', nactvetCategory: p.nactvetCategory ?? '', name: p.name,
     awardFamily: p.awardFamily, awardLevel: String(p.awardLevel), durationSemesters: String(p.durationSemesters),
     accreditedCapacity: p.accreditedCapacity ? String(p.accreditedCapacity) : '', entryLevel: p.entryLevelSet ? String(p.entryLevel) : '' }); };
   const save = useMutation({
     mutationFn: async (f: typeof empty) => {
       const saved = await api<Programme>(f.id ? `/api/academic/programmes/${f.id}` : '/api/academic/programmes', { method: f.id ? 'PUT' : 'POST', realm: 'staff', body: {
-        ...f, id: undefined, departmentId: Number(f.departmentId), awardLevel: Number(f.awardLevel), durationSemesters: Number(f.durationSemesters),
+        ...f, id: undefined, nactvetCategory: undefined, nactvetProgrammeId: f.nactvetProgrammeId.trim(), departmentId: Number(f.departmentId), awardLevel: Number(f.awardLevel), durationSemesters: Number(f.durationSemesters),
         accreditedCapacity: f.accreditedCapacity ? Number(f.accreditedCapacity) : null, entryLevel: f.entryLevel ? Number(f.entryLevel) : null, active: true } });
       if ((campuses.data?.length ?? 0) > 1) await api(`/api/academic/programmes/${saved.id}/campuses`, { method: 'PUT', realm: 'staff', body: { campusIds } });
       return saved;
@@ -457,11 +457,20 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
       <ErrorAlert error={list.error} />
       <Card><TableContainer>
         <Table size="small">
-          <TableHead><TableRow><TableCell>Code</TableCell><TableCell>Programme</TableCell><TableCell>Award</TableCell><TableCell>Admits at</TableCell><TableCell>Department</TableCell>{multiCampus && <TableCell>Campus</TableCell>}<TableCell align="right">Capacity</TableCell></TableRow></TableHead>
+          <TableHead><TableRow><TableCell>Programme</TableCell><TableCell>NACTVET programme ID</TableCell><TableCell>Award</TableCell><TableCell>Admits at</TableCell><TableCell>Department</TableCell>{multiCampus && <TableCell>Campus</TableCell>}<TableCell align="right">Capacity</TableCell></TableRow></TableHead>
           <TableBody>
             {list.data?.map((p) => (
               <TableRow key={p.id} hover={canEdit} sx={{ cursor: canEdit ? 'pointer' : 'default' }} onClick={() => canEdit && edit(p)}>
-                <TableCell>{p.code}</TableCell><TableCell>{p.name}</TableCell><TableCell>{p.awardName}</TableCell>
+                <TableCell>
+                  {p.name}
+                  {p.nactvetCategory && <Typography variant="caption" display="block" color="text.secondary">{p.nactvetCategory}</Typography>}
+                </TableCell>
+                <TableCell>
+                  {p.nactvetProgrammeId
+                    ? <Typography variant="caption" sx={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>{p.nactvetProgrammeId}</Typography>
+                    : <Typography variant="caption" color="warning.main">Not set</Typography>}
+                </TableCell>
+                <TableCell>{p.awardName}</TableCell>
                 <TableCell>{p.awardFamily} Level {p.entryLevel}</TableCell>
                 <TableCell>{p.departmentName}</TableCell>{multiCampus && <TableCell>{campusNames(p.id)}</TableCell>}<TableCell align="right">{p.accreditedCapacity ?? '—'}</TableCell>
               </TableRow>
@@ -477,11 +486,12 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
               <TextField select label="Department" value={form.departmentId} onChange={(e) => setForm({ ...form, departmentId: e.target.value })}>
                 {depts.data?.map((d) => <MenuItem key={d.id} value={String(d.id)}>{d.name}</MenuItem>)}
               </TextField>
-              <Stack direction="row" spacing={2}>
-                <TextField label="Code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} />
-                <TextField label="NACTVET code" value={form.nactvetCode} onChange={(e) => setForm({ ...form, nactvetCode: e.target.value })} />
-              </Stack>
               <TextField label="Programme name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              <TextField label="NACTVET programme ID" value={form.nactvetProgrammeId} onChange={(e) => setForm({ ...form, nactvetProgrammeId: e.target.value.trim() })}
+                placeholder="e.g. 1b6c88deba258d0f16439fc782e76a5d62a9d6c0" slotProps={{ htmlInput: { style: { fontFamily: 'monospace' }, maxLength: 64 } }}
+                helperText={form.nactvetCategory ? `NACTVET category: ${form.nactvetCategory}` : 'As NACTVET lists the programme; the category comes from NACTVET with it'} />
+              {!form.id && <TextField label="Short code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
+                helperText="CIMS's own short name for the programme, e.g. ODIT" />}
               <Stack direction="row" spacing={2}>
                 <TextField select label="Award" value={form.awardFamily} onChange={(e) => setForm({ ...form, awardFamily: e.target.value, awardLevel: e.target.value === 'NVA' ? '1' : '4', entryLevel: '' })}>
                   <MenuItem value="NTA">NTA</MenuItem><MenuItem value="NVA">NVA</MenuItem>

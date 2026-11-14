@@ -382,6 +382,10 @@ export interface Programme {
   /** The level the programme admits at (as set, or worked out from the award level and duration). */
   entryLevel: number;
   entryLevelSet: boolean;
+  /** NACTVET's programme ID in full and its programme category, from NACTVET's catalogue (b94) */
+  nactvetProgrammeId?: string;
+  nactvetCategory?: string;
+  nactvetCategoryCode?: string;
 }
 
 export interface Department {

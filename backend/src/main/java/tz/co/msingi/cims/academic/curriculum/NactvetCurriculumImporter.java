@@ -59,6 +59,7 @@ public class NactvetCurriculumImporter {
     private static final Pattern YEAR = Pattern.compile("(20\\d\\d)");
 
     private final JdbcTemplate jdbc;
+    private final tz.co.msingi.cims.academic.service.ProgrammeNactvetLink nactvetLink;
     private final ObjectMapper mapper;
     private final NactvetCurriculumClient nactvet;
     private final ProgrammeRepository programmes;
@@ -121,7 +122,7 @@ public class NactvetCurriculumImporter {
         if (!id.isEmpty() && !NACTVET_ID.matcher(id).matches()) {
             throw new BusinessRuleException("NACTVET_ID_INVALID", "NACTVET's programme ID is letters and digits, e.g. 1b6c88deba258d0f16439fc782e76a5d62a9d6c0");
         }
-        jdbc.update("update programmes set nactvet_programme_id = ? where id = ?", id.isEmpty() ? null : id, programmeId);
+        nactvetLink.setId(programmeId, id);
         audit.record("PROGRAMME_NACTVET_ID_SET", "Programme", programmeId, Map.of("programme", p.getCode()));
         return programmes().stream().filter(r -> r.id().equals(programmeId)).findFirst().orElseThrow();
     }
@@ -221,7 +222,10 @@ public class NactvetCurriculumImporter {
     private ImportResult write(Programme p0, AcademicYear year, String academicYear, String intake, String nactvetId, String curriculumCode, List<Slot> slots,
                                Map<String, List<Placed>> bySlot, Set<String> fields) {
         Programme p = programmes.findById(p0.getId()).orElseThrow();
-        if (storedId(p.getId()) == null) jdbc.update("update programmes set nactvet_programme_id = ? where id = ?", nactvetId, p.getId());
+        if (storedId(p.getId()) == null) {
+            jdbc.update("update programmes set nactvet_programme_id = ? where id = ?", nactvetId, p.getId());
+            nactvetLink.refresh(p.getId());
+        }
         List<String> notes = new ArrayList<>();
         Set<Long> fixed = new java.util.HashSet<>();
         curricula.findAll().stream().filter(c -> c.getStatus() != Curriculum.Status.DRAFT)

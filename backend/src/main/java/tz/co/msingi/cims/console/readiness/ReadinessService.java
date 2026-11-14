@@ -340,7 +340,8 @@ public class ReadinessService {
                 select n.name, n.nactvet_programme_id from nactvet_programmes n join nactvet_institutions ni on ni.id = n.institution_id
                 where ni.tenant_id = cims_current_tenant() and n.nactvet_programme_id is not null
                   and (n.nactvet_programme_id = nullif(p.nactvet_programme_id, '')
-                       or (length(coalesce(p.nactvet_code, '')) >= 8 and n.nactvet_programme_id like p.nactvet_code || '%'))
+                       or (nullif(p.nactvet_programme_id, '') is null and (n.nactvet_programme_id = p.nactvet_code
+                           or (length(coalesce(p.nactvet_code, '')) >= 8 and n.nactvet_programme_id like p.nactvet_code || '%'))))
                 order by n.active desc limit 1) np on true
               where p.active)
             """;

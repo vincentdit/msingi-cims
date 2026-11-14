@@ -40,6 +40,8 @@ public class AcademicService {
     private final AuditService audit;
     private final tz.co.msingi.cims.platform.security.DataScope scope;
     private final YearIntakes yearIntakes;
+    private final ProgrammeNactvetLink nactvetLink;
+    private final jakarta.persistence.EntityManager em;
 
     // ---- academic years
     @Transactional(readOnly = true)
@@ -208,7 +210,9 @@ public class AcademicService {
         Department dept = departments.findById(req.departmentId()).orElseThrow(() -> new NotFoundException("Department", req.departmentId()));
         p.setDepartment(dept);
         p.setCode(req.code());
-        p.setNactvetCode(req.nactvetCode());
+        if (req.nactvetCode() != null) {
+            p.setNactvetCode(req.nactvetCode().isBlank() ? null : req.nactvetCode().trim());
+        }
         p.setName(req.name());
         p.setAwardFamily(req.awardFamily());
         p.setAwardLevel(req.awardLevel());
@@ -222,7 +226,18 @@ public class AcademicService {
         p.setAccreditedCapacity(req.accreditedCapacity());
         p.setDescription(req.description());
         p.setActive(req.active());
-        p = programmes.save(p);
+        p = programmes.saveAndFlush(p);
+        // NACTVET's programme ID and category (b94): the ID as given, the category from NACTVET's catalogue
+        if (req.nactvetProgrammeId() != null) {
+            String nid = req.nactvetProgrammeId().trim();
+            if (!nid.isEmpty() && !nid.matches("[A-Za-z0-9-]{1,64}")) {
+                throw new BusinessRuleException("NACTVET_ID_INVALID", "NACTVET's programme ID is letters and digits, e.g. 1b6c88deba258d0f16439fc782e76a5d62a9d6c0");
+            }
+            nactvetLink.setId(p.getId(), nid);
+        } else {
+            nactvetLink.refresh(p.getId());
+        }
+        em.refresh(p);
         audit.record(id == null ? "CREATE" : "UPDATE", "Programme", p.getId(), Map.of("code", p.getCode()));
         return ProgrammeView.of(p);
     }

@@ -28,6 +28,7 @@ import java.util.Set;
  *
  * <ul>
  *   <li>code: NACTVET's course code (made unique), otherwise "N" and the NACTVET programme id;</li>
+ *   <li>NACTVET's programme ID in full and its programme category (category_name, category_code), as the catalogue gives them;</li>
  *   <li>award: the NTA level (NVA for levels 1–3), with the standard award name;</li>
  *   <li>duration: NACTVET's years × 2 semesters, otherwise a usual duration for the level;</li>
  *   <li>entry level: for a programme open to holders of an NTA 4 or 5 award, the next level;</li>
@@ -39,6 +40,7 @@ import java.util.Set;
 public class ProgrammeImporter {
 
     private final JdbcTemplate jdbc;
+    private final tz.co.msingi.cims.academic.service.ProgrammeNactvetLink nactvetLink;
     private final DepartmentRepository departments;
     private final ProgrammeRepository programmes;
     private final AuditService audit;
@@ -95,11 +97,15 @@ public class ProgrammeImporter {
             p.setAccreditedCapacity(capacity != null && capacity > 0 ? capacity : null);
             p.setDescription(description(r));
             p.setActive(true);
-            programmes.save(p);
+            programmes.saveAndFlush(p);
+            jdbc.update("update programmes set nactvet_programme_id = ?, nactvet_category_name = ?, nactvet_category_code = ? where id = ?",
+                    str(r, "nactvet_programme_id"), str(r, "category_name"), str(r, "category_code"), p.getId());
             existingNactvet.add(code);
             created.add(p.getCode() + " · " + p.getName());
         }
         programmes.flush();
+        // NACTVET's programme ID in full and its programme category, from the catalogue (b94)
+        nactvetLink.refreshAll();
         if (!created.isEmpty() || !createdDepartments.isEmpty()) {
             audit.record("PROGRAMMES_IMPORTED_FROM_NACTVET", "Programme", null,
                     Map.of("programmes", created.size(), "departments", createdDepartments, "skipped", skipped));

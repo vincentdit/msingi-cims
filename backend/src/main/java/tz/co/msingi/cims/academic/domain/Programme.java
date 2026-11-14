@@ -30,6 +30,16 @@ public class Programme extends BaseEntity {
 
     private String nactvetCode;
 
+    /** NACTVET's programme ID in full and its programme category, from NACTVET's catalogue (b94). Written with SQL only. */
+    @Column(name = "nactvet_programme_id", insertable = false, updatable = false)
+    private String nactvetProgrammeId;
+
+    @Column(name = "nactvet_category_name", insertable = false, updatable = false)
+    private String nactvetCategoryName;
+
+    @Column(name = "nactvet_category_code", insertable = false, updatable = false)
+    private String nactvetCategoryCode;
+
     @Column(nullable = false)
     private String name;
 
