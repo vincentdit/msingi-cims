@@ -5,5 +5,8 @@ CIMS_HOME="${CIMS_HOME:-/opt/msingi-cims}"
 cims() {
   local files=(-f "$CIMS_HOME/deploy/docker-compose.prod.yml")
   [ -f "$CIMS_HOME/deploy/docker-compose.memory.yml" ] && [ "${CIMS_FULL_SIZE:-}" != "1" ] && files+=(-f "$CIMS_HOME/deploy/docker-compose.memory.yml")
-  docker compose "${files[@]}" --env-file "$CIMS_HOME/deploy/.env" "$@"
+  # the supporting services the server runs (b104): COMPOSE_PROFILES in .env, e.g. redis,minio,kafka
+  local p profiles=()
+  for p in $(sed -n 's/^COMPOSE_PROFILES=//p' "$CIMS_HOME/deploy/.env" 2>/dev/null | tail -1 | tr ',' ' ' | tr -d '"'"'"); do profiles+=(--profile "$p"); done
+  docker compose "${files[@]}" "${profiles[@]}" --env-file "$CIMS_HOME/deploy/.env" "$@"
 }

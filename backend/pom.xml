@@ -104,6 +104,12 @@
             <version>${zxing.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- b104: the job queue on Kafka (KRaft broker in the compose file); pinned, used directly without spring-kafka -->
+        <dependency>
+            <groupId>org.apache.kafka</groupId>
+            <artifactId>kafka-clients</artifactId>
+            <version>3.7.1</version>
+        </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>

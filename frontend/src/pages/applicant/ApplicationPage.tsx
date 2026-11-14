@@ -22,6 +22,7 @@ import { DocumentsStep, useAppDocuments } from './DocumentsStep';
 import { HowToPay, usePayWords } from '../../components/HowToPay';
 import EmailCard from '../../components/EmailCard';
 import PrivacyCard from '../../components/PrivacyCard';
+import { NactvetDetailsCard } from '../../components/NactvetDetails';
 
 /** After submitting: the documents, so one the office did not accept can be uploaded again. */
 function SubmittedDocuments({ appId }: { appId: number }) {
@@ -59,6 +60,7 @@ export default function ApplicationPage() {
   return (
     <Container maxWidth="md" sx={{ py: { xs: 3, md: 5 } }}>
       <ErrorAlert error={apps.error ?? windows.error ?? start.error} />
+      <NactvetDetailsCard realm="applicant" />
       {!current && (
         <>
           <Typography variant="h5" component="h1" sx={{ mb: 2 }}>{t('app.title')}</Typography>

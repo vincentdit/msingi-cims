@@ -36,6 +36,7 @@ import { InstallAppCard } from '../../components/AppInstall';
 import { savedCopyAt, startOfflineView } from '../../api/offline';
 import StudentFamilyCard from './StudentFamilyCard';
 import { StudyCard } from './StudentStudyPages';
+import { NactvetDetailsCard } from '../../components/NactvetDetails';
 
 const student = { realm: 'student' as const };
 
@@ -162,6 +163,7 @@ export function StudentHome() {
         </CardActionArea>
       </Card>
 
+      <NactvetDetailsCard realm="student" />
       <StudentClearanceCard />
       <StudentHostelCard />
       <StudentIptCard />

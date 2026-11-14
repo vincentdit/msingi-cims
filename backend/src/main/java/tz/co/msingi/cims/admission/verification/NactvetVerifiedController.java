@@ -8,10 +8,12 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import tz.co.msingi.cims.admission.verification.NactvetVerifiedService.Biodata;
+import tz.co.msingi.cims.admission.verification.NactvetVerifiedService.BiodataRequest;
 import tz.co.msingi.cims.admission.verification.NactvetVerifiedService.Filter;
 import tz.co.msingi.cims.admission.verification.NactvetVerifiedService.Options;
 import tz.co.msingi.cims.admission.verification.NactvetVerifiedService.Pull;
@@ -22,12 +24,15 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
-/** The college's applicants as NACTVET's verification lists them, with their SVIDs, pulled from NACTVET by the college (b103). */
+/**
+ * The college's applicants as NACTVET's verification lists them, with their SVIDs (b103), and their registration at NACTVET with
+ * the particulars it needs (b104); the applicant's and student's own particulars in their portals.
+ */
 @RestController
-@RequestMapping("/api/admission/nactvet-verified")
 @RequiredArgsConstructor
 public class NactvetVerifiedController {
 
+    private static final String BASE = "/api/admission/nactvet-verified";
     private static final String READ = "hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER','DEPUTY_PRINCIPAL_ACADEMIC','REGISTRAR','MANAGEMENT_VIEWER')";
     private static final String OFFICE = "hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER','REGISTRAR')";
 
@@ -36,58 +41,119 @@ public class NactvetVerifiedController {
     public record PullRequest(List<String> years, List<String> intakes) {
     }
 
-    @GetMapping("/options")
+    public record YearIntake(String year, String intake) {
+    }
+
+    @GetMapping(BASE + "/options")
     @PreAuthorize(READ)
     public Options options() {
         return service.options();
     }
 
-    @GetMapping("/pulls")
+    @GetMapping(BASE + "/pulls")
     @PreAuthorize(READ)
     public List<Pull> pulls(@RequestParam(defaultValue = "20") int limit) {
         return service.pulls(limit);
     }
 
-    @PostMapping("/pulls")
+    @PostMapping(BASE + "/pulls")
     @PreAuthorize(OFFICE)
     public List<Pull> start(@RequestBody PullRequest req) {
         return service.start(req.years(), req.intakes());
     }
 
-    @PostMapping("/pulls/{id}/resume")
+    @PostMapping(BASE + "/pulls/{id}/resume")
     @PreAuthorize(OFFICE)
     public Pull resume(@PathVariable Long id) {
         return service.resume(id);
     }
 
-    @PostMapping("/pulls/stop")
+    @PostMapping(BASE + "/pulls/stop")
     @PreAuthorize(OFFICE)
     public Map<String, Integer> stop() {
         return Map.of("stopped", service.stop());
     }
 
-    @GetMapping("/summary")
+    @PostMapping(BASE + "/checks")
+    @PreAuthorize(OFFICE)
+    public Pull check(@RequestBody YearIntake req) {
+        return service.check(req.year(), req.intake());
+    }
+
+    @PostMapping(BASE + "/registrations")
+    @PreAuthorize(OFFICE)
+    public Pull register(@RequestBody YearIntake req) {
+        return service.register(req.year(), req.intake());
+    }
+
+    @PostMapping(BASE + "/biodata/ask")
+    @PreAuthorize(OFFICE)
+    public Map<String, Integer> ask(@RequestBody YearIntake req) {
+        return Map.of("asked", service.askToComplete(req.year(), req.intake()));
+    }
+
+    @GetMapping(BASE + "/summary")
     @PreAuthorize(READ)
     public List<Summary> summary() {
         return service.summaries();
     }
 
-    @GetMapping
+    @GetMapping(BASE)
     @PreAuthorize(READ)
     public RowPage rows(@RequestParam(required = false) String year, @RequestParam(required = false) String intake,
                         @RequestParam(required = false) String outcome, @RequestParam(required = false) String match,
                         @RequestParam(required = false) Long programmeId, @RequestParam(required = false) String q,
+                        @RequestParam(required = false) String registration,
                         @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size) {
-        return service.rows(new Filter(year, intake, outcome, match, programmeId, q), page, size);
+        return service.rows(new Filter(year, intake, outcome, match, programmeId, q, registration), page, size);
     }
 
-    @GetMapping(value = "/export.csv", produces = "text/csv")
+    @GetMapping(value = BASE + "/export.csv", produces = "text/csv")
     @PreAuthorize(READ)
     public ResponseEntity<byte[]> csv(@RequestParam(required = false) String year, @RequestParam(required = false) String intake,
                                       @RequestParam(required = false) String outcome, @RequestParam(required = false) String match,
-                                      @RequestParam(required = false) Long programmeId, @RequestParam(required = false) String q) {
-        byte[] body = service.csv(new Filter(year, intake, outcome, match, programmeId, q)).getBytes(StandardCharsets.UTF_8);
+                                      @RequestParam(required = false) Long programmeId, @RequestParam(required = false) String q,
+                                      @RequestParam(required = false) String registration) {
+        byte[] body = service.csv(new Filter(year, intake, outcome, match, programmeId, q, registration)).getBytes(StandardCharsets.UTF_8);
         return ResponseEntity.ok().contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"nactvet-verified.csv\"").body(body);
+    }
+
+    @GetMapping(BASE + "/{id}/biodata")
+    @PreAuthorize(READ)
+    public Biodata biodata(@PathVariable Long id) {
+        return service.biodata(id);
+    }
+
+    @PutMapping(BASE + "/{id}/biodata")
+    @PreAuthorize(OFFICE)
+    public Biodata saveBiodata(@PathVariable Long id, @RequestBody BiodataRequest req) {
+        return service.saveBiodata(id, req);
+    }
+
+    // the applicant's and the student's own particulars for NACTVET
+
+    @GetMapping("/api/applicant/nactvet-details")
+    @PreAuthorize("hasRole('APPLICANT')")
+    public List<Biodata> applicantDetails() {
+        return service.mine(false);
+    }
+
+    @PutMapping("/api/applicant/nactvet-details/{id}")
+    @PreAuthorize("hasRole('APPLICANT')")
+    public Biodata saveApplicantDetails(@PathVariable Long id, @RequestBody BiodataRequest req) {
+        return service.saveMine(false, id, req);
+    }
+
+    @GetMapping("/api/student/nactvet-details")
+    @PreAuthorize("hasRole('STUDENT')")
+    public List<Biodata> studentDetails() {
+        return service.mine(true);
+    }
+
+    @PutMapping("/api/student/nactvet-details/{id}")
+    @PreAuthorize("hasRole('STUDENT')")
+    public Biodata saveStudentDetails(@PathVariable Long id, @RequestBody BiodataRequest req) {
+        return service.saveMine(true, id, req);
     }
 }

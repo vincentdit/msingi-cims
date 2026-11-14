@@ -142,6 +142,10 @@ cims:
       feedback-path: ${CIMS_NACTVET_FEEDBACK_PATH:/nacteapi/index.php/api-out-service/verifiedresultsall}
       confirm-path: ${CIMS_NACTVET_CONFIRM_PATH:/nacteapi/index.php/api-out-service/admissionconfirmation}
       feedback-page-size: ${CIMS_NACTVET_FEEDBACK_PAGE_SIZE:500}
+      # b104: pages read ahead in parallel while a college pulls its results, and how long a national page one college read is
+      # good for another college's pull asked for later (shared through Redis when it is on)
+      fetchers: ${CIMS_NACTVET_FETCHERS:4}
+      shared-page-minutes: ${CIMS_NACTVET_SHARED_PAGE_MINUTES:15}
       authorization: ${CIMS_NACTVET_VERIFICATION_AUTHORIZATION:${cims.nactvet.awards.authorization}}
       api-code: ${CIMS_NACTVET_VERIFICATION_API_CODE:${cims.nactvet.awards.api-code}}
       # Development against nactvet-mock only: show the confirmation code the mock "sent by SMS" on screen
@@ -203,6 +207,25 @@ cims:
       api-code: ${cims.nactvet.verification.api-code}
   # HESLB (FR-INT-05), NIDA (FR-INT-06), MUSE (FR-INT-07) and TAMISEMI (FR-INT-08): simulated (in CIMS) or live (JSON over HTTPS
   # with an API key). The paths are placeholders until each body issues its interface document; gov-mocks answers them.
+  # b104: the supporting services in the compose file. Each is off unless switched on; CIMS works without any of them (the
+  # database keeps files, memory keeps the short-lived values, the backend's own workers run the jobs).
+  redis:
+    enabled: ${CIMS_REDIS_ENABLED:false}
+    host: ${CIMS_REDIS_HOST:redis}
+    port: ${CIMS_REDIS_PORT:6379}
+    password: ${CIMS_REDIS_PASSWORD:}
+  minio:
+    enabled: ${CIMS_MINIO_ENABLED:false}
+    endpoint: ${CIMS_MINIO_ENDPOINT:http://minio:9000}
+    bucket: ${CIMS_MINIO_BUCKET:cims}
+    access-key: ${CIMS_MINIO_ACCESS_KEY:}
+    secret-key: ${CIMS_MINIO_SECRET_KEY:}
+  kafka:
+    enabled: ${CIMS_KAFKA_ENABLED:false}
+    bootstrap-servers: ${CIMS_KAFKA_BOOTSTRAP:kafka:9092}
+    topic: ${CIMS_KAFKA_TOPIC:cims.jobs}
+  jobs:
+    workers: ${CIMS_JOB_WORKERS:2}
   heslb:
     mode: ${CIMS_HESLB_MODE:simulated}
     base-url: ${CIMS_HESLB_URL:https://olas.heslb.go.tz}

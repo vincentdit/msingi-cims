@@ -1,7 +1,10 @@
 import CloudDownloadIcon from '@mui/icons-material/CloudDownload';
 import DownloadIcon from '@mui/icons-material/Download';
+import FactCheckIcon from '@mui/icons-material/FactCheck';
+import HowToRegIcon from '@mui/icons-material/HowToReg';
 import ReplayIcon from '@mui/icons-material/Replay';
 import SearchIcon from '@mui/icons-material/Search';
+import SmsIcon from '@mui/icons-material/SmsOutlined';
 import StopIcon from '@mui/icons-material/StopCircleOutlined';
 import {
   Alert, Box, Button, Card, CardContent, Chip, Container, InputAdornment, LinearProgress, MenuItem, Stack, Table, TableBody, TableCell,
@@ -9,31 +12,33 @@ import {
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { api, download, formatDate, formatDateTime } from '../../api/client';
 import type { Programme } from '../../api/types';
 import { ROLES } from '../../auth/access';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
+import { NactvetDetailsDialog } from '../../components/NactvetDetails';
 
 const staff = { realm: 'staff' as const };
 const BASE = '/api/admission/nactvet-verified';
 
-interface Options { years: string[]; intakes: string[]; linked: boolean }
+interface Options { years: string[]; intakes: string[]; linked: boolean; jobs: string; store: string; cache: string }
 interface Pull {
-  id: number; academicYear: string; intake: string; intakeSent?: string; status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | 'STOPPED';
-  nextPage: number; totalPages?: number; totalRecords?: number; read: number; ours: number; created: number; changed: number; matched?: number;
-  message?: string; requestedByName: string; requestedAt: string; startedAt?: string; finishedAt?: string;
+  id: number; kind: 'FEEDBACK' | 'ENROLMENT' | 'REGISTER'; academicYear: string; intake: string; intakeSent?: string;
+  status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | 'STOPPED'; nextPage: number; totalPages?: number; totalRecords?: number; read: number; ours: number;
+  created: number; changed: number; matched?: number; message?: string; requestedByName: string; requestedAt: string; finishedAt?: string;
 }
 interface Summary {
   academicYear: string; intake: string; total: number; verified: number; queried: number; rejected: number; pending: number;
-  matched: number; students: number; registered: number; missing: number; lastPulledAt?: string;
+  matched: number; students: number; registered: number; missing: number; ready: number; needDetails: number; sent: number;
+  lastPulledAt?: string; lastCheckedAt?: string;
 }
 interface Row {
   id: number; academicYear: string; intake: string; indexNumber?: string; verificationId?: string; fullName: string; sex?: string; dateOfBirth?: string;
-  programme?: string; nactvetProgrammeId?: string; verificationStatus?: string; eligibility?: string; multipleSelection?: string; remarks?: string;
-  outcome: 'VERIFIED' | 'QUERIED' | 'REJECTED' | 'PENDING'; applicantId?: number; applicationId?: number; applicationRef?: string;
-  studentId?: number; registrationNo?: string; nactvetRegNo?: string; registeredAtNactvet: boolean;
+  programme?: string; verificationStatus?: string; eligibility?: string; multipleSelection?: string; remarks?: string;
+  outcome: 'VERIFIED' | 'QUERIED' | 'REJECTED' | 'PENDING'; applicationRef?: string; registrationNo?: string; nactvetRegNo?: string;
+  registeredAtNactvet: boolean; regState: 'NOT_SENT' | 'SENT' | 'REGISTERED' | 'FAILED'; regAnswer?: string; regSentAt?: string; missing: string[];
 }
 interface RowPage { content: Row[]; totalElements: number; page: number; size: number }
 
@@ -46,6 +51,13 @@ const OUTCOMES: { value: string; label: string }[] = [
   { value: 'REJECTED', label: 'Not verified' },
   { value: 'PENDING', label: 'Not decided yet' },
 ];
+const REGISTRATION: { value: string; label: string }[] = [
+  { value: '', label: 'Any' },
+  { value: 'READY', label: 'Ready to register' },
+  { value: 'NEEDS_DETAILS', label: 'Needs particulars' },
+  { value: 'SENT', label: 'Sent, waiting for NACTVET' },
+  { value: 'FAILED', label: 'Not taken by NACTVET' },
+];
 const OUTCOME_CHIP: Record<Row['outcome'], { label: string; color: 'success' | 'warning' | 'error' | 'default' }> = {
   VERIFIED: { label: 'Approved', color: 'success' }, QUERIED: { label: 'Queried', color: 'warning' },
   REJECTED: { label: 'Not verified', color: 'error' }, PENDING: { label: 'Not decided', color: 'default' },
@@ -53,11 +65,20 @@ const OUTCOME_CHIP: Record<Row['outcome'], { label: string; color: 'success' | '
 const PULL_CHIP: Record<Pull['status'], 'default' | 'info' | 'success' | 'error' | 'warning'> = {
   QUEUED: 'default', RUNNING: 'info', DONE: 'success', FAILED: 'error', STOPPED: 'warning',
 };
+const KIND: Record<Pull['kind'], string> = { FEEDBACK: 'Pull results', ENROLMENT: 'Check at NACTVET', REGISTER: 'Register' };
 const intakeName = (i: string) => (i === 'SEPT' ? 'September' : i === 'MARCH' ? 'March' : i);
+const n = (v?: number) => (v ?? 0).toLocaleString();
+
+/** What a job did, in its own words. */
+function result(p: Pull) {
+  if (p.kind === 'ENROLMENT') return `${n(p.ours)} enrolled at NACTVET · ${n(p.changed)} newly found registered${p.matched != null ? ` · ${n(p.matched)} registered in all` : ''}`;
+  if (p.kind === 'REGISTER') return `${n(p.totalRecords)} ready · ${n(p.ours)} sent${p.changed ? ` · ${n(p.changed)} not taken` : ''}`;
+  return `${n(p.read)} read · ${n(p.ours)} this college · ${n(p.created)} new · ${n(p.changed)} changed${p.matched != null ? ` · ${n(p.matched)} linked` : ''}`;
+}
 
 /**
- * The college's applicants as NACTVET's verification lists them, with each one's student verification id (SVID), pulled from
- * NACTVET by the college for the years and intakes it chooses.
+ * The college's applicants as NACTVET's verification lists them, with each one's student verification id (SVID), and their
+ * registration at NACTVET: check who NACTVET has registered, complete the particulars it needs, register the rest.
  */
 export default function NactvetVerifiedPage() {
   const qc = useQueryClient();
@@ -72,7 +93,7 @@ export default function NactvetVerifiedPage() {
   const summary = useQuery({ queryKey: ['staff', 'nactvet-verified', 'summary'], queryFn: () => api<Summary[]>(`${BASE}/summary`, staff) });
   const programmes = useQuery({ queryKey: ['staff', 'programmes'], queryFn: () => api<Programme[]>('/api/academic/programmes', staff) });
 
-  // when the background pulls finish, the figures and list are read again
+  // when the background jobs finish, the figures and list are read again
   const [wasBusy, setWasBusy] = useState(false);
   useEffect(() => {
     if (wasBusy && !busy) qc.invalidateQueries({ queryKey: ['staff', 'nactvet-verified'] });
@@ -85,35 +106,48 @@ export default function NactvetVerifiedPage() {
     if (options.data && !years.length) setYears([options.data.years[0]]);
   }, [options.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const [notice, setNotice] = useState<string | null>(null);
+  const refreshJobs = () => qc.invalidateQueries({ queryKey: ['staff', 'nactvet-verified', 'pulls'] });
 
   const start = useMutation({
-    mutationFn: () => api<Pull[]>(`${BASE}/pulls`, { ...staff, method: 'POST', body: { years, intakes } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['staff', 'nactvet-verified', 'pulls'] }),
+    mutationFn: () => api<Pull[]>(`${BASE}/pulls`, { ...staff, method: 'POST', body: { years, intakes } }), onSuccess: refreshJobs,
   });
-  const stop = useMutation({
-    mutationFn: () => api(`${BASE}/pulls/stop`, { ...staff, method: 'POST' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['staff', 'nactvet-verified', 'pulls'] }),
+  const stop = useMutation({ mutationFn: () => api(`${BASE}/pulls/stop`, { ...staff, method: 'POST' }), onSuccess: refreshJobs });
+  const resume = useMutation({ mutationFn: (id: number) => api<Pull>(`${BASE}/pulls/${id}/resume`, { ...staff, method: 'POST' }), onSuccess: refreshJobs });
+  const check = useMutation({
+    mutationFn: (s: Summary) => api<Pull>(`${BASE}/checks`, { ...staff, method: 'POST', body: { year: s.academicYear, intake: s.intake } }), onSuccess: refreshJobs,
   });
-  const resume = useMutation({
-    mutationFn: (id: number) => api<Pull>(`${BASE}/pulls/${id}/resume`, { ...staff, method: 'POST' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['staff', 'nactvet-verified', 'pulls'] }),
+  const register = useMutation({
+    mutationFn: (s: Summary) => api<Pull>(`${BASE}/registrations`, { ...staff, method: 'POST', body: { year: s.academicYear, intake: s.intake } }),
+    onSuccess: refreshJobs,
+  });
+  const ask = useMutation({
+    mutationFn: (s: Summary) => api<{ asked: number }>(`${BASE}/biodata/ask`, { ...staff, method: 'POST', body: { year: s.academicYear, intake: s.intake } }),
+    onSuccess: (r) => {
+      setNotice(r.asked ? `${r.asked} applicant(s) and student(s) were asked by SMS to complete their particulars in their portal.`
+        : 'Nobody to ask: those who need particulars have no CIMS account or mobile number, or were asked in the last day. Complete them here.');
+      qc.invalidateQueries({ queryKey: ['staff', 'nactvet-verified'] });
+    },
   });
 
   // the list
   const [year, setYear] = useState('');
   const [intake, setIntake] = useState('');
   const [outcome, setOutcome] = useState('');
+  const [registration, setRegistration] = useState('');
   const [match, setMatch] = useState('');
   const [programmeId, setProgrammeId] = useState('');
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(25);
+  const [details, setDetails] = useState<number | null>(null);
   useEffect(() => { const t = setTimeout(() => { setSearch(q.trim()); setPage(0); }, 300); return () => clearTimeout(t); }, [q]);
   const params = new URLSearchParams();
   if (year) params.set('year', year);
   if (intake) params.set('intake', intake);
   if (outcome) params.set('outcome', outcome);
+  if (registration) params.set('registration', registration);
   if (match) params.set('match', match);
   if (programmeId) params.set('programmeId', programmeId);
   if (search) params.set('q', search);
@@ -125,8 +159,8 @@ export default function NactvetVerifiedPage() {
     queryFn: () => api<RowPage>(`${BASE}?${listParams}`, staff),
   });
   const [dlError, setDlError] = useState<unknown>(null);
-  const filtered = !!(year || intake || outcome || match || programmeId || search);
-  const show = (y: string, i: string, o: string) => { setYear(y); setIntake(i); setOutcome(o); setMatch(''); setPage(0); };
+  const filtered = !!(year || intake || outcome || registration || match || programmeId || search);
+  const show = (y: string, i: string, o: string, r = '') => { setYear(y); setIntake(i); setOutcome(o); setRegistration(r); setMatch(''); setPage(0); };
 
   if (options.isLoading) return <Loading />;
   const o = options.data;
@@ -134,8 +168,9 @@ export default function NactvetVerifiedPage() {
   return (
     <Container maxWidth="lg" disableGutters>
       <PageTitle title="NACTVET verification results"
-        subtitle="The college's applicants as NACTVET's verification lists them, with each verified applicant's student verification id (SVID). Pull them from NACTVET for the years and intakes you need; CIMS keeps only this college's applicants and links them to their applications and students." />
-      <ErrorAlert error={options.error ?? start.error ?? stop.error ?? resume.error ?? dlError} />
+        subtitle="The college's applicants as NACTVET's verification lists them, with each approved applicant's student verification id (SVID), and their registration at NACTVET. NACTVET gives a registration number only when it registers a student, so CIMS checks at NACTVET before registering anyone." />
+      <ErrorAlert error={options.error ?? start.error ?? stop.error ?? resume.error ?? check.error ?? register.error ?? ask.error ?? dlError} />
+      {notice && <Alert severity="info" onClose={() => setNotice(null)} sx={{ mb: 2 }}>{notice}</Alert>}
       {o && !o.linked && (
         <Alert severity="warning" sx={{ mb: 2 }}>
           This college is not linked to its NACTVET institution record yet, so CIMS cannot tell its applicants from other colleges' in NACTVET's list.
@@ -149,7 +184,7 @@ export default function NactvetVerifiedPage() {
             <Typography variant="h6" sx={{ mb: 0.5 }}>Pull from NACTVET</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
               Choose the application years and intakes. NACTVET answers with the whole country page by page, so a year can take a few minutes;
-              you can leave this page and come back. A pull that stops part way carries on from where it stopped.
+              you can leave this page and come back. A job that stops part way carries on from where it stopped.
             </Typography>
             <Grid container spacing={2} alignItems="center">
               <Grid size={{ xs: 12, md: 7 }}>
@@ -195,36 +230,31 @@ export default function NactvetVerifiedPage() {
             <Table size="small">
               <TableHead>
                 <TableRow>
-                  <TableCell>Year and intake</TableCell><TableCell>Status</TableCell><TableCell sx={{ minWidth: 160 }}>Progress</TableCell>
-                  <TableCell align="right">Read</TableCell><TableCell align="right">This college</TableCell><TableCell align="right">New</TableCell>
-                  <TableCell align="right">Changed</TableCell><TableCell align="right">Linked</TableCell><TableCell>By</TableCell><TableCell />
+                  <TableCell>Year and intake</TableCell><TableCell>Job</TableCell><TableCell>Status</TableCell><TableCell sx={{ minWidth: 240 }}>Progress and result</TableCell>
+                  <TableCell>By</TableCell><TableCell />
                 </TableRow>
               </TableHead>
               <TableBody>
                 {pulls.data.map((p) => {
-                  const pagesDone = Math.max(0, p.nextPage - 1);
-                  const pct = p.totalPages ? Math.min(100, Math.round((pagesDone / p.totalPages) * 100)) : 0;
+                  const done = Math.max(0, p.nextPage - 1);
+                  const pct = p.totalPages ? Math.min(100, Math.round((done / p.totalPages) * 100)) : 0;
                   return (
                     <TableRow key={p.id}>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>{p.academicYear} · {intakeName(p.intake)}</TableCell>
-                      <TableCell><Chip size="small" color={PULL_CHIP[p.status]} label={p.status === 'QUEUED' ? 'Waiting' : p.status === 'RUNNING' ? 'Reading' : p.status.charAt(0) + p.status.slice(1).toLowerCase()} /></TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{KIND[p.kind]}</TableCell>
+                      <TableCell><Chip size="small" color={PULL_CHIP[p.status]} label={p.status === 'QUEUED' ? 'Waiting' : p.status === 'RUNNING' ? 'Working' : p.status.charAt(0) + p.status.slice(1).toLowerCase()} /></TableCell>
                       <TableCell>
-                        {p.status === 'RUNNING' || p.status === 'QUEUED' ? (
-                          <Box>
+                        {p.status === 'RUNNING' && (
+                          <Box sx={{ mb: 0.5 }}>
                             <LinearProgress variant={p.totalPages ? 'determinate' : 'indeterminate'} value={pct} sx={{ height: 6, borderRadius: 3 }} />
-                            <Typography variant="caption" color="text.secondary">{p.totalPages ? `Page ${pagesDone} of ${p.totalPages}` : 'Starting'}</Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              {p.totalPages ? `${p.kind === 'REGISTER' ? 'Batch' : 'Page'} ${done} of ${p.totalPages}` : 'Starting'}
+                            </Typography>
                           </Box>
-                        ) : (
-                          <Typography variant="caption" color={p.status === 'FAILED' ? 'error' : 'text.secondary'}>
-                            {p.message ?? (p.finishedAt ? formatDateTime(p.finishedAt) : '')}
-                          </Typography>
                         )}
+                        {p.status !== 'QUEUED' && <Typography variant="body2">{result(p)}</Typography>}
+                        {p.message && <Typography variant="caption" color={p.status === 'FAILED' ? 'error' : 'text.secondary'} display="block">{p.message}</Typography>}
                       </TableCell>
-                      <TableCell align="right">{p.read.toLocaleString()}</TableCell>
-                      <TableCell align="right">{p.ours.toLocaleString()}</TableCell>
-                      <TableCell align="right">{p.created.toLocaleString()}</TableCell>
-                      <TableCell align="right">{p.changed.toLocaleString()}</TableCell>
-                      <TableCell align="right">{p.matched == null ? '—' : p.matched.toLocaleString()}</TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}><Typography variant="body2">{p.requestedByName}</Typography>
                         <Typography variant="caption" color="text.secondary">{formatDateTime(p.requestedAt)}</Typography></TableCell>
                       <TableCell align="right">
@@ -245,37 +275,66 @@ export default function NactvetVerifiedPage() {
         <Card sx={{ mb: 2.5 }}>
           <CardContent sx={{ pb: 1 }}>
             <Typography variant="h6">By year and intake</Typography>
-            <Typography variant="body2" color="text.secondary">Click a figure to list those applicants.</Typography>
+            <Typography variant="body2" color="text.secondary">
+              Click a figure to list those applicants. To register: <strong>Check at NACTVET</strong> (who it has registered), complete the particulars of
+              those who need them (or <strong>Ask by SMS</strong> so applicants complete them in their portal), then <strong>Register</strong>.
+            </Typography>
           </CardContent>
           <TableContainer>
             <Table size="small">
               <TableHead>
                 <TableRow>
                   <TableCell>Year and intake</TableCell><TableCell align="right">Applicants</TableCell><TableCell align="right">Approved</TableCell>
-                  <TableCell align="right">Not yet registered</TableCell><TableCell align="right">Registered</TableCell><TableCell align="right">Queried</TableCell>
-                  <TableCell align="right">Not verified</TableCell><TableCell align="right">Not decided</TableCell><TableCell align="right">Linked in CIMS</TableCell>
-                  <TableCell>Last pulled</TableCell>
+                  <TableCell align="right">Registered</TableCell><TableCell align="right">Ready</TableCell><TableCell align="right">Need particulars</TableCell>
+                  <TableCell align="right">Sent</TableCell><TableCell align="right">Queried</TableCell><TableCell align="right">Not verified</TableCell>
+                  <TableCell align="right">Not decided</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {summary.data.map((s) => {
-                  const n = (v: number, oc: string, tone?: 'success.main' | 'warning.main' | 'error.main') => (
-                    <Button size="small" disabled={!v} onClick={() => show(s.academicYear, s.intake, oc)}
+                  const fig = (v: number, oc: string, reg = '', tone?: 'success.main' | 'warning.main' | 'error.main') => (
+                    <Button size="small" disabled={!v} onClick={() => show(s.academicYear, s.intake, oc, reg)}
                       sx={{ minWidth: 0, px: 1, fontWeight: 600, color: v && tone ? tone : undefined }}>{v.toLocaleString()}</Button>
                   );
                   return (
-                    <TableRow key={s.academicYear + s.intake}>
-                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{s.academicYear} · {intakeName(s.intake)}</TableCell>
-                      <TableCell align="right">{n(s.total, '')}</TableCell>
-                      <TableCell align="right">{n(s.verified, 'VERIFIED', 'success.main')}</TableCell>
-                      <TableCell align="right">{n(s.missing, 'MISSING', 'warning.main')}</TableCell>
-                      <TableCell align="right">{n(s.registered, 'REGISTERED')}</TableCell>
-                      <TableCell align="right">{n(s.queried, 'QUERIED', 'warning.main')}</TableCell>
-                      <TableCell align="right">{n(s.rejected, 'REJECTED', 'error.main')}</TableCell>
-                      <TableCell align="right">{n(s.pending, 'PENDING')}</TableCell>
-                      <TableCell align="right">{s.matched.toLocaleString()} of {s.total.toLocaleString()}</TableCell>
-                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{s.lastPulledAt ? formatDate(s.lastPulledAt) : '—'}</TableCell>
+                    <Fragment key={s.academicYear + s.intake}>
+                    <TableRow sx={office ? { '& > td': { borderBottom: 0 } } : undefined}>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{s.academicYear} · {intakeName(s.intake)}
+                        <Typography variant="caption" color="text.secondary" display="block">{s.matched.toLocaleString()} of {s.total.toLocaleString()} linked in CIMS</Typography>
+                        <Typography variant="caption" color="text.secondary" display="block">
+                          Checked at NACTVET: {s.lastCheckedAt ? formatDateTime(s.lastCheckedAt) : 'not yet'}
+                        </Typography>
+                      </TableCell>
+                      <TableCell align="right">{fig(s.total, '')}</TableCell>
+                      <TableCell align="right">{fig(s.verified, 'VERIFIED', '', 'success.main')}</TableCell>
+                      <TableCell align="right">{fig(s.registered, 'REGISTERED')}</TableCell>
+                      <TableCell align="right">{fig(s.ready, 'MISSING', 'READY', 'success.main')}</TableCell>
+                      <TableCell align="right">{fig(s.needDetails, 'MISSING', 'NEEDS_DETAILS', 'warning.main')}</TableCell>
+                      <TableCell align="right">{fig(s.sent, 'MISSING', 'SENT')}</TableCell>
+                      <TableCell align="right">{fig(s.queried, 'QUERIED', '', 'warning.main')}</TableCell>
+                      <TableCell align="right">{fig(s.rejected, 'REJECTED', '', 'error.main')}</TableCell>
+                      <TableCell align="right">{fig(s.pending, 'PENDING')}</TableCell>
                     </TableRow>
+                    {office && (
+                      <TableRow>
+                        <TableCell colSpan={10} sx={{ pt: 0 }}>
+                          <Stack direction="row" spacing={0.5} justifyContent="flex-end" useFlexGap flexWrap="wrap">
+                            <Tooltip title="Read NACTVET's list of the college's enrolled students: who it has registered, with their registration numbers">
+                              <span><Button size="small" startIcon={<FactCheckIcon />} disabled={busy || !s.verified} onClick={() => check.mutate(s)}>Check</Button></span>
+                            </Tooltip>
+                            <Tooltip title={s.needDetails ? 'Ask by SMS those with a CIMS account to complete their particulars in their portal' : 'Nobody needs particulars'}>
+                              <span><Button size="small" startIcon={<SmsIcon />} disabled={!s.needDetails || ask.isPending} onClick={() => ask.mutate(s)}>Ask</Button></span>
+                            </Tooltip>
+                            <Tooltip title={s.ready ? 'Send their particulars and register them at NACTVET by SVID (after a check at NACTVET in the last day)' : 'Nobody is ready to register'}>
+                              <span><Button size="small" variant="contained" startIcon={<HowToRegIcon />} disabled={busy || !s.ready} onClick={() => register.mutate(s)}>
+                                Register{s.ready ? ` (${s.ready})` : ''}
+                              </Button></span>
+                            </Tooltip>
+                          </Stack>
+                        </TableCell>
+                      </TableRow>
+                    )}
+                    </Fragment>
                   );
                 })}
               </TableBody>
@@ -288,22 +347,22 @@ export default function NactvetVerifiedPage() {
         <CardContent sx={{ pb: 1 }}>
           <Grid container spacing={1.5}>
             <Grid size={{ xs: 12, md: 8 }}>
-              <TextField fullWidth size="small" placeholder="Search by name, index number or SVID" value={q} onChange={(e) => setQ(e.target.value)}
+              <TextField fullWidth size="small" placeholder="Search by name, index number, SVID or NACTVET registration number" value={q} onChange={(e) => setQ(e.target.value)}
                 slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
             </Grid>
             <Grid size={{ xs: 12, md: 4 }} sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
-              {filtered && <Button onClick={() => { setYear(''); setIntake(''); setOutcome(''); setMatch(''); setProgrammeId(''); setQ(''); setPage(0); }}>Clear filters</Button>}
+              {filtered && <Button onClick={() => { show('', '', ''); setProgrammeId(''); setQ(''); }}>Clear filters</Button>}
               <Button variant="outlined" startIcon={<DownloadIcon />} disabled={!rows.data?.totalElements}
                 onClick={() => download(`${BASE}/export.csv?${params}`, 'staff', 'nactvet-verification-results.csv').catch(setDlError)}>Export CSV</Button>
             </Grid>
-            <Grid size={{ xs: 6, md: 2 }}>
+            <Grid size={{ xs: 6, md: 1.5 }}>
               <TextField select fullWidth size="small" label="Year" value={year} onChange={(e) => { setYear(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">All years</MenuItem>
                 {o?.years.map((y) => <MenuItem key={y} value={y}>{y}</MenuItem>)}
               </TextField>
             </Grid>
-            <Grid size={{ xs: 6, md: 2 }}>
+            <Grid size={{ xs: 6, md: 1.5 }}>
               <TextField select fullWidth size="small" label="Intake" value={intake} onChange={(e) => { setIntake(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">All intakes</MenuItem>
@@ -317,6 +376,12 @@ export default function NactvetVerifiedPage() {
               </TextField>
             </Grid>
             <Grid size={{ xs: 12, md: 2 }}>
+              <TextField select fullWidth size="small" label="Registration" value={registration} onChange={(e) => { setRegistration(e.target.value); setPage(0); }}
+                slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
+                {REGISTRATION.map((x) => <MenuItem key={x.value} value={x.value}>{x.label}</MenuItem>)}
+              </TextField>
+            </Grid>
+            <Grid size={{ xs: 12, md: 1.5 }}>
               <TextField select fullWidth size="small" label="In CIMS" value={match} onChange={(e) => { setMatch(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">Any</MenuItem>
@@ -325,7 +390,7 @@ export default function NactvetVerifiedPage() {
                 <MenuItem value="STUDENT">Already a student</MenuItem>
               </TextField>
             </Grid>
-            <Grid size={{ xs: 12, md: 3 }}>
+            <Grid size={{ xs: 12, md: 2.5 }}>
               <TextField select fullWidth size="small" label="Programme" value={programmeId} onChange={(e) => { setProgrammeId(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">All programmes</MenuItem>
@@ -342,7 +407,7 @@ export default function NactvetVerifiedPage() {
                 <TableHead>
                   <TableRow>
                     <TableCell>Applicant</TableCell><TableCell>Index number</TableCell><TableCell>SVID</TableCell><TableCell>Programme</TableCell>
-                    <TableCell>NACTVET says</TableCell><TableCell>In CIMS</TableCell><TableCell>Registered at NACTVET</TableCell>
+                    <TableCell>NACTVET says</TableCell><TableCell>In CIMS</TableCell><TableCell>Registration at NACTVET</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -356,12 +421,12 @@ export default function NactvetVerifiedPage() {
                       </TableCell>
                       <TableCell sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{r.indexNumber ?? '—'}</TableCell>
                       <TableCell sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{r.verificationId ?? '—'}</TableCell>
-                      <TableCell sx={{ maxWidth: 260 }}>{r.programme ?? <Typography variant="caption" color="text.secondary">Not in NACTVET's catalogue here</Typography>}</TableCell>
+                      <TableCell sx={{ maxWidth: 240 }}>{r.programme ?? <Typography variant="caption" color="text.secondary">Not in NACTVET's catalogue here</Typography>}</TableCell>
                       <TableCell>
                         <Tooltip title={[r.verificationStatus, r.eligibility, r.multipleSelection && `Multiple selection: ${r.multipleSelection}`, r.remarks].filter(Boolean).join(' · ')}>
                           <Chip size="small" color={OUTCOME_CHIP[r.outcome].color} label={OUTCOME_CHIP[r.outcome].label} />
                         </Tooltip>
-                        {r.remarks && <Typography variant="caption" color="text.secondary" display="block" sx={{ maxWidth: 220 }} noWrap>{r.remarks}</Typography>}
+                        {r.remarks && <Typography variant="caption" color="text.secondary" display="block" sx={{ maxWidth: 200 }} noWrap>{r.remarks}</Typography>}
                       </TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>
                         {r.registrationNo ? <Typography variant="body2">{r.registrationNo}</Typography>
@@ -370,9 +435,7 @@ export default function NactvetVerifiedPage() {
                         {r.registrationNo && <Typography variant="caption" color="text.secondary">Student</Typography>}
                       </TableCell>
                       <TableCell>
-                        {r.outcome !== 'VERIFIED' ? '—'
-                          : r.registeredAtNactvet ? <Chip size="small" variant="outlined" color="success" label={r.nactvetRegNo ?? 'Registered'} />
-                            : <Chip size="small" variant="outlined" color="warning" label="Not yet" />}
+                        <Registration r={r} onDetails={() => setDetails(r.id)} />
                       </TableCell>
                     </TableRow>
                   ))}
@@ -393,6 +456,33 @@ export default function NactvetVerifiedPage() {
           </>
         )}
       </Card>
+      {o && (
+        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1.5 }}>
+          Background jobs: {o.jobs === 'KAFKA' ? 'Kafka' : "this server's workers"} · What is sent to NACTVET is kept in {o.store === 'MINIO' ? 'MinIO' : 'the database'}
+          {' '}· National pages shared through {o.cache === 'REDIS' ? 'Redis' : "this server's memory"}.
+        </Typography>
+      )}
+      <NactvetDetailsDialog id={details} open={details != null} onClose={() => setDetails(null)} canEdit={office} />
     </Container>
+  );
+}
+
+/** Where an approved applicant stands at NACTVET, with the way to their particulars while they are not registered. */
+function Registration({ r, onDetails }: { r: Row; onDetails: () => void }) {
+  if (r.outcome !== 'VERIFIED') return <>—</>;
+  if (r.registeredAtNactvet) return <Chip size="small" variant="outlined" color="success" label={r.nactvetRegNo ?? 'Registered'} />;
+  const chip = r.regState === 'SENT'
+    ? <Tooltip title={`Sent ${r.regSentAt ? formatDateTime(r.regSentAt) : ''}${r.regAnswer ? ` · NACTVET: ${r.regAnswer}` : ''}. Check at NACTVET for the registration number.`}>
+        <Chip size="small" color="info" variant="outlined" label="Sent, waiting" /></Tooltip>
+    : r.regState === 'FAILED'
+      ? <Tooltip title={r.regAnswer ?? ''}><Chip size="small" color="error" variant="outlined" label="Not taken" /></Tooltip>
+      : r.missing.length
+        ? <Tooltip title={`Missing: ${r.missing.join(', ')}`}><Chip size="small" color="warning" variant="outlined" label={`Needs ${r.missing.length} detail${r.missing.length > 1 ? 's' : ''}`} /></Tooltip>
+        : <Chip size="small" color="success" label="Ready" />;
+  return (
+    <Stack direction="row" spacing={0.5} alignItems="center">
+      {chip}
+      {r.regState !== 'SENT' && <Button size="small" onClick={onDetails} sx={{ minWidth: 0 }}>Particulars</Button>}
+    </Stack>
   );
 }

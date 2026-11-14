@@ -101,6 +101,12 @@ public final class MessageTemplates {
                 List.of("programme", "institution", "reason"), Set.of(),
                 "We regret that NACTVET did not verify your admission to {programme} at {institution}: {reason}. Please contact the admissions office for advice.",
                 "Samahani, NACTVET haikuthibitisha udahili wako katika {programme}, {institution}: {reason}. Tafadhali wasiliana na ofisi ya udahili kwa ushauri.", s);
+        add("NACTVET_DETAILS_NEEDED", "NACTVET particulars needed", "The admissions office asks approved applicants to complete what NACTVET needs to register them", "Admission",
+                List.of("programme", "institution", "fields"), Set.of(),
+                "{institution}: NACTVET needs a few more details to register you in {programme}: {fields}. Sign in to CIMS and complete them under NACTVET details.",
+                "{institution}: NACTVET inahitaji taarifa zaidi ili kukusajili katika {programme}: {fields}. Ingia CIMS ukamilishe chini ya Taarifa za NACTVET.",
+                Map.of("programme", "Ordinary Diploma in Information Technology", "institution", "Msingi Demo Technical College",
+                        "fields", "Email, Next of kin's region"));
         add("OFFER_ACCEPTED", "Offer accepted", "An applicant accepts the offer", "Admission",
                 List.of("programme", "institution"), Set.of(),
                 "You have accepted your admission to {programme} at {institution}. Your admission letter and joining instructions will be available in the portal.",

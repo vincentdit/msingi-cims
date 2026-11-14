@@ -197,6 +197,11 @@ public class LiveNactvetGateway implements NactvetGateway {
         for (int attempt = 1; attempt <= 3; attempt++) {
             try {
                 JsonNode root = post(feedbackPath, body, what);
+                Integer answered = code(root);
+                if (answered != null && answered == 404) {
+                    // NACTVET answers 404 "No verified results found" for a year and intake it has nothing for: an empty list, not a refusal
+                    return new FeedbackPage(pageNumber, 1, 0, List.of());
+                }
                 check(root, what);
                 List<FeedbackRow> rows = new ArrayList<>();
                 JsonNode params = root.path("params");
@@ -215,6 +220,7 @@ public class LiveNactvetGateway implements NactvetGateway {
                 return new FeedbackPage(page <= 0 ? pageNumber : page, pages, total, rows);
             } catch (NactvetUnavailableException e) {
                 // NACTVET refusing the request (wrong key, bad year) is not retried; an unreachable or broken answer is, after a pause
+                if (e.getMessage() != null && e.getMessage().contains("(code 404")) return new FeedbackPage(pageNumber, 1, 0, List.of());
                 if (e.getCause() == null && e.getMessage() != null && e.getMessage().startsWith("NACTVET refused")) throw e;
                 last = e;
                 log.warn("NACTVET verification {} attempt {}/3 failed: {}", what, attempt, e.getMessage());
