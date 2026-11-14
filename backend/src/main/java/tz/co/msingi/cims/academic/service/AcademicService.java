@@ -210,6 +210,15 @@ public class AcademicService {
         validateLevel(req.awardFamily(), req.awardLevel());
         Programme p = id == null ? new Programme() : programmes.findById(id).orElseThrow(() -> new NotFoundException("Programme", id));
         Department dept = departments.findById(req.departmentId()).orElseThrow(() -> new NotFoundException("Department", req.departmentId()));
+        // screens show NACTVET's category code in place of CIMS's own (b99): a form sends that back, and CIMS's own code stays
+        String reqCode = req.code();
+        if (reqCode == null || reqCode.isBlank()) {
+            if (id == null) throw new BusinessRuleException("CODE_REQUIRED", "Give the programme a code, e.g. ODIT");
+            reqCode = p.getCode();
+        }
+        if (id != null && (reqCode.equals(p.displayCode()) || "—".equals(reqCode) || reqCode.equals(p.getNactvetCategoryCode()))) {
+            reqCode = p.getCode();
+        }
         // one programme per name in the college (b97)
         String name = req.name().trim();
         programmes.findAll().stream().filter(o -> !o.getId().equals(id) && o.getName() != null && o.getName().trim().equalsIgnoreCase(name))
@@ -221,7 +230,7 @@ public class AcademicService {
         if (fromNactvet) {
             List<String> changed = new java.util.ArrayList<>();
             if (!p.getName().trim().equals(name)) changed.add("name");
-            if (!p.getCode().equals(req.code())) changed.add("code");
+            if (!p.getCode().equals(reqCode)) changed.add("code");
             if (p.getAwardFamily() != req.awardFamily() || p.getAwardLevel() != req.awardLevel()) changed.add("award and level");
             if (p.getDurationSemesters() != req.durationSemesters()) changed.add("duration");
             if (!java.util.Objects.equals(p.getAccreditedCapacity(), req.accreditedCapacity())) changed.add("capacity");
@@ -234,7 +243,7 @@ public class AcademicService {
             }
         }
         p.setDepartment(dept);
-        p.setCode(req.code());
+        p.setCode(reqCode);
         if (req.nactvetCode() != null) {
             p.setNactvetCode(req.nactvetCode().isBlank() ? null : req.nactvetCode().trim());
         }
@@ -263,6 +272,7 @@ public class AcademicService {
             nactvetLink.refresh(p.getId());
         }
         em.refresh(p);
+        tz.co.msingi.cims.common.ProgrammeCodes.forget();
         audit.record(id == null ? "CREATE" : "UPDATE", "Programme", p.getId(), Map.of("code", p.getCode()));
         return ProgrammeView.of(p, nactvetLink.fromNactvet().contains(p.getId()));
     }

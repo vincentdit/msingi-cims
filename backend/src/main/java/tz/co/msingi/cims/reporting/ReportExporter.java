@@ -91,6 +91,7 @@ final class ReportExporter {
                 sh.autoSizeColumn(c);
                 sh.setColumnWidth(c, Math.min(Math.max(sh.getColumnWidth(c), 10 * 256), 60 * 256));
             }
+            tz.co.msingi.cims.common.ProgrammeCodes.scrub(wb);
             wb.write(out);
             wb.dispose();
             return out.toByteArray();

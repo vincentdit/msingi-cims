@@ -435,7 +435,8 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
   const save = useMutation({
     mutationFn: async (f: typeof empty) => {
       const saved = await api<Programme>(f.id ? `/api/academic/programmes/${f.id}` : '/api/academic/programmes', { method: f.id ? 'PUT' : 'POST', realm: 'staff', body: {
-        ...f, id: undefined, nactvetCategory: undefined, displayCode: undefined, fromNactvet: undefined, nactvetProgrammeId: f.nactvetProgrammeId.trim(), departmentId: Number(f.departmentId), awardLevel: Number(f.awardLevel), durationSemesters: Number(f.durationSemesters),
+        ...f, id: undefined, code: f.fromNactvet ? null : f.code, nactvetCategory: undefined, displayCode: undefined, fromNactvet: undefined,
+        nactvetProgrammeId: f.fromNactvet ? null : f.nactvetProgrammeId.trim(), departmentId: Number(f.departmentId), awardLevel: Number(f.awardLevel), durationSemesters: Number(f.durationSemesters),
         accreditedCapacity: f.accreditedCapacity ? Number(f.accreditedCapacity) : null, entryLevel: f.entryLevel ? Number(f.entryLevel) : null, active: true } });
       if ((campuses.data?.length ?? 0) > 1) await api(`/api/academic/programmes/${saved.id}/campuses`, { method: 'PUT', realm: 'staff', body: { campusIds } });
       return saved;

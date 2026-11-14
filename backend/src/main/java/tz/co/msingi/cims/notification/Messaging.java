@@ -85,7 +85,7 @@ public class Messaging {
         String body = MessageRender.render(text, v, lang);
         v.put("code", "******");
         Message m = newMessage(phone, null, Message.Kind.SECURITY, template, null, lang, body);
-        m.setBody(MessageRender.render(text, v, lang));
+        m.setBody(tz.co.msingi.cims.common.ProgrammeCodes.scrub(MessageRender.render(text, v, lang)));
         messages.saveAndFlush(m);
         dispatcher.sendNow(m, SmsText.plain(body));
     }
@@ -106,7 +106,7 @@ public class Messaging {
         String body = MessageRender.render(text, v, lang);
         v.put(linkKey, "[personal link]");
         Message m = newMessage(phone, null, Message.Kind.EVENT, code, null, lang, body);
-        m.setBody(MessageRender.render(text, v, lang));
+        m.setBody(tz.co.msingi.cims.common.ProgrammeCodes.scrub(MessageRender.render(text, v, lang)));
         messages.saveAndFlush(m);
         dispatcher.sendNow(m, SmsText.plain(body));
     }
@@ -138,7 +138,7 @@ public class Messaging {
         m.setTemplateCode(code);
         m.setCampaignId(campaignId);
         m.setLanguage(lang);
-        m.setBody(text);
+        m.setBody(tz.co.msingi.cims.common.ProgrammeCodes.scrub(text));
         m.setParts((short) Math.min(size.parts(), Short.MAX_VALUE));
         m.setEncoding(size.encoding());
         m.setQueuedAt(OffsetDateTime.now());

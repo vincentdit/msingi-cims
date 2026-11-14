@@ -106,13 +106,13 @@ public class ProgrammeAdvertController {
         if (!a.highlights().isEmpty()) d.append(String.join(" · ", a.highlights())).append(". ");
         d.append(sw ? "Mwisho wa maombi " : "Applications close ")
                 .append(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK).format(a.closesAt().atZoneSameInstant(TZ))).append('.');
-        String page = base + "/programmes/" + java.net.URLEncoder.encode(a.code(), java.nio.charset.StandardCharsets.UTF_8) + "?lang=" + (sw ? "sw" : "en")
+        String page = base + "/programmes/" + java.net.URLEncoder.encode(a.key(), java.nio.charset.StandardCharsets.UTF_8) + "?lang=" + (sw ? "sw" : "en")
                 + (src == null || src.isBlank() ? "" : "&src=" + java.net.URLEncoder.encode(src, java.nio.charset.StandardCharsets.UTF_8));
-        String image = base + "/api/public/programmes/" + java.net.URLEncoder.encode(a.code(), java.nio.charset.StandardCharsets.UTF_8)
+        String image = base + "/api/public/programmes/" + java.net.URLEncoder.encode(a.key(), java.nio.charset.StandardCharsets.UTF_8)
                 + "/poster.png?format=square&lang=" + (sw ? "sw" : "en");
         String title = a.name() + " — " + t.getName();
         return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).cacheControl(CacheControl.maxAge(Duration.ofMinutes(10)))
-                .body(redirectPage(title, t.getName(), d.toString(), image, base + ProgrammeAdvertService.path(a.code()) + (sw ? "?lang=sw" : ""), page));
+                .body(redirectPage(title, t.getName(), d.toString(), image, base + ProgrammeAdvertService.path(a.key()) + (sw ? "?lang=sw" : ""), page));
     }
 
     private static String redirectPage(String title, String site, String description, String image, String url, String to) {
@@ -185,7 +185,7 @@ public class ProgrammeAdvertController {
     }
 
     private static String name(Advert a, String format, String lang, String ext) {
-        return "advert-" + a.code().replaceAll("[^A-Za-z0-9-]", "-") + "-" + format.toLowerCase(Locale.ROOT) + "-" + lang.toLowerCase(Locale.ROOT) + "." + ext;
+        return "advert-" + a.key().replaceAll("[^A-Za-z0-9-]", "-") + "-" + format.toLowerCase(Locale.ROOT) + "-" + lang.toLowerCase(Locale.ROOT) + "." + ext;
     }
 
     private static ResponseEntity<byte[]> file(byte[] body, MediaType type, String name, boolean download) {

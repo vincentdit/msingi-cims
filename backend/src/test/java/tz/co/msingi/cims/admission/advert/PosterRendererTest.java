@@ -29,7 +29,7 @@ class PosterRendererTest {
                 OffsetDateTime.now().plusDays(40), true, new BigDecimal("10000"), 7L, "PHARM", "Diploma in Pharmaceutical Sciences",
                 "Ordinary Diploma", "NTA", (short) 6, 6, "Pharmacy", 60, RULES.summary(), EntryRulesText.sentence(RULES, false),
                 EntryRulesText.sentence(RULES, true), EntryRulesText.routes(RULES, false), EntryRulesText.routes(RULES, true),
-                List.of("Hostel bure", "Practicals at Nkinga Hospital", "Scholarships"), new Fee(new BigDecimal("1500000"), 4, new BigDecimal("375000")), "/p/PHARM");
+                List.of("Hostel bure", "Practicals at Nkinga Hospital", "Scholarships"), new Fee(new BigDecimal("1500000"), 4, new BigDecimal("375000")), "/p/diploma-in-pharmaceutical-sciences", "diploma-in-pharmaceutical-sciences");
     }
 
     static PosterRenderer.Institution inst() {

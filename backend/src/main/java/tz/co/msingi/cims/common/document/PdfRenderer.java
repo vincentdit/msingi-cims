@@ -15,7 +15,7 @@ public final class PdfRenderer {
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             PdfRendererBuilder b = new PdfRendererBuilder();
             b.useFastMode();
-            b.withHtmlContent(xhtml, null);
+            b.withHtmlContent(tz.co.msingi.cims.common.ProgrammeCodes.scrub(xhtml), null);
             b.toStream(out);
             b.withProducer("CIMS - Msingi Technologies Ltd");
             b.run();

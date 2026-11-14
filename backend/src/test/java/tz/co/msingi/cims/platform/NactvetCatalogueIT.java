@@ -124,8 +124,9 @@ class NactvetCatalogueIT {
             if (p.get("awardLevel").asInt() == 5) cert = p;
             if (p.get("awardLevel").asInt() == 6) diploma = p;
         }
-        // CIMS keeps its own code; people see NACTVET's category code
-        assertThat(cert.get("code").asString()).startsWith("N");
+        // CIMS keeps its own code ("N..."), and no answer carries it: people see NACTVET's category code (b99)
+        assertThat(cert.get("code").asString()).isEqualTo(cert.get("displayCode").asString());
+        assertThat(list.toString()).doesNotContainPattern("N[0-9A-F]{25}");
         assertThat(cert.get("displayCode").asString()).isEqualTo(cert.get("nactvetCategoryCode").asString()).startsWith("TC");
         assertThat(cert.get("awardName").asString()).isEqualTo("Technician Certificate (NTA Level 5)");
         assertThat(cert.get("durationSemesters").asInt()).isEqualTo(2);

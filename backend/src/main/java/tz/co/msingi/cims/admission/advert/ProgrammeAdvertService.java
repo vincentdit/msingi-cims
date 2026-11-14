@@ -43,7 +43,7 @@ public class ProgrammeAdvertService {
                          boolean open, BigDecimal applicationFee, Long windowProgrammeId, String code, String name, String awardName,
                          String awardFamily, short awardLevel, int durationSemesters, String department, int capacity, String requirementSummary,
                          String requirementsEn, String requirementsSw, List<String> routesEn, List<String> routesSw, List<String> highlights,
-                         Fee fee, String path) {
+                         Fee fee, String path, String key) {
     }
 
     @Transactional(readOnly = true)
@@ -63,11 +63,25 @@ public class ProgrammeAdvertService {
         return out;
     }
 
-    /** The programme with this code in the window open now (or, failing that, the next one to open). */
+    /**
+     * The programme in the window open now (or, failing that, the next one to open), by the key of its link: its name as a link
+     * (b99, e.g. basic-technician-certificate-in-agriculture-production), its window programme, or its code (links shared earlier).
+     */
     @Transactional(readOnly = true)
-    public Advert one(String code) {
-        return list().stream().filter(a -> a.code().equalsIgnoreCase(code)).findFirst()
+    public Advert one(String key) {
+        String k = key == null ? "" : key.trim();
+        List<Advert> all = list();
+        return all.stream().filter(a -> slug(a.name()).equals(k.toLowerCase(Locale.ROOT))).findFirst()
+                .or(() -> k.matches("\\d{1,18}") ? all.stream().filter(a -> a.windowProgrammeId().equals(Long.valueOf(k))).findFirst() : java.util.Optional.empty())
+                .or(() -> all.stream().filter(a -> a.code().equalsIgnoreCase(k)).findFirst())
                 .orElseThrow(() -> new NotFoundException("This programme is not open for applications at the moment"));
+    }
+
+    /** A programme's name as a link: lower case, words joined by hyphens. Names are unique in a college (b97). */
+    public static String slug(String name) {
+        String s = java.text.Normalizer.normalize(name == null ? "" : name, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+                .toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-+|-+$", "");
+        return s.length() > 120 ? s.substring(0, 120).replaceAll("-+$", "") : s;
     }
 
     private Advert advert(AdmissionWindow w, WindowProgramme wp, OffsetDateTime now) {
@@ -80,7 +94,7 @@ public class ProgrammeAdvertService {
                 w.getApplicationFee(), wp.getId(), p.getCode(), p.getName(), p.getAwardName(), p.getAwardFamily().name(), p.getAwardLevel(),
                 p.getDurationSemesters(), p.getDepartment().getName(), wp.getCapacity(), rules == null ? null : rules.summary(),
                 EntryRulesText.sentence(rules, false), EntryRulesText.sentence(rules, true), EntryRulesText.routes(rules, false),
-                EntryRulesText.routes(rules, true), highlights, fee(w.getAcademicYear().getId(), p.getId()), path(p.getCode()));
+                EntryRulesText.routes(rules, true), highlights, fee(w.getAcademicYear().getId(), p.getId()), path(slug(p.getName())), slug(p.getName()));
     }
 
     Fee fee(Long academicYearId, Long programmeId) {

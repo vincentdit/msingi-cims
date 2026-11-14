@@ -525,6 +525,7 @@ public class CompetenceService {
             }
             int[] widths = {6, 22, 30, 6, 14, 14, 18, 60};
             for (int i = 0; i < widths.length; i++) sh.setColumnWidth(i, widths[i] * 256);
+            tz.co.msingi.cims.common.ProgrammeCodes.scrub(wb);
             wb.write(out);
             audit.record("NVA_AWARD_LIST_EXPORTED", "Programme", programmeId, Map.of("programme", l.programmeCode(), "year", year, "trainees", l.lines().size()));
             return out.toByteArray();

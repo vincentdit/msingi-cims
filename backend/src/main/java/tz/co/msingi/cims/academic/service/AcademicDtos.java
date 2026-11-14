@@ -77,7 +77,7 @@ public final class AcademicDtos {
 
     public record ProgrammeRequest(
             @NotNull Long departmentId,
-            @NotBlank @Pattern(regexp = "[A-Z0-9_\\-]{2,30}") String code,
+            @Pattern(regexp = "[A-Z0-9_\\-]{2,30}") String code,   // optional when editing: the programme keeps its code
             String nactvetCode,
             @NotBlank String name,
             @NotNull Programme.AwardFamily awardFamily,

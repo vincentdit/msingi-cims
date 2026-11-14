@@ -21,7 +21,7 @@ public final class Csv {
 
     public static String cell(String v) {
         if (v == null) return "";
-        String s = v;
+        String s = ProgrammeCodes.scrub(v);
         if (!s.isEmpty() && "=+-@\t\r".indexOf(s.charAt(0)) >= 0) s = "'" + s;
         s = s.replace("\"", "\"\"");
         return s.contains(",") || s.contains("\"") || s.contains("\n") || s.contains("\r") ? "\"" + s + "\"" : s;

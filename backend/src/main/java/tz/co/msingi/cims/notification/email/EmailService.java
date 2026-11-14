@@ -84,8 +84,8 @@ public class EmailService {
         m.setRecipientName(name);
         m.setKind(kind);
         m.setTemplateCode(templateCode);
-        m.setSubject(subject.length() > 200 ? subject.substring(0, 200) : subject);
-        m.setBody(body);
+        m.setSubject(tz.co.msingi.cims.common.ProgrammeCodes.scrub(subject.length() > 200 ? subject.substring(0, 200) : subject));
+        m.setBody(tz.co.msingi.cims.common.ProgrammeCodes.scrub(body));
         if (attachment != null) {
             if (attachment.content().length > MAX_ATTACHMENT) throw new IllegalArgumentException("Attachment too large for email");
             m.setAttachmentName(attachment.name());
@@ -106,8 +106,8 @@ public class EmailService {
         m.setRecipientName(name);
         m.setKind(EmailMessage.Kind.SECURITY);
         m.setTemplateCode("EMAIL_CODE");
-        m.setSubject(subject);
-        m.setBody(maskedBody);
+        m.setSubject(tz.co.msingi.cims.common.ProgrammeCodes.scrub(subject));
+        m.setBody(tz.co.msingi.cims.common.ProgrammeCodes.scrub(maskedBody));
         m.setQueuedAt(OffsetDateTime.now());
         emails.saveAndFlush(m);
         afterCommit(TenantContext.require(), m.getId(), realBody);

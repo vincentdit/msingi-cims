@@ -276,6 +276,7 @@ public class GraduationService {
                 for (int i = 0; i < vals.length; i++) row.createCell(i).setCellValue(vals[i] == null ? "" : String.valueOf(vals[i]));
             }
             for (int i = 0; i < head.length; i++) sh.setColumnWidth(i, (i == 9 || i == 10 ? 40 : 18) * 256);
+            tz.co.msingi.cims.common.ProgrammeCodes.scrub(wb);
             wb.write(out);
             audit.record("NACTVET_GRADUAND_FILE_EXPORTED", "Graduation", g.getId(), Map.of("graduands", r - 1));
             return new Download("nactvet-graduands-" + g.getId() + ".xlsx", out.toByteArray());

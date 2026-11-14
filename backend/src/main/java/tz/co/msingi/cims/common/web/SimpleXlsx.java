@@ -41,7 +41,7 @@ public final class SimpleXlsx {
                 if (d.header() != null && !d.header().isEmpty()) {
                     Row h = s.createRow(r++);
                     for (int c = 0; c < d.header().size(); c++) {
-                        h.createCell(c).setCellValue(d.header().get(c));
+                        h.createCell(c).setCellValue(tz.co.msingi.cims.common.ProgrammeCodes.scrub(d.header().get(c)));
                         h.getCell(c).setCellStyle(bold);
                     }
                     s.createFreezePane(0, 1);
@@ -57,7 +57,7 @@ public final class SimpleXlsx {
                             x.createCell(c).setCellValue(ld);
                             x.getCell(c).setCellStyle(date);
                         } else if (v instanceof Boolean b) x.createCell(c).setCellValue(b ? "Yes" : "No");
-                        else x.createCell(c).setCellValue(v.toString());
+                        else x.createCell(c).setCellValue(tz.co.msingi.cims.common.ProgrammeCodes.scrub(v.toString()));
                     }
                 }
                 int cols = d.header() == null ? 0 : d.header().size();

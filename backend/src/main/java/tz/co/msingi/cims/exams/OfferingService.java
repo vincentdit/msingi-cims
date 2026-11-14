@@ -567,6 +567,7 @@ public class OfferingService {
             m1.createCell(0).setCellValue("components");
             for (int i = 0; i < o.getComponents().size(); i++) m1.createCell(1 + i).setCellValue(o.getComponents().get(i).getId());
             wb.setSheetVisibility(wb.getSheetIndex(meta), SheetVisibility.VERY_HIDDEN);
+            tz.co.msingi.cims.common.ProgrammeCodes.scrub(wb);
             wb.write(out);
             return out.toByteArray();
         } catch (IOException e) {

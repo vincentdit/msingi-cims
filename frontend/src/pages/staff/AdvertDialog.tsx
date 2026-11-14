@@ -13,7 +13,6 @@ import { api, download, publicImageUrl } from '../../api/client';
 import type { AdmissionWindow, WindowProgramme } from '../../api/types';
 import { ErrorAlert } from '../../components/common';
 import { uiLanguage } from '../../locale/ui';
-import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const MAX_LINES = 6;
@@ -31,7 +30,7 @@ export default function AdvertDialog({ win, wp, canEdit, onClose }: { win: Admis
   const [text, setText] = useState(wp.highlights ?? '');
   const [version, setVersion] = useState(0);
   const [copied, setCopied] = useState(false);
-  const code = encodeURIComponent(wp.programmeCode);
+  const code = String(wp.id);   // the window programme: links never carry CIMS's programme code
   const poster = `/api/public/programmes/${code}/poster.png?format=${format}&lang=${lang}`;
   const img = useQuery({ queryKey: ['advert-poster', poster, version], retry: false, staleTime: Infinity,
     queryFn: () => publicImageUrl(`${poster}&v=${Date.now()}`) });
@@ -56,7 +55,7 @@ export default function AdvertDialog({ win, wp, canEdit, onClose }: { win: Admis
       /* clipboard unavailable */
     }
   };
-  const file = `advert-${pcode(wp.programmeCode)}-${format}-${lang}`;
+  const file = `advert-${wp.programmeName.replace(/[^A-Za-z0-9]+/g, '-')}-${format}-${lang}`;
 
   return (
     <Dialog open onClose={onClose} maxWidth="lg" fullWidth>

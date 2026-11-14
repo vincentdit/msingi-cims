@@ -174,6 +174,7 @@ public class ClassListService {
             int[] widths = {6, 22, 32, 6, 12, 10, 10, 10, 10, 12, 10, 18};
             for (int i = 0; i < widths.length; i++) sh.setColumnWidth(i, widths[i] * 256);
             sh.createFreezePane(0, 4);
+            tz.co.msingi.cims.common.ProgrammeCodes.scrub(wb);
             wb.write(out);
             audit.record("CLASS_LIST_PRINTED", "ModuleOffering", o.getId(), Map.of("module", o.getModule().getCode(), "format", "XLSX", "students", d.lines().size()));
             return new Document(filename(o, "xlsx"), XLSX, out.toByteArray());

@@ -48,7 +48,9 @@ public class IntegrationApiController {
         page = Math.max(0, page);
         StringBuilder where = new StringBuilder(" where 1 = 1");
         List<Object> args = new ArrayList<>();
-        if (programme != null) { where.append(" and p.code = ?"); args.add(programme); }
+        if (programme != null) {   // CIMS's code, or NACTVET's category code as CIMS shows it (b99)
+            where.append(" and (p.code = ? or p.nactvet_category_code = ?)"); args.add(programme); args.add(programme);
+        }
         if (status != null) { where.append(" and s.status = ?"); args.add(status); }
         if (updatedSince != null) { where.append(" and s.updated_at > ?"); args.add(updatedSince); }
         String from = " from students s join programmes p on p.id = s.programme_id left join campuses c on c.id = s.campus_id";

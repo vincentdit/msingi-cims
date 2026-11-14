@@ -143,7 +143,7 @@ export default function HomePage() {
                       </Stack>
                       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 0.5 }}>
                         <Typography variant="caption" color="text.secondary">{t('home.places', { n: p.capacity })}</Typography>
-                        <Button size="small" component={RouterLink} to={`/programmes/${encodeURIComponent(p.programmeCode)}`}>{t('programme.details')}</Button>
+                        <Button size="small" component={RouterLink} to={`/programmes/${p.id}`}>{t('programme.details')}</Button>
                       </Stack>
                     </CardContent>
                   </Card>

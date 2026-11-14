@@ -440,6 +440,7 @@ public class SponsorService {
             }
             int[] w2 = {24, 50, 14, 14, 14, 14, 18, 12};
             for (int i = 0; i < w2.length; i++) si.setColumnWidth(i, w2[i] * 256);
+            tz.co.msingi.cims.common.ProgrammeCodes.scrub(wb);
             wb.write(out);
             audit.record("SPONSOR_STATEMENT_EXPORTED", "Sponsor", sponsorId, Map.of("year", year, "students", d.sponsorships().size()));
             return out.toByteArray();

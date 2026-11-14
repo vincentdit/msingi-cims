@@ -201,6 +201,7 @@ public class NactvetReturnsService {
             }
             for (int i = 0; i < head.length; i++) sh.setColumnWidth(i, i == 6 ? 80 * 256 : 24 * 256);
             sh.createFreezePane(0, 1);
+            tz.co.msingi.cims.common.ProgrammeCodes.scrub(wb);
             wb.write(out);
             audit.record("NACTVET_CHECKS_EXPORTED", "AcademicYear", y, Map.of("year", ret.year().code(), "problems", row[0] - 1));
             return new Download("nactvet-checks-" + ret.year().code().replaceAll("[^0-9A-Za-z]+", "-") + ".xlsx", out.toByteArray());

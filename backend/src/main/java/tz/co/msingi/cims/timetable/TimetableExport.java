@@ -92,6 +92,7 @@ public class TimetableExport {
                 }
                 widths(sh, 10);
             }
+            tz.co.msingi.cims.common.ProgrammeCodes.scrub(wb);
             wb.write(out);
             String file = (kind == Kind.CLASS ? "class-timetable-" : "exam-timetable-") + name.replaceAll("[^A-Za-z0-9]+", "-").replaceAll("(^-|-$)", "") + ".xlsx";
             return new Document(file.toLowerCase(), out.toByteArray());

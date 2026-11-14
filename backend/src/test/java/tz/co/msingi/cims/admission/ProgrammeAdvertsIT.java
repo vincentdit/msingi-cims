@@ -68,7 +68,12 @@ class ProgrammeAdvertsIT {
         JsonNode a = list.get(0);
         assertThat(a.get("code").asString()).isEqualTo("BTCIT");
         assertThat(a.get("open").asBoolean()).isTrue();
-        assertThat(a.get("path").asString()).isEqualTo("/p/BTCIT");
+        // the link is the programme's name (b99), never a code
+        String key = a.get("key").asString();
+        assertThat(key).startsWith("basic-technician-certificate-in-it-");
+        assertThat(a.get("path").asString()).isEqualTo("/p/" + key);
+        s.call(get("/api/public/programmes/" + key), null, null).andExpect(status().isOk());
+        s.call(get("/api/public/programmes/" + inst.windowProgrammeId()), null, null).andExpect(status().isOk());
         assertThat(a.path("fee").isMissingNode() || a.get("fee").isNull()).isTrue();   // no approved fee structure yet
         assertThat(a.get("requirementsEn").asString()).isEqualTo("Four CSEE (Form Four) passes at D or above, including Basic Mathematics (D or above).");
         assertThat(a.get("requirementsSw").asString()).isEqualTo("Ufaulu wa masomo manne kidato cha nne kwa daraja D au zaidi, yakiwemo Basic Mathematics (daraja D au zaidi).");
@@ -97,14 +102,15 @@ class ProgrammeAdvertsIT {
 
     @Test
     void shortLinkShowsPreviewCardAndOpensTheProgrammePage() throws Exception {
+        String key = s.body(s.call(get("/api/public/programmes"), null, null)).get(0).get("key").asString();
         String html = s.text(s.call(get("/p/BTCIT").param("lang", "sw").param("src", "whatsapp").header("Host", "chuo.example.ac.tz")
                 .header("X-Forwarded-Proto", "https"), null, null).andExpect(status().isOk()));
         assertThat(html).contains("<meta property=\"og:title\" content=\"Basic Technician Certificate in IT")
-                .contains("og:image\" content=\"https://chuo.example.ac.tz/api/public/programmes/BTCIT/poster.png?format=square&#38;lang=sw\"")
-                .contains("og:url\" content=\"https://chuo.example.ac.tz/p/BTCIT?lang=sw\"")
+                .contains("og:image\" content=\"https://chuo.example.ac.tz/api/public/programmes/" + key + "/poster.png?format=square&#38;lang=sw\"")
+                .contains("og:url\" content=\"https://chuo.example.ac.tz/p/" + key + "?lang=sw\"")
                 .contains("Sifa: Ufaulu wa masomo manne")
                 .contains("Mwisho wa maombi")
-                .contains("location.replace(\"https://chuo.example.ac.tz/programmes/BTCIT?lang=sw&src=whatsapp\")");
+                .contains("location.replace(\"https://chuo.example.ac.tz/programmes/" + key + "?lang=sw&src=whatsapp\")");
         // no sign-in needed; a programme not on offer goes to the home page
         assertThat(s.text(s.call(get("/p/NOPE"), null, null).andExpect(status().isOk()))).contains("location.replace(").doesNotContain("og:image");
     }
@@ -117,7 +123,7 @@ class ProgrammeAdvertsIT {
         assertThat(sq.getWidth()).isEqualTo(1080);
         assertThat(Math.abs(sq.getHeight() - 1080)).isLessThanOrEqualTo(2);
         BufferedImage pt = ImageIO.read(new ByteArrayInputStream(s.call(get("/api/public/programmes/BTCIT/poster.png?format=portrait&lang=sw&download=true"), null, null)
-                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("advert-BTCIT-portrait-sw.png")))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("advert-basic-technician-certificate-in-it-")))
                 .andReturn().getResponse().getContentAsByteArray()));
         assertThat(Math.abs(pt.getHeight() - 1350)).isLessThanOrEqualTo(2);
         byte[] pdf = s.call(get("/api/public/programmes/BTCIT/poster.pdf"), null, null).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();

@@ -51,7 +51,7 @@ public final class PosterRenderer {
     private static final ZoneId TZ = ZoneId.of("Africa/Dar_es_Salaam");
 
     public static byte[] pdf(Advert a, Institution inst, String link, Format f, boolean sw) {
-        return PdfRenderer.render(html(a, inst, link, f, sw), "poster " + a.code());
+        return PdfRenderer.render(html(a, inst, link, f, sw), "poster " + a.name());
     }
 
     /** The poster as a PNG image, 1080 pixels wide. */

@@ -102,7 +102,7 @@ class ImportValidator {
         out.put("email", email);
         String nat = text(c, line, r, "nationality", "nationality", 60, false);
         out.put("nationality", nat == null ? "Tanzanian" : nat);
-        out.put("programmeCode", lookup(c, line, r, "programmecode", "programme_code", "select count(*) from programmes where upper(code) = upper(?)", "No programme with this code"));
+        out.put("programmeCode", programme(c, line, r, null));
         String year = academicYear(c, line, r, "entryyear", "entry_year");
         if (year != null && count("select count(*) from academic_years where code = ?", year) == 0) c.notes.add("Academic year " + year + " will be added to CIMS for the migrated students");
         out.put("entryYear", year);
@@ -292,9 +292,7 @@ class ImportValidator {
         out.put("nationality", nat == null ? "Tanzanian" : nat);
         String phone = phone(c, line, r, true);
         out.put("phone", phone);
-        out.put("programmeCode", lookup(c, line, r, "programmecode", "programme_code", """
-                select count(*) from window_programmes wp join programmes p on p.id = wp.programme_id
-                where wp.window_id = """ + (windowId == null ? "null" : windowId) + " and upper(p.code) = upper(?)", "This programme is not offered in the window"));
+        out.put("programmeCode", programme(c, line, r, windowId == null ? -1L : windowId));
         out.put("reference", text(c, line, r, "reference", "reference", 60, false));
         if (index != null && year != null) {
             if (!c.seen.add("idx:" + index + "/" + year)) c.err(line, "index_number", "Appears twice in the file");
@@ -445,6 +443,26 @@ class ImportValidator {
             return null;
         }
         return a + "/" + (a + 1);
+    }
+
+    /**
+     * The programme of a row, by CIMS's code, NACTVET's programme ID, the programme's name, or NACTVET's category code when only
+     * one programme has it (b99: people see category codes, not CIMS's codes). Gives CIMS's code to the rest of the import.
+     */
+    private String programme(Ctx c, int line, Map<String, String> r, Long windowId) {
+        String v = text(c, line, r, "programmecode", "programme_code", 200, true);
+        if (v == null) return null;
+        String in = windowId == null ? "" : " and exists (select 1 from window_programmes wp where wp.programme_id = p.id and wp.window_id = " + windowId + ")";
+        List<String> exact = jdbc.queryForList("select p.code from programmes p where (upper(p.code) = upper(?) or p.nactvet_programme_id = ? "
+                + "or lower(btrim(p.name)) = lower(btrim(?)))" + in, String.class, v, v, v);
+        if (exact.size() == 1) return exact.get(0);
+        List<String> byCategory = jdbc.queryForList("select p.code from programmes p where upper(btrim(p.nactvet_category_code)) = upper(btrim(?))" + in,
+                String.class, v);
+        if (byCategory.size() == 1) return byCategory.get(0);
+        c.err(line, "programme_code", byCategory.size() > 1
+                ? "Several programmes have NACTVET category code " + v + ": give the programme's name instead"
+                : windowId == null ? "No programme with this code or name" : "This programme is not offered in the window");
+        return v;
     }
 
     private String lookup(Ctx c, int line, Map<String, String> r, String key, String col, String sql, String message) {

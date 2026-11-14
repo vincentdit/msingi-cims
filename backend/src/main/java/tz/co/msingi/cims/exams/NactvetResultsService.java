@@ -124,6 +124,7 @@ public class NactvetResultsService {
             }
             for (int i = 0; i <= fixed.length + v.modules().size() + 2; i++) sh.setColumnWidth(i, (i == 0 ? 6 : i < 6 ? 22 : 11) * 256);
             sh.setColumnWidth(0, 30 * 256);
+            tz.co.msingi.cims.common.ProgrammeCodes.scrub(wb);
             wb.write(out);
             audit.record("NACTVET_RESULTS_FILE_EXPORTED", "ResultSheet", s.getId(), Map.of("programme", s.getProgramme().getCode(), "students", v.rows().size()));
             String name = ("NACTVET results " + s.getProgramme().getCode() + " Y" + s.getYearOfStudy() + " " + s.getSemester().getName() + " "
