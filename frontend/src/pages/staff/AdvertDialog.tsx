@@ -13,6 +13,7 @@ import { api, download, publicImageUrl } from '../../api/client';
 import type { AdmissionWindow, WindowProgramme } from '../../api/types';
 import { ErrorAlert } from '../../components/common';
 import { uiLanguage } from '../../locale/ui';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const MAX_LINES = 6;
@@ -55,7 +56,7 @@ export default function AdvertDialog({ win, wp, canEdit, onClose }: { win: Admis
       /* clipboard unavailable */
     }
   };
-  const file = `advert-${wp.programmeCode}-${format}-${lang}`;
+  const file = `advert-${pcode(wp.programmeCode)}-${format}-${lang}`;
 
   return (
     <Dialog open onClose={onClose} maxWidth="lg" fullWidth>

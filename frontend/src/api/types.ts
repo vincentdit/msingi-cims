@@ -386,6 +386,8 @@ export interface Programme {
   nactvetProgrammeId?: string;
   nactvetCategory?: string;
   nactvetCategoryCode?: string;
+  /** The code people see: NACTVET's category code for a programme NACTVET lists ('' when it gives none), else CIMS's own code */
+  displayCode?: string;
 }
 
 export interface Department {

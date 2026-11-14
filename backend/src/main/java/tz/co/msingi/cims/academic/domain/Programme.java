@@ -40,6 +40,16 @@ public class Programme extends BaseEntity {
     @Column(name = "nactvet_category_code", insertable = false, updatable = false)
     private String nactvetCategoryCode;
 
+    /**
+     * The code people see (b95): for a programme NACTVET lists, NACTVET's category code exactly as NACTVET gives it (it can repeat
+     * across programmes, and is empty when NACTVET gives none: NACTVET is asked to correct those); otherwise CIMS's own code.
+     * CIMS's own code stays for its internal use.
+     */
+    public String displayCode() {
+        if (nactvetProgrammeId == null || nactvetProgrammeId.isBlank()) return code;
+        return nactvetCategoryCode == null ? "" : nactvetCategoryCode.trim();
+    }
+
     @Column(nullable = false)
     private String name;
 

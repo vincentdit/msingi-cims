@@ -12,6 +12,7 @@ import type {
 } from '../../api/types';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles } from './MarksPages';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const REGISTRY = ['INSTITUTION_ADMIN', 'REGISTRAR'];
@@ -97,7 +98,7 @@ function QueueTab({ offices, onOpen }: { offices: ClearanceOffice[]; onOpen: (id
                 <TableRow key={l.itemId} hover>
                   <TableCell sx={{ cursor: 'pointer' }} onClick={() => onOpen(l.clearanceId)}>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{l.registrationNo}</Typography>
-                    <Typography variant="caption" color="text.secondary">{l.studentName} · {l.programmeCode}</Typography>
+                    <Typography variant="caption" color="text.secondary">{l.studentName} · {pcode(l.programmeCode)}</Typography>
                   </TableCell>
                   <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{formatDate(l.startedAt)}</TableCell>
                   <TableCell>
@@ -177,7 +178,7 @@ function FinalistsTab({ onOpen }: { onOpen: (id: number) => void }) {
                 <TableRow key={f.studentId}>
                   <TableCell>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{f.registrationNo}</Typography>
-                    <Typography variant="caption" color="text.secondary">{f.studentName} · {f.programmeCode}</Typography>
+                    <Typography variant="caption" color="text.secondary">{f.studentName} · {pcode(f.programmeCode)}</Typography>
                   </TableCell>
                   <TableCell>
                     {f.award.qualified ? <>
@@ -223,7 +224,7 @@ function AllTab({ onOpen }: { onOpen: (id: number) => void }) {
                 <TableRow key={c.id} hover sx={{ cursor: 'pointer' }} onClick={() => onOpen(c.id)}>
                   <TableCell>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{c.registrationNo}</Typography>
-                    <Typography variant="caption" color="text.secondary">{c.studentName} · {c.programmeCode}</Typography>
+                    <Typography variant="caption" color="text.secondary">{c.studentName} · {pcode(c.programmeCode)}</Typography>
                   </TableCell>
                   <TableCell>{formatDate(c.startedAt)}</TableCell>
                   <TableCell>

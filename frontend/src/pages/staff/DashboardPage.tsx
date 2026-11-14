@@ -13,6 +13,7 @@ import { useSession } from '../../auth/session';
 import { BarList, ColumnChart, SplitBar } from '../../components/charts';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const short = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
@@ -128,7 +129,7 @@ function AdmissionsSection({ a }: { a: NonNullable<DashboardData['admissions']> 
         </Panel>
         <Panel title="Most chosen programmes (applicants with it as 1st choice)" md={12}>
           <BarList emptyText="No programmes in this window."
-            rows={a.programmes.map((p) => ({ key: p.code, label: `${p.code} · ${p.name}`, value: p.value,
+            rows={a.programmes.map((p) => ({ key: p.code, label: `${pcode(p.code)} · ${p.name}`, value: p.value,
               display: `${p.value.toLocaleString()} for ${p.capacity.toLocaleString()} places${p.capacity && p.value > p.capacity ? ` · ${(p.value / p.capacity).toFixed(1)}× oversubscribed` : ''}`,
               note: `${p.accepted} accepted` }))} />
         </Panel>
@@ -149,7 +150,7 @@ function RegistrySection({ r }: { r: NonNullable<DashboardData['registry']> }) {
       </Grid>
       <Grid container spacing={1.5}>
         <Panel title="Current students by programme">
-          <BarList rows={r.byProgramme.map((p) => ({ key: p.code, label: `${p.code} · ${p.name}`, value: p.value, note: `${p.accepted} registered` }))}
+          <BarList rows={r.byProgramme.map((p) => ({ key: p.code, label: `${pcode(p.code)} · ${p.name}`, value: p.value, note: `${p.accepted} registered` }))}
             emptyText="No students yet." />
         </Panel>
         <Panel title="By status and sex">

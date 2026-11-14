@@ -33,6 +33,7 @@ import NactvetNumbersDialog from './NactvetNumbersDialog';
 import PortalAccessDialog, { PortalAccessCard } from './PortalAccessDialog';
 
 import FamilyLinksCard from './FamilyLinksCard';
+import { pcode } from '../../components/programmeCodes';
 const staff = { realm: 'staff' as const };
 const REGISTRY_ROLES = ['INSTITUTION_ADMIN', 'REGISTRAR'];
 
@@ -445,7 +446,7 @@ export function StudentDetailPage() {
           {canSeeFamily && <FamilyLinksCard studentId={s.id} canEdit={canEditNin} />}
           <StudentExamCard studentId={s.id} regNo={s.registrationNo} />
           <Section title="Programme">
-            <Field label="Programme" value={`${s.programmeName} (${s.programmeCode})`} />
+            <Field label="Programme" value={`${s.programmeName} (${pcode(s.programmeCode)})`} />
             <Field label="Award" value={d.awardName} />
             <Field label="Entry" value={`${s.academicYear}, ${s.intake}`} />
             <Field label="Year of study" value={String(s.yearOfStudy)} />

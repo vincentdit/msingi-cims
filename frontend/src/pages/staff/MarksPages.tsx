@@ -20,6 +20,7 @@ import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { ApprovalStagesDialog, ItemWindowDialog } from './ExamRouteDialogs';
 import NactvetMarksDialog from './NactvetMarksDialog';
 import { StaffLink } from '../../components/StaffLink';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const ALLOCATORS = ['INSTITUTION_ADMIN', 'EXAMINATIONS_OFFICER', 'HEAD_OF_DEPARTMENT', 'DEPUTY_PRINCIPAL_ACADEMIC'];
@@ -373,7 +374,7 @@ export function OfferingPage() {
                     <TableRow key={r.moduleRegistrationId} hover>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>
                         <Typography variant="body2" sx={{ fontWeight: 600 }}>{r.registrationNo}</Typography>
-                        <Typography variant="caption" color="text.secondary">{r.name} · {r.programmeCode}</Typography>
+                        <Typography variant="caption" color="text.secondary">{r.name} · {pcode(r.programmeCode)}</Typography>
                         {r.examEligible === false && <Chip size="small" color="error" variant="outlined" label="Not eligible for exam" sx={{ ml: 0.5, height: 18, fontSize: 11 }} />}
                       </TableCell>
                       {o.components.map((c, ci) => {

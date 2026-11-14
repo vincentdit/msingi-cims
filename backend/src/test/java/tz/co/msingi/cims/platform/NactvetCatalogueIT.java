@@ -124,8 +124,9 @@ class NactvetCatalogueIT {
             if (p.get("awardLevel").asInt() == 5) cert = p;
             if (p.get("awardLevel").asInt() == 6) diploma = p;
         }
-        // its code is NACTVET's category code
-        assertThat(cert.get("code").asString()).isEqualTo(cert.get("nactvetCategoryCode").asString()).startsWith("TC");
+        // CIMS keeps its own code; people see NACTVET's category code
+        assertThat(cert.get("code").asString()).startsWith("N");
+        assertThat(cert.get("displayCode").asString()).isEqualTo(cert.get("nactvetCategoryCode").asString()).startsWith("TC");
         assertThat(cert.get("awardName").asString()).isEqualTo("Technician Certificate (NTA Level 5)");
         assertThat(cert.get("durationSemesters").asInt()).isEqualTo(2);
         assertThat(cert.get("entryLevel").asInt()).isEqualTo(5);
@@ -137,7 +138,7 @@ class NactvetCatalogueIT {
         assertThat(cert.get("nactvetCategory").asString()).isEqualTo("Civil Engineering");
         assertThat(cert.get("nactvetCategoryCode").asString()).matches("TC\\d{4}");
         JsonNode entry = body(call(get("/api/academic/programmes/" + cert.get("id").asLong() + "/nactvet"), admin, code, null).andExpect(status().isOk()));
-        assertThat(entry.get("categoryCode").asString()).isEqualTo(cert.get("code").asString());
+        assertThat(entry.get("categoryCode").asString()).isEqualTo(cert.get("displayCode").asString());
         assertThat(entry.get("totalCapacity").asInt()).isEqualTo(80);
         assertThat(entry.get("boardCode").asString()).isEqualTo("SAT");
         String put = """

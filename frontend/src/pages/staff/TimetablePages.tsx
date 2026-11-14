@@ -21,6 +21,7 @@ import type {
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles, useSemesterChoice } from './MarksPages';
 import { tr } from '../../locale/ui';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const ACADEMIC = ['INSTITUTION_ADMIN', 'DEPUTY_PRINCIPAL_ACADEMIC'];
@@ -246,7 +247,7 @@ function ClassTimetable() {
   const t = q.data;
   const cohorts = useMemo(() => {
     const m = new Map<string, string>();
-    t?.offerings.forEach((o) => o.cohorts.forEach((c) => m.set(`${c.programmeId}:${c.yearOfStudy}`, `${c.programmeCode} year ${c.yearOfStudy}`)));
+    t?.offerings.forEach((o) => o.cohorts.forEach((c) => m.set(`${c.programmeId}:${c.yearOfStudy}`, `${pcode(c.programmeCode)} year ${c.yearOfStudy}`)));
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [t]);
   const lecturers = useMemo(() => [...new Set(t?.slots.map((s) => s.lecturerName).filter(Boolean) as string[])].sort(), [t]);
@@ -343,7 +344,7 @@ function ModulesTable({ offerings, onAdd }: { offerings: TimetableOffering[]; on
               {offerings.map((o) => (
                 <TableRow key={o.id} sx={{ bgcolor: o.slots ? undefined : 'action.hover' }}>
                   <TableCell><strong>{o.code}</strong> {o.title}<Typography variant="caption" color="text.secondary" display="block">{o.departmentName ?? ''}</Typography></TableCell>
-                  <TableCell>{o.cohorts.map((c) => `${c.programmeCode} (${c.yearOfStudy})${c.category === 'ELECTIVE' ? ` ${tr('elective')}` : ''}`).join(', ') || '—'}</TableCell>
+                  <TableCell>{o.cohorts.map((c) => `${pcode(c.programmeCode)} (${c.yearOfStudy})${c.category === 'ELECTIVE' ? ` ${tr('elective')}` : ''}`).join(', ') || '—'}</TableCell>
                   <TableCell>{o.lecturers.map((p) => p.fullName).join(', ') || <Typography variant="body2" color="warning.main">Not allocated</Typography>}</TableCell>
                   <TableCell align="right">{o.students}</TableCell>
                   <TableCell align="right">{o.slots ? `${hours(o.minutesPerWeek)} · ${o.slots}` : 'No class'}</TableCell>

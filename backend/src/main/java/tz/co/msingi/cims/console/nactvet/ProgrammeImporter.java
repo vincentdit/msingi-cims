@@ -27,7 +27,7 @@ import java.util.Set;
  * already in CIMS with the same NACTVET code is skipped, so importing again only adds what is new.
  *
  * <ul>
- *   <li>code: NACTVET's category code (made unique), else its programme code, otherwise "N" and the NACTVET programme id;</li>
+ *   <li>code (CIMS's own, not shown): "N" and the NACTVET programme id; screens show NACTVET's category code;</li>
  *   <li>NACTVET's programme ID in full and its programme category (category_name, category_code), as the catalogue gives them;</li>
  *   <li>award: the NTA level (NVA for levels 1–3), with the standard award name;</li>
  *   <li>duration: NACTVET's years × 2 semesters, otherwise a usual duration for the level;</li>
@@ -134,12 +134,8 @@ public class ProgrammeImporter {
     }
 
     private static String uniqueCode(Map<String, Object> r, Set<String> taken) {
-        // NACTVET's category code (e.g. BT0229, TC0064, OD0064), else its programme code, else "N" and the programme ID
-        String category = str(r, "category_code");
-        String course = str(r, "course_code");
-        String base = category != null && !category.matches("-+") ? category
-                : course != null && !course.matches("-+") ? course
-                : "N" + CatalogueService.firstNonBlank(str(r, "nactvet_programme_id"), String.valueOf(r.get("id")));
+        // CIMS's own code: "N" and the NACTVET programme ID. Screens show NACTVET's category code instead (b95).
+        String base = "N" + CatalogueService.firstNonBlank(str(r, "nactvet_programme_id"), String.valueOf(r.get("id")));
         base = base.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9-]", "");
         if (base.isBlank()) base = "P" + r.get("id");
         if (base.length() > 26) base = base.substring(0, 26);

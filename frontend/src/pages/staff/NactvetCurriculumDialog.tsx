@@ -10,6 +10,7 @@ import { useNavigate } from 'react-router-dom';
 import { api, formatDateTime } from '../../api/client';
 import { ErrorAlert, Loading } from '../../components/common';
 import type { AcademicYear } from '../../api/types';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 
@@ -106,7 +107,7 @@ export default function NactvetCurriculumDialog({ onClose }: { onClose: () => vo
                         onChange={(e) => { const n = new Set(chosen); if (e.target.checked) n.add(r.id); else n.delete(r.id); setPicked(n); }} />
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>{r.code}</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>{pcode(r.code)}</Typography>
                       <Typography variant="caption" color="text.secondary">{r.name}{nta ? ` · ${r.levels.join(', ')}` : ''}</Typography>
                       {r.lastImport && !o && (
                         <Typography variant="caption" component="div" color={r.lastImport.outcome === 'IMPORTED' ? 'text.secondary' : 'error.main'}>

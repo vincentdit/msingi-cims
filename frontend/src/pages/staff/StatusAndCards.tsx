@@ -15,6 +15,7 @@ import type { Programme } from '../../api/types';
 import { ErrorAlert, Loading, PageTitle, humanise } from '../../components/common';
 import { useRoles } from './MarksPages';
 import { StaffLink } from '../../components/StaffLink';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const REGISTRY = ['INSTITUTION_ADMIN', 'REGISTRAR'];
@@ -284,7 +285,7 @@ export function StatusChangesPage() {
                     <TableCell>
                       <Link component={StaffLink} to={`/staff/students/${c.studentId}`} fontWeight={600} underline="hover">{c.studentName}</Link>
                       <Box sx={{ fontFamily: 'monospace', fontSize: 13 }}>{c.registrationNo}</Box>
-                      <Box sx={{ fontSize: 13, color: 'text.secondary' }}>{c.programmeCode}{c.departmentName ? ` · ${c.departmentName}` : ''}</Box>
+                      <Box sx={{ fontSize: 13, color: 'text.secondary' }}>{pcode(c.programmeCode)}{c.departmentName ? ` · ${c.departmentName}` : ''}</Box>
                     </TableCell>
                     <TableCell>
                       {CHANGE_LABEL[c.type]}
@@ -450,7 +451,7 @@ export function IdCardBatchDialog({ open, onClose, programmes }: { open: boolean
         </Typography>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
           <TextField select label="Programme" value={programmeId} onChange={(e) => setProgrammeId(Number(e.target.value))} fullWidth>
-            {programmes.map((x) => <MenuItem key={x.id} value={x.id}>{x.code} · {x.name}</MenuItem>)}
+            {programmes.map((x) => <MenuItem key={x.id} value={x.id}>{pcode(x.code)} · {x.name}</MenuItem>)}
           </TextField>
           <TextField select label="Year of study" value={year} onChange={(e) => setYear(e.target.value === '' ? '' : Number(e.target.value))} sx={{ minWidth: 150 }}
             slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>

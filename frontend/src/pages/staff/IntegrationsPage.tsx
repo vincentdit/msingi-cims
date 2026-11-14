@@ -12,6 +12,7 @@ import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
 import { useGepg } from '../../components/HowToPay';
 import NactvetUpdatesCard from './NactvetUpdatesCard';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 
@@ -410,7 +411,7 @@ function TamisemiTab() {
                 <TableRow key={l.id}>
                   <TableCell sx={{ fontFamily: 'monospace' }}>{l.indexNumber}</TableCell>
                   <TableCell>{l.name}<Typography variant="caption" color="text.secondary" component="div">{[l.sex, l.dateOfBirth].filter(Boolean).join(' · ')}</Typography></TableCell>
-                  <TableCell>{l.programmeCode ? `${l.programmeCode} — ${l.programmeName ?? ''}` : <Typography variant="body2" color="warning.main">{l.programmeName ?? 'Not named'}: not in CIMS</Typography>}</TableCell>
+                  <TableCell>{l.programmeCode ? `${pcode(l.programmeCode)} — ${l.programmeName ?? ''}` : <Typography variant="body2" color="warning.main">{l.programmeName ?? 'Not named'}: not in CIMS</Typography>}</TableCell>
                   <TableCell>{l.phone ?? '—'}</TableCell>
                   <TableCell>{[l.district, l.region].filter(Boolean).join(', ') || '—'}</TableCell>
                 </TableRow>
@@ -499,7 +500,7 @@ function NactvetTab() {
           {items.isLoading ? <Loading /> : (
             <Table size="small"><TableHead><TableRow><TableCell>Registration no.</TableCell><TableCell>Name</TableCell><TableCell>Programme</TableCell><TableCell>Outcome</TableCell></TableRow></TableHead>
               <TableBody>{(items.data ?? []).map((i) => (
-                <TableRow key={i.studentId}><TableCell>{i.registrationNo}</TableCell><TableCell>{i.name}</TableCell><TableCell>{i.programmeCode}</TableCell>
+                <TableRow key={i.studentId}><TableCell>{i.registrationNo}</TableCell><TableCell>{i.name}</TableCell><TableCell>{pcode(i.programmeCode)}</TableCell>
                   <TableCell>{i.status === 'REGISTERED' ? <Chip size="small" color="success" label="Registered" /> : i.status === 'QUERIED'
                     ? <><Chip size="small" color="warning" label="Queried" /> <Typography variant="caption">{i.reason}</Typography></> : <Chip size="small" label="Waiting" />}</TableCell></TableRow>
               ))}</TableBody></Table>

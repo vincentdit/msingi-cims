@@ -22,6 +22,7 @@ import { ClassListButton, StartCheckInDialog } from './MyTeachingPages';
 import PhoneIcon from '@mui/icons-material/PhoneAndroid';
 import QrIcon from '@mui/icons-material/QrCode2';
 import { StaffLink } from '../../components/StaffLink';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const WIDE = ['INSTITUTION_ADMIN', 'EXAMINATIONS_OFFICER', 'HEAD_OF_DEPARTMENT', 'DEPUTY_PRINCIPAL_ACADEMIC', 'MANAGEMENT_VIEWER'];
@@ -340,7 +341,7 @@ export function AttendancePage() {
                         <TableRow key={s.moduleRegistrationId}>
                           <TableCell sx={{ whiteSpace: 'nowrap' }}>
                             <Typography variant="body2" sx={{ fontWeight: 600 }}>{s.registrationNo}</Typography>
-                            <Typography variant="caption" color="text.secondary">{s.name} · {s.programmeCode}</Typography>
+                            <Typography variant="caption" color="text.secondary">{s.name} · {pcode(s.programmeCode)}</Typography>
                           </TableCell>
                           <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                             {s.attended} / {s.counted}{s.excused > 0 && <Typography component="span" variant="caption" color="text.secondary"> (+{s.excused} excused)</Typography>}
@@ -554,7 +555,7 @@ function SessionDialog({ offeringId, code, sessionId, canRecord, onClose, onSave
                   <Box sx={{ minWidth: 0 }}>
                     <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>{l.name}</Typography>
                     <Typography variant="caption" color="text.secondary">
-                      {l.registrationNo} · {l.programmeCode}
+                      {l.registrationNo} · {pcode(l.programmeCode)}
                       {l.checkedInAt && <> · checked in {new Date(l.checkedInAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}{l.source === 'REGISTER' ? ' (corrected)' : ''}</>}
                     </Typography>
                     {l.sharedDevice && (

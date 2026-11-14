@@ -15,6 +15,7 @@ import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { tr } from '../../locale/ui';
 import { OFFERING_STAGE, useRoles, useSemesterChoice } from './MarksPages';
 import { StaffLink } from '../../components/StaffLink';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const pct = (n?: number | null) => (n == null ? '—' : `${Number(n).toLocaleString('en-GB', { maximumFractionDigits: 1 })}%`);
@@ -242,7 +243,7 @@ export function OfferingEligibilityPage() {
                   <TableRow key={s.moduleRegistrationId} sx={{ verticalAlign: 'top' }}>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>{s.registrationNo}</Typography>
-                      <Typography variant="caption" color="text.secondary">{s.name} · {s.programmeCode}</Typography>
+                      <Typography variant="caption" color="text.secondary">{s.name} · {pcode(s.programmeCode)}</Typography>
                     </TableCell>
                     <TableCell align="center">
                       {e.generatedAt ? <Tick ok={s.attendanceMet} label={`${pct(s.attendancePercent)} (${s.sessionsAttended}/${s.sessionsCounted})`} /> : '—'}

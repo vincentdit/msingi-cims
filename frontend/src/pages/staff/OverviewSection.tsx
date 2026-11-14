@@ -12,6 +12,7 @@ import { StaffLink } from '../../components/StaffLink';
 import type { Overview, OverviewProgramme } from '../../api/types';
 import { ColumnChart } from '../../components/charts';
 import { ErrorAlert, Loading } from '../../components/common';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const pct = (v?: number | null) => (v == null ? '—' : `${Math.round(v * 100)}%`);
@@ -80,7 +81,7 @@ export function OverviewSection() {
                   <Box component="li" key={p.id} sx={{ display: 'flex', gap: 1 }}>
                     <WarningIcon fontSize="small" sx={{ color: 'warning.main', mt: '2px' }} aria-hidden />
                     <Box>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>{p.code} · {p.name}</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>{pcode(p.code)} · {p.name}</Typography>
                       <Typography variant="body2" color="text.secondary">{p.attention.join(' · ')}</Typography>
                     </Box>
                   </Box>
@@ -146,7 +147,7 @@ export function OverviewSection() {
               <Typography variant="body2" sx={{ fontWeight: 600, mt: 1.5, mb: 0.5 }}>Largest balances</Typography>
               {o.debts.largest.slice(0, 5).map((d) => (
                 <Stack key={d.registrationNo} direction="row" spacing={1} justifyContent="space-between">
-                  <Typography variant="body2" noWrap sx={{ minWidth: 0 }}>{d.registrationNo} · {d.name} · {d.programmeCode}</Typography>
+                  <Typography variant="body2" noWrap sx={{ minWidth: 0 }}>{d.registrationNo} · {d.name} · {pcode(d.programmeCode)}</Typography>
                   <Typography variant="body2" sx={{ flexShrink: 0 }}>{formatTzs(d.balance)}{d.daysOverdue ? ` · ${d.daysOverdue} days` : ''}</Typography>
                 </Stack>
               ))}
@@ -223,7 +224,7 @@ function ProgrammeLine({ p, th }: { p: OverviewProgramme; th: Overview['threshol
   return (
     <TableRow hover>
       <TableCell>
-        <Typography variant="body2" sx={{ fontWeight: 600 }}>{p.code} · {p.name}</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>{pcode(p.code)} · {p.name}</Typography>
         <Typography variant="caption" color="text.secondary">{p.award}</Typography>
       </TableCell>
       <TableCell align="right">

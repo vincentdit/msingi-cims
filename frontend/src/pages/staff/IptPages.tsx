@@ -14,6 +14,7 @@ import type {
 } from '../../api/types';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles } from './MarksPages';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const COORD = ['INSTITUTION_ADMIN', 'IPT_COORDINATOR'];
@@ -61,7 +62,7 @@ function PlacementTable({ rows, onOpen, empty }: { rows: IptPlacementSummary[]; 
             <TableRow key={p.id} hover sx={{ cursor: 'pointer' }} onClick={() => onOpen(p.id)}>
               <TableCell>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>{p.registrationNo}</Typography>
-                <Typography variant="caption" color="text.secondary">{p.studentName} · {p.programmeCode}</Typography>
+                <Typography variant="caption" color="text.secondary">{p.studentName} · {pcode(p.programmeCode)}</Typography>
               </TableCell>
               <TableCell>
                 <Typography variant="body2">{p.organisation}</Typography>
@@ -139,7 +140,7 @@ function PlacementsTab({ coord, onOpen }: { coord: boolean; onOpen: (id: number)
             <TableBody>
               {(students.data ?? []).map((s) => (
                 <TableRow key={s.studentId}>
-                  <TableCell><Typography variant="body2" sx={{ fontWeight: 600 }}>{s.registrationNo}</Typography><Typography variant="caption" color="text.secondary">{s.name} · {s.programmeCode} year {s.yearOfStudy}</Typography></TableCell>
+                  <TableCell><Typography variant="body2" sx={{ fontWeight: 600 }}>{s.registrationNo}</Typography><Typography variant="caption" color="text.secondary">{s.name} · {pcode(s.programmeCode)} year {s.yearOfStudy}</Typography></TableCell>
                   <TableCell>{s.phone ?? '—'}</TableCell>
                   <TableCell>{s.placementStatus ? <Chip size="small" clickable color={IPT_COLOUR[s.placementStatus as IptStatus]} label={title(s.placementStatus)} onClick={() => onOpen(s.placementId!)} /> : <Typography variant="body2" color="warning.main">Not placed</Typography>}</TableCell>
                   <TableCell align="right">{coord && !s.placementId && <Button size="small" onClick={() => setAssigning(s)}>Place</Button>}</TableCell>

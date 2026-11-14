@@ -14,6 +14,7 @@ import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
 import { JobTitleField } from '../../components/JobTitleField';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const STATUS: Record<StaffUser['status'], { label: string; color: 'success' | 'default' | 'error' | 'warning' }> = {
@@ -201,7 +202,7 @@ function UserDialog({ user, roles, readOnly, onClose, onIssued }: {
                       }}>
                       <MenuItem value="INSTITUTION">The whole institution</MenuItem>
                       {r.scopes.includes('DEPARTMENT') && depts.data?.map((d) => <MenuItem key={d.id} value={String(d.id)}>{d.name}</MenuItem>)}
-                      {r.scopes.includes('PROGRAMME') && progs.data?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{p.code} · {p.name}</MenuItem>)}
+                      {r.scopes.includes('PROGRAMME') && progs.data?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)} · {p.name}</MenuItem>)}
                     </TextField>
                   )}
                 </Box>

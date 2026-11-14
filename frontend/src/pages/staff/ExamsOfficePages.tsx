@@ -14,6 +14,7 @@ import { tr } from '../../locale/ui';
 import { api, formatDate, formatDateTime, formatTzs } from '../../api/client';
 import { ErrorAlert, Loading, PageTitle, LinkRow } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 
@@ -253,7 +254,7 @@ export function AppealsPage() {
                   <TableRow key={a.id} sx={{ verticalAlign: 'top' }}>
                     <TableCell><Typography variant="body2" fontWeight={600}>{a.studentName}</Typography>
                       <Typography variant="caption" sx={{ fontFamily: 'monospace' }}>{a.registrationNo}</Typography>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{a.programmeCode}</Typography></TableCell>
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{pcode(a.programmeCode)}</Typography></TableCell>
                     <TableCell><Typography variant="body2" fontWeight={600}>{a.moduleCode}</Typography><Typography variant="caption" color="text.secondary">{a.moduleTitle} · {a.semester}</Typography></TableCell>
                     <TableCell sx={{ maxWidth: 260 }}>
                       <Typography variant="body2">{a.kind === 'REMARK' ? 'Remark of the examination' : 'Appeal'} · {formatDate(a.requestedAt)}</Typography>

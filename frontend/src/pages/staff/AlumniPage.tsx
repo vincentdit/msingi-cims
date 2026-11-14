@@ -11,6 +11,7 @@ import { api, download, formatDate, formatDateTime } from '../../api/client';
 import type { Programme } from '../../api/types';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 export const EMPLOYMENT: Record<string, string> = {
@@ -55,7 +56,7 @@ function AlumniTab() {
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5}>
         <TextField size="small" label="Search name, number or employer" value={q} onChange={(e) => setQ(e.target.value)} sx={{ flex: 1 }} />
         <TextField select size="small" label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)} sx={{ minWidth: 240 }}>
-          <MenuItem value="">All</MenuItem>{(programmes.data ?? []).map((p) => <MenuItem key={p.id} value={p.id}>{p.code}</MenuItem>)}
+          <MenuItem value="">All</MenuItem>{(programmes.data ?? []).map((p) => <MenuItem key={p.id} value={p.id}>{pcode(p.code)}</MenuItem>)}
         </TextField>
         <TextField select size="small" label="Doing now" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 200 }}>
           <MenuItem value="">All</MenuItem>{Object.entries(EMPLOYMENT).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
@@ -74,7 +75,7 @@ function AlumniTab() {
                 {(list.data ?? []).map((a) => (
                   <TableRow key={a.studentId} hover>
                     <TableCell><b>{a.name}</b><Typography variant="caption" component="div" color="text.secondary">{a.registrationNo}{a.graduation ? ` · ${a.graduation}` : ''}</Typography></TableCell>
-                    <TableCell>{a.programmeCode}</TableCell>
+                    <TableCell>{pcode(a.programmeCode)}</TableCell>
                     <TableCell>{a.phone}{a.email && <Typography variant="caption" component="div">{a.email}</Typography>}{!a.consentContact && <Chip size="small" label="Do not contact" sx={{ mt: 0.5 }} />}</TableCell>
                     <TableCell>{a.employmentStatus ? EMPLOYMENT[a.employmentStatus] : '—'}{a.employer && <Typography variant="caption" component="div">{a.jobTitle ? `${a.jobTitle}, ` : ''}{a.employer}</Typography>}</TableCell>
                     <TableCell>{a.updatedAt ? <>{formatDate(a.updatedAt)}<Typography variant="caption" component="div" color="text.secondary">{a.updatedVia?.toLowerCase()}</Typography></> : '—'}</TableCell>
@@ -174,7 +175,7 @@ function SurveysTab() {
             <TextField label="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
             <TextField label="Introduction (optional)" multiline minRows={2} value={form.intro} onChange={(e) => setForm({ ...form, intro: e.target.value })} />
             <TextField select label="Programme" value={form.programmeId} onChange={(e) => setForm({ ...form, programmeId: e.target.value })}>
-              <MenuItem value="">All programmes</MenuItem>{(programmes.data ?? []).map((p) => <MenuItem key={p.id} value={p.id}>{p.code} · {p.name}</MenuItem>)}
+              <MenuItem value="">All programmes</MenuItem>{(programmes.data ?? []).map((p) => <MenuItem key={p.id} value={p.id}>{pcode(p.code)} · {p.name}</MenuItem>)}
             </TextField>
             <TextField select label="Graduation" value={form.graduationId} onChange={(e) => setForm({ ...form, graduationId: e.target.value })}>
               <MenuItem value="">All graduates</MenuItem>{(graduations.data ?? []).map((g) => <MenuItem key={g.id} value={g.id}>{g.name}</MenuItem>)}

@@ -23,6 +23,7 @@ import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles } from './MarksPages';
 import { StaffLink } from '../../components/StaffLink';
 import { useGepg } from '../../components/HowToPay';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const BURSAR = ['INSTITUTION_ADMIN', 'BURSAR'];
@@ -183,7 +184,7 @@ export function FinanceOverviewPage() {
                     <TableBody>
                       {d.programmes.map((p) => (
                         <TableRow key={`${p.programmeId}-${p.yearOfStudy}`}>
-                          <TableCell sx={{ whiteSpace: 'nowrap' }}><Tooltip title={p.name ?? ''}><Typography variant="body2" sx={{ fontWeight: 600 }}>{p.code}{p.yearOfStudy ? ` · year ${p.yearOfStudy}` : ''}</Typography></Tooltip>
+                          <TableCell sx={{ whiteSpace: 'nowrap' }}><Tooltip title={p.name ?? ''}><Typography variant="body2" sx={{ fontWeight: 600 }}>{pcode(p.code)}{p.yearOfStudy ? ` · year ${p.yearOfStudy}` : ''}</Typography></Tooltip>
                             <Typography variant="caption" color="text.secondary">{p.invoices} invoice{p.invoices === 1 ? '' : 's'}</Typography></TableCell>
                           <TableCell align="right" sx={{ display: { xs: 'none', xl: 'table-cell' } }}>{p.invoices}</TableCell>
                           <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{formatTzs(p.billed)}</TableCell>
@@ -469,7 +470,7 @@ export function SponsorDetailPage() {
                     <TableRow key={x.id} sx={{ opacity: x.status === 'ENDED' ? 0.55 : 1 }}>
                       <TableCell>
                         <Typography variant="body2" sx={{ fontWeight: 600 }}>{x.studentName}</Typography>
-                        <Typography variant="caption" color="text.secondary">{x.registrationNo} · {x.programmeCode}{x.reference ? ` · ref ${x.reference}` : ''}</Typography>
+                        <Typography variant="caption" color="text.secondary">{x.registrationNo} · {pcode(x.programmeCode)}{x.reference ? ` · ref ${x.reference}` : ''}</Typography>
                         {x.note && <Typography variant="caption" color="warning.main" display="block">{x.note}</Typography>}
                       </TableCell>
                       <TableCell>

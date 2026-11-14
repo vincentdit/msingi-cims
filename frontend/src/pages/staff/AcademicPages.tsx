@@ -20,6 +20,7 @@ import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle, humanise, statusColour } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
 import NactvetCurriculumDialog from './NactvetCurriculumDialog';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 
@@ -556,7 +557,7 @@ function CurriculumList() {
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }} justifyContent="space-between">
         <TextField select size="small" label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)} sx={{ width: { xs: '100%', sm: 360 } }}>
           <MenuItem value="">All programmes</MenuItem>
-          {programmes.data?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{p.code} · {p.name}</MenuItem>)}
+          {programmes.data?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)} · {p.name}</MenuItem>)}
         </TextField>
         {can(PREPARERS) && (
           <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
@@ -619,7 +620,7 @@ function NewCurriculumDialog({ programmes, onClose, onCreated }: { programmes: P
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
             <TextField select required label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)}>
-              {programmes.map((p) => <MenuItem key={p.id} value={String(p.id)}>{p.code} · {p.name}</MenuItem>)}
+              {programmes.map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)} · {p.name}</MenuItem>)}
             </TextField>
             <TextField select required label="Applies to students who join in" value={yearId} onChange={(e) => setYearId(e.target.value)}
               helperText="Students who joined earlier stay on the version they started with.">
@@ -780,7 +781,7 @@ export function CurriculumEditorPage() {
   return (
     <Container maxWidth="lg" disableGutters>
       <Button component={StaffLink} to="/staff/curricula" startIcon={<ArrowBackIcon />} sx={{ mb: 1 }}>Curricula</Button>
-      <PageTitle title={`${c.programmeCode} curriculum v${c.curriculumVersion}`}
+      <PageTitle title={`${pcode(c.programmeCode)} curriculum v${c.curriculumVersion}`}
         subtitle={<>{c.programmeName} · from the {c.effectiveYear} intake · {c.programmeSemesters} semesters
           {c.studentsOnIt > 0 && <> · {c.studentsOnIt} student{c.studentsOnIt === 1 ? '' : 's'} on this version</>}</>}
         action={
@@ -790,7 +791,7 @@ export function CurriculumEditorPage() {
             {c.status === 'DRAFT' && can(CALENDAR_EDITORS) && (
               <Tooltip title={!c.canApprove ? 'You prepared this draft: someone else must approve it' : dirty ? 'Save your changes first' : c.problems.length ? 'Fix the problems listed first' : ''}>
                 <span><Button variant="outlined" color="success" disabled={!c.canApprove || dirty || c.problems.length > 0 || act.isPending}
-                  onClick={() => { if (window.confirm(`Approve ${c.programmeCode} v${c.curriculumVersion}? Students joining from ${c.effectiveYear} will follow it.`)) act.mutate('approve'); }}>Approve</Button></span>
+                  onClick={() => { if (window.confirm(`Approve ${pcode(c.programmeCode)} v${c.curriculumVersion}? Students joining from ${c.effectiveYear} will follow it.`)) act.mutate('approve'); }}>Approve</Button></span>
               </Tooltip>
             )}
             {c.status === 'APPROVED' && can(PREPARERS) && <Button variant="outlined" onClick={() => act.mutate('revise')} disabled={act.isPending} sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}>Start a new version</Button>}

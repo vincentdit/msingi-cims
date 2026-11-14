@@ -21,6 +21,7 @@ import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles, useSemesterChoice } from './MarksPages';
 import { StaffLink } from '../../components/StaffLink';
 import NactvetGpaDialog from './NactvetGpaDialog';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 export const DECISION_LABEL: Record<Decision, string> = {
@@ -66,7 +67,7 @@ export function ResultSheetsPage() {
               <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }}>
                 <Box sx={{ flexGrow: 1, minWidth: 0 }}>
                   <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
-                    <Typography variant="h6" sx={{ fontSize: 17 }}>{x.programmeCode} · Year {x.yearOfStudy}{x.round === 'RESIT' && ' · after resits'}</Typography>
+                    <Typography variant="h6" sx={{ fontSize: 17 }}>{pcode(x.programmeCode)} · Year {x.yearOfStudy}{x.round === 'RESIT' && ' · after resits'}</Typography>
                     <Chip size="small" color={SHEET_COLOUR[x.status]} label={SHEET_STAGE[x.status]} />
                   </Stack>
                   <Typography variant="body2" color="text.secondary">{x.programmeName} · {x.students} student{x.students === 1 ? '' : 's'}
@@ -133,12 +134,12 @@ export function ResultSheetPage() {
   return (
     <Container maxWidth="xl" disableGutters>
       <Button component={StaffLink} to="/staff/results" startIcon={<ArrowBackIcon />} sx={{ mb: 1 }}>Results</Button>
-      <PageTitle title={`${s.programmeCode} year ${s.yearOfStudy} · ${s.semesterName} ${s.academicYear}${s.round === 'RESIT' ? ' · after resits' : ''}`}
+      <PageTitle title={`${pcode(s.programmeCode)} year ${s.yearOfStudy} · ${s.semesterName} ${s.academicYear}${s.round === 'RESIT' ? ' · after resits' : ''}`}
         subtitle={<>{s.programmeName} · {s.rows.length} student{s.rows.length === 1 ? '' : 's'} · {s.regulation}</>}
         action={s.round === 'MAIN' &&
           <Stack direction="row" spacing={1}>
-            <Button startIcon={<DownloadIcon />} onClick={() => download(exportUrl, 'staff', `${s.programmeCode} Y${s.yearOfStudy} ${s.semesterName} results.xlsx`)}>Excel</Button>
-            <Button startIcon={<DownloadIcon />} onClick={() => download(exportUrl.replace('format=xlsx', 'format=pdf'), 'staff', `${s.programmeCode} Y${s.yearOfStudy} ${s.semesterName} results.pdf`)}>PDF</Button>
+            <Button startIcon={<DownloadIcon />} onClick={() => download(exportUrl, 'staff', `${pcode(s.programmeCode)} Y${s.yearOfStudy} ${s.semesterName} results.xlsx`)}>Excel</Button>
+            <Button startIcon={<DownloadIcon />} onClick={() => download(exportUrl.replace('format=xlsx', 'format=pdf'), 'staff', `${pcode(s.programmeCode)} Y${s.yearOfStudy} ${s.semesterName} results.pdf`)}>PDF</Button>
           </Stack>
         } />
       <Card sx={{ mb: 2 }}>
@@ -332,7 +333,7 @@ function NactvetCard({ sheet, onChange }: { sheet: ResultSheet; onChange: (s: Re
           </Box>
           {can && (
             <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
-              <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/exams/sheets/${sheet.id}/nactvet-file`, 'staff', `NACTVET results ${sheet.programmeCode} Y${sheet.yearOfStudy}.xlsx`)}>Results file</Button>
+              <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/exams/sheets/${sheet.id}/nactvet-file`, 'staff', `NACTVET results ${pcode(sheet.programmeCode)} Y${sheet.yearOfStudy}.xlsx`)}>Results file</Button>
               <Button variant="outlined" onClick={() => setForm({ reference: '', note: '' })}>Record submission</Button>
               <Button variant="contained" disabled={online.isPending} onClick={() => online.mutate()}>Send to NACTVET</Button>
             </Stack>

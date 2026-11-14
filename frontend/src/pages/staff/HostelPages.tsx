@@ -17,6 +17,7 @@ import type {
 } from '../../api/types';
 import { ErrorAlert, Loading, PageTitle, humanise } from '../../components/common';
 import { useRoles } from './MarksPages';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const WARDENS = ['INSTITUTION_ADMIN', 'HOSTEL_WARDEN'];
@@ -123,7 +124,7 @@ function AllocationTab({ warden }: { warden: boolean }) {
                   <TableRow key={a.id} sx={{ verticalAlign: 'top' }}>
                     <TableCell>
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>{a.registrationNo}</Typography>
-                      <Typography variant="caption" color="text.secondary">{a.studentName} · {a.sex === 'F' ? 'Female' : 'Male'} · {a.programmeCode} year {a.yearOfStudy}</Typography>
+                      <Typography variant="caption" color="text.secondary">{a.studentName} · {a.sex === 'F' ? 'Female' : 'Male'} · {pcode(a.programmeCode)} year {a.yearOfStudy}</Typography>
                       <Stack direction="row" spacing={0.5} sx={{ mt: 0.5 }}>
                         {a.specialNeeds && <Tooltip title={a.specialNeedsNote ?? ''}><Chip size="small" color="secondary" variant="outlined" label="Special needs" /></Tooltip>}
                         {a.feesCleared && <Chip size="small" variant="outlined" label="Fees cleared" />}

@@ -11,6 +11,7 @@ import type { Semester, SemesterRegistration, SemesterRegistrationSummary } from
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const REGISTRY = ['INSTITUTION_ADMIN', 'REGISTRAR'];
@@ -120,7 +121,7 @@ export default function SemesterRegistrationsPage() {
                     <TableRow key={r.id} hover sx={{ cursor: 'pointer' }} onClick={() => setOpen(r)}>
                       <TableCell sx={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{r.registrationNo}</TableCell>
                       <TableCell>{r.studentName}</TableCell>
-                      <TableCell>{r.programmeCode}</TableCell>
+                      <TableCell>{pcode(r.programmeCode)}</TableCell>
                       <TableCell>{r.yearOfStudy}</TableCell>
                       <TableCell align="right">{r.modules.length}</TableCell>
                       <TableCell align="right">{num(r.totalCredits)}</TableCell>
@@ -152,7 +153,7 @@ function RegistrationDialog({ reg, canDecide, onClose, onDone }: { reg: Semester
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>
         {reg.studentName}
-        <Typography variant="body2" color="text.secondary">{reg.registrationNo} · {reg.programmeCode} year {reg.yearOfStudy} · {reg.semesterName}</Typography>
+        <Typography variant="body2" color="text.secondary">{reg.registrationNo} · {pcode(reg.programmeCode)} year {reg.yearOfStudy} · {reg.semesterName}</Typography>
       </DialogTitle>
       <DialogContent dividers>
         <Stack direction="row" spacing={1} sx={{ mb: 1.5 }} useFlexGap flexWrap="wrap">

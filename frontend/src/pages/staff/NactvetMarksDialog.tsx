@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, formatDateTime } from '../../api/client';
 import { ErrorAlert, Loading } from '../../components/common';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const BATCH = 20;
@@ -111,7 +112,7 @@ export default function NactvetMarksDialog({ semesterId, onClose }: { semesterId
               <TextField select size="small" label="Programme" value={pid ?? ''} onChange={(e) => { setProgrammeId(Number(e.target.value)); setOutcomes({}); setApplied(null); }}
                 sx={{ minWidth: 280 }} disabled={busy}>
                 {programmes.map((p) => (
-                  <MenuItem key={p.id} value={p.id}>{p.code} · {p.students} student{p.students === 1 ? '' : 's'}{p.fetched ? ` · ${p.fetched} fetched` : ''}</MenuItem>
+                  <MenuItem key={p.id} value={p.id}>{pcode(p.code)} · {p.students} student{p.students === 1 ? '' : 's'}{p.fetched ? ` · ${p.fetched} fetched` : ''}</MenuItem>
                 ))}
               </TextField>
               <TextField select size="small" label="Intake" value={intake} onChange={(e) => setIntake(e.target.value)} sx={{ minWidth: 160 }} disabled={busy}>
@@ -123,7 +124,7 @@ export default function NactvetMarksDialog({ semesterId, onClose }: { semesterId
             </Stack>
             {programme && !programme.nactvetProgrammeId && (
               <Alert severity="warning" sx={{ mb: 2 }}>
-                {programme.code} has no NACTVET programme ID. Give it under Academic → Curricula → Get from NACTVET.
+                {programme.name} has no NACTVET programme ID. Give it under Academic → Curricula → Get from NACTVET.
               </Alert>
             )}
             {progress && (

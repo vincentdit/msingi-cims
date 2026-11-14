@@ -37,6 +37,7 @@ import { CampusPicker, CampusesTab, DepartmentsTab, NamedListTab, useCampuses, u
 import { WindowFormDialog, WindowHistoryCard, WindowLifecycle, WindowStateChip, useWindowRoles } from './WindowAdmin';
 import { StaffLink } from '../../components/StaffLink';
 import { PasswordField } from '../../components/PasswordFields';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 
@@ -232,7 +233,7 @@ export function ApplicationsPage() {
             <Grid size={{ xs: 12, sm: 6, md: 3 }}>
               <TextField size="small" fullWidth select label="Programme chosen" value={f.programmeId} onChange={(e) => set({ programmeId: e.target.value })}>
                 <MenuItem value="">Any programme</MenuItem>
-                {programmes.data?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{p.code} · {p.name}</MenuItem>)}
+                {programmes.data?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)} · {p.name}</MenuItem>)}
               </TextField>
             </Grid>
             <Grid size={{ xs: 6, sm: 3, md: 1.5 }}>
@@ -461,7 +462,7 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
           <TableBody>
             {list.data?.map((p) => (
               <TableRow key={p.id} hover={canEdit} sx={{ cursor: canEdit ? 'pointer' : 'default' }} onClick={() => canEdit && edit(p)}>
-                <TableCell sx={{ whiteSpace: 'nowrap' }}>{p.code}</TableCell>
+                <TableCell sx={{ whiteSpace: 'nowrap' }}>{p.displayCode ?? p.code}</TableCell>
                 <TableCell>
                   {p.name}
                   {p.nactvetCategory

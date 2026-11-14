@@ -13,6 +13,7 @@ import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles } from './MarksPages';
 import { useCategories } from './StructurePages';
 import { StaffLink } from '../../components/StaffLink';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const REGISTRY = ['INSTITUTION_ADMIN', 'REGISTRAR'];
@@ -184,11 +185,11 @@ function TransferDialog({ studentId, options, onClose, onDone }: { studentId: nu
         </Typography>
         <Stack spacing={2}>
           <TextField select label="Programme" value={programmeId} onChange={(e) => { setProgrammeId(e.target.value); setYear(''); }}>
-            {options.programmes.map((x) => <MenuItem key={x.id} value={String(x.id)}>{x.code} · {x.name}</MenuItem>)}
+            {options.programmes.map((x) => <MenuItem key={x.id} value={String(x.id)}>{pcode(x.code)} · {x.name}</MenuItem>)}
           </TextField>
           {options.campuses.length > 1 && (
             <TextField select label="Campus" value={allowedCampuses.some((c) => String(c.id) === campusId) ? campusId : ''} onChange={(e) => setCampusId(e.target.value)}
-              helperText={p && p.campusIds.length ? `${p.code} is taught at ${allowedCampuses.map((c) => c.name).join(', ')}` : undefined}
+              helperText={p && p.campusIds.length ? `${pcode(p.code)} is taught at ${allowedCampuses.map((c) => c.name).join(', ')}` : undefined}
               slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
               <MenuItem value="">Programme's usual campus</MenuItem>
               {allowedCampuses.map((c) => <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>)}

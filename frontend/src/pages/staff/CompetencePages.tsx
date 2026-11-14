@@ -16,6 +16,7 @@ import { api, download, formatDate, formatDateTime } from '../../api/client';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles, useSemesterChoice } from './MarksPages';
 import { StaffLink } from '../../components/StaffLink';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const ALLOCATORS = ['INSTITUTION_ADMIN', 'EXAMINATIONS_OFFICER', 'HEAD_OF_DEPARTMENT', 'DEPUTY_PRINCIPAL_ACADEMIC'];
@@ -171,7 +172,7 @@ function AwardEligibility({ semesterId }: { semesterId: number }) {
                 <TableRow key={`${c.programmeId}-${c.yearOfStudy}`} hover selected={chosen?.programmeId === c.programmeId && chosen.yearOfStudy === c.yearOfStudy}
                   sx={{ cursor: 'pointer' }} onClick={() => setChosen(c)}>
                   <TableCell>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{c.programmeCode} · year {c.yearOfStudy}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{pcode(c.programmeCode)} · year {c.yearOfStudy}</Typography>
                     <Typography variant="caption" color="text.secondary">{c.students} trainees · units verified {c.unitsVerified} of {c.unitsTotal}</Typography>
                   </TableCell>
                   <TableCell align="right">
@@ -193,11 +194,11 @@ function AwardEligibility({ semesterId }: { semesterId: number }) {
             <CardContent>
               <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={1}>
                 <Box>
-                  <Typography variant="h6">{l.programmeCode} · year {l.yearOfStudy}</Typography>
+                  <Typography variant="h6">{pcode(l.programmeCode)} · year {l.yearOfStudy}</Typography>
                   <Typography variant="body2" color="text.secondary">{l.award ?? l.programmeName} · {l.semesterName} · {l.eligible} of {l.lines.length} eligible</Typography>
                 </Box>
                 <Stack direction="row" spacing={1} alignItems="flex-start">
-                  <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/competence/awards/list.xlsx?${qs}`, 'staff', `nva-award-${l.programmeCode}-y${l.yearOfStudy}.xlsx`).catch(setErr)}>Excel</Button>
+                  <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/competence/awards/list.xlsx?${qs}`, 'staff', `nva-award-${pcode(l.programmeCode)}-y${l.yearOfStudy}.xlsx`).catch(setErr)}>Excel</Button>
                   {l.canConfirm && <Button variant="contained" onClick={() => confirm.mutate()} disabled={confirm.isPending}>{l.listId ? 'Confirm again' : 'Confirm eligibility'}</Button>}
                 </Stack>
               </Stack>
@@ -315,7 +316,7 @@ export function CompetenceUnitPage() {
                   <TableRow key={r.moduleRegistrationId} hover>
                     <TableCell>
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>{r.name}</Typography>
-                      <Typography variant="caption" color="text.secondary">{r.registrationNo} · {r.programmeCode}</Typography>
+                      <Typography variant="caption" color="text.secondary">{r.registrationNo} · {pcode(r.programmeCode)}</Typography>
                     </TableCell>
                     {!narrow && u.tasks.map((t) => {
                       const c = r.tasks[t.id];

@@ -6,6 +6,7 @@ import { api } from '../../api/client';
 import type { Programme } from '../../api/types';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 interface YearRow { academicYear: string; students: number; passed: number; passRate?: number; meanGpa?: number; decisions: Record<string, number>; grades: Record<string, number>; beforeCims: boolean }
@@ -29,7 +30,7 @@ export default function ResultTrendsPage() {
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }}>
         <TextField select size="small" label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)} sx={{ minWidth: 320 }}>
           <MenuItem value="">All my programmes</MenuItem>
-          {(programmes.data ?? []).map((p) => <MenuItem key={p.id} value={p.id}>{p.code} · {p.name}</MenuItem>)}
+          {(programmes.data ?? []).map((p) => <MenuItem key={p.id} value={p.id}>{pcode(p.code)} · {p.name}</MenuItem>)}
         </TextField>
         <TextField select size="small" label="Year of study" value={year} onChange={(e) => setYear(e.target.value)} sx={{ minWidth: 160 }}>
           <MenuItem value="">All years</MenuItem>

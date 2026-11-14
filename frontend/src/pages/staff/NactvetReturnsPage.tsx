@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { api, download, formatDate } from '../../api/client';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 
@@ -126,7 +127,7 @@ export default function NactvetReturnsPage() {
                   <TableBody>
                     {r.results.rows.map((s) => (
                       <TableRow key={s.id} hover component={StaffLink} to={`/staff/results/${s.id}`} sx={{ textDecoration: 'none' }}>
-                        <TableCell>{s.programmeCode}</TableCell><TableCell>{s.semester}</TableCell><TableCell>{s.yearOfStudy}</TableCell>
+                        <TableCell>{pcode(s.programmeCode)}</TableCell><TableCell>{s.semester}</TableCell><TableCell>{s.yearOfStudy}</TableCell>
                         <TableCell>{s.status.charAt(0) + s.status.slice(1).toLowerCase()}</TableCell>
                         <TableCell>{s.nactvetStatus ? `${NACTVET[s.nactvetStatus]}${s.submittedAt ? ` · ${formatDate(s.submittedAt)}` : ''}` : s.status === 'PUBLISHED' ? 'Not sent' : '—'}</TableCell>
                       </TableRow>

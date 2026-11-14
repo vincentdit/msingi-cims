@@ -63,7 +63,8 @@ import WelfareIcon from '@mui/icons-material/VolunteerActivismOutlined';
 import ProcurementIcon from '@mui/icons-material/ShoppingCartOutlined';
 import IdleSignOut from './IdleSignOut';
 import { disabledLinkStyles } from './StaffLink';
-import { Alert, Button, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { Alert, Button, LinearProgress, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { useProgrammeCodes } from './programmeCodes';
 import { useTranslation } from 'react-i18next';
 import { setLanguage } from '../i18n';
 import {
@@ -238,6 +239,8 @@ export default function StaffLayout() {
   const scope = useQuery({ queryKey: ['staff', 'scope', me?.id], enabled: !!me && !me.mustChangePassword, staleTime: 300_000,
     queryFn: () => api<{ all: boolean; departments: string[]; programmes: string[] }>('/api/auth/scope', { realm: 'staff' }) }).data;
   const roles = me?.roles ?? [];
+  // programme codes as people see them (NACTVET's category codes), loaded once before the page (b95)
+  const codesReady = useProgrammeCodes(!!me && !me.mustChangePassword && !me.mfaSetupRequired);
   const location = useLocation();
   // how many decisions wait for this person, shown on the Approvals menu item
   const waiting = useQuery({ queryKey: ['staff', 'approvals', 'count'], enabled: can(roles, 'approvals') && !me?.mustChangePassword,
@@ -383,7 +386,7 @@ export default function StaffLayout() {
             <strong>{turnedOff.label}</strong> is turned off for the college: {turnedOff.reasonText.toLowerCase()}{turnedOff.note ? ` (${turnedOff.note})` : ''}.
             {' '}Ask the institution administrator, who can contact Msingi through Ask for help.
           </Alert>
-        ) : allowed ? <Box key={lang}><Outlet /></Box> : (
+        ) : allowed ? (codesReady ? <Box key={lang}><Outlet /></Box> : <LinearProgress />) : (
           <Alert severity="info" sx={{ maxWidth: 640 }} action={<Button color="inherit" onClick={() => navigate(homeFor(roles))}>Go to my pages</Button>}>
             This page is not part of your role. Ask the institution administrator if you need it.
           </Alert>

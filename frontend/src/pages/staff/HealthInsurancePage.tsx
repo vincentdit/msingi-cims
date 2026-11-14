@@ -18,6 +18,7 @@ import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { HEALTH_COLOUR, type HealthCover } from '../../components/HealthCoverCard';
 import { StaffLink } from '../../components/StaffLink';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 
@@ -163,7 +164,7 @@ export default function HealthInsurancePage() {
               <TableCell align="right">Under way</TableCell><TableCell align="right">Needs attention</TableCell><TableCell align="right">No cover</TableCell></TableRow></TableHead>
             <TableBody>{d.programmes.map((p) => (
               <TableRow key={p.code}>
-                <TableCell>{p.name} <Typography component="span" variant="caption" color="text.secondary">({p.code})</Typography></TableCell>
+                <TableCell>{p.name} <Typography component="span" variant="caption" color="text.secondary">({pcode(p.code)})</Typography></TableCell>
                 <TableCell align="right">{p.students}</TableCell><TableCell align="right">{p.active}</TableCell><TableCell align="right">{p.underWay}</TableCell>
                 <TableCell align="right">{p.problems}</TableCell><TableCell align="right">{p.none}</TableCell>
               </TableRow>
@@ -278,7 +279,7 @@ function CoverTable({ rows }: { rows: HealthCover[] }) {
             <StaffLink to={`/staff/students/${c.studentId}`}>{c.studentName}</StaffLink>
             <Typography variant="caption" display="block" color="text.secondary">{c.registrationNo}</Typography>
           </TableCell>
-          <TableCell>{`${c.programmeCode} · year ${c.yearOfStudy}`}</TableCell>
+          <TableCell>{`${pcode(c.programmeCode)} · year ${c.yearOfStudy}`}</TableCell>
           <TableCell>
             <Chip size="small" color={HEALTH_COLOUR[c.status] ?? 'default'} label={LABEL[c.status] ?? c.status} />
             {c.route && <Typography variant="caption" display="block" color="text.secondary">{c.route === 'OWN_CARD' ? 'Own card' : 'Through the institution'}</Typography>}

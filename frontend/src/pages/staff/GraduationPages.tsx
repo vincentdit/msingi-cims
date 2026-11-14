@@ -15,6 +15,7 @@ import type { CertificateRecord, Graduand, GraduandGenerateResult, GraduationDet
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles } from './MarksPages';
 import { StaffLink } from '../../components/StaffLink';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const REGISTRY = ['INSTITUTION_ADMIN', 'REGISTRAR'];
@@ -167,7 +168,7 @@ export function GraduationPage() {
               {result.total} graduand{result.total === 1 ? '' : 's'} listed ({result.added} added, {result.removed} removed).
               {result.notReady.length > 0 && <>
                 <Box sx={{ mt: 1, fontWeight: 600 }}>Finalists not ready yet:</Box>
-                <Box component="ul" sx={{ m: 0, pl: 2 }}>{result.notReady.map((n) => <li key={n.studentId}>{n.registrationNo} {n.studentName} ({n.programmeCode}): {n.reason}</li>)}</Box>
+                <Box component="ul" sx={{ m: 0, pl: 2 }}>{result.notReady.map((n) => <li key={n.studentId}>{n.registrationNo} {n.studentName} ({pcode(n.programmeCode)}): {n.reason}</li>)}</Box>
               </>}
             </Alert>
           )}
@@ -199,7 +200,7 @@ export function GraduationPage() {
                   <TableRow key={x.id}>
                     <TableCell>
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>{x.registrationNo}</Typography>
-                      <Typography variant="caption" color="text.secondary">{x.studentName} · {x.programmeCode}</Typography>
+                      <Typography variant="caption" color="text.secondary">{x.studentName} · {pcode(x.programmeCode)}</Typography>
                     </TableCell>
                     <TableCell>
                       <Typography variant="body2">{x.awardName}</Typography>
