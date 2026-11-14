@@ -51,7 +51,8 @@ export interface InstitutionDetail {
   id: number; code: string; name: string; shortName?: string; nactvetRegNo?: string; ownership: string; status: InstitutionRow['status'];
   statusReason?: string; statusChangedAt?: string; statusChangedBy?: string; contactEmail?: string; contactPhone?: string; primaryColor: string;
   notes?: string; onboardedBy?: string; createdAt: string; staffSignInUrl?: string;
-  domains: { id: number; host: string; purpose: string; createdAt: string }[];
+  domains: { id: number; host: string; purpose: string; createdAt: string; https?: 'REQUESTED' | 'DNS_ELSEWHERE' | 'COVERED' | 'FAILED';
+    httpsDetail?: string; httpsCheckedAt?: string; pointsTo?: string; pointsHere?: boolean; serverIp?: string }[];
   administrators: { id: number; username: string; fullName: string; email?: string; phone?: string; status: string; mustChangePassword: boolean; lastLoginAt?: string }[];
   usage: Usage; setup: { key: string; label: string; done: boolean; hint: string }[]; health: SystemHealth[]; recentActions: AuditEntry[];
   nactvet?: { id: number; name: string; registrationNumber?: string; region?: string; district?: string; ownership?: string; active: boolean;

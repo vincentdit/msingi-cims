@@ -345,6 +345,10 @@ class PlatformConsoleIT {
                 "{\"host\":\"students." + suffix + ".example.ac.tz\",\"purpose\":\"STUDENT\"}").andExpect(status().isOk()));
         assertThat(withTwo.get("domains").size()).isEqualTo(2);
         long firstDomain = withTwo.at("/domains/0/id").asLong(), secondDomain = withTwo.at("/domains/1/id").asLong();
+        // HTTPS is asked for each new address; the server's certificate sync takes it from there (b100)
+        assertThat(withTwo.at("/domains/1/https").asString()).isEqualTo("REQUESTED");
+        call(post("/api/platform/institutions/" + id + "/domains/" + secondDomain + "/https"), platform, null, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.domains[1].https").value("REQUESTED"));
         call(delete("/api/platform/institutions/" + id + "/domains/" + firstDomain), platform, null, null).andExpect(status().isOk());
         call(delete("/api/platform/institutions/" + id + "/domains/" + secondDomain), platform, null, null).andExpect(jsonPath("$.code").value("LAST_DOMAIN"));
 

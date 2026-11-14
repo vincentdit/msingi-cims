@@ -1,6 +1,7 @@
 import AddIcon from '@mui/icons-material/Add';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import LockIcon from '@mui/icons-material/LockOutlined';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import EditIcon from '@mui/icons-material/Edit';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
@@ -283,6 +284,7 @@ export function InstitutionDetailPage() {
   const [issued, setIssued] = useState<IssuedAdmin | null>(null);
   const [confirmReset, setConfirmReset] = useState<{ id: number; name: string } | null>(null);
   const done = (d: InstitutionDetail) => { qc.setQueryData(key, d); qc.invalidateQueries({ queryKey: ['platform', 'institutions'] }); qc.invalidateQueries({ queryKey: ['platform', 'overview'] }); setDialog(null); };
+  const askHttps = useMutation({ mutationFn: (domainId: number) => api<InstitutionDetail>(`/api/platform/institutions/${id}/domains/${domainId}/https`, { ...platform, method: 'POST' }), onSuccess: done });
   const removeDomain = useMutation({ mutationFn: (domainId: number) => api<InstitutionDetail>(`/api/platform/institutions/${id}/domains/${domainId}`, { ...platform, method: 'DELETE' }), onSuccess: done });
   const reset = useMutation({
     mutationFn: (userId: number) => api<IssuedAdmin>(`/api/platform/institutions/${id}/administrators/${userId}/reset-password`, { ...platform, method: 'POST' }),
@@ -367,18 +369,38 @@ export function InstitutionDetailPage() {
                 <Typography variant="h6">Web addresses</Typography>
                 <Button size="small" startIcon={<AddIcon />} onClick={() => setDialog('domain')}>Add address</Button>
               </Stack>
-              <ErrorAlert error={removeDomain.error} />
+              <ErrorAlert error={removeDomain.error ?? askHttps.error} />
               {d.domains.map((x, i) => (
-                <Stack key={x.id} direction="row" justifyContent="space-between" alignItems="center" sx={{ py: 0.75, borderTop: 1, borderColor: 'divider' }}>
-                  <Box>
-                    <Typography sx={{ fontFamily: 'monospace' }}>{x.host}</Typography>
-                    <Typography variant="caption" color="text.secondary">{x.purpose === 'ALL' ? 'All portals' : `${x.purpose.charAt(0)}${x.purpose.slice(1).toLowerCase()} portal`}
-                      {i === 0 ? ' · used in links printed on documents' : ''} · added {formatDate(x.createdAt)}</Typography>
+                <Stack key={x.id} direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} spacing={1}
+                  sx={{ py: 1, borderTop: 1, borderColor: 'divider' }}>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+                      <Typography sx={{ fontFamily: 'monospace' }}>{x.host}</Typography>
+                      <HttpsChip state={x.https} />
+                    </Stack>
+                    <Typography variant="caption" color="text.secondary" component="div">{x.purpose === 'ALL' ? 'All portals' : `${x.purpose.charAt(0)}${x.purpose.slice(1).toLowerCase()} portal`}
+                      {i === 0 ? ' · used in links printed on documents' : ''} · added {formatDate(x.createdAt)}
+                      {x.httpsCheckedAt ? ` · HTTPS checked ${formatDateTime(x.httpsCheckedAt)}` : ''}</Typography>
+                    {x.https !== 'COVERED' && (
+                      <Typography variant="caption" component="div" color={x.pointsHere === false || x.https === 'FAILED' ? 'warning.main' : 'text.secondary'}>
+                        {x.pointsHere === false
+                          ? `DNS: point an A record for ${x.host} to ${x.serverIp ?? 'the server'} (it points to ${x.pointsTo ?? 'nothing'} now). HTTPS follows by itself within minutes.`
+                          : x.https === 'FAILED' ? (x.httpsDetail ?? "Let's Encrypt refused the address.")
+                          : 'DNS points here: the server adds the address to the certificate within 5 minutes.'}
+                      </Typography>
+                    )}
                   </Box>
-                  <Tooltip title={d.domains.length <= 1 ? 'An institution keeps at least one address' : 'Remove'}>
-                    <span><IconButton size="small" disabled={d.domains.length <= 1 || removeDomain.isPending} onClick={() => removeDomain.mutate(x.id)} aria-label={`Remove ${x.host}`}>
-                      <DeleteIcon fontSize="small" /></IconButton></span>
-                  </Tooltip>
+                  <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
+                    {x.https !== 'COVERED' && (
+                      <Button size="small" variant="outlined" startIcon={<LockIcon />} disabled={askHttps.isPending} onClick={() => askHttps.mutate(x.id)}>
+                        {x.https === 'FAILED' ? 'Try HTTPS again' : 'Check now'}
+                      </Button>
+                    )}
+                    <Tooltip title={d.domains.length <= 1 ? 'An institution keeps at least one address' : 'Remove'}>
+                      <span><IconButton size="small" disabled={d.domains.length <= 1 || removeDomain.isPending} onClick={() => removeDomain.mutate(x.id)} aria-label={`Remove ${x.host}`}>
+                        <DeleteIcon fontSize="small" /></IconButton></span>
+                    </Tooltip>
+                  </Stack>
                 </Stack>
               ))}
             </CardContent>
@@ -761,4 +783,12 @@ function ImportDialog({ institutionId, nactvetId, linked, onClose, onDone }: {
       </DialogActions>
     </Dialog>
   );
+}
+
+/** An address's HTTPS state (b100), from the server's certificate sync. */
+function HttpsChip({ state }: { state?: string }) {
+  if (state === 'COVERED') return <Chip size="small" color="success" icon={<LockIcon />} label="HTTPS" />;
+  if (state === 'DNS_ELSEWHERE') return <Chip size="small" color="warning" label="DNS not pointing here" />;
+  if (state === 'FAILED') return <Chip size="small" color="error" label="HTTPS failed" />;
+  return <Chip size="small" variant="outlined" label="HTTPS pending" />;
 }

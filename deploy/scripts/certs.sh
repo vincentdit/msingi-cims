@@ -3,6 +3,9 @@
 #   certs.sh setup                 switch the existing certificate to webroot renewal, install the deploy hook, test renewal
 #   certs.sh add <host> [<host>…]  add institution addresses (each must already point at this server in DNS)
 #   certs.sh check                 the names, expiry and the certificate the proxy is actually serving
+#   certs.sh sync                  HTTPS for every college address in CIMS (asked for in the Msingi console): addresses that point
+#                                  here are added to the certificate; the outcome is written back for the console (b100)
+#   certs.sh install-sync          run sync every 5 minutes (/etc/cron.d/cims-certs, log /var/log/cims-certs.log)
 # One certificate (named app.cims.ac.tz) carries every address. The deploy hook copies renewed files into deploy/certs and
 # reloads nginx. Needs deploy/acme mounted in the proxy (docker-compose.prod.yml) and port 80 open.
 set -euo pipefail
@@ -67,7 +70,7 @@ case "${1:-}" in
     install_hook; ensure_webroot
     me=$(curl -4 -fsS --max-time 10 https://api.ipify.org || hostname -I | awk '{print $1}')
     for h in "$@"; do
-      ip=$(getent ahostsv4 "$h" | awk 'NR==1{print $1}')
+      ip=$(getent ahostsv4 "$h" | awk 'NR==1{print $1}' || true)
       [ "$ip" = "$me" ] || { echo "$h points at '${ip:-nothing}', not this server ($me): fix DNS first" >&2; exit 2; }
     done
     mapfile -t current < <(names)
@@ -81,5 +84,55 @@ case "${1:-}" in
       echo | openssl s_client -connect 127.0.0.1:443 -servername "$h" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null || echo "no answer"
     done
     ;;
-  *) sed -n 2,8p "$0"; exit 1 ;;
+  sync)
+    # one run at a time
+    exec 9>/var/lock/cims-certs.lock; flock -n 9 || exit 0
+    psqlc() { cims exec -T db psql -U postgres -d cims -v ON_ERROR_STOP=1 -Atc "$1"; }
+    valid() { [[ "$1" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]]; }
+    mark() {   # host state detail points_to
+      local d="${3//\'/}"; d="${d:0:450}"
+      psqlc "insert into https_hosts (host, state, detail, points_to, checked_at, covered_at) values ('$1', '$2', nullif('$d', ''), nullif('$4', ''), now(), case when '$2' = 'COVERED' then now() end)
+             on conflict (host) do update set state = excluded.state, detail = excluded.detail, points_to = excluded.points_to, checked_at = now(),
+               covered_at = case when excluded.state = 'COVERED' then coalesce(https_hosts.covered_at, now()) else null end" >/dev/null
+    }
+    me=$(curl -4 -fsS --max-time 10 https://api.ipify.org || hostname -I | awk '{print $1}')
+    mapfile -t current < <(names)
+    covered=" ${current[*]} "
+    # every college address, and those asked for; a failed one is tried again when asked again or after 6 hours (Let's Encrypt limits)
+    mapfile -t hosts < <(psqlc "select distinct lower(d.host) from tenant_domains d
+                               union select host from https_hosts h where exists (select 1 from tenant_domains d where lower(d.host) = h.host)" | sort -u)
+    ready=()
+    for h in "${hosts[@]}"; do
+      valid "$h" || continue
+      if [[ "$covered" == *" $h "* ]]; then mark "$h" COVERED "" "$me"; continue; fi
+      ip=$(getent ahostsv4 "$h" | awk 'NR==1{print $1}' || true)
+      if [ "$ip" != "$me" ]; then
+        mark "$h" DNS_ELSEWHERE "Point an A record for $h to $me (it points to ${ip:-nothing} now)" "${ip:-}"; continue
+      fi
+      st=$(psqlc "select state || '|' || coalesce(extract(epoch from (now() - checked_at))::int, 999999) || '|' || (requested_at > coalesce(checked_at, 'epoch')) from https_hosts where host = '$h'")
+      IFS='|' read -r state age asked <<< "$st"
+      if [ "$state" = "FAILED" ] && [ "$asked" != "t" ] && [ "${age:-0}" -lt 21600 ]; then continue; fi
+      ready+=("$h")
+    done
+    [ "${#ready[@]}" -eq 0 ] && exit 0
+    echo "$(date '+%F %T') adding to the certificate: ${ready[*]}"
+    install_hook; ensure_webroot
+    if out=$(issue "${current[@]}" "${ready[@]}" 2>&1); then
+      for h in "${ready[@]}"; do mark "$h" COVERED "" "$me"; done
+      echo "$(date '+%F %T') certificate now covers: $(names | tr '\n' ' ')"
+    else
+      err=$(echo "$out" | grep -E "Detail:|Error|error" | tail -2 | tr '\n' ' ' || true)
+      for h in "${ready[@]}"; do mark "$h" FAILED "Let's Encrypt refused: ${err:-see /var/log/cims-certs.log}" "$me"; done
+      echo "$out" | tail -20
+    fi
+    ;;
+  install-sync)
+    cat > /etc/cron.d/cims-certs <<CRONEOF
+# HTTPS for college addresses asked for in the Msingi console (deploy/scripts/certs.sh sync)
+*/5 * * * * root CIMS_HOME=$CIMS_HOME $CIMS_HOME/deploy/scripts/certs.sh sync >> /var/log/cims-certs.log 2>&1
+CRONEOF
+    chmod 644 /etc/cron.d/cims-certs
+    echo "installed /etc/cron.d/cims-certs (every 5 minutes, log /var/log/cims-certs.log)"
+    ;;
+  *) sed -n 2,11p "$0"; exit 1 ;;
 esac

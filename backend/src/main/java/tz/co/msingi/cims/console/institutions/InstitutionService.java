@@ -77,6 +77,7 @@ public class InstitutionService {
     private final TenantWork work;
     private final TransactionTemplate tx;
     private final JdbcTemplate jdbc;
+    private final HttpsHosts https;
     private final UserAccountRepository users;
     private final PasswordEncoder encoder;
     private final SessionGuard guard;
@@ -220,7 +221,7 @@ public class InstitutionService {
             branding.put("primaryColor", req.primaryColor() == null || req.primaryColor().isBlank() ? "#1F4E8C" : req.primaryColor());
             t.setBranding(branding);
             tenants.saveAndFlush(t);
-            for (String h : hosts) addDomain(t, h, "ALL");
+            for (String h : hosts) { addDomain(t, h, "ALL"); https.request(h); }
             if (req.nactvetInstitutionId() != null) link(t, req.nactvetInstitutionId());
             Long adminId = work.within(t, () -> {
                 UserAccount u = newAdmin(username, a, temporary);
@@ -296,6 +297,7 @@ public class InstitutionService {
             Tenant t = tenant(id);
             requireFreeHost(host);
             TenantDomain d = addDomain(t, host, req.purpose() == null ? "ALL" : req.purpose());
+            https.request(host);
             platformAudit.record("DOMAIN_ADDED", t.getId(), "TenantDomain", d.getId(), Map.of("host", host, "purpose", d.getPurpose()));
         });
         lookup.evictAll();
@@ -515,9 +517,27 @@ public class InstitutionService {
     }
 
     private List<DomainView> domainsOf(Tenant t) {
+        String server = https.serverIp();
         return domains.findAll().stream().filter(d -> d.getTenant().getId().equals(t.getId()))
                 .sorted(Comparator.comparing(TenantDomain::getId))
-                .map(d -> new DomainView(d.getId(), d.getHost(), d.getPurpose(), d.getCreatedAt())).toList();
+                .map(d -> {
+                    var h = https.state(d.getHost());
+                    String ip = https.resolve(d.getHost());
+                    return new DomainView(d.getId(), d.getHost(), d.getPurpose(), d.getCreatedAt(), h == null ? "REQUESTED" : h.state(),
+                            h == null ? null : h.detail(), h == null ? null : h.checkedAt(), ip, ip == null || server == null ? null : ip.equals(server), server);
+                }).toList();
+    }
+
+    /** Asks the server for HTTPS on an address now (b100): its certs.sh sync picks it up within 5 minutes. */
+    public InstitutionDetail requestHttps(Long id, Long domainId) {
+        tx.executeWithoutResult(s -> {
+            Tenant t = tenant(id);
+            TenantDomain d = domains.findById(domainId).filter(x -> x.getTenant().getId().equals(t.getId()))
+                    .orElseThrow(() -> new NotFoundException("Domain not found"));
+            https.request(d.getHost());
+            platformAudit.record("HTTPS_REQUESTED", t.getId(), "TenantDomain", domainId, Map.of("host", d.getHost()));
+        });
+        return detail(id);
     }
 
     private String signInUrl(List<DomainView> ds) {

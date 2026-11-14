@@ -79,7 +79,16 @@ public final class InstitutionDtos {
                                    @NotBlank @Size(max = 80) String reference) {
     }
 
-    public record DomainView(Long id, String host, String purpose, OffsetDateTime createdAt) {
+    /**
+     * https: the address's HTTPS state (b100): COVERED, REQUESTED (the server picks it up within 5 minutes), DNS_ELSEWHERE (the
+     * address does not point at the server yet), FAILED (Let's Encrypt refused; detail says why). dns: where the address points now,
+     * and whether that is this server.
+     */
+    public record DomainView(Long id, String host, String purpose, OffsetDateTime createdAt, String https, String httpsDetail,
+                             OffsetDateTime httpsCheckedAt, String pointsTo, Boolean pointsHere, String serverIp) {
+        public DomainView(Long id, String host, String purpose, OffsetDateTime createdAt) {
+            this(id, host, purpose, createdAt, null, null, null, null, null, null);
+        }
     }
 
     public record AdminView(Long id, String username, String fullName, String email, String phone, String status,

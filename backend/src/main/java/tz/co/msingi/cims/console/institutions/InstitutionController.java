@@ -70,6 +70,12 @@ public class InstitutionController {
         return service.addDomain(id, req);
     }
 
+    @Operation(summary = "Ask the server for HTTPS on an address (picked up by certs.sh sync within 5 minutes)")
+    @PostMapping("/institutions/{id}/domains/{domainId}/https")
+    public InstitutionDetail requestHttps(@PathVariable Long id, @PathVariable Long domainId) {
+        return service.requestHttps(id, domainId);
+    }
+
     @DeleteMapping("/institutions/{id}/domains/{domainId}")
     public InstitutionDetail removeDomain(@PathVariable Long id, @PathVariable Long domainId) {
         return service.removeDomain(id, domainId);
