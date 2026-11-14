@@ -1,0 +1,211 @@
+package tz.co.msingi.cims.admission.verification;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tz.co.msingi.cims.integration.nactvet.NactvetGateway;
+import tz.co.msingi.cims.integration.nactvet.NactvetGateway.FeedbackRow;
+import tz.co.msingi.cims.integration.nactvet.SimulatedNactvetGateway;
+import tz.co.msingi.cims.platform.security.Role;
+import tz.co.msingi.cims.platform.tenancy.TenantContext;
+import tz.co.msingi.cims.support.AdmissionScenario;
+import tz.co.msingi.cims.support.IntegrationTest;
+import tz.co.msingi.cims.support.TestData;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.Year;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Supplier;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** b103: the college pulls its own applicants' verification results and SVIDs from NACTVET, for several years and intakes. */
+@IntegrationTest
+class NactvetVerifiedIT {
+
+    static final String PROGRAMME = "51bb3a30123b806417c5b9407be9c33ceb2c2e4b";
+
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @Autowired TestData data;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired TransactionTemplate tx;
+    @Autowired NactvetGateway gateway;
+    @Autowired NactvetVerifiedService service;
+
+    String tenant, office, lecturer, me;
+    TestData.Institution inst;
+    AdmissionScenario s;
+    SimulatedNactvetGateway nactvet;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        tenant = "V" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        inst = data.institution(tenant, BigDecimal.ZERO);
+        data.staff(inst.tenant(), "office", Role.ADMISSIONS_OFFICER);
+        data.staff(inst.tenant(), "lecturer", Role.LECTURER);
+        s = new AdmissionScenario(mvc, json, tenant, inst);
+        office = s.staffToken("office");
+        lecturer = s.staffToken("lecturer");
+        nactvet = AopTestUtils.getTargetObject(gateway);
+        nactvet.clearFeedback();
+        me = "00aa16811883cf57051ff4a42f0f4af4bb97" + tenant.substring(1, 5).toLowerCase();
+    }
+
+    @AfterEach
+    void tearDown() {
+        nactvet.clearFeedback();
+        service.pageSize(500);
+    }
+
+    private <T> T db(Supplier<T> work) {
+        return TenantContext.callAs(inst.info(), () -> tx.execute(x -> work.get()));
+    }
+
+    private static FeedbackRow row(String userId, String svid, String first, String surname, String status, String eligibility, String institution) {
+        return new FeedbackRow(userId, svid, first, null, surname, "F", LocalDate.of(2006, 1, 1), null, PROGRAMME, institution, status, eligibility,
+                "No", null, null, null);
+    }
+
+    private JsonNode settled() throws Exception {
+        for (int i = 0; i < 200; i++) {
+            JsonNode pulls = s.body(s.call(get("/api/admission/nactvet-verified/pulls"), office, null).andExpect(status().isOk()));
+            boolean busy = false;
+            for (JsonNode p : pulls) busy |= p.get("status").asString().matches("QUEUED|RUNNING");
+            if (!busy) return pulls;
+            Thread.sleep(100);
+        }
+        throw new AssertionError("The pulls did not finish");
+    }
+
+    private Map<String, JsonNode> summaries() throws Exception {
+        Map<String, JsonNode> out = new HashMap<>();
+        for (JsonNode x : s.body(s.call(get("/api/admission/nactvet-verified/summary"), office, null))) {
+            out.put(x.get("academicYear").asString() + " " + x.get("intake").asString(), x);
+        }
+        return out;
+    }
+
+    @Test
+    void theCollegePullsItsOwnVerifiedApplicantsWithTheirSvidsForSeveralYearsAndIntakes() throws Exception {
+        String y = String.valueOf(Year.now().getValue());
+        String before = String.valueOf(Year.now().getValue() - 1);
+        AdmissionScenario.Applicant a = s.apply("S0101/0001");
+        db(() -> jdbc.update("update programmes set nactvet_programme_id = ? where id = ?", PROGRAMME, inst.programmeId()));
+        service.pageSize(2);
+
+        JsonNode options = s.body(s.call(get("/api/admission/nactvet-verified/options"), office, null));
+        assertThat(options.get("years")).hasSize(6);
+        assertThat(options.get("years").get(0).asString()).isEqualTo(y);
+        assertThat(options.get("linked").asBoolean()).isFalse();
+        String both = "{\"years\":[\"" + y + "\",\"" + before + "\"],\"intakes\":[\"SEPT\",\"MARCH\"]}";
+        s.call(post("/api/admission/nactvet-verified/pulls"), lecturer, both).andExpect(status().isForbidden());
+        s.call(post("/api/admission/nactvet-verified/pulls"), office, both).andExpect(jsonPath("$.code").value("NOT_LINKED_TO_NACTVET"));
+        jdbc.update("insert into nactvet_institutions (nactvet_key, nactvet_id, code, name, tenant_id) values (?, ?, ?, 'This college', ?)",
+                me, me, tenant, inst.tenant().getId());
+        s.call(post("/api/admission/nactvet-verified/pulls"), office, "{\"years\":[\"2015\"],\"intakes\":[\"SEPT\"]}")
+                .andExpect(jsonPath("$.code").value("YEAR_INVALID"));
+        s.call(post("/api/admission/nactvet-verified/pulls"), office, "{\"years\":[\"" + y + "\"],\"intakes\":[]}")
+                .andExpect(jsonPath("$.code").value("NOTHING_CHOSEN"));
+
+        // NACTVET's national list: this college's rows and another college's
+        nactvet.giveFeedback(y, "SEPT", row("S0101/0001/2025", "SVID-0001", "Asha", "Mwinyi", "Approved", "Eligible", me));
+        nactvet.giveFeedback(y, "SEPT", row("S0101/0002/2025", null, "Baraka", "Said", "Queried", null, me));
+        nactvet.giveFeedback(y, "SEPT", row("S0101/0003/2025", "SVID-0003", "Chausiku", "Ali", "Approved", "Not Eligible", me));
+        nactvet.giveFeedback(y, "SEPT", row("S0101/0004/2025", null, "Dotto", "Juma", "Not Approved", "Eligible", me));   // not taken as approved
+        nactvet.giveFeedback(y, "SEPT", row("S0202/0005/2025", "SVID-9", "Other", "College", "Approved", "Eligible", "ANOTHER"));
+        nactvet.giveFeedback(y, "SEPT", row("S0101/0006/2025", null, "Eliya", "Peter", "", null, me));
+        // the year before answers to SEPTEMBER only
+        nactvet.giveFeedback(before, "SEPTEMBER", row("S0101/0007/2024", "SVID-0007", "Fatma", "Hassan", "Approved", "Eligible", me));
+
+        JsonNode started = s.body(s.call(post("/api/admission/nactvet-verified/pulls"), office, both).andExpect(status().isOk()));
+        assertThat(started).hasSize(4);
+        JsonNode pulls = settled();
+        for (JsonNode p : pulls) assertThat(p.get("status").asString()).as(p.toString()).isEqualTo("DONE");
+
+        Map<String, JsonNode> sum = summaries();
+        JsonNode now = sum.get(y + " SEPT");
+        assertThat(now.get("total").asLong()).isEqualTo(5);           // the other college's row is not kept
+        assertThat(now.get("verified").asLong()).isEqualTo(1);
+        assertThat(now.get("queried").asLong()).isEqualTo(1);
+        assertThat(now.get("rejected").asLong()).isEqualTo(2);        // approved but not eligible, and "Not Approved"
+        assertThat(now.get("pending").asLong()).isEqualTo(1);
+        assertThat(now.get("matched").asLong()).isEqualTo(1);
+        assertThat(now.get("missing").asLong()).isEqualTo(1);
+        assertThat(sum.get(before + " SEPT").get("verified").asLong()).isEqualTo(1);
+        assertThat(sum).doesNotContainKey(y + " MARCH");
+
+        JsonNode pullNow = null;
+        for (JsonNode p : pulls) if (p.get("academicYear").asString().equals(y) && p.get("intake").asString().equals("SEPT")) pullNow = p;
+        assertThat(pullNow.get("totalPages").asInt()).isEqualTo(3);
+        assertThat(pullNow.get("read").asInt()).isEqualTo(6);
+        assertThat(pullNow.get("ours").asInt()).isEqualTo(5);
+        assertThat(pullNow.get("created").asInt()).isEqualTo(5);
+        assertThat(pullNow.get("matched").asInt()).isEqualTo(1);
+
+        // the verified and eligible ones not registered at NACTVET, with their SVIDs and CIMS application
+        JsonNode missing = s.body(s.call(get("/api/admission/nactvet-verified?outcome=MISSING&year=" + y), office, null));
+        assertThat(missing.get("totalElements").asLong()).isEqualTo(1);
+        JsonNode m = missing.get("content").get(0);
+        assertThat(m.get("verificationId").asString()).isEqualTo("SVID-0001");
+        assertThat(m.get("applicantId").isNull()).isFalse();
+        assertThat(m.get("applicationRef").asString()).isNotBlank();
+        assertThat(m.get("programme").asString()).isNotBlank();
+        assertThat(s.body(s.call(get("/api/admission/nactvet-verified?q=svid-0003"), office, null)).get("totalElements").asLong()).isEqualTo(1);
+        assertThat(s.body(s.call(get("/api/admission/nactvet-verified?q=S0101.0002"), office, null)).get("totalElements").asLong()).isEqualTo(1);
+        assertThat(s.body(s.call(get("/api/admission/nactvet-verified?match=UNMATCHED&year=" + y), office, null)).get("totalElements").asLong()).isEqualTo(4);
+        s.call(get("/api/admission/nactvet-verified?outcome=SOMETHING"), office, null).andExpect(jsonPath("$.code").value("OUTCOME_INVALID"));
+        String csv = s.text(s.call(get("/api/admission/nactvet-verified/export.csv?year=" + y), office, null).andExpect(status().isOk()));
+        assertThat(csv).contains("SVID-0001", "SVID-0003").doesNotContain("SVID-9");
+
+        // pulling again: NACTVET decided the queried one; what did not change is only touched
+        nactvet.clearFeedback();
+        nactvet.giveFeedback(y, "SEPT", row("S0101/0001/2025", "SVID-0001", "Asha", "Mwinyi", "Approved", "Eligible", me));
+        nactvet.giveFeedback(y, "SEPT", row("S0101/0002/2025", "SVID-0002", "Baraka", "Said", "Approved", "Eligible", me));
+        s.call(post("/api/admission/nactvet-verified/pulls"), office, "{\"years\":[\"" + y + "\"],\"intakes\":[\"SEPT\"]}").andExpect(status().isOk());
+        JsonNode again = settled().get(0);
+        assertThat(again.get("status").asString()).isEqualTo("DONE");
+        assertThat(again.get("created").asInt()).isZero();
+        assertThat(again.get("changed").asInt()).isEqualTo(1);
+        assertThat(summaries().get(y + " SEPT").get("verified").asLong()).isEqualTo(2);
+
+        // a pull that died part way resumes from the page it stopped at
+        long failed = again.get("id").asLong();
+        db(() -> jdbc.update("update nactvet_verified_pulls set status = 'FAILED', next_page = 2, message = 'NACTVET did not answer' where id = ?", failed));
+        s.call(post("/api/admission/nactvet-verified/pulls/" + failed + "/resume"), office, null).andExpect(status().isOk());
+        JsonNode resumed = settled().get(0);
+        assertThat(resumed.get("id").asLong()).isEqualTo(failed);
+        assertThat(resumed.get("status").asString()).isEqualTo("DONE");
+        s.call(post("/api/admission/nactvet-verified/pulls/" + failed + "/resume"), office, null).andExpect(jsonPath("$.code").value("PULL_NOT_RESUMABLE"));
+
+        // a pull whose heartbeat stopped long ago died with the server and can be resumed
+        db(() -> jdbc.update("update nactvet_verified_pulls set status = 'RUNNING', heartbeat_at = now() - interval '1 hour' where id = ?", failed));
+        JsonNode stale = settled().get(0);
+        assertThat(stale.get("status").asString()).isEqualTo("FAILED");
+        assertThat(stale.get("message").asString()).contains("Resume");
+
+        // another college sees none of it
+        String other = "W" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        TestData.Institution inst2 = data.institution(other, BigDecimal.ZERO);
+        data.staff(inst2.tenant(), "office", Role.ADMISSIONS_OFFICER);
+        AdmissionScenario s2 = new AdmissionScenario(mvc, json, other, inst2);
+        JsonNode theirs = s2.body(s2.call(get("/api/admission/nactvet-verified"), s2.staffToken("office"), null));
+        assertThat(theirs.get("totalElements").asLong()).isZero();
+        assertThat(m.get("applicantId").asLong()).isPositive();
+        assertThat(a.applicationId()).isEqualTo(m.get("applicationId").asLong());
+    }
+}

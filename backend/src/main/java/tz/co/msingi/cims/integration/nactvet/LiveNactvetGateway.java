@@ -183,21 +183,61 @@ public class LiveNactvetGateway implements NactvetGateway {
         return new ArrayList<>(best.values());
     }
 
+    @Override
+    public FeedbackPage feedbackPage(String year, String intake, int pageNumber, int size) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("authorization", authorization);
+        body.put("api_code", apiCode);
+        body.put("page_number", pageNumber);
+        body.put("page_size", Math.max(1, Math.min(size, 1000)));
+        body.put("year", year);
+        body.put("intake", intake);
+        String what = "feedback for " + year + " " + intake + " page " + pageNumber;
+        NactvetUnavailableException last = null;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            try {
+                JsonNode root = post(feedbackPath, body, what);
+                check(root, what);
+                List<FeedbackRow> rows = new ArrayList<>();
+                JsonNode params = root.path("params");
+                if (!params.isArray()) params = root.path("data");
+                for (JsonNode r : params) {
+                    rows.add(new FeedbackRow(text(r, "user_id", "index_number", "form_four_indexnumber"),
+                            text(r, "student_verification_id", "student_verification_code", "verification_id", "verification_code"),
+                            text(r, "first_name", "firstname"), text(r, "second_name", "middle_name", "secondname"), text(r, "last_name", "surname"),
+                            text(r, "gender", "sex"), date(text(r, "date_of_birth", "DOB", "dob")), text(r, "disability", "impairement"),
+                            text(r, "programme_id"), text(r, "institution_id"), text(r, "verification_status"), text(r, "eligibility"),
+                            text(r, "multiple_selection"), text(r, "academic_year", "year"), text(r, "intake"), text(r, "remarks")));
+                }
+                int page = root.path("page_number").asInt(pageNumber);
+                int pages = Math.max(1, root.path("total_pages").asInt(1));
+                long total = root.path("total_records").asLong(rows.size());
+                return new FeedbackPage(page <= 0 ? pageNumber : page, pages, total, rows);
+            } catch (NactvetUnavailableException e) {
+                // NACTVET refusing the request (wrong key, bad year) is not retried; an unreachable or broken answer is, after a pause
+                if (e.getCause() == null && e.getMessage() != null && e.getMessage().startsWith("NACTVET refused")) throw e;
+                last = e;
+                log.warn("NACTVET verification {} attempt {}/3 failed: {}", what, attempt, e.getMessage());
+                if (attempt < 3) {
+                    try {
+                        Thread.sleep(attempt * 3000L);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        throw e;
+                    }
+                }
+            }
+        }
+        throw last;
+    }
+
     /**
      * NACTVET's verification status and eligibility, as NOAS reads them: an "approved" status with eligibility "Eligible" is
      * verified; "not approved", "rejected" or "Not Eligible" is not verified; "queried", "returned" or "incomplete" goes back
      * to the institution; anything else (pending, processing, blank) is not decided yet.
      */
     static Result classify(String status, String eligibility) {
-        String s = status == null ? "" : status.trim().toLowerCase(Locale.ROOT);
-        String e = eligibility == null ? "" : eligibility.trim().toLowerCase(Locale.ROOT);
-        if (s.contains("not ") || s.startsWith("not") || s.contains("reject") || s.contains("disapprov") || s.contains("unverif")
-                || s.contains("denied") || s.contains("fail")) return Result.REJECTED;
-        if (s.contains("quer") || s.contains("return") || s.contains("incomplete") || s.contains("correct")) return Result.QUERIED;
-        if (s.contains("approved") || s.contains("verified")) {
-            return e.startsWith("not") || e.contains("ineligible") ? Result.REJECTED : Result.VERIFIED;
-        }
-        return null;
+        return NactvetGateway.classify(status, eligibility);
     }
 
     private static String reason(JsonNode r, Result result) {

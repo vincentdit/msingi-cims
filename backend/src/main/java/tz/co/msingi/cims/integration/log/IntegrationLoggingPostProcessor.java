@@ -123,6 +123,8 @@ public class IntegrationLoggingPostProcessor implements BeanPostProcessor {
         if (result instanceof tz.co.msingi.cims.integration.nhif.NhifClient.CardCheck r) return r.error() != null ? "Card unknown" : "Card " + r.remarks();
         if (result instanceof tz.co.msingi.cims.integration.nhif.NhifClient.BulkResult r) return r.succeeded() + " of " + r.totalRequested() + " taken";
         if (result instanceof tz.co.msingi.cims.integration.nactvet.NactvetSubmissionClient.Status r) return r.state() + " · " + r.items().size() + " decided";
+        if (result instanceof tz.co.msingi.cims.integration.nactvet.NactvetGateway.FeedbackPage r)
+            return r.rows().size() + " rows · page " + r.pageNumber() + " of " + r.totalPages();
         if (result instanceof String s && s.length() <= 60) return "Reference " + s;
         return null;
     }
@@ -141,6 +143,7 @@ public class IntegrationLoggingPostProcessor implements BeanPostProcessor {
                     case "upload" -> args.length >= 2 && args[0] instanceof tz.co.msingi.cims.integration.nactvet.NactvetGateway.Heading h
                             && args[1] instanceof Collection<?> c ? c.size() + " applicants · programme " + h.programmeId() : null;
                     case "fetchOutcomes" -> args.length >= 2 ? "feedback " + args[0] + " " + args[1] : null;
+                    case "feedbackPage" -> args.length >= 3 ? "feedback " + args[0] + " " + args[1] + " · page " + args[2] : null;
                     case "confirmAdmission" -> args.length >= 2 ? String.valueOf(args[1]) : null;
                     default -> null;
                 };

@@ -70,6 +70,25 @@ public class SimulatedNactvetGateway implements NactvetGateway {
         return out;
     }
 
+    /** NACTVET's verification feedback in development and tests: empty unless {@link #giveFeedback} puts rows in. Keyed by year and intake. */
+    private final java.util.Map<String, List<FeedbackRow>> feedback = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public void giveFeedback(String year, String intake, FeedbackRow row) {
+        feedback.computeIfAbsent(year + "|" + intake.toUpperCase(java.util.Locale.ROOT), k -> java.util.Collections.synchronizedList(new ArrayList<>())).add(row);
+    }
+
+    public void clearFeedback() {
+        feedback.clear();
+    }
+
+    @Override
+    public FeedbackPage feedbackPage(String year, String intake, int pageNumber, int pageSize) {
+        List<FeedbackRow> all = List.copyOf(feedback.getOrDefault(year + "|" + intake.toUpperCase(java.util.Locale.ROOT), List.of()));
+        int pages = Math.max(1, (all.size() + pageSize - 1) / pageSize);
+        int from = Math.min(all.size(), (pageNumber - 1) * pageSize);
+        return new FeedbackPage(pageNumber, pages, all.size(), List.copyOf(all.subList(from, Math.min(all.size(), from + pageSize))));
+    }
+
     @Override
     public boolean confirmAdmission(String institutionCode, String indexNumber, String confirmationCode) {
         if (confirmationCode == null) return false;

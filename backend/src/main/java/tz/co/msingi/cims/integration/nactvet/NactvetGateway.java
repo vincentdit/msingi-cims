@@ -72,6 +72,41 @@ public interface NactvetGateway {
                 null, null, null, null, null, null);
     }
 
+    /**
+     * One page of NACTVET's verification feedback for an application year and intake, as it comes ({@code verifiedresultsall}): the
+     * whole country's rows, which the college keeps its own of. {@code year} is the calendar year the intake starts in (2025);
+     * {@code intake} SEPT or MARCH, as NOAS asks.
+     */
+    default FeedbackPage feedbackPage(String year, String intake, int pageNumber, int pageSize) {
+        throw new UnsupportedOperationException("This NACTVET adapter does not read the verification feedback page by page");
+    }
+
+    /** One applicant's row in NACTVET's verification feedback; fields NACTVET leaves out are null. */
+    record FeedbackRow(String userId, String verificationId, String firstName, String middleName, String surname, String sex,
+                       LocalDate dateOfBirth, String disability, String programmeId, String institutionId, String status, String eligibility,
+                       String multipleSelection, String academicYear, String intake, String remarks) {
+    }
+
+    record FeedbackPage(int pageNumber, int totalPages, long totalRecords, List<FeedbackRow> rows) {
+    }
+
+    /**
+     * NACTVET's verification status and eligibility, as NOAS reads them but stricter: "approved" with eligibility "Eligible" is
+     * verified; "not approved", "rejected" or "Not Eligible" is not verified; "queried", "returned" or "incomplete" goes back to
+     * the institution; anything else (pending, processing, blank) is not decided yet (null).
+     */
+    static Result classify(String status, String eligibility) {
+        String s = status == null ? "" : status.trim().toLowerCase(java.util.Locale.ROOT);
+        String e = eligibility == null ? "" : eligibility.trim().toLowerCase(java.util.Locale.ROOT);
+        if (s.contains("not ") || s.startsWith("not") || s.contains("reject") || s.contains("disapprov") || s.contains("unverif")
+                || s.contains("denied") || s.contains("fail")) return Result.REJECTED;
+        if (s.contains("quer") || s.contains("return") || s.contains("incomplete") || s.contains("correct")) return Result.QUERIED;
+        if (s.contains("approved") || s.contains("verified")) {
+            return e.startsWith("not") || e.contains("ineligible") ? Result.REJECTED : Result.VERIFIED;
+        }
+        return null;
+    }
+
     enum Result { VERIFIED, QUERIED, REJECTED }
 
     record Outcome(String applicationRef, Result result, String reason, String verificationNo, boolean multipleAdmission) {
