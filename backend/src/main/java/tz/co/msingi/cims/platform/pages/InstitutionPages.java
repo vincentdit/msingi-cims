@@ -28,6 +28,7 @@ public final class InstitutionPages {
             p("applications", "Admissions", "Applicants", false, "/api/admission/applications"),
             p("programmes", "Admissions", "Programmes", false),
             p("nactvetVerified", "Admissions", "NACTVET verification results", false, "/api/admission/nactvet-verified"),
+            p("externalSelections", "Admissions", "Selected by other bodies", false, "/api/admission/external-eligibility"),
             p("students", "Registry", "Students", false),
             p("statusChanges", "Registry", "Status changes", false),
             p("transfers", "Registry", "Transfers", false, "/api/registry/transfers", "/api/student/transfers", "/api/student/transfer-options"),

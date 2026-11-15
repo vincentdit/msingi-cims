@@ -1,8 +1,8 @@
 import DownloadIcon from '@mui/icons-material/Download';
 import UploadIcon from '@mui/icons-material/UploadFile';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, Tab, Table, TableBody,
-  TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Tooltip, Typography,
+  Alert, Box, Button, Card, CardContent, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, Tab, Table, TableBody,
+  TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Tooltip, Typography, FormControlLabel,
 } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -15,7 +15,7 @@ const staff = { realm: 'staff' as const };
 type Kind = 'STUDENTS' | 'RESULTS' | 'BALANCES' | 'SELECTIONS' | 'DETAILS';
 interface Batch {
   id: number; batchNo: string; kind: Kind; fileName: string; status: 'VALIDATED' | 'APPLIED' | 'DISCARDED'; totalRows: number; errorRows: number;
-  errors: { row: number; field: string; message: string }[]; notes: string[]; windowId?: number; externalBody?: string; uploadedByName: string;
+  errors: { row: number; field: string; message: string }[]; notes: string[]; windowId?: number; externalBody?: string; checkEligibility?: boolean; uploadedByName: string;
   uploadedAt: string; decidedByName?: string; decidedAt?: string; signOffNote?: string; summary?: Record<string, unknown>; preview: Record<string, string>[];
 }
 
@@ -60,6 +60,7 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
   const [windowId, setWindowId] = useState('');
   const [programmeId, setProgrammeId] = useState('');
   const [body, setBody] = useState('');
+  const [checkEligibility, setCheckEligibility] = useState(true);
   const windowProgrammes = (windows.data ?? []).find((w) => String(w.id) === String(windowId))?.programmes ?? [];
   const [tplError, setTplError] = useState<unknown>(null);
   useEffect(() => { if (!body && bodies.data?.length) setBody(bodies.data[0]); }, [bodies.data, body]);
@@ -68,7 +69,7 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
   const up = useMutation({
     mutationFn: (f: File) => {
       const form = new FormData(); form.append('file', f);
-      const q = k.kind === 'SELECTIONS' ? `?windowId=${windowId}&externalBody=${body}` : '';
+      const q = k.kind === 'SELECTIONS' ? `?windowId=${windowId}&externalBody=${body}&checkEligibility=${checkEligibility}` : '';
       return uploadForm<Batch>(`/api/imports/${k.kind}${q}`, 'staff', form, 'POST');
     },
     onSuccess: (b) => { qc.invalidateQueries({ queryKey: ['imports', k.kind] }); setOpen(b); },
@@ -90,6 +91,10 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
               <TextField fullWidth={false} select size="small" label="Selected by" value={body} onChange={(e) => setBody(e.target.value)} sx={{ minWidth: 200 }}>
                 {(bodies.data ?? []).map((b) => <MenuItem key={b} value={b}>{b.replace(/_/g, ' ')}</MenuItem>)}
               </TextField>
+              <Tooltip title="At sign-off, read their results from NECTA and earlier awards from NACTVET and test them against the programme's entry requirements: only eligible ones go to NACTVET verification. The others are corrected under Admissions › Selected by other bodies.">
+                <FormControlLabel control={<Checkbox checked={checkEligibility} onChange={(e) => setCheckEligibility(e.target.checked)} />}
+                  label="Check eligibility before NACTVET" sx={{ whiteSpace: 'nowrap' }} />
+              </Tooltip>
             </>
           )}
           <Button variant="contained" startIcon={<UploadIcon />} disabled={!ready || up.isPending} onClick={() => input.current?.click()}>
@@ -138,7 +143,7 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
               <TableBody>
                 {(list.data ?? []).map((b) => (
                   <TableRow key={b.id} hover sx={{ cursor: 'pointer' }} onClick={() => setOpen(b)}>
-                    <TableCell><b>{b.batchNo}</b> · {b.fileName}{b.externalBody ? ` · ${b.externalBody}` : ''}</TableCell>
+                    <TableCell><b>{b.batchNo}</b> · {b.fileName}{b.externalBody ? ` · ${b.externalBody}` : ''}{b.checkEligibility ? ' · eligibility checked before NACTVET' : ''}</TableCell>
                     <TableCell>{b.totalRows}{b.errorRows ? <Chip size="small" color="error" label={`${b.errorRows} with problems`} sx={{ ml: 1 }} /> : null}</TableCell>
                     <TableCell>{b.uploadedByName}, {formatDateTime(b.uploadedAt)}</TableCell>
                     <TableCell><StatusChip b={b} /></TableCell>

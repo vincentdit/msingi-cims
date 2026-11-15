@@ -1,0 +1,278 @@
+import CheckCircleIcon from '@mui/icons-material/CheckCircleOutline';
+import CancelIcon from '@mui/icons-material/HighlightOff';
+import DeleteIcon from '@mui/icons-material/DeleteOutline';
+import FactCheckIcon from '@mui/icons-material/FactCheck';
+import SearchIcon from '@mui/icons-material/Search';
+import {
+  Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, InputAdornment,
+  LinearProgress, MenuItem, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
+} from '@mui/material';
+import Grid from '@mui/material/Grid2';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { api, formatDateTime } from '../../api/client';
+import type { AdmissionWindow, EligibilityResult, Qualification } from '../../api/types';
+import { ROLES } from '../../auth/access';
+import { useSession } from '../../auth/session';
+import { ErrorAlert, Loading, PageTitle } from '../../components/common';
+
+const staff = { realm: 'staff' as const };
+const BASE = '/api/admission/external-eligibility';
+
+type State = 'PENDING' | 'ELIGIBLE' | 'NOT_ELIGIBLE';
+interface Row {
+  applicationId: number; referenceNo: string; applicantName: string; indexNumber?: string; programme?: string; selectedBy?: string; externalRef?: string;
+  state?: State; reasons?: string; checkedAt?: string; checkedBy?: string; status: string;
+}
+interface Listing { counts: { pending: number; eligible: number; notEligible: number; notChecked: number }; rows: Row[] }
+interface Detail { row: Row; applicantId: number; phone?: string; qualifications: Qualification[]; eligibility?: EligibilityResult; editable: boolean }
+
+const STATE: Record<State, { label: string; color: 'info' | 'success' | 'error' }> = {
+  PENDING: { label: 'Being checked', color: 'info' }, ELIGIBLE: { label: 'Eligible', color: 'success' }, NOT_ELIGIBLE: { label: 'Not eligible', color: 'error' },
+};
+const TYPE: Record<Qualification['type'], string> = { CSEE: 'Form Four', ACSEE: 'Form Six', NTA: 'NTA award', NVA: 'NVA award', OTHER: 'Other award' };
+
+/**
+ * Applicants selected by another body (TAMISEMI, the Ministry of Health, a sponsor…): their eligibility is checked against NECTA,
+ * NACTVET and the programme's entry requirements before NACTVET verification; only eligible ones are sent. Those not eligible are
+ * corrected here and checked again.
+ */
+export default function ExternalSelectionsPage() {
+  const qc = useQueryClient();
+  const roles = useSession().user('staff')?.roles ?? [];
+  const office = roles.some((r) => r === ROLES.ADMIN || r === ROLES.ADMISSIONS);
+  const windows = useQuery({ queryKey: ['staff', 'windows'], queryFn: () => api<AdmissionWindow[]>('/api/admission/windows', staff) });
+  const [windowId, setWindowId] = useState('');
+  useEffect(() => {
+    if (!windowId && windows.data?.length) {
+      const live = windows.data.filter((w) => w.state !== 'DRAFT');
+      if (live.length) setWindowId(String(live[0].id));
+    }
+  }, [windows.data, windowId]);
+  const [state, setState] = useState('');
+  const [q, setQ] = useState('');
+  const [search, setSearch] = useState('');
+  useEffect(() => { const t = setTimeout(() => setSearch(q.trim()), 300); return () => clearTimeout(t); }, [q]);
+  const params = new URLSearchParams({ windowId });
+  if (state) params.set('state', state);
+  if (search) params.set('q', search);
+  const list = useQuery({
+    queryKey: ['staff', 'external-eligibility', params.toString()], enabled: !!windowId,
+    queryFn: () => api<Listing>(`${BASE}?${params}`, staff),
+    refetchInterval: (x) => (x.state.data?.counts.pending ? 3000 : false),
+  });
+  const checkAll = useMutation({
+    mutationFn: () => api<{ checking: number }>(`${BASE}/windows/${windowId}/check`, { ...staff, method: 'POST' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['staff', 'external-eligibility'] }),
+  });
+  const [open, setOpen] = useState<number | null>(null);
+  const c = list.data?.counts;
+  const chip = (label: string, value: string, n: number | undefined, color: 'default' | 'info' | 'success' | 'error' | 'warning') => (
+    <Chip clickable label={`${label} · ${(n ?? 0).toLocaleString()}`} color={state === value ? color : 'default'} variant={state === value ? 'filled' : 'outlined'}
+      onClick={() => setState(state === value ? '' : value)} />
+  );
+
+  return (
+    <Container maxWidth="lg" disableGutters>
+      <PageTitle title="Selected by other bodies"
+        subtitle="Applicants selected by TAMISEMI, the Ministry of Health or a sponsor. Before they go to NACTVET, CIMS reads their results from NECTA and their earlier awards from NACTVET and tests them against the programme's entry requirements: only eligible ones are sent to NACTVET. Correct the qualifications of those not eligible and check them again." />
+      <ErrorAlert error={windows.error ?? list.error ?? checkAll.error} />
+      <Card sx={{ mb: 2.5 }}>
+        <CardContent>
+          <Grid container spacing={1.5} alignItems="center">
+            <Grid size={{ xs: 12, md: 4 }}>
+              <TextField select fullWidth size="small" label="Admission window" value={windowId} onChange={(e) => setWindowId(e.target.value)}>
+                {(windows.data ?? []).filter((w) => w.state !== 'DRAFT').map((w) => <MenuItem key={w.id} value={String(w.id)}>{w.name}</MenuItem>)}
+              </TextField>
+            </Grid>
+            <Grid size={{ xs: 12, md: 5 }}>
+              <TextField fullWidth size="small" placeholder="Search by name, index number or reference" value={q} onChange={(e) => setQ(e.target.value)}
+                slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
+            </Grid>
+            <Grid size={{ xs: 12, md: 3 }} sx={{ display: 'flex', justifyContent: { md: 'flex-end' } }}>
+              {office && (
+                <Tooltip title="Check every applicant of the window not yet eligible: results from NECTA, awards from NACTVET, entry requirements">
+                  <span>
+                    <Button variant="contained" startIcon={<FactCheckIcon />} disabled={!windowId || checkAll.isPending || !(c && (c.notChecked + c.notEligible))}
+                      onClick={() => checkAll.mutate()}>Check eligibility</Button>
+                  </span>
+                </Tooltip>
+              )}
+            </Grid>
+          </Grid>
+          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 2 }}>
+            {chip('Not eligible', 'NOT_ELIGIBLE', c?.notEligible, 'error')}
+            {chip('Being checked', 'PENDING', c?.pending, 'info')}
+            {chip('Eligible', 'ELIGIBLE', c?.eligible, 'success')}
+            {chip('Not checked', 'NOT_CHECKED', c?.notChecked, 'warning')}
+          </Stack>
+          {!!c?.pending && <LinearProgress sx={{ mt: 2, borderRadius: 2 }} />}
+        </CardContent>
+      </Card>
+
+      <Card>
+        {list.isLoading ? <Loading /> : (
+          <TableContainer>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Applicant</TableCell><TableCell>Index number</TableCell><TableCell>Programme</TableCell><TableCell>Selected by</TableCell>
+                  <TableCell>Eligibility</TableCell><TableCell sx={{ minWidth: 260 }}>Reasons</TableCell><TableCell />
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {list.data?.rows.map((r) => (
+                  <TableRow key={r.applicationId} hover>
+                    <TableCell>
+                      <Typography variant="body2" fontWeight={600}>{r.applicantName}</Typography>
+                      <Typography variant="caption" color="text.secondary">{r.referenceNo}{r.status !== 'SELECTED' ? ' · sent to NACTVET' : ''}</Typography>
+                    </TableCell>
+                    <TableCell sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{r.indexNumber ?? '—'}</TableCell>
+                    <TableCell sx={{ maxWidth: 220 }}>{r.programme ?? '—'}</TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                      {(r.selectedBy ?? '').replace(/_/g, ' ')}
+                      {r.externalRef && <Typography variant="caption" color="text.secondary" display="block">{r.externalRef}</Typography>}
+                    </TableCell>
+                    <TableCell>{r.state ? <Chip size="small" color={STATE[r.state].color} label={STATE[r.state].label} /> : <Chip size="small" variant="outlined" label="Not checked" />}</TableCell>
+                    <TableCell><Typography variant="body2" color={r.state === 'NOT_ELIGIBLE' ? 'error.main' : 'text.secondary'}>{r.reasons ?? ''}</Typography></TableCell>
+                    <TableCell align="right"><Button size="small" onClick={() => setOpen(r.applicationId)}>{r.state === 'NOT_ELIGIBLE' && office ? 'Correct' : 'Open'}</Button></TableCell>
+                  </TableRow>
+                ))}
+                {!list.data?.rows.length && (
+                  <TableRow><TableCell colSpan={7} sx={{ py: 4 }}>
+                    <Typography color="text.secondary">
+                      {windowId ? 'No applicants selected by other bodies here. Bring them in with Data import › External selections, ticking Check eligibility.' : 'Choose an admission window.'}
+                    </Typography>
+                  </TableCell></TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
+      </Card>
+      <ApplicantDialog id={open} onClose={() => setOpen(null)} canEdit={office} />
+    </Container>
+  );
+}
+
+/** One applicant: why they are (not) eligible, their qualifications, and the corrections the office can make. */
+function ApplicantDialog({ id, onClose, canEdit }: { id: number | null; onClose: () => void; canEdit: boolean }) {
+  const qc = useQueryClient();
+  const d = useQuery({ queryKey: ['staff', 'external-eligibility', 'detail', id], enabled: id != null, queryFn: () => api<Detail>(`${BASE}/${id}`, staff) });
+  const done = (n: Detail) => { qc.setQueryData(['staff', 'external-eligibility', 'detail', id], n); qc.invalidateQueries({ queryKey: ['staff', 'external-eligibility'] }); };
+  const [necta, setNecta] = useState({ type: 'CSEE', indexNumber: '', year: '' });
+  const [nta, setNta] = useState({ registrationNumber: '', graduationYear: '' });
+  useEffect(() => { setNecta({ type: 'CSEE', indexNumber: '', year: '' }); setNta({ registrationNumber: '', graduationYear: '' }); }, [id]);
+  const fetchNecta = useMutation({
+    mutationFn: () => api<Detail>(`${BASE}/${id}/necta`, { ...staff, method: 'POST', body: { ...necta, year: Number(necta.year) } }), onSuccess: done,
+  });
+  const lookupNta = useMutation({
+    mutationFn: () => api<Detail>(`${BASE}/${id}/nta-award`, { ...staff, method: 'POST', body: { ...nta, graduationYear: Number(nta.graduationYear) } }), onSuccess: done,
+  });
+  const remove = useMutation({ mutationFn: (qid: number) => api<Detail>(`${BASE}/${id}/qualifications/${qid}`, { ...staff, method: 'DELETE' }), onSuccess: done });
+  const recheck = useMutation({ mutationFn: () => api<Detail>(`${BASE}/${id}/check`, { ...staff, method: 'POST' }), onSuccess: done });
+  const accept = useMutation({
+    mutationFn: async (qid: number) => {
+      await api(`/api/admission/qualifications/${qid}/check`, { ...staff, method: 'POST', body: { verified: true, note: 'Checked against the certificate' } });
+      return api<Detail>(`${BASE}/${id}/check`, { ...staff, method: 'POST' });
+    },
+    onSuccess: done,
+  });
+  const busy = fetchNecta.isPending || lookupNta.isPending || remove.isPending || recheck.isPending || accept.isPending;
+  const x = d.data;
+  const edit = canEdit && !!x?.editable;
+  return (
+    <Dialog open={id != null} onClose={onClose} maxWidth="md" fullWidth>
+      <DialogTitle>{x?.row.applicantName ?? 'Applicant'}</DialogTitle>
+      <DialogContent>
+        <ErrorAlert error={d.error ?? fetchNecta.error ?? lookupNta.error ?? remove.error ?? recheck.error ?? accept.error} />
+        {busy && <LinearProgress sx={{ mb: 2 }} />}
+        {x && (
+          <Stack spacing={2}>
+            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
+              {x.row.state && <Chip size="small" color={STATE[x.row.state].color} label={STATE[x.row.state].label} />}
+              <Typography variant="body2" color="text.secondary">
+                {x.row.programme} · {x.row.referenceNo}{x.row.indexNumber ? ` · ${x.row.indexNumber}` : ''}{x.phone ? ` · ${x.phone}` : ''}
+              </Typography>
+            </Stack>
+            {x.row.reasons && <Alert severity={x.row.state === 'NOT_ELIGIBLE' ? 'error' : 'info'}>{x.row.reasons}</Alert>}
+            {!x.editable && <Alert severity="info">This applicant has gone on to NACTVET verification: the qualifications are no longer changed here.</Alert>}
+            {x.eligibility && !x.eligibility.eligible && x.eligibility.pathways.length > 0 && (
+              <Box>
+                <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Entry requirements of the programme</Typography>
+                {x.eligibility.pathways.map((p) => (
+                  <Box key={p.label} sx={{ mb: 1 }}>
+                    <Typography variant="body2" fontWeight={600}>{p.label}</Typography>
+                    {p.conditions.map((cnd, i) => (
+                      <Stack key={i} direction="row" spacing={1} alignItems="center">
+                        {cnd.satisfied ? <CheckCircleIcon fontSize="small" color="success" /> : <CancelIcon fontSize="small" color="error" />}
+                        <Typography variant="body2">{cnd.requirement}{cnd.found ? ` — found: ${cnd.found}` : ''}</Typography>
+                      </Stack>
+                    ))}
+                  </Box>
+                ))}
+              </Box>
+            )}
+            <Divider />
+            <Typography variant="subtitle2">Qualifications</Typography>
+            {x.qualifications.length === 0 && <Typography variant="body2" color="text.secondary">None yet.</Typography>}
+            {x.qualifications.map((qq) => (
+              <Stack key={qq.id} direction="row" spacing={1} alignItems="flex-start" justifyContent="space-between">
+                <Box>
+                  <Typography variant="body2" fontWeight={600}>
+                    {TYPE[qq.type]}{qq.awardLevel ? ` Level ${qq.awardLevel}` : ''} · {qq.indexNumber}{qq.examYear ? ` (${qq.examYear})` : ''}
+                    {qq.division ? ` · Division ${qq.division}` : ''}{qq.gpa ? ` · GPA ${qq.gpa}` : ''}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {qq.verified ? `From ${qq.source === 'MANUAL' ? 'the certificate' : qq.source}` : qq.checkStatus === 'REJECTED' ? `Not accepted: ${qq.checkNote ?? ''}` : 'Typed in, not yet verified'}
+                    {qq.awardName ? ` · ${qq.awardName}` : ''}{qq.subjects.length ? ` · ${qq.subjects.map((s) => `${s.name} ${s.grade}`).join(', ')}` : ''}
+                  </Typography>
+                </Box>
+                {edit && (
+                  <Stack direction="row" spacing={0.5}>
+                    {!qq.verified && qq.source === 'MANUAL' && qq.checkStatus === 'PENDING' && (
+                      <Tooltip title="Accept it after seeing the certificate">
+                        <span><Button size="small" disabled={busy} onClick={() => accept.mutate(qq.id)}>Accept</Button></span>
+                      </Tooltip>
+                    )}
+                    <Tooltip title="Take this qualification off"><span><IconButton size="small" disabled={busy} onClick={() => remove.mutate(qq.id)}><DeleteIcon fontSize="small" /></IconButton></span></Tooltip>
+                  </Stack>
+                )}
+              </Stack>
+            ))}
+            {edit && (
+              <>
+                <Divider />
+                <Typography variant="subtitle2">Results from NECTA</Typography>
+                <Typography variant="caption" color="text.secondary">Under the right index number and year. Form Four replaces the Form Four results CIMS has.</Typography>
+                <Grid container spacing={1.5}>
+                  <Grid size={{ xs: 12, sm: 3 }}>
+                    <TextField select fullWidth size="small" label="Examination" value={necta.type} onChange={(e) => setNecta({ ...necta, type: e.target.value })}>
+                      <MenuItem value="CSEE">Form Four</MenuItem><MenuItem value="ACSEE">Form Six</MenuItem>
+                    </TextField>
+                  </Grid>
+                  <Grid size={{ xs: 7, sm: 4 }}><TextField fullWidth size="small" label="Index number" placeholder="S0101/0023" value={necta.indexNumber} onChange={(e) => setNecta({ ...necta, indexNumber: e.target.value })} /></Grid>
+                  <Grid size={{ xs: 5, sm: 2 }}><TextField fullWidth size="small" label="Year" value={necta.year} onChange={(e) => setNecta({ ...necta, year: e.target.value.replace(/\D/g, '').slice(0, 4) })} /></Grid>
+                  <Grid size={{ xs: 12, sm: 3 }}><Button fullWidth variant="outlined" disabled={busy || !necta.indexNumber || necta.year.length !== 4} onClick={() => fetchNecta.mutate()}>Read from NECTA</Button></Grid>
+                </Grid>
+                <Typography variant="subtitle2">NTA award from NACTVET</Typography>
+                <Grid container spacing={1.5}>
+                  <Grid size={{ xs: 7, sm: 5 }}><TextField fullWidth size="small" label="NACTVET registration number" placeholder="NS0387/0024/2021" value={nta.registrationNumber} onChange={(e) => setNta({ ...nta, registrationNumber: e.target.value })} /></Grid>
+                  <Grid size={{ xs: 5, sm: 3 }}><TextField fullWidth size="small" label="Year of the award" value={nta.graduationYear} onChange={(e) => setNta({ ...nta, graduationYear: e.target.value.replace(/\D/g, '').slice(0, 4) })} /></Grid>
+                  <Grid size={{ xs: 12, sm: 4 }}><Button fullWidth variant="outlined" disabled={busy || !nta.registrationNumber || nta.graduationYear.length !== 4} onClick={() => lookupNta.mutate()}>Look up at NACTVET</Button></Grid>
+                </Grid>
+              </>
+            )}
+            {x.row.checkedAt && (
+              <Typography variant="caption" color="text.secondary">Last checked {formatDateTime(x.row.checkedAt)}{x.row.checkedBy ? ` by ${x.row.checkedBy}` : ''}.</Typography>
+            )}
+          </Stack>
+        )}
+      </DialogContent>
+      <DialogActions>
+        {edit && <Button startIcon={<FactCheckIcon />} disabled={busy} onClick={() => recheck.mutate()}>Check again</Button>}
+        <Button onClick={onClose}>Close</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}

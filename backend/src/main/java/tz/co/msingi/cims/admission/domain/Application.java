@@ -73,6 +73,16 @@ public class Application extends BaseEntity {
     private String nactvetVerificationNo;
     private OffsetDateTime verifiedAt;
 
+    /**
+     * b107: for applicants selected by another body whose import asked for it, the eligibility check before NACTVET verification:
+     * PENDING (being checked), ELIGIBLE or NOT_ELIGIBLE (with the reasons). Null when not checked this way; such an application
+     * goes to NACTVET only when ELIGIBLE.
+     */
+    private String eligibilityCheck;
+    private String eligibilityReasons;
+    private OffsetDateTime eligibilityCheckedAt;
+    private String eligibilityCheckedBy;
+
     @Column(nullable = false)
     private boolean multipleAdmission;
 

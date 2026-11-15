@@ -465,6 +465,11 @@ public class VerificationService {
             out.add("Programme " + a.getSelectedWindowProgramme().getProgramme().getCode() + " has no NACTVET programme ID");
         }
         if (blank(tenant.getNactvetRegNo())) out.add("Institution NACTVET registration number not set");
+        // b107: selected by another body with the eligibility check: only eligible ones go to NACTVET
+        if ("PENDING".equals(a.getEligibilityCheck())) out.add("Eligibility being checked (NECTA, NACTVET, entry requirements)");
+        else if ("NOT_ELIGIBLE".equals(a.getEligibilityCheck())) {
+            out.add("Not eligible: " + (blank(a.getEligibilityReasons()) ? "see Selected by other bodies" : a.getEligibilityReasons()));
+        }
         return out;
     }
 

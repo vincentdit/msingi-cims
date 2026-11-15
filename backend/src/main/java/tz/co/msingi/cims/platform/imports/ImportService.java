@@ -54,6 +54,7 @@ public class ImportService {
     private final ImportApplier applier;
     private final tz.co.msingi.cims.integration.settings.IntegrationSettingsService integrations;
     private final SelectionTemplate selectionTemplate;
+    private final tz.co.msingi.cims.admission.service.ExternalEligibilityService eligibility;
 
     /** The Excel sheet for applicants selected by another body, for an admission window and optionally one of its programmes (b106). */
     @Transactional(readOnly = true)
@@ -74,7 +75,7 @@ public class ImportService {
     public record BatchView(Long id, String batchNo, String kind, String fileName, String status, int totalRows, int errorRows,
                             List<Problem> errors, List<String> notes, Long windowId, String externalBody, String uploadedByName,
                             OffsetDateTime uploadedAt, String decidedByName, OffsetDateTime decidedAt, String signOffNote,
-                            Map<String, Object> summary, List<Map<String, String>> preview) {
+                            Map<String, Object> summary, List<Map<String, String>> preview, boolean checkEligibility) {
     }
 
     /** What a check of the file produced. */
@@ -98,6 +99,12 @@ public class ImportService {
 
     @Transactional
     public BatchView upload(Kind kind, String fileName, byte[] data, Long windowId, String externalBody) {
+        return upload(kind, fileName, data, windowId, externalBody, false);
+    }
+
+    /** As above; {@code checkEligibility}: selected applicants have their eligibility checked at sign-off, before NACTVET (b107). */
+    @Transactional
+    public BatchView upload(Kind kind, String fileName, byte[] data, Long windowId, String externalBody, boolean checkEligibility) {
         requireRole(kind);
         if (kind == Kind.SELECTIONS) {
             if (windowId == null) throw new BusinessRuleException("WINDOW_REQUIRED", "Choose the admission window the selected students join.");
@@ -117,6 +124,7 @@ public class ImportService {
                 values (cims_current_tenant(), ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb, ?, ?, ?, ?) returning id""", Long.class,
                 no, kind.name(), clean(fileName), raw.size(), errorRows, json(raw), json(c.errors()), json(c.notes()), windowId,
                 kind == Kind.SELECTIONS ? externalBody : null, CurrentUser.id().orElse(null), CurrentUser.name());
+        if (kind == Kind.SELECTIONS && checkEligibility) jdbc.update("update import_batches set check_eligibility = true where id = ?", id);
         audit.record("IMPORT_CHECKED", "ImportBatch", id, Map.of("kind", kind.name(), "rows", raw.size(), "errorRows", errorRows));
         return get(id);
     }
@@ -153,6 +161,11 @@ public class ImportService {
             throw new BusinessRuleException("IMPORT_HAS_ERRORS", "The file has rows that are not valid now. Correct the file and upload it again.");
         }
         Map<String, Object> summary = applier.apply(kind, id, again.rows(), windowId, (String) b.get("external_body"));
+        if (kind == Kind.SELECTIONS && Boolean.TRUE.equals(b.get("check_eligibility"))) {
+            eligibility.startForImport(id);
+            summary = new java.util.LinkedHashMap<>(summary);
+            summary.put("eligibilityCheck", "started");
+        }
         jdbc.update("""
                 update import_batches set status = 'APPLIED', decided_by_name = ?, decided_at = now(), sign_off_note = ?, summary = ?::jsonb where id = ?""",
                 CurrentUser.name(), note == null || note.isBlank() ? null : note.trim(), json(summary), id);
@@ -195,7 +208,7 @@ public class ImportService {
     }
 
     private Map<String, Object> row(Long id) {
-        List<Map<String, Object>> r = jdbc.queryForList("select kind, status, uploaded_by_id, rows::text as rows, window_id, external_body from import_batches where id = ?", id);
+        List<Map<String, Object>> r = jdbc.queryForList("select kind, status, uploaded_by_id, rows::text as rows, window_id, external_body, check_eligibility from import_batches where id = ?", id);
         if (r.isEmpty()) throw new NotFoundException("Import", id);
         return r.get(0);
     }
@@ -203,7 +216,7 @@ public class ImportService {
     private BatchView view(Long id) {
         List<BatchView> r = jdbc.query("""
                 select id, batch_no, kind, file_name, status, total_rows, error_rows, errors::text, notes::text, window_id, external_body,
-                       uploaded_by_name, uploaded_at, decided_by_name, decided_at, sign_off_note, summary::text, rows::text
+                       uploaded_by_name, uploaded_at, decided_by_name, decided_at, sign_off_note, summary::text, rows::text, check_eligibility
                 from import_batches where id = ?""", (rs, i) -> {
             List<Map<String, String>> rows = read(rs.getString(18));
             return new BatchView(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getInt(6), rs.getInt(7),
@@ -211,7 +224,7 @@ public class ImportService {
                     (Long) rs.getObject(10), rs.getString(11), rs.getString(12), rs.getObject(13, OffsetDateTime.class), rs.getString(14),
                     rs.getObject(15, OffsetDateTime.class), rs.getString(16),
                     rs.getString(17) == null ? null : parse(rs.getString(17), new TypeReference<Map<String, Object>>() {}),
-                    rows.subList(0, Math.min(rows.size(), 20)));
+                    rows.subList(0, Math.min(rows.size(), 20)), rs.getBoolean(19));
         }, id);
         if (r.isEmpty()) throw new NotFoundException("Import", id);
         return r.get(0);

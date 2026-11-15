@@ -15,6 +15,7 @@ import StaffIntegrationsPage from '../pages/staff/IntegrationsPage';
 import AlumniPage from '../pages/staff/AlumniPage';
 import NactvetReturnsPage from '../pages/staff/NactvetReturnsPage';
 import NactvetVerifiedPage from '../pages/staff/NactvetVerifiedPage';
+import ExternalSelectionsPage from '../pages/staff/ExternalSelectionsPage';
 import VerificationsPage from '../pages/staff/VerificationsPage';
 import ResultTrendsPage from '../pages/staff/ResultTrendsPage';
 import ChangePasswordPage from '../pages/staff/ChangePasswordPage';
@@ -134,6 +135,7 @@ export default function StaffApp() {
         <Route path="alumni" element={<AlumniPage />} />
         <Route path="nactvet-returns" element={<NactvetReturnsPage />} />
         <Route path="nactvet-verified" element={<NactvetVerifiedPage />} />
+        <Route path="external-selections" element={<ExternalSelectionsPage />} />
         <Route path="verifications" element={<VerificationsPage />} />
         <Route path="my-teaching/materials/:offeringId" element={<MaterialsPage />} />
         <Route path="library" element={<LibraryPage />} />

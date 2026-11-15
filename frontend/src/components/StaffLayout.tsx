@@ -52,6 +52,7 @@ import AlumniIcon from '@mui/icons-material/Diversity3';
 import ReturnsIcon from '@mui/icons-material/Outbox';
 import VerifiedIcon from '@mui/icons-material/VerifiedUser';
 import NactvetVerifiedIcon from '@mui/icons-material/PlaylistAddCheck';
+import ExternalSelectionsIcon from '@mui/icons-material/GroupAdd';
 import ImportIcon from '@mui/icons-material/DriveFolderUpload';
 import TimetableIcon from '@mui/icons-material/ViewWeek';
 import ExamTimetableIcon from '@mui/icons-material/EventNote';
@@ -126,6 +127,7 @@ const GROUPS: { title?: string; items: Item[] }[] = [
   { title: 'Admissions', items: [
     { page: 'windows', to: '/staff/windows', label: 'Admission windows', icon: <EventIcon /> },
     { page: 'applications', to: '/staff/applications', label: 'Applicants', icon: <AssignmentIcon /> },
+    { page: 'externalSelections', to: '/staff/external-selections', label: 'Selected by other bodies', icon: <ExternalSelectionsIcon /> },
     { page: 'nactvetVerified', to: '/staff/nactvet-verified', label: 'NACTVET verification', icon: <NactvetVerifiedIcon /> },
     { page: 'programmes', to: '/staff/programmes', label: 'Programmes', icon: <SchoolIcon /> },
   ] },

@@ -100,7 +100,7 @@ class PlatformConsoleIT {
         String path = "/api/platform/institutions/" + id + "/pages";
 
         JsonNode pages = body(call(get(path), platform, null, null).andExpect(status().isOk()));
-        assertThat(pages.get("pages").size()).isEqualTo(60);
+        assertThat(pages.get("pages").size()).isEqualTo(61);
         assertThat(pages.get("reasons").size()).isEqualTo(6);
         call(get(path), admin, code, null).andExpect(status().is4xxClientError());
         call(get("/api/hostel/hostels"), warden, code, null).andExpect(status().isOk());
@@ -141,7 +141,7 @@ class PlatformConsoleIT {
 
         JsonNode plans = body(call(get("/api/platform/menu-plans"), platform, null, null).andExpect(status().isOk()));
         assertThat(plans.get("plans").findValuesAsString("code")).contains("BASIC", "STANDARD", "FULL");
-        assertThat(plans.get("pages").size()).isEqualTo(60);
+        assertThat(plans.get("pages").size()).isEqualTo(61);
         long basic = 0, full = 0;
         for (JsonNode p : plans.get("plans")) {
             if (p.get("code").asString().equals("BASIC")) basic = p.get("id").asLong();

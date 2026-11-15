@@ -268,4 +268,57 @@ class ImportIT {
         s.call(get("/api/imports/templates/SELECTIONS/xlsx?windowId=" + inst.windowId() + "&programmeId=999999"), officer, null)
                 .andExpect(jsonPath("$.code").value("PROGRAMME_NOT_IN_WINDOW"));
     }
+
+    /** b107: with the check, NECTA and NACTVET are read at sign-off and only eligible applicants go to NACTVET; the rest are corrected and checked again. */
+    @Test
+    void selectedApplicantsAreCheckedForEligibilityBeforeNactvetAndCorrectedWhenNot() throws Exception {
+        String file = """
+                index_number,exam_year,first_name,surname,sex,date_of_birth,phone,programme,nta_award_level,nta_registration_no,nta_award_year
+                S0101/0001,2025,Asha,Mwinyi,F,2008-05-20,0713111001,BTCIT,,,
+                S0101/0002,2025,Juma,Ali,M,2008-01-02,0713111002,BTCIT,4,NS4387/0000/2023,2023
+                """;
+        JsonNode b = s.body(upload(officer, "SELECTIONS", "moh.csv", file.getBytes(StandardCharsets.UTF_8),
+                "windowId=" + inst.windowId() + "&externalBody=MINISTRY_OF_HEALTH&checkEligibility=true").andExpect(status().isCreated()));
+        assertThat(b.get("errorRows").asInt()).as(b.get("errors").toString()).isZero();
+        assertThat(b.get("checkEligibility").asBoolean()).isTrue();
+        s.call(post("/api/imports/batches/" + b.get("id").asLong() + "/apply"), admin, null).andExpect(jsonPath("$.summary.eligibilityCheck").value("started"));
+
+        JsonNode list = null;
+        for (int i = 0; i < 100; i++) {
+            list = s.body(s.call(get("/api/admission/external-eligibility?windowId=" + inst.windowId()), officer, null).andExpect(status().isOk()));
+            if (list.at("/counts/pending").asLong() == 0) break;
+            Thread.sleep(100);
+        }
+        assertThat(list.at("/counts/eligible").asLong()).as(list.toString()).isEqualTo(1);
+        assertThat(list.at("/counts/notEligible").asLong()).isEqualTo(1);
+        JsonNode juma = list.get("rows").get(0);
+        assertThat(juma.get("state").asString()).isEqualTo("NOT_ELIGIBLE");
+        assertThat(juma.get("reasons").asString()).contains("NACTVET has no NTA award NS4387/0000/2023");
+        long jumaApp = juma.get("applicationId").asLong();
+
+        // only the eligible one goes to NACTVET; the other shows why
+        JsonNode overview = s.body(s.call(get("/api/admission/windows/" + inst.windowId() + "/verification"), officer, null).andExpect(status().isOk()));
+        assertThat(overview.get("ready").toString()).contains("Not eligible");
+        JsonNode sub = s.body(s.call(post("/api/admission/windows/" + inst.windowId() + "/nactvet-submissions"), officer,
+                "{\"channel\":\"API\",\"paymentReference\":\"991100223344\"}").andExpect(status().isOk()));
+        assertThat(sub.get("total").asInt()).isEqualTo(1);
+
+        // the office corrects Juma's qualifications: the right Form Four results from NECTA, the wrong award taken off
+        JsonNode detail = s.body(s.call(get("/api/admission/external-eligibility/" + jumaApp), officer, null));
+        assertThat(detail.get("editable").asBoolean()).isTrue();
+        s.call(post("/api/admission/external-eligibility/" + jumaApp + "/necta"), officer, "{\"type\":\"CSEE\",\"indexNumber\":\"S0101/0000\",\"year\":2024}")
+                .andExpect(jsonPath("$.code").value("NECTA_NOT_FOUND"));
+        JsonNode fixed = s.body(s.call(post("/api/admission/external-eligibility/" + jumaApp + "/necta"), officer,
+                "{\"type\":\"CSEE\",\"indexNumber\":\"S0101/0001\",\"year\":2024}").andExpect(status().isOk()));
+        long award = 0;
+        for (JsonNode q : fixed.get("qualifications")) if (q.get("type").asString().equals("NTA")) award = q.get("id").asLong();
+        JsonNode after = s.body(s.call(delete("/api/admission/external-eligibility/" + jumaApp + "/qualifications/" + award), officer, null).andExpect(status().isOk()));
+        assertThat(after.at("/row/state").asString()).as(after.toString()).isEqualTo("ELIGIBLE");
+        assertThat(after.at("/row/indexNumber").asString()).isEqualTo("S0101/0001/2024");
+        s.call(post("/api/admission/external-eligibility/" + jumaApp + "/check"), lecturer, null).andExpect(status().isForbidden());
+        // the sent one cannot be changed here
+        long ashaApp = list.get("rows").get(1).get("applicationId").asLong();
+        s.call(post("/api/admission/external-eligibility/" + ashaApp + "/check"), officer, null).andExpect(jsonPath("$.code").value("ALREADY_SENT"));
+    }
+
 }

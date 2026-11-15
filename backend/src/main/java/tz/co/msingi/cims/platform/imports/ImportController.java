@@ -32,8 +32,9 @@ public class ImportController {
     @PostMapping(value = "/{kind}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public ImportService.BatchView upload(@PathVariable ImportService.Kind kind, @RequestPart("file") MultipartFile file,
-                                          @RequestParam(required = false) Long windowId, @RequestParam(required = false) String externalBody) throws IOException {
-        return service.upload(kind, file.getOriginalFilename(), file.getBytes(), windowId, externalBody);
+                                          @RequestParam(required = false) Long windowId, @RequestParam(required = false) String externalBody,
+                                          @RequestParam(defaultValue = "false") boolean checkEligibility) throws IOException {
+        return service.upload(kind, file.getOriginalFilename(), file.getBytes(), windowId, externalBody, checkEligibility);
     }
 
     @GetMapping

@@ -26,6 +26,7 @@ cims:
     expiry-cron: "-"            # tests call the expiry job directly
   admission:
     fee-reminder-cron: "-"      # tests call the reminders directly
+    external-eligibility-cron: "-"   # tests check eligibility through the job itself
   sms:
     mode: simulated
     async: false                # send in the request thread after commit, so tests see the result
