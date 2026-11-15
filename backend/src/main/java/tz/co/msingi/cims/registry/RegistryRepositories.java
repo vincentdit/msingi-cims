@@ -72,6 +72,27 @@ public final class RegistryRepositories {
                        or lower(s.registrationNo) like lower(concat('%', cast(:q as string), '%'))
                        or s.phone like concat('%', cast(:q as string), '%'))""")
         Page<Student> searchIn(Collection<Long> programmeIds, Student.Status status, Long yearId, Long intakeId, String q, Pageable pageable);
+
+        /** As {@link #searchIn} at the given campuses (b109); {@code withMain}: students with no campus are at the main campus. */
+        @EntityGraph(attributePaths = {"programme", "entryAcademicYear", "intake"})
+        @Query("""
+                select s from Student s
+                where s.programme.id in :programmeIds
+                  and (s.campusId in :campusIds or (:withMain = true and s.campusId is null))
+                  and (:status is null or s.status = :status)
+                  and (:yearId is null or s.entryAcademicYear.id = :yearId)
+                  and (:intakeId is null or s.intake.id = :intakeId)
+                  and (:q is null or lower(s.firstName) like lower(concat('%', cast(:q as string), '%'))
+                       or lower(s.surname) like lower(concat('%', cast(:q as string), '%'))
+                       or lower(s.registrationNo) like lower(concat('%', cast(:q as string), '%'))
+                       or s.phone like concat('%', cast(:q as string), '%'))""")
+        Page<Student> searchInCampus(Collection<Long> programmeIds, Collection<Long> campusIds, boolean withMain, Student.Status status, Long yearId,
+                                     Long intakeId, String q, Pageable pageable);
+
+        @Query("""
+                select s.status, count(s) from Student s where s.programme.id in :programmeIds
+                  and (s.campusId in :campusIds or (:withMain = true and s.campusId is null)) group by s.status""")
+        List<Object[]> countByStatusInCampus(Collection<Long> programmeIds, Collection<Long> campusIds, boolean withMain);
     }
 
     public interface FirstRegistrationRepository extends JpaRepository<FirstRegistration, Long> {

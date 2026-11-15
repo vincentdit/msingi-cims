@@ -186,7 +186,7 @@ public class StatusChangeService {
     public List<StatusChangeView> list(boolean openOnly) {
         DataScope.Scope sc = scope.current();
         List<StatusChange> rows = openOnly ? changes.findByStateInOrderByRequestedAtAsc(StatusChange.OPEN) : changes.findTop200ByOrderByRequestedAtDesc();
-        return rows.stream().filter(c -> sc.programme(c.getStudent().getProgramme())).map(this::view).toList();
+        return rows.stream().filter(c -> sc.student(c.getStudent().getProgramme(), c.getStudent().getCampusId())).map(this::view).toList();
     }
 
     /** Open requests waiting for the signed-in person (for the Approvals inbox). */
@@ -266,13 +266,13 @@ public class StatusChangeService {
 
     private Student student(Long id) {
         Student s = students.findById(id).orElseThrow(() -> new NotFoundException("Student", id));
-        scope.requireProgramme(s.getProgramme().getId());
+        scope.requireStudent(s.getProgramme().getId(), s.getCampusId());
         return s;
     }
 
     private StatusChange change(Long id) {
         StatusChange c = changes.findById(id).orElseThrow(() -> new NotFoundException("Status change", id));
-        scope.requireProgramme(c.getStudent().getProgramme().getId());
+        scope.requireStudent(c.getStudent().getProgramme().getId(), c.getStudent().getCampusId());
         return c;
     }
 

@@ -242,6 +242,14 @@ public class HostelController {
         return allocation.view(id);
     }
 
+    /** Two students swap beds (b109); each one's fee difference for the rest of the period is charged, waived or refunded. */
+    @PostMapping("/api/hostel/allocations/{id}/swap")
+    @PreAuthorize(WARDENS)
+    public AllocationView swap(@PathVariable Long id, @Valid @RequestBody HostelDtos.SwapRequest req) {
+        bedChanges.swap(id, req.otherAllocationId(), req.reason());
+        return allocation.view(id);
+    }
+
     @GetMapping("/api/hostel/allocations/{id}/changes")
     @PreAuthorize(WARDENS)
     public List<HostelDtos.BedChangeView> changes(@PathVariable Long id) {

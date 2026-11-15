@@ -137,9 +137,9 @@ class HostelIT {
         s.call(post("/api/hostel/allocations"), warden, "{\"applicationId\":" + bApp + ",\"bedId\":" + bedA2 + "}").andExpect(jsonPath("$.code").value("ALREADY_DECIDED"));
         // BRU-18 in the database itself: a second active allocation of the same bed is refused
         assertThatThrownBy(() -> TenantContext.runAs(inst.info(), () -> tx.executeWithoutResult(t -> jdbc.update("""
-                insert into hostel_allocations (tenant_id, application_id, window_id, student_id, bed_id, status, fee, pay_by, method, allocated_by_name)
-                select tenant_id, application_id, window_id, student_id, bed_id, 'ALLOCATED', fee, pay_by, 'MANUAL', 'test'
-                from hostel_allocations where bed_id = ? and status = 'ALLOCATED'""", bedA2)))).hasMessageContaining("uq_hostel_allocations_bed");
+                update hostel_allocations set bed_id = ?
+                where id = (select id from hostel_allocations where status in ('ALLOCATED', 'CHECKED_IN') and bed_id <> ? order by id limit 1)""",
+                bedA2, bedA2)))).hasMessageContaining("uq_hostel_allocations_bed");
 
         // check-in only once paid; check-out with damages invoiced
         long aId = aAlloc.get("id").asLong();
@@ -322,6 +322,56 @@ class HostelIT {
         assertThat(cView.get("id").asLong()).isEqualTo(cAlloc);
         assertThat(cView.get("status").asString()).isEqualTo("RELEASED");
         assertThat(cView.get("invoiceStatus").asString()).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void twoStudentsSwapBedsAndEachPaysOrIsCreditedTheDifference() throws Exception {
+        Students st = students();
+        long std = s.body(s.call(post("/api/hostel/fee-categories"), warden, "{\"code\":\"STD\",\"name\":\"Standard\",\"amount\":300000}")).get("id").asLong();
+        long prm = s.body(s.call(post("/api/hostel/fee-categories"), warden, "{\"code\":\"PRM\",\"name\":\"Premium\",\"amount\":420000}")).get("id").asLong();
+        long kili = hostel("KILI", "Kilimanjaro", "FEMALE");
+        long bedA1 = s.body(s.call(post("/api/hostel/rooms"), warden, room(kili, "A", "1", "SINGLE", null, std, false, "AVAILABLE", 1))).at("/beds/0/id").asLong();
+        long bedA2 = s.body(s.call(post("/api/hostel/rooms"), warden, room(kili, "A", "2", "SINGLE", null, prm, false, "AVAILABLE", 1))).at("/beds/0/id").asLong();
+        long win = s.body(s.call(post("/api/hostel/windows"), warden, "{\"academicYearId\":" + yearId + ",\"name\":\"Hostels 2027/2028\",\"opensOn\":\""
+                + TODAY.minusDays(1) + "\",\"closesOn\":\"" + TODAY.plusDays(10) + "\",\"occupancyStarts\":\"" + TODAY.minusDays(10)
+                + "\",\"occupancyEnds\":\"" + TODAY.plusDays(89) + "\",\"paymentDays\":7}")).get("id").asLong();
+        for (String tk : List.of(st.aToken, st.bToken, st.cToken)) s.call(post("/api/student/hostel/applications"), tk, apply(win, kili, false)).andExpect(status().isOk());
+        Map<String, JsonNode> apps = byRegNo(s.body(s.call(get("/api/hostel/windows/" + win + "/applications"), warden, null)));
+        long aAlloc = s.body(s.call(post("/api/hostel/allocations"), warden, "{\"applicationId\":" + apps.get(st.a).get("id").asLong() + ",\"bedId\":" + bedA1 + "}"))
+                .get("id").asLong();
+        long bAlloc = s.body(s.call(post("/api/hostel/allocations"), warden, "{\"applicationId\":" + apps.get(st.b).get("id").asLong() + ",\"bedId\":" + bedA2 + "}"))
+                .get("id").asLong();
+        s.call(post("/api/student/invoices/" + allocation(win, st.b).get("invoiceId").asLong() + "/simulate-payment"), st.bToken, "{}").andExpect(status().isOk());
+
+        String body = "{\"otherAllocationId\":" + bAlloc + ",\"reason\":\"Both asked to swap rooms\"}";
+        s.call(post("/api/hostel/allocations/" + aAlloc + "/swap"), lecturer, body).andExpect(status().isForbidden());
+        s.call(post("/api/hostel/allocations/" + aAlloc + "/swap"), warden, "{\"otherAllocationId\":" + aAlloc + ",\"reason\":\"Swap with myself\"}")
+                .andExpect(jsonPath("$.code").value("SAME_ALLOCATION"));
+        JsonNode a = s.body(s.call(post("/api/hostel/allocations/" + aAlloc + "/swap"), warden, body).andExpect(status().isOk()));
+        assertThat(a.get("bedId").asLong()).isEqualTo(bedA2);
+        JsonNode b = allocation(win, st.b);
+        assertThat(b.get("bedId").asLong()).isEqualTo(bedA1);
+        // a goes to the premium room: 90% of the 120,000 difference billed; b, who paid the premium fee, gets 108,000 back once approved
+        assertThat(a.get("fee").decimalValue()).isEqualByComparingTo("408000");
+        assertThat(b.get("fee").decimalValue()).isEqualByComparingTo("312000");
+        JsonNode ac = s.body(s.call(get("/api/hostel/allocations/" + aAlloc + "/changes"), warden, null)).get(0);
+        assertThat(ac.get("difference").decimalValue()).isEqualByComparingTo("108000");
+        assertThat(ac.get("invoiceNo").asString()).isNotBlank();
+        assertThat(ac.get("reason").asString()).isEqualTo("Swapped with " + st.b + ": Both asked to swap rooms");
+        JsonNode bc = s.body(s.call(get("/api/hostel/allocations/" + bAlloc + "/changes"), warden, null)).get(0);
+        assertThat(bc.get("difference").decimalValue()).isEqualByComparingTo("-108000");
+        assertThat(bc.get("adjustmentKind").asString()).isEqualTo("REFUND");
+        // the rule of one current allocation per bed still holds outside a swap
+        assertThat(org.assertj.core.api.Assertions.catchThrowable(() -> TenantContext.callAs(inst.info(), () -> tx.execute(x -> jdbc.update(
+                "update hostel_allocations set bed_id = ? where id = ?", bedA1, aAlloc))))).hasMessageContaining("uq_hostel_allocations_bed");
+
+        // a student without a current bed cannot swap
+        long cAlloc = s.body(s.call(post("/api/hostel/allocations"), warden, "{\"applicationId\":" + apps.get(st.c).get("id").asLong() + ",\"bedId\":"
+                + s.body(s.call(post("/api/hostel/rooms"), warden, room(kili, "A", "3", "SINGLE", null, std, false, "AVAILABLE", 1))).at("/beds/0/id").asLong() + "}"))
+                .get("id").asLong();
+        s.call(post("/api/hostel/allocations/" + cAlloc + "/cancel"), warden, "{\"reason\":\"Moving to family in town\"}").andExpect(status().isOk());
+        s.call(post("/api/hostel/allocations/" + aAlloc + "/swap"), warden, "{\"otherAllocationId\":" + cAlloc + ",\"reason\":\"Wants the other room\"}")
+                .andExpect(jsonPath("$.code").value("NOT_ACTIVE"));
     }
 
     private JsonNode allocation(long window, String regNo) throws Exception {

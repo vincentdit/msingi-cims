@@ -120,6 +120,7 @@ function UserDialog({ user, roles, readOnly, onClose, onIssued }: {
   const depts = useQuery({ queryKey: ['staff', 'departments'], queryFn: () => api<Department[]>('/api/academic/departments', staff) });
   const progs = useQuery({ queryKey: ['staff', 'programmes'], queryFn: () => api<Programme[]>('/api/academic/programmes', staff) });
   const sponsors = useQuery({ queryKey: ['staff', 'sponsors'], queryFn: () => api<{ id: number; name: string }[]>('/api/finance/sponsors', staff) });
+  const campuses = useQuery({ queryKey: ['staff', 'campuses'], queryFn: () => api<{ id: number; name: string; active: boolean }[]>('/api/academic/campuses', staff) });
   // titles already in use: on other accounts, and on the positions of the organisation structure
   const people = useQuery({ queryKey: ['staff', 'users'], queryFn: () => api<StaffUser[]>('/api/admin/users', staff) });
   const org = useQuery({ queryKey: ['staff', 'organisation'], queryFn: () => api<OrgStructure>('/api/organisation', staff) });
@@ -197,12 +198,14 @@ function UserDialog({ user, roles, readOnly, onClose, onIssued }: {
                       value={g.scope === 'INSTITUTION' ? 'INSTITUTION' : String(g.scopeId ?? '')}
                       onChange={(e) => {
                         const v = e.target.value;
-                        const scope: RoleScope = v === 'INSTITUTION' ? 'INSTITUTION' : r.scopes.includes('DEPARTMENT') ? 'DEPARTMENT' : 'PROGRAMME';
+                        const scope: RoleScope = v === 'INSTITUTION' ? 'INSTITUTION' : r.scopes.includes('DEPARTMENT') ? 'DEPARTMENT'
+                          : r.scopes.includes('CAMPUS') ? 'CAMPUS' : 'PROGRAMME';
                         setGrants({ ...grants, [r.role]: { ...g, scope, scopeId: v === 'INSTITUTION' ? null : Number(v) } });
                       }}>
                       <MenuItem value="INSTITUTION">The whole institution</MenuItem>
                       {r.scopes.includes('DEPARTMENT') && depts.data?.map((d) => <MenuItem key={d.id} value={String(d.id)}>{d.name}</MenuItem>)}
                       {r.scopes.includes('PROGRAMME') && progs.data?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)} · {p.name}</MenuItem>)}
+                      {r.scopes.includes('CAMPUS') && campuses.data?.filter((c) => c.active).map((c) => <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>)}
                     </TextField>
                   )}
                 </Box>

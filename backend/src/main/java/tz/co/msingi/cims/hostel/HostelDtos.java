@@ -113,6 +113,9 @@ public final class HostelDtos {
         }
     }
 
+    public record SwapRequest(@NotNull Long otherAllocationId, @NotBlank @Size(min = 5, max = 500) String reason) {
+    }
+
     public record MoveRequest(@NotNull Long bedId, @NotBlank @Size(min = 5, max = 500) String reason) {
     }
 

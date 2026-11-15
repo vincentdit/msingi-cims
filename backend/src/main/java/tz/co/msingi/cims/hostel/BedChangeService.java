@@ -94,13 +94,58 @@ public class BedChangeService {
         if (!InventoryService.usable(to)) throw new BusinessRuleException("BED_UNAVAILABLE", "That bed is out of service");
         if (inventory.activeByBed().containsKey(to.getId())) throw new BusinessRuleException("BED_TAKEN", "That bed is already allocated");
 
+        al.setBed(to);
+        allocations.saveAndFlush(al);
+        relocated(al, s, from, to, reason.trim(), "Moved");
+        return al;
+    }
+
+    /**
+     * Two students swap beds (b109), for example to share a room with a classmate: both allocations must be current and in the same
+     * hostel window, and each student must suit the other's room. Each one's fee difference for the rest of the period is charged,
+     * waived or refunded as for a move; both are told by SMS.
+     */
+    @Transactional
+    public List<HostelAllocation> swap(Long allocationId, Long otherAllocationId, String reason) {
+        access.require("swap students' beds", InventoryService.WARDENS);
+        if (allocationId == null || otherAllocationId == null || allocationId.equals(otherAllocationId)) {
+            throw new BusinessRuleException("SAME_ALLOCATION", "Choose two different students to swap");
+        }
+        HostelAllocation a = allocations.findById(allocationId).orElseThrow(() -> new NotFoundException("Hostel allocation", allocationId));
+        HostelAllocation b = allocations.findById(otherAllocationId).orElseThrow(() -> new NotFoundException("Hostel allocation", otherAllocationId));
+        scope.require(a.getBed().getRoom().getHostel().getId());
+        scope.require(b.getBed().getRoom().getHostel().getId());
+        if (!a.active() || !b.active()) throw new BusinessRuleException("NOT_ACTIVE", "Both students need a current allocation (allocated or checked in)");
+        if (!a.getWindowId().equals(b.getWindowId())) {
+            throw new BusinessRuleException("DIFFERENT_WINDOWS", "The two allocations are for different hostel windows");
+        }
+        Student sa = students.findById(a.getStudentId()).orElseThrow();
+        Student sb = students.findById(b.getStudentId()).orElseThrow();
+        HostelBed bedA = a.getBed(), bedB = b.getBed();
+        if (!bedB.getRoom().getGender().name().equals(AllocationService.gender(sa)) || !bedA.getRoom().getGender().name().equals(AllocationService.gender(sb))) {
+            throw new BusinessRuleException("GENDER_MISMATCH", "The two rooms are designated for different genders; a swap would put a student in the wrong room");
+        }
+        if (!InventoryService.usable(bedA) || !InventoryService.usable(bedB)) throw new BusinessRuleException("BED_UNAVAILABLE", "One of the beds is out of service");
+        String why = reason == null ? "" : reason.trim();
+        // the one-current-allocation-per-bed rule is checked when the transaction ends, after both have moved
+        jdbc.execute("SET CONSTRAINTS uq_hostel_allocations_bed DEFERRED");
+        a.setBed(bedB);
+        b.setBed(bedA);
+        allocations.saveAndFlush(a);
+        allocations.saveAndFlush(b);
+        relocated(a, sa, bedA, bedB, why, "Swapped with " + sb.getRegistrationNo() + ",");
+        relocated(b, sb, bedB, bedA, why, "Swapped with " + sa.getRegistrationNo() + ",");
+        audit.record("HOSTEL_BEDS_SWAPPED", "HostelAllocation", a.getId(), Map.of("students", sa.getRegistrationNo() + " and " + sb.getRegistrationNo(),
+                "beds", place(bedA) + " and " + place(bedB), "reason", why));
+        return List.of(a, b);
+    }
+
+    /** The money and the record of a student who has moved from one bed to another. */
+    private void relocated(HostelAllocation al, Student s, HostelBed from, HostelBed to, String reason, String how) {
         HostelWindow w = windows.findById(al.getWindowId()).orElseThrow();
         BigDecimal oldFee = from.getRoom().getFeeCategory().getAmount();
         BigDecimal newFee = to.getRoom().getFeeCategory().getAmount();
         BigDecimal diff = newFee.subtract(oldFee).multiply(remainingShare(w, today())).setScale(0, RoundingMode.HALF_UP);
-        al.setBed(to);
-        allocations.saveAndFlush(al);
-
         Long invoiceId = null;
         FinanceAdjustment adj = null;
         String where = place(to);
@@ -112,18 +157,18 @@ public class BedChangeService {
             invoiceId = inv.getId();
             billing.ensureControlNumber(inv.getId());
         } else if (diff.signum() < 0 && al.getInvoiceId() != null) {
-            adj = creditOrRefund(al, s, diff.negate(), "Moved from " + place(from) + " to " + where + " (" + reason.trim() + "): the lower fee for the rest of the period",
+            adj = creditOrRefund(al, s, diff.negate(), how + " from " + place(from) + " to " + where + " (" + reason + "): the lower fee for the rest of the period",
                     FinanceAdjustment.Origin.HOSTEL_CHANGE);
         }
         al.setFee(al.getFee().add(diff).max(BigDecimal.ZERO));
         jdbc.update("""
                 insert into hostel_bed_changes (tenant_id, allocation_id, from_bed_id, to_bed_id, old_fee, new_fee, difference, invoice_id, adjustment_id,
                                                 reason, changed_by_name) values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                al.getId(), from.getId(), to.getId(), oldFee, newFee, diff, invoiceId, adj == null ? null : adj.getId(), reason.trim(), CurrentUser.name());
+                al.getId(), from.getId(), to.getId(), oldFee, newFee, diff, invoiceId, adj == null ? null : adj.getId(),
+                how.startsWith("Moved") ? reason : how.replace(",", ":") + " " + reason, CurrentUser.name());
         audit.record("HOSTEL_BED_CHANGED", "HostelAllocation", al.getId(), Map.of("student", s.getRegistrationNo(), "from", place(from), "to", where,
-                "difference", diff, "reason", reason.trim()));
+                "difference", diff, "reason", reason));
         messaging.event("HOSTEL_BED_CHANGED", s.getPhone(), Map.of("place", where));
-        return al;
     }
 
     @Transactional(readOnly = true)

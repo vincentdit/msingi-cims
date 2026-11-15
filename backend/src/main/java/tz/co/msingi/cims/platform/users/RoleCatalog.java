@@ -16,7 +16,7 @@ public final class RoleCatalog {
     private RoleCatalog() {
     }
 
-    public enum Scope { INSTITUTION, DEPARTMENT, PROGRAMME, SPONSOR }
+    public enum Scope { INSTITUTION, DEPARTMENT, PROGRAMME, SPONSOR, CAMPUS }
 
     public record RoleInfo(Role role, String label, String description, List<Scope> scopes) {
     }
@@ -25,13 +25,14 @@ public final class RoleCatalog {
             info(Role.INSTITUTION_ADMIN, "Institution Administrator",
                     "Sets up the institution, its staff accounts and roles, the portal and integrations."),
             info(Role.MANAGEMENT_VIEWER, "Principal / Management",
-                    "Sees dashboards and reports across the institution; changes nothing."),
+                    "Sees dashboards and reports across the institution, or of one campus; changes nothing.", Scope.INSTITUTION, Scope.CAMPUS),
             info(Role.DEPUTY_PRINCIPAL_ACADEMIC, "Deputy Principal (Academic)",
                     "Runs the academic calendar and approves for the Academic Committee: selection, curricula, results."),
             info(Role.ADMISSIONS_OFFICER, "Admissions Officer",
                     "Runs admission windows, applications, qualification checks, selection, NACTVET verification and letters."),
             info(Role.REGISTRAR, "Registrar / Registry Officer",
-                    "Keeps student records: registration, status changes, semester registration and graduation lists."),
+                    "Keeps student records: registration, status changes, semester registration and graduation lists, for the institution or one campus.",
+                    Scope.INSTITUTION, Scope.CAMPUS),
             info(Role.HEAD_OF_DEPARTMENT, "Head of Department",
                     "Allocates modules, moderates marks and approves for the department.", Scope.INSTITUTION, Scope.DEPARTMENT),
             info(Role.PROGRAMME_COORDINATOR, "Programme Coordinator",

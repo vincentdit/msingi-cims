@@ -95,6 +95,37 @@ class CampusesAndTransfersIT {
     }
 
     @Test
+    void aRegistrarLimitedToACampusSeesOnlyThatCampusStudents() throws Exception {
+        // the general programme is taught at both campuses; student B studies in Arusha, A at the main campus
+        s.call(put("/api/academic/programmes/" + inst.programmeId() + "/campuses"), admin, "{\"campusIds\":[" + mainCampus + "," + arusha + "]}").andExpect(status().isOk());
+        TenantContext.runAs(inst.info(), () -> tx.executeWithoutResult(st -> jdbc.update("update students set campus_id = ? where id = ?", arusha, studentB)));
+
+        // the administrator gives a Registrar role for one campus; a Head of Department cannot be limited to a campus
+        JsonNode made = s.body(s.call(post("/api/admin/users"), admin, "{\"username\":\"regaru\",\"fullName\":\"Neema Laizer\",\"phone\":\"0712000112\","
+                + "\"roles\":[{\"role\":\"REGISTRAR\",\"scope\":\"CAMPUS\",\"scopeId\":" + arusha + "}]}").andExpect(status().isCreated()));
+        assertThat(made.at("/user/roles/0/scopeName").asString()).isEqualTo("Arusha Campus");
+        s.call(post("/api/admin/users"), admin, "{\"username\":\"hodaru\",\"fullName\":\"Juma Ali\",\"roles\":[{\"role\":\"HEAD_OF_DEPARTMENT\",\"scope\":\"CAMPUS\","
+                + "\"scopeId\":" + arusha + "}]}").andExpect(jsonPath("$.code").value("SCOPE_NOT_ALLOWED"));
+
+        data.staffScoped(inst.tenant(), "regarusha", Role.REGISTRAR, "CAMPUS", arusha);
+        data.staffScoped(inst.tenant(), "regmain", Role.REGISTRAR, "CAMPUS", mainCampus);
+        String aru = s.staffToken("regarusha"), main = s.staffToken("regmain");
+        assertThat(s.body(s.call(get("/api/registry/students"), aru, null)).get("content").findValues("id").stream().map(JsonNode::asLong).toList())
+                .containsExactly(studentB);
+        assertThat(s.body(s.call(get("/api/registry/students"), main, null)).get("content").findValues("id").stream().map(JsonNode::asLong).toList())
+                .containsExactly(studentA);
+        assertThat(s.body(s.call(get("/api/registry/students"), registrar, null)).get("content")).hasSize(2);
+        s.call(get("/api/registry/students/" + studentA), aru, null).andExpect(status().isForbidden());
+        s.call(get("/api/registry/students/" + studentB), aru, null).andExpect(status().isOk());
+        s.call(get("/api/registry/students/" + studentB), main, null).andExpect(status().isForbidden());
+        // business is taught only in Arusha: outside the main campus Registrar's programmes
+        s.call(get("/api/registry/students?programmeId=" + busProgramme), main, null).andExpect(status().isForbidden());
+        s.call(get("/api/registry/students?programmeId=" + busProgramme), aru, null).andExpect(status().isOk());
+        JsonNode stats = s.body(s.call(get("/api/registry/students/stats"), aru, null));
+        assertThat(stats.get("ACTIVE").asLong()).isEqualTo(1);
+    }
+
+    @Test
     void aProgrammeTransferIsRecommendedApprovedAndKeptInHistory() throws Exception {
         JsonNode before = s.body(s.call(get("/api/registry/students/" + studentA), registrar, null));
         assertThat(before.get("campus").asString()).isEqualTo("Main Campus");   // the old programme has no campus listed: the main one

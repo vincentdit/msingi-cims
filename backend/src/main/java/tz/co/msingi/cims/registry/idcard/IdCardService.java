@@ -306,7 +306,7 @@ public class IdCardService {
 
     private Student student(Long id) {
         Student s = students.findById(id).orElseThrow(() -> new NotFoundException("Student", id));
-        scope.requireProgramme(s.getProgramme().getId());
+        scope.requireStudent(s.getProgramme().getId(), s.getCampusId());
         return s;
     }
 

@@ -292,8 +292,12 @@ public class RegistryService {
         if (programmeId != null) scope.requireProgramme(programmeId);
         String text = q == null || q.isBlank() ? null : q.trim();
         PageRequest paging = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 100), Sort.by("registrationNo"));
-        Page<Student> p = mine.all() || programmeId != null ? students.search(programmeId, status, yearId, intakeId, text, paging)
-                : students.searchIn(mine.programmeIds().isEmpty() ? java.util.List.of(-1L) : mine.programmeIds(), status, yearId, intakeId, text, paging);
+        java.util.Collection<Long> progs = programmeId != null ? java.util.List.of(programmeId)
+                : mine.programmeIds().isEmpty() ? java.util.List.of(-1L) : mine.programmeIds();
+        Page<Student> p = mine.campusLimited()
+                ? students.searchInCampus(progs, mine.campusIds(), mine.mainCampus(), status, yearId, intakeId, text, paging)
+                : mine.all() || programmeId != null ? students.search(programmeId, status, yearId, intakeId, text, paging)
+                : students.searchIn(progs, status, yearId, intakeId, text, paging);
         return PageResponse.of(p, StudentSummary::of);
     }
 
@@ -302,7 +306,9 @@ public class RegistryService {
         Map<String, Long> out = new LinkedHashMap<>();
         for (Student.Status s : Student.Status.values()) out.put(s.name(), 0L);
         var mine = scope.current();
-        (mine.all() ? students.countByStatus() : students.countByStatusIn(mine.programmeIds().isEmpty() ? java.util.List.of(-1L) : mine.programmeIds()))
+        java.util.Collection<Long> progs = mine.programmeIds().isEmpty() ? java.util.List.of(-1L) : mine.programmeIds();
+        (mine.all() ? students.countByStatus() : mine.campusLimited() ? students.countByStatusInCampus(progs, mine.campusIds(), mine.mainCampus())
+                : students.countByStatusIn(progs))
                 .forEach(r -> out.put(((Student.Status) r[0]).name(), ((Number) r[1]).longValue()));
         return out;
     }
@@ -310,7 +316,7 @@ public class RegistryService {
     @Transactional(readOnly = true)
     public StudentDetail detail(Long studentId) {
         Student s = requireStudent(studentId);
-        scope.requireProgramme(s.getProgramme().getId());
+        scope.requireStudent(s.getProgramme().getId(), s.getCampusId());
         return detail(s);
     }
 
@@ -340,7 +346,7 @@ public class RegistryService {
     @Transactional
     public StudentDetail setNactvetNumber(Long studentId, String number) {
         Student s = requireStudent(studentId);
-        scope.requireProgramme(s.getProgramme().getId());
+        scope.requireStudent(s.getProgramme().getId(), s.getCampusId());
         String n = number == null || number.isBlank() ? null : number.trim().toUpperCase(Locale.ROOT);
         if (n != null && !NACTVET_NUMBER.matcher(n).matches()) {
             throw new tz.co.msingi.cims.common.exception.BusinessRuleException("NACTVET_NUMBER_INVALID",
@@ -376,7 +382,7 @@ public class RegistryService {
     @Transactional
     public StudentDetail setCategory(Long studentId, Long categoryId) {
         Student s = requireStudent(studentId);
-        scope.requireProgramme(s.getProgramme().getId());
+        scope.requireStudent(s.getProgramme().getId(), s.getCampusId());
         if (categoryId != null && campuses.categoryName(categoryId) == null) {
             throw new tz.co.msingi.cims.common.exception.NotFoundException("Student category", categoryId);
         }

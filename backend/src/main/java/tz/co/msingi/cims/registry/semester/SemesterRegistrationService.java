@@ -257,10 +257,10 @@ public class SemesterRegistrationService {
         if (mine.all()) {
             for (Object[] row : registrations.countByStatus(semesterId)) by.put(((SemesterRegistration.Status) row[0]).name(), (Long) row[1]);
         } else {
-            registrations.findBySemesterIdOrderBySubmittedAtAsc(semesterId).stream().filter(r -> mine.programme(r.getStudent().getProgramme()))
+            registrations.findBySemesterIdOrderBySubmittedAtAsc(semesterId).stream().filter(r -> mine.student(r.getStudent().getProgramme(), r.getStudent().getCampusId()))
                     .forEach(r -> by.merge(r.getStatus().name(), 1L, Long::sum));
         }
-        long active = students.findByStatusIn(EnumSet.of(Student.Status.ACTIVE)).stream().filter(st -> mine.programme(st.getProgramme())).count();
+        long active = students.findByStatusIn(EnumSet.of(Student.Status.ACTIVE)).stream().filter(st -> mine.student(st.getProgramme(), st.getCampusId())).count();
         long registered = by.getOrDefault("SUBMITTED", 0L) + by.getOrDefault("APPROVED", 0L);
         return new SemesterSummary(sem.getId(), sem.getName(), sem.window(LocalDate.now(ZONE)).name(), active, Math.max(0, active - registered), by);
     }
@@ -269,7 +269,7 @@ public class SemesterRegistrationService {
     public List<RegistrationView> list(Long semesterId, String status) {
         var mine = scope.current();
         return registrations.findBySemesterIdOrderBySubmittedAtAsc(semesterId).stream()
-                .filter(r -> mine.programme(r.getStudent().getProgramme()))
+                .filter(r -> mine.student(r.getStudent().getProgramme(), r.getStudent().getCampusId()))
                 .filter(r -> status == null || status.isBlank() || r.getStatus().name().equals(status))
                 .sorted(Comparator.comparing((SemesterRegistration r) -> r.getStatus() == SemesterRegistration.Status.SUBMITTED ? 0 : 1)
                         .thenComparing(SemesterRegistration::getSubmittedAt))
@@ -279,7 +279,7 @@ public class SemesterRegistrationService {
     @Transactional(readOnly = true)
     public RegistrationView get(Long id) {
         SemesterRegistration r = require(id);
-        scope.requireProgramme(r.getStudent().getProgramme().getId());
+        scope.requireStudent(r.getStudent().getProgramme().getId(), r.getStudent().getCampusId());
         return view(r);
     }
 

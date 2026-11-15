@@ -2236,7 +2236,7 @@ export interface MyIpt {
   periods: IptPeriod[]; organisations: { id: number; name: string; region?: string }[]; placement?: IptPlacementView | null; history: IptPlacementSummary[];
 }
 
-export type RoleScope = 'INSTITUTION' | 'DEPARTMENT' | 'PROGRAMME' | 'SPONSOR';
+export type RoleScope = 'INSTITUTION' | 'DEPARTMENT' | 'PROGRAMME' | 'SPONSOR' | 'CAMPUS';
 export interface RoleInfo { role: string; label: string; description: string; scopes: RoleScope[] }
 export interface RoleGrant { role: string; label?: string; scope: RoleScope; scopeId?: number | null; scopeName?: string }
 export interface StaffUser {

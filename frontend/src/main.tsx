@@ -13,6 +13,7 @@ import { GlobalProgress } from './components/Progress';
 import i18n from './i18n';
 import { loadUiDictionary } from './locale/dictionary';
 import { captureInstallPrompt } from './components/AppInstall';
+import { isInstalled } from './api/offline';
 
 // the browser offers to install the app once, early: keep the offer for the student home page's Install button
 captureInstallPrompt();
@@ -43,5 +44,8 @@ ready.then(() => ReactDOM.createRoot(document.getElementById('root')!).render(
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => { /* the portal works without it */ });
+    // the installed app (the student's own phone) keeps all of its pages for when there is no network (b109); a browser tab does not,
+    // so someone just applying does not download the whole app
+    if (isInstalled()) navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ type: 'keep-app' })).catch(() => undefined);
   });
 }

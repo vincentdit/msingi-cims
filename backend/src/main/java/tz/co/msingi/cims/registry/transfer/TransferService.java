@@ -181,7 +181,7 @@ public class TransferService {
     public List<TransferView> list(boolean openOnly) {
         DataScope.Scope sc = scope.current();
         List<StudentTransfer> rows = openOnly ? transfers.findByStateInOrderByRequestedAtAsc(StudentTransfer.OPEN) : transfers.findTop200ByOrderByRequestedAtDesc();
-        return rows.stream().filter(t -> sc.programme(t.getFromProgramme()) || sc.programme(t.getToProgramme())).map(this::view).toList();
+        return rows.stream().filter(t -> sc.student(t.getFromProgramme(), t.getFromCampusId()) || sc.student(t.getToProgramme(), t.getToCampusId())).map(this::view).toList();
     }
 
     /** Open transfers waiting for the signed-in person (Approvals inbox). */
@@ -352,7 +352,7 @@ public class TransferService {
 
     private Student student(Long id) {
         Student s = students.findById(id).orElseThrow(() -> new NotFoundException("Student", id));
-        scope.requireProgramme(s.getProgramme().getId());
+        scope.requireStudent(s.getProgramme().getId(), s.getCampusId());
         return s;
     }
 
@@ -363,7 +363,7 @@ public class TransferService {
     private StudentTransfer transfer(Long id) {
         StudentTransfer t = transfers.findById(id).orElseThrow(() -> new NotFoundException("Transfer", id));
         DataScope.Scope sc = scope.current();
-        if (!sc.programme(t.getFromProgramme()) && !sc.programme(t.getToProgramme())) throw new NotFoundException("Transfer", id);
+        if (!sc.student(t.getFromProgramme(), t.getFromCampusId()) && !sc.student(t.getToProgramme(), t.getToCampusId())) throw new NotFoundException("Transfer", id);
         return t;
     }
 

@@ -5,7 +5,7 @@ import BuildIcon from '@mui/icons-material/BuildOutlined';
 import {
   Alert, Box, Button, Card, CardActionArea, CardContent, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel,
   IconButton, LinearProgress, MenuItem, Stack, Switch, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField,
-  Tooltip, Typography,
+  ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -174,6 +174,8 @@ function AllocationTab({ warden }: { warden: boolean }) {
       {manual && <ManualDialog app={manual} onClose={() => setManual(null)} onDone={() => { setManual(null); setNotice('Bed allocated and invoiced.'); refresh(); }} />}
       {action && <ActionDialog kind={action.kind} a={action.a} onClose={() => setAction(null)} onDone={(m) => { setAction(null); setNotice(m); refresh(); }} />}
       {moving && <MoveDialog a={moving} canMove={warden && (moving.status === 'ALLOCATED' || moving.status === 'CHECKED_IN')} onClose={() => setMoving(null)}
+        others={(apps.data ?? []).filter((x) => x.sex === apps.data?.find((y) => y.allocation?.id === moving.id)?.sex)
+          .map((x) => x.allocation).filter((x): x is HostelAllocationView => !!x && x.id !== moving.id && (x.status === 'ALLOCATED' || x.status === 'CHECKED_IN'))}
         onDone={(m) => { setMoving(null); setNotice(m); refresh(); }} />}
     </>
   );
@@ -256,7 +258,19 @@ function ActionDialog({ kind, a, onClose, onDone }: { kind: 'in' | 'out' | 'canc
   );
 }
 
-function MoveDialog({ a, canMove, onClose, onDone }: { a: HostelAllocationView; canMove: boolean; onClose: () => void; onDone: (m: string) => void }) {
+function MoveDialog({ a, canMove, others, onClose, onDone }: {
+  a: HostelAllocationView; canMove: boolean; others: HostelAllocationView[]; onClose: () => void; onDone: (m: string) => void;
+}) {
+  const [mode, setMode] = useState<'move' | 'swap'>('move');
+  const [otherId, setOtherId] = useState<number>();
+  const [find, setFind] = useState('');
+  const other = others.find((o) => o.id === otherId);
+  const candidates = others.filter((o) => !find.trim() || `${o.registrationNo} ${o.studentName} ${o.hostel} ${o.room}`.toLowerCase().includes(find.trim().toLowerCase()));
+  const swap = useMutation({
+    mutationFn: () => api<HostelAllocationView>(`/api/hostel/allocations/${a.id}/swap`, { ...staff, method: 'POST', body: { otherAllocationId: otherId, reason: reasonText() } }),
+    onSuccess: () => onDone(`${a.studentName} and ${other?.studentName} swapped beds. Both were told by SMS.`),
+  });
+  const reasonText = () => reason.trim();
   const beds = useQuery({ queryKey: ['staff', 'free-beds', a.applicationId], enabled: canMove,
     queryFn: () => api<FreeBed[]>(`/api/hostel/applications/${a.applicationId}/free-beds`, staff) });
   const history = useQuery({ queryKey: ['staff', 'bed-changes', a.id], queryFn: () => api<HostelBedChange[]>(`/api/hostel/allocations/${a.id}/changes`, staff) });
@@ -271,7 +285,29 @@ function MoveDialog({ a, canMove, onClose, onDone }: { a: HostelAllocationView; 
       <DialogTitle>{canMove ? 'Move to another bed' : 'Bed changes'} · {a.registrationNo} {a.studentName}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>Now: {a.hostel}, {a.room}, bed {a.bed}</Typography>
-        {canMove && <>
+        {canMove && <ToggleButtonGroup size="small" exclusive value={mode} onChange={(_, v) => v && setMode(v)} sx={{ mb: 1.5 }}>
+          <ToggleButton value="move">To a free bed</ToggleButton>
+          <ToggleButton value="swap">Swap with another student</ToggleButton>
+        </ToggleButtonGroup>}
+        {canMove && mode === 'swap' && <>
+          <Typography variant="body2" sx={{ mb: 1 }}>The two students exchange beds. Each one's fee changes for the rest of the occupancy period if the rooms cost
+            differently: billed on a new invoice, or waived or refunded once the bursary approves.</Typography>
+          <TextField fullWidth size="small" label="Find the other student" value={find} onChange={(e) => setFind(e.target.value)} sx={{ mb: 1 }} />
+          {!others.length && <Alert severity="info">No other student of the same sex has a current bed in this window.</Alert>}
+          <Stack spacing={0.5} sx={{ maxHeight: 260, overflowY: 'auto' }}>
+            {candidates.slice(0, 100).map((o) => (
+              <Card key={o.id} variant="outlined" sx={{ borderColor: otherId === o.id ? 'primary.main' : undefined, borderWidth: otherId === o.id ? 2 : 1 }}>
+                <CardActionArea onClick={() => setOtherId(o.id)} sx={{ px: 1.5, py: 1 }}>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{o.registrationNo} {o.studentName}</Typography>
+                  <Typography variant="caption" color="text.secondary">{o.hostel}, {o.room}, bed {o.bed} · {formatTzs(o.fee)}</Typography>
+                </CardActionArea>
+              </Card>
+            ))}
+          </Stack>
+          <TextField fullWidth label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} sx={{ mt: 2 }} required
+            slotProps={{ htmlInput: { maxLength: 500 } }} helperText="Kept with both students' records, e.g. Both asked to share with classmates" />
+        </>}
+        {canMove && mode === 'move' && <>
           <Typography variant="body2" sx={{ mb: 1 }}>A dearer or cheaper room changes the fee for the rest of the occupancy period: the difference is billed on a new invoice,
             or waived or refunded once the bursary approves.</Typography>
           {beds.isLoading && <Loading />}
@@ -307,11 +343,12 @@ function MoveDialog({ a, canMove, onClose, onDone }: { a: HostelAllocationView; 
             </Box>
           ))}
         </>}
-        <ErrorAlert error={beds.error ?? history.error ?? m.error} />
+        <ErrorAlert error={beds.error ?? history.error ?? m.error ?? swap.error} />
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Close</Button>
-        {canMove && <Button variant="contained" disabled={!bedId || reason.trim().length < 5 || m.isPending} onClick={() => m.mutate()}>Move</Button>}
+        {canMove && mode === 'move' && <Button variant="contained" disabled={!bedId || reason.trim().length < 5 || m.isPending} onClick={() => m.mutate()}>Move</Button>}
+        {canMove && mode === 'swap' && <Button variant="contained" disabled={!otherId || reason.trim().length < 5 || swap.isPending} onClick={() => swap.mutate()}>Swap beds</Button>}
       </DialogActions>
     </Dialog>
   );

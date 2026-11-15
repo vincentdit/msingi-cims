@@ -20,9 +20,24 @@ const keepLocaleRuntimeInApp: Plugin = {
   },
 };
 
+// The service worker (public/sw.js) keeps every built file so the installed student app opens any of its pages without a network
+// (b109): the build writes the list of files, and a version that changes with them, to sw-assets.json.
+const swAssets: Plugin = {
+  name: 'cims:sw-assets',
+  apply: 'build',
+  generateBundle(_, bundle) {
+    // the back-office, console and family apps (and the back-office's Kiswahili) are not the student's: left to load when used
+    const files = Object.keys(bundle).filter((f) => /\.(js|css|woff2|svg|png)$/.test(f) && !/^assets\/(StaffApp|PlatformApp|FamilyApp|staff-sw)-/.test(f))
+      .sort().map((f) => `/${f}`);
+    let h = 0;
+    for (const f of files) for (let i = 0; i < f.length; i++) h = (h * 31 + f.charCodeAt(i)) | 0;
+    this.emitFile({ type: 'asset', fileName: 'sw-assets.json', source: JSON.stringify({ version: (h >>> 0).toString(36), files }) });
+  },
+};
+
 export default defineConfig({
   // our components' JSX goes through src/locale/jsx-runtime, which puts the back-office into Kiswahili when chosen (BR-40)
-  plugins: [react({ jsxImportSource: 'cims-jsx' }), keepLocaleRuntimeInApp],
+  plugins: [react({ jsxImportSource: 'cims-jsx' }), keepLocaleRuntimeInApp, swAssets],
   resolve: {
     alias: [
       { find: /^cims-jsx$/, replacement: fileURLToPath(new URL('./src/locale/index.ts', import.meta.url)) },
