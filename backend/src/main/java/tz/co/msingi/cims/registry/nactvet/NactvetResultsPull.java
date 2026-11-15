@@ -105,7 +105,7 @@ public class NactvetResultsPull implements JobHandler {
 
     public Cohort cohort(Long entryYearId, Long intakeId, Long programmeId) {
         return read.execute(x -> {
-            List<Map<String, Object>> rows = withIds(jdbc.queryForList(cohortSql(), entryYearId, intakeId, programmeId, programmeId));
+            List<Map<String, Object>> rows = withIds(jdbc.queryForList(cohortSql(), entryYearId, intakeId, intakeId, programmeId, programmeId));
             int n = rows.size(), numbered = 0, own = 0;
             Map<String, Integer> notAsked = new LinkedHashMap<>();
             for (Map<String, Object> r : rows) {
@@ -133,7 +133,7 @@ public class NactvetResultsPull implements JobHandler {
                         insert into nactvet_result_pulls (tenant_id, entry_year_id, intake_id, programme_id, status, students, requested_by_name)
                         values (cims_current_tenant(), ?, ?, ?, 'QUEUED', ?, ?) returning id""", Long.class, entryYearId, intakeId, programmeId,
                         c.withNumber(), by);
-                audit.record("NACTVET_RESULTS_PULL_STARTED", "AcademicYear", entryYearId, Map.of("intake", intakeId, "students", c.withNumber(),
+                audit.record("NACTVET_RESULTS_PULL_STARTED", "AcademicYear", entryYearId, Map.of("intake", intakeId == null ? "all" : intakeId, "students", c.withNumber(),
                         "programme", programmeId == null ? "all" : programmeId));
                 return newId;
             } catch (DuplicateKeyException e) {
@@ -145,7 +145,7 @@ public class NactvetResultsPull implements JobHandler {
     }
 
     private Cohort cohortIn(Long entryYearId, Long intakeId, Long programmeId) {
-        List<Map<String, Object>> rows = withIds(jdbc.queryForList(cohortSql(), entryYearId, intakeId, programmeId, programmeId));
+        List<Map<String, Object>> rows = withIds(jdbc.queryForList(cohortSql(), entryYearId, intakeId, intakeId, programmeId, programmeId));
         int numbered = 0;
         Map<String, Integer> notAsked = new LinkedHashMap<>();
         for (Map<String, Object> r : rows) {
@@ -194,10 +194,10 @@ public class NactvetResultsPull implements JobHandler {
 
     private static final String PULL_SQL = """
             select r.*, y.code as entry_year, i.name as intake_name, p.name as programme_name from nactvet_result_pulls r
-            join academic_years y on y.id = r.entry_year_id join intakes i on i.id = r.intake_id left join programmes p on p.id = r.programme_id""";
+            join academic_years y on y.id = r.entry_year_id left join intakes i on i.id = r.intake_id left join programmes p on p.id = r.programme_id""";
 
     private static Pull toPull(java.sql.ResultSet rs) throws java.sql.SQLException {
-        return new Pull(rs.getLong("id"), rs.getLong("entry_year_id"), rs.getString("entry_year"), rs.getLong("intake_id"), rs.getString("intake_name"),
+        return new Pull(rs.getLong("id"), rs.getLong("entry_year_id"), rs.getString("entry_year"), (Long) rs.getObject("intake_id", Long.class), rs.getString("intake_name") == null ? "All intakes" : rs.getString("intake_name"),
                 (Long) rs.getObject("programme_id", Long.class), rs.getString("programme_name"), rs.getString("status"), rs.getInt("students"),
                 rs.getInt("asked"), rs.getInt("found"), rs.getInt("failed"), rs.getInt("semesters"), rs.getString("message"),
                 rs.getString("requested_by_name"), time(rs.getTimestamp("requested_at")), time(rs.getTimestamp("finished_at")));
@@ -212,7 +212,7 @@ public class NactvetResultsPull implements JobHandler {
                 select s.id, s.nactvet_reg_no, s.programme_id, p.award_family, p.nactvet_programme_id,
                        exists (select 1 from semester_results r where r.student_id = s.id) as has_cims_results
                 from students s join programmes p on p.id = s.programme_id
-                where s.entry_academic_year_id = ? and s.intake_id = ? and (cast(? as bigint) is null or s.programme_id = ?)
+                where s.entry_academic_year_id = ? and (cast(? as bigint) is null or s.intake_id = ?) and (cast(? as bigint) is null or s.programme_id = ?)
                 order by s.id""";
     }
 
@@ -289,20 +289,22 @@ public class NactvetResultsPull implements JobHandler {
 
     private void run(Long id) {
         Map<String, Object> p = read.execute(x -> jdbc.queryForMap("""
-                select r.entry_year_id, r.intake_id, r.programme_id, y.code as entry_year, i.start_month from nactvet_result_pulls r
-                join academic_years y on y.id = r.entry_year_id join intakes i on i.id = r.intake_id where r.id = ?""", id));
-        Long entryYearId = ((Number) p.get("entry_year_id")).longValue(), intakeId = ((Number) p.get("intake_id")).longValue();
+                select r.entry_year_id, r.intake_id, r.programme_id, y.code as entry_year from nactvet_result_pulls r
+                join academic_years y on y.id = r.entry_year_id where r.id = ?""", id));
+        Long entryYearId = ((Number) p.get("entry_year_id")).longValue();
+        Long intakeId = p.get("intake_id") == null ? null : ((Number) p.get("intake_id")).longValue();
         Long programmeId = p.get("programme_id") == null ? null : ((Number) p.get("programme_id")).longValue();
         String entryCode = (String) p.get("entry_year");
         int entryStart = Integer.parseInt(entryCode.replaceAll("^\\D*(\\d{4}).*$", "$1"));
-        String intake = ((Number) p.get("start_month")).intValue() == 3 ? "MARCH" : "SEPT";
         while (true) {
             long after = read.execute(x -> jdbc.queryForObject("select last_student_id from nactvet_result_pulls where id = ?", Long.class, id));
             List<Who> chunk = read.execute(x -> {
                 List<Who> out = new ArrayList<>();
                 jdbc.query("""
-                        select s.id, s.nactvet_reg_no, s.programme_id, s.year_of_study, s.status from students s join programmes p on p.id = s.programme_id
-                        where s.entry_academic_year_id = ? and s.intake_id = ? and (cast(? as bigint) is null or s.programme_id = ?) and s.id > ?
+                        select s.id, s.nactvet_reg_no, s.programme_id, s.year_of_study, s.status, i.start_month
+                        from students s join programmes p on p.id = s.programme_id join intakes i on i.id = s.intake_id
+                        where s.entry_academic_year_id = ? and (cast(? as bigint) is null or s.intake_id = ?) and (cast(? as bigint) is null or s.programme_id = ?)
+                          and s.id > ?
                           and s.nactvet_reg_no is not null and s.nactvet_reg_no <> '' and p.award_family = 'NTA'
                         order by s.id limit ?""", rs -> {
                     Programme pr = programmes.findById(rs.getLong("programme_id")).orElseThrow();
@@ -310,8 +312,10 @@ public class NactvetResultsPull implements JobHandler {
                     List<String> levels = NactvetCurriculumImporter.levels(pr);
                     String st = rs.getString("status");
                     int years = st.equals("COMPLETED") || st.equals("GRADUATED") ? Math.max(rs.getInt("year_of_study"), levels.size()) : rs.getInt("year_of_study");
+                    // NACTVET's intake as the student's: March, else September
+                    String intake = rs.getInt("start_month") == 3 ? "MARCH" : "SEPT";
                     out.add(new Who(rs.getLong("id"), rs.getString("nactvet_reg_no"), pr, nid, entryStart, years, intake));
-                }, entryYearId, intakeId, programmeId, programmeId, after, CHUNK);
+                }, entryYearId, intakeId, intakeId, programmeId, programmeId, after, CHUNK);
                 return out;
             });
             if (chunk.isEmpty()) break;

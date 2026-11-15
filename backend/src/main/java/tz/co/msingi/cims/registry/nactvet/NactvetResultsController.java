@@ -30,7 +30,7 @@ public class NactvetResultsController {
     @Operation(summary = "Students of an entry year and intake (and programme) and how many NACTVET can be asked about")
     @GetMapping(BASE + "/cohort")
     @PreAuthorize(WHO)
-    public NactvetResultsPull.Cohort cohort(@RequestParam Long entryYearId, @RequestParam Long intakeId, @RequestParam(required = false) Long programmeId) {
+    public NactvetResultsPull.Cohort cohort(@RequestParam Long entryYearId, @RequestParam(required = false) Long intakeId, @RequestParam(required = false) Long programmeId) {
         return service.cohort(entryYearId, intakeId, programmeId);
     }
 

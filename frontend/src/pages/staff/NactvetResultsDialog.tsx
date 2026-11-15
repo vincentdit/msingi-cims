@@ -32,10 +32,10 @@ export default function NactvetResultsDialog({ onClose, programmes, yearId: y0, 
   const [yearId, setYearId] = useState(y0 ?? '');
   const [intakeId, setIntakeId] = useState(i0 ?? '');
   const [programmeId, setProgrammeId] = useState(p0 ?? '');
-  const ready = !!yearId && !!intakeId;
+  const ready = !!yearId;
   const cohort = useQuery({
     queryKey: ['staff', 'nactvet-results', 'cohort', yearId, intakeId, programmeId], enabled: ready,
-    queryFn: () => api<Cohort>(`${BASE}/cohort?entryYearId=${yearId}&intakeId=${intakeId}${programmeId ? `&programmeId=${programmeId}` : ''}`, staff),
+    queryFn: () => api<Cohort>(`${BASE}/cohort?entryYearId=${yearId}${intakeId ? `&intakeId=${intakeId}` : ''}${programmeId ? `&programmeId=${programmeId}` : ''}`, staff),
   });
   const pulls = useQuery({
     queryKey: ['staff', 'nactvet-results', 'pulls'], queryFn: () => api<Pull[]>(`${BASE}/pulls`, staff),
@@ -43,7 +43,7 @@ export default function NactvetResultsDialog({ onClose, programmes, yearId: y0, 
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ['staff', 'nactvet-results'] });
   const start = useMutation({
-    mutationFn: () => api<Pull>(`${BASE}/pulls`, { ...staff, method: 'POST', body: { entryYearId: Number(yearId), intakeId: Number(intakeId), programmeId: programmeId ? Number(programmeId) : null } }),
+    mutationFn: () => api<Pull>(`${BASE}/pulls`, { ...staff, method: 'POST', body: { entryYearId: Number(yearId), intakeId: intakeId ? Number(intakeId) : null, programmeId: programmeId ? Number(programmeId) : null } }),
     onSuccess: refresh,
   });
   const stop = useMutation({ mutationFn: (id: number) => api<Pull>(`${BASE}/pulls/${id}/stop`, { ...staff, method: 'POST' }), onSuccess: refresh });
@@ -64,17 +64,19 @@ export default function NactvetResultsDialog({ onClose, programmes, yearId: y0, 
           <Grid size={{ xs: 12, sm: 4 }}><YearSelect value={yearId} onChange={setYearId} label="Joined in" required /></Grid>
           <Grid size={{ xs: 12, sm: 4 }}><IntakeSelect yearId={yearId} value={intakeId} onChange={setIntakeId} /></Grid>
           <Grid size={{ xs: 12, sm: 4 }}>
-            <TextField select fullWidth size="small" label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)}>
+            <TextField select fullWidth size="small" label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)}
+              slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
               <MenuItem value="">All programmes</MenuItem>
               {programmes.map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)} {p.name}</MenuItem>)}
             </TextField>
           </Grid>
         </Grid>
+        {!ready && <Alert severity="info" sx={{ mt: 2 }}>Choose the year the students joined (Joined in). Intake and programme are optional: leave them on all.</Alert>}
         <ErrorAlert error={cohort.error ?? start.error ?? stop.error ?? resume.error} />
         {c && (
           <Stack spacing={1} sx={{ mt: 2 }}>
             <Alert severity={c.withNumber ? 'info' : 'warning'}>
-              {c.students} student(s) joined then; NACTVET can be asked about {c.withNumber}.
+              {c.students} student(s) joined then; NACTVET can be asked about {c.withNumber}.{c.withNumber ? ' Click Read results from NACTVET.' : ''}
               {c.withResultsInCims ? ` ${c.withResultsInCims} have results in CIMS: those semesters are left as they are.` : ''}
             </Alert>
             {c.notAsked.map((n) => <Alert key={n} severity="warning">{n}</Alert>)}

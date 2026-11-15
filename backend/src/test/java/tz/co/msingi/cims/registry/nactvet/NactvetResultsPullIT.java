@@ -135,9 +135,11 @@ class NactvetResultsPullIT {
         assertThat(two.at("/modules/0/grade").asString()).isEqualTo("D");    // 45: 40-49
         assertThat(two.at("/modules/0/seConfirmed").asBoolean()).isFalse();
 
-        // read again: what came from NACTVET is replaced, not repeated
-        s.call(post("/api/registry/nactvet-results/pulls"), registrar, start).andExpect(status().isOk());
-        s.call(post("/api/registry/nactvet-results/pulls"), registrar, start).andExpect(jsonPath("$.code").value("PULL_RUNNING"));
+        // read again, for every intake of the year: what came from NACTVET is replaced, not repeated
+        String anyIntake = "{\"entryYearId\":" + year + "}";
+        assertThat(s.body(s.call(get("/api/registry/nactvet-results/cohort?entryYearId=" + year), registrar, null)).get("withNumber").asInt()).isEqualTo(2);
+        s.call(post("/api/registry/nactvet-results/pulls"), registrar, anyIntake).andExpect(status().isOk()).andExpect(jsonPath("$.intake").value("All intakes"));
+        s.call(post("/api/registry/nactvet-results/pulls"), registrar, anyIntake).andExpect(jsonPath("$.code").value("PULL_RUNNING"));
         JsonNode again = null;
         for (JsonNode x : s.body(s.call(get("/api/registry/nactvet-results/pulls"), registrar, null))) { again = x; break; }
         waitFor(again.get("id").asLong());
