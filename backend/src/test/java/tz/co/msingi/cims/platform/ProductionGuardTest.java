@@ -60,4 +60,14 @@ class ProductionGuardTest {
                 .withProperty("cims.email.mode", "smtp");
         assertThat(ProductionGuard.warnings(live)).isEmpty();
     }
+
+    @Test
+    void openApiDocsAndDevelopmentOriginsAreWarnedAbout() {
+        MockEnvironment open = new MockEnvironment()
+                .withProperty("cims.gepg.mode", "live").withProperty("cims.collection.mode", "statement")
+                .withProperty("cims.sms.mode", "live").withProperty("cims.email.mode", "smtp")
+                .withProperty("springdoc.api-docs.enabled", "true")
+                .withProperty("cims.security.cors-allowed-origins", "https://bahari.cims.ac.tz,http://localhost:5173");
+        assertThat(ProductionGuard.warnings(open)).hasSize(2).anyMatch(w -> w.contains("CIMS_API_DOCS")).anyMatch(w -> w.contains("CIMS_CORS_ORIGINS"));
+    }
 }

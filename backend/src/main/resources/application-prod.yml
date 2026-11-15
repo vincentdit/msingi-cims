@@ -5,3 +5,11 @@ cims:
     # without money. A pilot that rehearses sets CIMS_ALLOW_PAYMENT_SIMULATION=true in deploy/.env and removes it before
     # real payments; CIMS then logs a warning at every start-up while it is on.
     allow-simulation: ${CIMS_ALLOW_PAYMENT_SIMULATION:false}
+
+# b110 (OWASP ASVS V14.3): the API description and its browser page are for development; production serves them only when
+# CIMS_API_DOCS=true (for an integration partner's developer, for a while). The proxy does not route them to the backend either.
+springdoc:
+  api-docs:
+    enabled: ${CIMS_API_DOCS:false}
+  swagger-ui:
+    enabled: ${CIMS_API_DOCS:false}

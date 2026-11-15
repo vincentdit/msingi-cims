@@ -1,0 +1,2 @@
+# b110: secrets read from files (deploy/secrets/env or NAME_FILE) before the settings are resolved
+org.springframework.boot.EnvironmentPostProcessor=tz.co.msingi.cims.platform.FileSecrets

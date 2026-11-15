@@ -49,6 +49,14 @@ public class ProductionGuard {
         if (env.getProperty("cims.otp.expose-in-response", Boolean.class, false) && smsSimulated(env)) {
             w.add("sign-up codes are shown on screen (CIMS_OTP_SHOW_ON_SCREEN=true): for testing only. Set it to false before real applicants register.");
         }
+        // b110 (ASVS V14): settings that open more than a pilot needs
+        if (env.getProperty("springdoc.api-docs.enabled", Boolean.class, false)) {
+            w.add("the API description is served (CIMS_API_DOCS=true): switch it off once the integration partner has it");
+        }
+        String origins = env.getProperty("cims.security.cors-allowed-origins", "");
+        if (origins.contains("*") || origins.contains("localhost") || origins.contains("127.0.0.1")) {
+            w.add("CIMS_CORS_ORIGINS lets a development or any address call the API (" + origins + "): list the institutions' addresses only");
+        }
         for (String[] m : new String[][]{{"cims.gepg.mode", "GePG"}, {"cims.collection.mode", "the institutions' own collection accounts"},
                 {"cims.sms.mode", "SMS"}, {"cims.email.mode", "email"}}) {
             if ("simulated".equalsIgnoreCase(env.getProperty(m[0], "simulated").trim())) w.add(m[1] + " is simulated (" + m[0] + ")");
