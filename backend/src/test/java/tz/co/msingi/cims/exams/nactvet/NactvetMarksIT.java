@@ -195,6 +195,111 @@ class NactvetMarksIT {
                 .andExpect(jsonPath("$.programmes[0].applied").value(2));
     }
 
+    @Test
+    void theWholeClassIsCheckedAtNactvetInTheBackgroundAndWhatIsWrongThereComesOutInTheUploadWorkbook() throws Exception {
+        s.call(post("/api/exams/regulations"), exams, json.writeValueAsString(RegulationDefaults.ntaCertificate(yearId))).andExpect(status().isCreated());
+        long m1 = module("ITU 04101"), m2 = module("ITU 04102");
+        db(() -> jdbc.update("""
+                update modules set ca_weight = 40, se_weight = 60, ca_pass_mark = 20, se_pass_mark = 40, se_written_weight = 20, se_practical_weight = 40
+                where id = ?""", m1));
+        String[] reg = classOfThree(m1, m2);
+        long semId = semesterId;
+        long pid = inst.programmeId();
+        s.call(post("/api/exams/offerings/setup"), exams, "{\"semesterId\":" + semId + "}").andExpect(status().isOk());
+        String check = "{\"semesterId\":" + semId + ",\"programmeId\":" + pid + ",\"intake\":\"SEPT\"}";
+        s.call(post("/api/exams/nactvet-marks/checks"), exams, check).andExpect(jsonPath("$.code").value("NACTVET_ID_MISSING"));
+        s.call(put("/api/academic/programmes/" + pid + "/nactvet-programme-id"), hod, "{\"nactvetProgrammeId\":\"" + ID + "\"}").andExpect(status().isOk());
+
+        // CIMS's marks, here taken from NACTVET once
+        nactvet.give(reg[0], "ITU 04101", dec("26.5"), dec("67"), dec("61"), dec("37.8"), true);
+        nactvet.give(reg[1], "ITU 04101", dec("30"), dec("70"), dec("70"), dec("42"), true);
+        nactvet.give(reg[1], "ITU 04102", dec("35"), dec("45"), null, dec("27"), true);
+        JsonNode students = s.body(s.call(get("/api/exams/nactvet-marks/students?semesterId=" + semId + "&programmeId=" + pid), exams, null));
+        List<Long> ids = new ArrayList<>();
+        students.forEach(x -> ids.add(x.get("studentId").asLong()));
+        s.call(post("/api/exams/nactvet-marks/fetch"), exams, "{\"semesterId\":" + semId + ",\"programmeId\":" + pid + ",\"intake\":\"SEPT\",\"studentIds\":" + ids + "}")
+                .andExpect(status().isOk());
+        s.call(post("/api/exams/nactvet-marks/apply"), exams, "{\"semesterId\":" + semId + ",\"programmeId\":" + pid + ",\"replace\":true}")
+                .andExpect(status().isOk());
+
+        // later NACTVET has: the first student's ITU 04101 the same and a module CIMS does not have; the second student's ITU 04102 CA
+        // differently, and nothing for ITU 04101 any more
+        nactvet.clear();
+        nactvet.give(reg[0], "ITU 04101", dec("26.5"), dec("67"), dec("61"), dec("37.8"), true);
+        nactvet.give(reg[0], "XYZ 09999", dec("30"), dec("50"), null, dec("30"), true);
+        nactvet.give(reg[1], "ITU 04102", dec("20"), dec("45"), null, dec("27"), true);
+
+        s.call(post("/api/exams/nactvet-marks/checks"), lecturer, check).andExpect(status().isForbidden());
+        s.call(get("/api/exams/nactvet-marks/comparison?semesterId=" + semId + "&programmeId=" + pid), lecturer, null).andExpect(status().isForbidden());
+        JsonNode started = s.body(s.call(post("/api/exams/nactvet-marks/checks"), exams, check).andExpect(status().isOk()));
+        assertThat(started.get("students").asInt()).isEqualTo(3);
+        long checkId = started.get("id").asLong();
+        JsonNode done = null;
+        for (int i = 0; i < 200; i++) {
+            done = s.body(s.call(get("/api/exams/nactvet-marks/checks/" + checkId), exams, null));
+            if (done.get("status").asString().matches("DONE|FAILED")) break;
+            Thread.sleep(100);
+        }
+        assertThat(done.get("status").asString()).isEqualTo("DONE");
+        assertThat(done.get("asked").asInt()).isEqualTo(3);
+        s.call(post("/api/exams/nactvet-marks/checks/" + checkId + "/resume"), exams, null).andExpect(jsonPath("$.code").value("NOT_STOPPED"));
+
+        JsonNode c = s.body(s.call(get("/api/exams/nactvet-marks/comparison?semesterId=" + semId + "&programmeId=" + pid), exams, null).andExpect(status().isOk()));
+        assertThat(c.get("studentsAsked").asInt()).isEqualTo(3);
+        assertThat(c.at("/latest/id").asLong()).isEqualTo(checkId);
+        Map<String, JsonNode> lines = new HashMap<>();
+        c.get("lines").forEach(l -> lines.put(l.get("registrationNo").asString() + "|" + l.get("moduleCode").asString(), l));
+        assertThat(lines.get(reg[0] + "|ITU 04101").get("outcome").asString()).isEqualTo("SAME");
+        assertThat(lines.get(reg[0] + "|XYZ 09999").get("outcome").asString()).isEqualTo("NOT_IN_CIMS");
+        assertThat(lines.get(reg[1] + "|ITU 04101").get("outcome").asString()).isEqualTo("NOT_AT_NACTVET");
+        JsonNode diff = lines.get(reg[1] + "|ITU 04102");
+        assertThat(diff.get("outcome").asString()).isEqualTo("DIFFERENT");
+        assertThat(diff.get("note").asString()).isEqualTo("CA 35 in CIMS, 20 at NACTVET");
+        assertThat(c.at("/totals/DIFFERENT").asInt()).isEqualTo(1);
+        JsonNode fix = s.body(s.call(get("/api/exams/nactvet-marks/comparison?semesterId=" + semId + "&programmeId=" + pid + "&outcome=TO_FIX"), exams, null));
+        assertThat(fix.get("lines").findValuesAsString("outcome")).allMatch(o -> o.equals("DIFFERENT") || o.equals("NOT_AT_NACTVET")).isNotEmpty();
+        JsonNode itu = null;
+        for (JsonNode m : c.get("modules")) if (m.get("moduleCode").asString().equals("ITU 04102")) itu = m;
+        assertThat(itu.get("different").asInt()).isEqualTo(1);
+
+        // the workbook of what to fix: the CA NACTVET has differently or not at all; the SE it has right is left out
+        byte[] book = s.call(get("/api/exams/nactvet-marks/workbook?semesterId=" + semId + "&programmeId=" + pid + "&onlyToFix=true"), exams, null)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        try (org.apache.poi.xssf.usermodel.XSSFWorkbook wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(book))) {
+            assertThat(wb.getSheet("Summary").getRow(0).getCell(1).getStringCellValue()).doesNotStartWith("N");
+            org.apache.poi.ss.usermodel.Sheet ca = wb.getSheet("CA");
+            List<String> rows = new ArrayList<>();
+            for (int i = 1; i <= ca.getLastRowNum(); i++) {
+                rows.add(ca.getRow(i).getCell(1).getStringCellValue() + "|" + ca.getRow(i).getCell(5).getStringCellValue() + "|"
+                        + ca.getRow(i).getCell(8).getNumericCellValue());
+            }
+            assertThat(rows).contains(reg[1] + "|ITU 04102|35.0", reg[1] + "|ITU 04101|30.0").doesNotContain(reg[0] + "|ITU 04101|26.5");
+            org.apache.poi.ss.usermodel.Sheet se = wb.getSheet("SE");
+            for (int i = 1; i <= se.getLastRowNum(); i++) {
+                assertThat(se.getRow(i).getCell(5).getStringCellValue()).isNotEqualTo("ITU 04102");
+            }
+        }
+        byte[] all = s.call(get("/api/exams/nactvet-marks/workbook?semesterId=" + semId + "&programmeId=" + pid), exams, null)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        try (org.apache.poi.xssf.usermodel.XSSFWorkbook wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(all))) {
+            org.apache.poi.ss.usermodel.Sheet se = wb.getSheet("SE");
+            boolean found = false;
+            for (int i = 1; i <= se.getLastRowNum(); i++) {
+                org.apache.poi.ss.usermodel.Row r = se.getRow(i);
+                if (r.getCell(1).getStringCellValue().equals(reg[0]) && r.getCell(5).getStringCellValue().equals("ITU 04101")) {
+                    found = true;
+                    assertThat(r.getCell(7).getNumericCellValue()).isEqualTo(67.0);
+                    assertThat(r.getCell(8).getNumericCellValue()).isEqualTo(61.0);
+                    assertThat(r.getCell(9).getNumericCellValue()).isEqualTo(37.8);
+                }
+            }
+            assertThat(found).isTrue();
+        }
+        // one check at a time per class
+        s.call(post("/api/exams/nactvet-marks/checks"), exams, check).andExpect(status().isOk());
+        s.call(post("/api/exams/nactvet-marks/checks"), exams, check).andExpect(jsonPath("$.code").value("CHECK_RUNNING"));
+    }
+
     // ------------------------------------------------------------------ set-up
 
     long semesterId;

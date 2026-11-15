@@ -195,12 +195,13 @@ public class NactvetMarksService {
                 out.add(new FetchOutcome(a.id(), a.regNo(), 0, 0, "NACTVET could not be asked: " + e.getMessage(), true));
                 continue;
             }
-            write(x -> {
-                keep(a.id(), semesterId, a.level(), ca, se);
-                return null;
-            });
             String msg = ca.rows().isEmpty() && se.rows().isEmpty()
                     ? (ca.message() != null ? ca.message() : se.message() != null ? se.message() : "NACTVET has no marks for this student") : null;
+            write(x -> {
+                keep(a.id(), semesterId, a.level(), ca, se);
+                asked(a.id(), semesterId, false, msg);
+                return null;
+            });
             out.add(new FetchOutcome(a.id(), a.regNo(), ca.rows().size(), se.rows().size(), msg, false));
         }
         write(x -> {
@@ -211,10 +212,24 @@ public class NactvetMarksService {
         return out;
     }
 
-    private void keep(Long studentId, Long semesterId, String level, NactvetMarksClient.Answer ca, NactvetMarksClient.Answer se) {
+    /** Notes that NACTVET was asked about the student for the semester (b108), with its message when it had nothing or failed. */
+    void asked(Long studentId, Long semesterId, boolean failed, String message) {
+        jdbc.update("""
+                insert into nactvet_marks_asked (tenant_id, semester_id, student_id, asked_at, failed, message)
+                values (cims_current_tenant(), ?, ?, now(), ?, ?)
+                on conflict (semester_id, student_id) do update set asked_at = now(), failed = excluded.failed, message = excluded.message""",
+                semesterId, studentId, failed, cut(message, 500));
+    }
+
+    void keep(Long studentId, Long semesterId, String level, NactvetMarksClient.Answer ca, NactvetMarksClient.Answer se) {
         Map<String, NactvetMarksClient.Row> byCa = ca.rows().stream().collect(Collectors.toMap(NactvetMarksClient.Row::moduleCode, r -> r, (x, y) -> x, TreeMap::new));
         Map<String, NactvetMarksClient.Row> bySe = se.rows().stream().collect(Collectors.toMap(NactvetMarksClient.Row::moduleCode, r -> r, (x, y) -> x, TreeMap::new));
         String exam = ca.examNumber() != null ? ca.examNumber() : se.examNumber();
+        // modules NACTVET no longer gives for the student are no longer at NACTVET
+        java.util.Set<String> given = new java.util.TreeSet<>(byCa.keySet());
+        given.addAll(bySe.keySet());
+        jdbc.update("delete from nactvet_student_marks where student_id = ? and semester_id = ? and not (module_code = any(?))", studentId, semesterId,
+                given.stream().map(c -> cut(c, 20)).toArray(String[]::new));
         for (NactvetMarksClient.Row r : byCa.values()) {
             jdbc.update("""
                     insert into nactvet_student_marks (tenant_id, student_id, semester_id, module_code, module_name, level, ca_total, ca_components,
@@ -355,7 +370,7 @@ public class NactvetMarksService {
         return a == null ? b : b == null ? a : a.isAfter(b) ? a : b;
     }
 
-    private static String cut(String s, int n) {
+    static String cut(String s, int n) {
         return s == null ? null : s.length() <= n ? s : s.substring(0, n);
     }
 

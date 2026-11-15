@@ -50,6 +50,8 @@ public final class InstitutionPages {
             p("examTimetable", "Examinations", "Exam timetable", false, "/api/timetable/exams"),
             p("eligibility", "Examinations", "Exam eligibility", false, "/api/exams/eligibility", "/api/exams/exemptions"),
             p("results", "Examinations", "Results", false),
+            p("nactvetMarks", "Examinations", "Marks at NACTVET", false, "/api/exams/nactvet-marks/checks", "/api/exams/nactvet-marks/comparison",
+                    "/api/exams/nactvet-marks/workbook"),
             p("appeals", "Examinations", "Remarks & appeals", false, "/api/exams/appeals", "/api/student/appeals"),
             p("amendments", "Examinations", "Result amendments", false, "/api/exams/amendments"),
             p("regulations", "Examinations", "Exam regulations", false),

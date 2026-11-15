@@ -17,6 +17,7 @@ import SchoolIcon from '@mui/icons-material/School';
 import MarksIcon from '@mui/icons-material/EditNote';
 import ResultsIcon from '@mui/icons-material/FactCheck';
 import RulesIcon from '@mui/icons-material/Rule';
+import NactvetMarksIcon from '@mui/icons-material/CompareArrows';
 import AmendIcon from '@mui/icons-material/PublishedWithChanges';
 import CalendarIcon from '@mui/icons-material/CalendarMonth';
 import CurriculumIcon from '@mui/icons-material/MenuBook';
@@ -154,6 +155,7 @@ const GROUPS: { title?: string; items: Item[] }[] = [
     { page: 'examTimetable', to: '/staff/exam-timetable', label: 'Exam timetable', icon: <ExamTimetableIcon /> },
     { page: 'eligibility', to: '/staff/eligibility', label: 'Exam eligibility', icon: <EligibleIcon /> },
     { page: 'results', to: '/staff/results', label: 'Results', icon: <ResultsIcon /> },
+    { page: 'nactvetMarks', to: '/staff/nactvet-marks', label: 'Marks at NACTVET', icon: <NactvetMarksIcon /> },
     { page: 'appeals', to: '/staff/appeals', label: 'Remarks & appeals', icon: <AppealIcon /> },
     { page: 'amendments', to: '/staff/amendments', label: 'Result amendments', icon: <AmendIcon /> },
     { page: 'regulations', to: '/staff/regulations', label: 'Exam regulations', icon: <RulesIcon /> },

@@ -15,6 +15,8 @@ cims:
   security:
     sign-in-per-minute: 100000    # every test signs in from 127.0.0.1; SignInThrottleFilterTest checks the limit itself
     sign-in-per-hour: 1000000
+  exams:
+    nactvet-marks-check-cron: "-"   # tests run the check through the job itself
   jobs:
     hold-minimum: false       # tests call jobs back to back; production keeps each job's minimum hold
   otp:

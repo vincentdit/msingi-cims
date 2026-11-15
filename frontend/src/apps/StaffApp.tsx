@@ -18,6 +18,7 @@ import NactvetVerifiedPage from '../pages/staff/NactvetVerifiedPage';
 import ExternalSelectionsPage from '../pages/staff/ExternalSelectionsPage';
 import VerificationsPage from '../pages/staff/VerificationsPage';
 import ResultTrendsPage from '../pages/staff/ResultTrendsPage';
+import NactvetMarksPage from '../pages/staff/NactvetMarksPage';
 import ChangePasswordPage from '../pages/staff/ChangePasswordPage';
 import { MarksPage, OfferingPage } from '../pages/staff/MarksPages';
 import { RegulationsPage, ResultSheetPage, ResultSheetsPage } from '../pages/staff/ResultsPages';
@@ -107,6 +108,7 @@ export default function StaffApp() {
         <Route path="results" element={<ResultSheetsPage />} />
         <Route path="results/:id" element={<ResultSheetPage />} />
         <Route path="results-trends" element={<ResultTrendsPage />} />
+        <Route path="nactvet-marks" element={<NactvetMarksPage />} />
         <Route path="exams-office" element={<ExamsOfficePage />} />
         <Route path="appeals" element={<AppealsPage />} />
         <Route path="regulations" element={<RegulationsPage />} />
