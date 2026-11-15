@@ -37,6 +37,9 @@ public class NactvetVerifiedController {
     private static final String OFFICE = "hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER','REGISTRAR')";
 
     private final NactvetVerifiedService service;
+    private final NactvetVerifiedRegistry registry;
+    /** Making students is the registry's (as a Students file of Data import, b111). */
+    private static final String REGISTRY = "hasAnyRole('INSTITUTION_ADMIN','REGISTRAR')";
 
     public record PullRequest(List<String> years, List<String> intakes) {
     }
@@ -84,6 +87,18 @@ public class NactvetVerifiedController {
     @PreAuthorize(OFFICE)
     public Pull register(@RequestBody YearIntake req) {
         return service.register(req.year(), req.intake());
+    }
+
+    @GetMapping(BASE + "/students")
+    @PreAuthorize(REGISTRY)
+    public NactvetVerifiedRegistry.Preview studentsPreview(@RequestParam String year, @RequestParam String intake) {
+        return registry.preview(year, intake);
+    }
+
+    @PostMapping(BASE + "/students")
+    @PreAuthorize(REGISTRY)
+    public NactvetVerifiedRegistry.Brought students(@RequestBody YearIntake req) {
+        return registry.bring(req.year(), req.intake());
     }
 
     @PostMapping(BASE + "/biodata/ask")

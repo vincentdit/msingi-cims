@@ -230,6 +230,71 @@ class NactvetVerifiedIT {
     }
 
     @Test
+    void applicantsNactvetRegisteredBecomeCimsStudentsThroughADataImportSignedOffBySomeoneElse() throws Exception {
+        String y = String.valueOf(Year.now().getValue() - 1);
+        db(() -> jdbc.update("update programmes set nactvet_programme_id = ? where id = ?", PROGRAMME, inst.programmeId()));
+        jdbc.update("insert into nactvet_institutions (nactvet_key, nactvet_id, code, name, tenant_id) values (?, ?, ?, 'This college', ?)",
+                me, me, tenant, inst.tenant().getId());
+        SimulatedNactvetEnrolmentClient enrolled = AopTestUtils.getTargetObject(enrolmentClient);
+        enrolled.clear();
+        data.staff(inst.tenant(), "registrar", Role.REGISTRAR);
+        data.staff(inst.tenant(), "admin", Role.INSTITUTION_ADMIN);
+        String registrar = s.staffToken("registrar"), admin = s.staffToken("admin");
+        String other = "ffffeeee0000111122223333444455556666aaaa";
+        nactvet.giveFeedback(y, "SEPT", row("S0101/0002/2021", "SVID-0002", "Baraka", "Said", "Approved", "Eligible", me));
+        nactvet.giveFeedback(y, "SEPT", row("S0101/0008/2021", "SVID-0008", "Neema", "Laizer", "Approved", "Eligible", me));
+        nactvet.giveFeedback(y, "SEPT", new FeedbackRow("S0101/0009/2021", "SVID-0009", "Zuberi", null, "Kweka", "M", LocalDate.of(2005, 5, 5), null, other,
+                me, "Approved", "Eligible", "No", null, null, null));
+        String year = y + "/" + (Integer.parseInt(y) + 1);
+        enrolled.give(year, "SEPT", new NactvetEnrolmentClient.Enrolled("NS0387/0002/" + y, "S0101/0002/2021", "BARAKA", null, "SAID", "F",
+                LocalDate.of(2006, 1, 1), PROGRAMME, "Basic Technician Certificate", "NTA4", me, "Enrolled"));
+        enrolled.give(year, "SEPT", new NactvetEnrolmentClient.Enrolled("NS0387/0008/" + y, "S0101/0008/2021", "NEEMA", null, "LAIZER", "F",
+                LocalDate.of(2006, 1, 1), PROGRAMME, "Basic Technician Certificate", "NTA4", me, "Enrolled"));
+        enrolled.give(year, "SEPT", new NactvetEnrolmentClient.Enrolled("NS0387/0009/" + y, "S0101/0009/2021", "ZUBERI", null, "KWEKA", "M",
+                LocalDate.of(2005, 5, 5), other, "Some other programme", "NTA4", me, "Enrolled"));
+        String sept = "{\"year\":\"" + y + "\",\"intake\":\"SEPT\"}";
+        s.call(post("/api/admission/nactvet-verified/pulls"), office, "{\"years\":[\"" + y + "\"],\"intakes\":[\"SEPT\"]}").andExpect(status().isOk());
+        settled();
+        s.call(post("/api/admission/nactvet-verified/checks"), office, sept).andExpect(status().isOk());
+        settled();
+        assertThat(summaries().get(y + " SEPT").get("registered").asLong()).isEqualTo(3);
+
+        // making students is the registry's
+        String preview = "/api/admission/nactvet-verified/students?year=" + y + "&intake=SEPT";
+        s.call(get(preview), office, null).andExpect(status().isForbidden());
+        JsonNode p = s.body(s.call(get(preview), registrar, null).andExpect(status().isOk()));
+        assertThat(p.get("toMake").asInt()).isEqualTo(2);
+        assertThat(p.get("active").asInt() + p.get("completed").asInt()).isEqualTo(2);
+        assertThat(p.get("left").toString()).contains("1 student of NACTVET programme " + other + ": the programme is not in CIMS");
+        JsonNode b = s.body(s.call(post("/api/admission/nactvet-verified/students"), registrar, sept).andExpect(status().isOk()));
+        assertThat(b.get("rows").asInt()).isEqualTo(2);
+        assertThat(b.get("errorRows").asInt()).isZero();
+        assertThat(s.body(s.call(get(preview), registrar, null)).get("waitingBatchNo").asString()).isEqualTo(b.get("batchNo").asString());
+        s.call(post("/api/admission/nactvet-verified/students"), registrar, sept).andExpect(jsonPath("$.code").value("ALREADY_BROUGHT"));
+        assertThat(db(() -> jdbc.queryForObject("select count(*) from students where nactvet_reg_no like 'NS0387/%'", Integer.class))).isZero();
+
+        // signed off by someone else: students with NACTVET's number, confirmed, and linked to NACTVET's rows
+        s.call(post("/api/imports/batches/" + b.get("batchId").asLong() + "/apply"), registrar, null).andExpect(jsonPath("$.code").value("SIGN_OFF_OWN"));
+        s.call(post("/api/imports/batches/" + b.get("batchId").asLong() + "/apply"), admin, null).andExpect(status().isOk());
+        Map<String, Object> neema = db(() -> jdbc.queryForMap("""
+                select s.registration_no, s.nactvet_reg_no, s.nactvet_reg_no_confirmed_at, s.sex, s.date_of_birth, s.status, a.necta_index_number
+                from students s left join applicants a on a.id = s.applicant_id where s.registration_no = ?""", "NS0387/0008/" + y));
+        assertThat(neema.get("nactvet_reg_no")).isEqualTo("NS0387/0008/" + y);
+        assertThat(neema.get("nactvet_reg_no_confirmed_at")).isNotNull();
+        assertThat(neema.get("sex")).isEqualTo("F");
+        assertThat(neema.get("necta_index_number")).isNull();     // NACTVET gives no phone, and an applicant record needs one
+        assertThat(db(() -> jdbc.queryForObject("select phone from students where registration_no = ?", String.class, "NS0387/0002/" + y))).isNull();
+        JsonNode sum = summaries().get(y + " SEPT");
+        assertThat(sum.get("students").asLong()).isEqualTo(2);
+        assertThat(s.body(s.call(get(preview), registrar, null)).get("toMake").asInt()).isZero();
+        s.call(post("/api/admission/nactvet-verified/students"), registrar, sept).andExpect(jsonPath("$.code").value("NOTHING_TO_BRING"));
+        // NACTVET's confirmed number can no longer be changed
+        long id = db(() -> jdbc.queryForObject("select id from students where registration_no = ?", Long.class, "NS0387/0008/" + y));
+        s.call(put("/api/registry/students/" + id + "/nactvet-number"), registrar, "{\"nactvetRegNo\":\"NS0387/9999/" + y + "\"}")
+                .andExpect(jsonPath("$.code").value("NACTVET_NUMBER_CONFIRMED"));
+    }
+
+    @Test
     void approvedApplicantsNactvetHasNotRegisteredAreRegisteredBySvidOnceTheirParticularsAreComplete() throws Exception {
         String y = String.valueOf(Year.now().getValue());
         AdmissionScenario.Applicant a = s.apply("S0101/0001");

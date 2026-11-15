@@ -52,7 +52,7 @@ class ImportApplier {
 
     private Map<String, Object> students(Long batchId, List<Map<String, String>> rows) {
         List<String> yearsAdded = new ArrayList<>();
-        int accounts = 0, withIndex = 0;
+        int accounts = 0, withIndex = 0, nactvet = 0;
         for (Map<String, String> r : rows) {
             Long programme = id("select id from programmes where upper(code) = upper(?)", r.get("programmeCode"));
             Long intake = id("select id from intakes where upper(code) = upper(?)", r.get("intakeCode"));
@@ -81,8 +81,25 @@ class ImportApplier {
                     r.get("nationality"), r.get("phone"), r.get("email"), programme, year, intake, Short.parseShort(r.get("yearOfStudy")),
                     r.get("status"), "Data migration (" + CurrentUser.name() + ")", campus, batchId);
             if (extras(studentId, r)) withIndex++;
+            if (r.get("nactvetRegNo") != null) nactvet += confirmFromNactvet(studentId, r.get("nactvetRegNo"));
         }
-        return Map.of("students", rows.size(), "accounts", accounts, "academicYearsAdded", yearsAdded, "withIndexNumber", withIndex);
+        return Map.of("students", rows.size(), "accounts", accounts, "academicYearsAdded", yearsAdded, "withIndexNumber", withIndex,
+                "nactvetConfirmed", nactvet);
+    }
+
+    /**
+     * A student whose NACTVET number is the one NACTVET's own enrolment list gave an applicant it registered (b111): the student is
+     * linked to that applicant's row of NACTVET's verification list and the number is confirmed, so it can no longer be changed.
+     */
+    private int confirmFromNactvet(Long studentId, String nactvetRegNo) {
+        int linked = jdbc.update("""
+                update nactvet_verified_applicants set student_id = ? where student_id is null and nactvet_reg_no is not null
+                  and upper(nactvet_reg_no) = upper(?)""", studentId, nactvetRegNo);
+        if (linked == 0) return 0;
+        jdbc.update("""
+                update students set nactvet_reg_no_confirmed_at = coalesce(nactvet_reg_no_confirmed_at, now()), nactvet_reg_status = 'REGISTERED',
+                  updated_at = now() where id = ? and upper(nactvet_reg_no) = upper(?)""", studentId, nactvetRegNo);
+        return 1;
     }
 
     // ---------------------------------------------------------------- details of students already in CIMS

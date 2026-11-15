@@ -2,17 +2,19 @@ import CloudDownloadIcon from '@mui/icons-material/CloudDownload';
 import DownloadIcon from '@mui/icons-material/Download';
 import FactCheckIcon from '@mui/icons-material/FactCheck';
 import HowToRegIcon from '@mui/icons-material/HowToReg';
+import GroupAddIcon from '@mui/icons-material/GroupAdd';
 import ReplayIcon from '@mui/icons-material/Replay';
 import SearchIcon from '@mui/icons-material/Search';
 import SmsIcon from '@mui/icons-material/SmsOutlined';
 import StopIcon from '@mui/icons-material/StopCircleOutlined';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Container, InputAdornment, LinearProgress, MenuItem, Stack, Table, TableBody, TableCell,
+  Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, InputAdornment, LinearProgress, MenuItem, Stack, Table, TableBody, TableCell,
   TableContainer, TableHead, TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, download, formatDate, formatDateTime } from '../../api/client';
 import type { Programme } from '../../api/types';
 import { ROLES } from '../../auth/access';
@@ -84,6 +86,8 @@ export default function NactvetVerifiedPage() {
   const qc = useQueryClient();
   const roles = useSession().user('staff')?.roles ?? [];
   const office = roles.some((r) => r === ROLES.ADMIN || r === ROLES.ADMISSIONS || r === ROLES.REGISTRAR);
+  const registry = roles.some((r) => r === ROLES.ADMIN || r === ROLES.REGISTRAR);
+  const [toRegistry, setToRegistry] = useState<Summary | null>(null);
   const options = useQuery({ queryKey: ['staff', 'nactvet-verified', 'options'], queryFn: () => api<Options>(`${BASE}/options`, staff) });
   const pulls = useQuery({
     queryKey: ['staff', 'nactvet-verified', 'pulls'], queryFn: () => api<Pull[]>(`${BASE}/pulls?limit=12`, staff),
@@ -325,6 +329,13 @@ export default function NactvetVerifiedPage() {
                             <Tooltip title={s.needDetails ? 'Ask by SMS those with a CIMS account to complete their particulars in their portal' : 'Nobody needs particulars'}>
                               <span><Button size="small" startIcon={<SmsIcon />} disabled={!s.needDetails || ask.isPending} onClick={() => ask.mutate(s)}>Ask</Button></span>
                             </Tooltip>
+                            {registry && (
+                              <Tooltip title={s.registered > s.students ? 'Make CIMS students of those NACTVET has registered who are not students in CIMS yet' : 'Everyone NACTVET registered is a CIMS student'}>
+                                <span><Button size="small" startIcon={<GroupAddIcon />} disabled={busy || s.registered <= s.students} onClick={() => setToRegistry(s)}>
+                                  To students
+                                </Button></span>
+                              </Tooltip>
+                            )}
                             <Tooltip title={s.ready ? 'Send their particulars and register them at NACTVET by SVID (after a check at NACTVET in the last day)' : 'Nobody is ready to register'}>
                               <span><Button size="small" variant="contained" startIcon={<HowToRegIcon />} disabled={busy || !s.ready} onClick={() => register.mutate(s)}>
                                 Register{s.ready ? ` (${s.ready})` : ''}
@@ -463,6 +474,7 @@ export default function NactvetVerifiedPage() {
         </Typography>
       )}
       <NactvetDetailsDialog id={details} open={details != null} onClose={() => setDetails(null)} canEdit={office} />
+      {toRegistry && <ToStudentsDialog s={toRegistry} onClose={() => setToRegistry(null)} />}
     </Container>
   );
 }
@@ -484,5 +496,71 @@ function Registration({ r, onDetails }: { r: Row; onDetails: () => void }) {
       {chip}
       {r.regState !== 'SENT' && <Button size="small" onClick={onDetails} sx={{ minWidth: 0 }}>Particulars</Button>}
     </Stack>
+  );
+}
+
+interface StudentsPreview { academicYear: string; intake: string; toMake: number; linked: number; active: number; completed: number; left: string[]; waitingBatchNo?: string }
+interface Brought { batchId: number; batchNo: string; rows: number; errorRows: number; linked: number; left: string[] }
+
+/** Applicants NACTVET registered made CIMS students (b111): a Students file of Data import, signed off there by someone else. */
+function ToStudentsDialog({ s, onClose }: { s: Summary; onClose: () => void }) {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const intakeName = s.intake === 'MARCH' ? 'March' : 'September';
+  const preview = useQuery({
+    queryKey: ['staff', 'nactvet-verified', 'students', s.academicYear, s.intake],
+    queryFn: () => api<StudentsPreview>(`${BASE}/students?year=${s.academicYear}&intake=${s.intake}`, staff),
+  });
+  const bring = useMutation({
+    mutationFn: () => api<Brought>(`${BASE}/students`, { ...staff, method: 'POST', body: { year: s.academicYear, intake: s.intake } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['staff', 'nactvet-verified'] }),
+  });
+  const p = preview.data;
+  const b = bring.data;
+  return (
+    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>Make CIMS students: {s.academicYear} · {intakeName}</DialogTitle>
+      <DialogContent>
+        {preview.isLoading && <Loading />}
+        <ErrorAlert error={preview.error ?? bring.error} />
+        {p && !b && (
+          <Stack spacing={1.5}>
+            <Typography variant="body2">
+              Applicants NACTVET has registered who are not students in CIMS yet become students, with NACTVET's registration number as both
+              their registration number and their NACTVET number. Names, sex and date of birth come from NACTVET; phone, email and next of kin
+              from the particulars CIMS holds.
+            </Typography>
+            {p.linked > 0 && <Alert severity="success">{p.linked} already in CIMS as students (same NACTVET number) were linked now.</Alert>}
+            {p.toMake > 0 ? (
+              <Alert severity="info">
+                {p.toMake} to become students: {p.active} as active students in their year of study
+                {p.completed > 0 ? `, ${p.completed} as Completed (their programme should have ended; graduate them or correct their status in Registry)` : ''}.
+              </Alert>
+            ) : <Alert severity="info">Nobody left to make a student.</Alert>}
+            {p.left.map((l) => <Alert key={l} severity="warning">{l}</Alert>)}
+            {p.waitingBatchNo && <Alert severity="warning">They are already in Data import file {p.waitingBatchNo}: sign it off or discard it there.</Alert>}
+            <Typography variant="body2" color="text.secondary">
+              This makes a Students file under Administration › Data import. Nobody becomes a student until someone other than you checks and signs it off there.
+            </Typography>
+          </Stack>
+        )}
+        {b && (
+          <Stack spacing={1.5}>
+            <Alert severity="success">
+              Data import file {b.batchNo} made with {b.rows} student(s){b.linked ? `; ${b.linked} already in CIMS were linked` : ''}. Ask someone else to check
+              and sign it off under Administration › Data import.
+            </Alert>
+            {b.left.map((l) => <Alert key={l} severity="warning">{l}</Alert>)}
+          </Stack>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Close</Button>
+        {b ? <Button variant="contained" onClick={() => navigate('/staff/imports')}>Open Data import</Button>
+          : <Button variant="contained" startIcon={<GroupAddIcon />} disabled={!p || !p.toMake || !!p.waitingBatchNo || bring.isPending} onClick={() => bring.mutate()}>
+            Make the Data import file{p?.toMake ? ` (${p.toMake})` : ''}
+          </Button>}
+      </DialogActions>
+    </Dialog>
   );
 }
