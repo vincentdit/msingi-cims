@@ -6,7 +6,8 @@ import { api, formatDate, type Realm } from '../api/client';
 interface Semester {
   academicYear: string; semester: number; yearOfStudy: number; gpa?: number; cgpa?: number; decision?: string;
   source?: 'IMPORT' | 'NACTVET'; ntaLevel?: string; fetchedAt?: string;
-  modules: { code: string; title: string; credits?: number; marks?: number; grade?: string; points?: number; ca?: number; se?: number; seConfirmed?: boolean }[];
+  modules: { code: string; title: string; credits?: number; marks?: number; grade?: string; points?: number; ca?: number; se?: number; seConfirmed?: boolean;
+    caItems?: Record<string, number>; written?: number; practical?: number }[];
 }
 
 /** Results from before CIMS, brought in by data migration (BR-39). Shows nothing when there are none. */
@@ -36,7 +37,8 @@ export default function EarlierResults({ path, realm }: { path: string; realm: R
                 <TableCell align="right">{t('earlier.marks')}</TableCell><TableCell>{t('earlier.grade')}</TableCell></TableRow></TableHead>
               <TableBody>
                 {s.modules.map((m) => (
-                  <TableRow key={m.code}><TableCell>{m.code} {m.title}</TableCell><TableCell align="right">{m.credits ?? '—'}</TableCell>
+                  <TableRow key={m.code}><TableCell>{m.code} {m.title}
+                    {parts(m) && <Typography variant="caption" color="text.secondary" display="block">{parts(m)}</Typography>}</TableCell><TableCell align="right">{m.credits ?? '—'}</TableCell>
                     {fromNactvet && <><TableCell align="right">{m.ca ?? '—'}</TableCell><TableCell align="right">{m.se ?? '—'}{m.se != null && m.seConfirmed === false ? ' *' : ''}</TableCell></>}
                     <TableCell align="right">{m.marks ?? '—'}</TableCell><TableCell>{m.grade ?? '—'}</TableCell></TableRow>
                 ))}
@@ -47,4 +49,12 @@ export default function EarlierResults({ path, realm }: { path: string; realm: R
       </CardContent>
     </Card>
   );
+}
+
+/** The parts of a module's marks NACTVET gives: coursework items, then the written and practical papers in per cent (b115). */
+function parts(m: { caItems?: Record<string, number>; written?: number; practical?: number }) {
+  const items = Object.entries(m.caItems ?? {}).map(([k, v]) => `${k} ${v}`);
+  if (m.written != null) items.push(`Written ${m.written}%`);
+  if (m.practical != null) items.push(`Practical ${m.practical}%`);
+  return items.join(' · ');
 }

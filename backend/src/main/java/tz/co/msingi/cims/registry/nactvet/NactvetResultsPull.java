@@ -16,6 +16,8 @@ import tz.co.msingi.cims.academic.domain.AcademicRepositories.ProgrammeRepositor
 import tz.co.msingi.cims.academic.domain.Programme;
 import tz.co.msingi.cims.common.exception.BusinessRuleException;
 import tz.co.msingi.cims.common.exception.NotFoundException;
+import tz.co.msingi.cims.integration.nactvet.NactvetAwardClient;
+import tz.co.msingi.cims.integration.nactvet.NactvetCurriculumClient;
 import tz.co.msingi.cims.integration.nactvet.NactvetMarksClient;
 import tz.co.msingi.cims.integration.nactvet.NactvetStudentClient;
 import tz.co.msingi.cims.integration.nactvet.NactvetUnavailableException;
@@ -63,6 +65,8 @@ public class NactvetResultsPull implements JobHandler {
     private final JdbcTemplate jdbc;
     private final NactvetMarksClient marks;
     private final NactvetStudentClient students;
+    private final NactvetAwardClient awards;
+    private final NactvetCurriculumClient curriculum;
     private final NactvetCurriculumImporter curricula;
     private final ProgrammeRepository programmes;
     private final AuditService audit;
@@ -73,12 +77,15 @@ public class NactvetResultsPull implements JobHandler {
     private final TransactionTemplate write;
     private final TransactionTemplate read;
 
-    public NactvetResultsPull(JdbcTemplate jdbc, NactvetMarksClient marks, NactvetStudentClient students, NactvetCurriculumImporter curricula,
+    public NactvetResultsPull(JdbcTemplate jdbc, NactvetMarksClient marks, NactvetStudentClient students, NactvetAwardClient awards,
+                              NactvetCurriculumClient curriculum, NactvetCurriculumImporter curricula,
                               ProgrammeRepository programmes, AuditService audit, @Lazy JobBus bus, SharedCache cache, JobLock jobLock,
                               TenantRepository tenants, PlatformTransactionManager txm) {
         this.jdbc = jdbc;
         this.marks = marks;
         this.students = students;
+        this.awards = awards;
+        this.curriculum = curriculum;
         this.curricula = curricula;
         this.programmes = programmes;
         this.audit = audit;
@@ -376,16 +383,26 @@ public class NactvetResultsPull implements JobHandler {
                 // the GPA is a bonus: without it the marks are still read (b113)
                 log.debug("No GPA from NACTVET for {} {}: {}", w.regNo(), year, e.getMessage());
             }
+            // the award of the level, when the student finished it (NACTVET's particulars by graduation year): the final grades and credits
+            // of each module and the level's GPA and class (b115)
+            NactvetAwardClient.NtaAward award = award(w.regNo(), w.entryStart() + k, level);
             for (int sem = 1; sem <= 2; sem++) {
                 String s = sem == 1 ? "ONE" : "TWO";
+                List<NactvetAwardClient.Module> finals = award == null || award.modules() == null ? List.of()
+                        : award.modules().stream().filter(m -> s.equals(semesterOf(m.semester()))).toList();
                 NactvetMarksClient.Answer ca = marks.caComponents(w.nactvetId(), year, w.regNo(), level, s, w.intake());
                 NactvetMarksClient.Answer se = marks.seResults(w.nactvetId(), year, w.regNo(), level, s, w.intake());
                 String semGpa = gpa == null || !gpa.found() ? null : sem == 1 ? gpa.semesterOneGpa() : gpa.semesterTwoGpa();
                 String semClass = gpa == null || !gpa.found() ? null : sem == 1 ? gpa.semesterOneClass() : gpa.semesterTwoClass();
                 String overall = gpa == null || !gpa.found() || sem == 1 ? null : gpa.overallGpa();
-                if (ca.rows().isEmpty() && se.rows().isEmpty() && blank(semGpa)) continue;
+                if (ca.rows().isEmpty() && se.rows().isEmpty() && blank(semGpa) && finals.isEmpty()) continue;
+                Map<String, NactvetCurriculumClient.ModuleRow> modules = curriculumOf(w.nactvetId(), year, level, s, w.intake());
                 int y = k, sn = sem;
-                Boolean stored = write.execute(x -> store(w, year, sn, y, level, ca, se, semGpa, semClass, overall));
+                // the level's GPA and class from the award go with the second semester
+                String cgpa = sem == 2 && award != null && award.gpa() != null ? award.gpa().toPlainString() : overall;
+                String decision = sem == 2 && award != null && !blank(award.classAward())
+                        ? award.classAward() + (blank(award.status()) ? "" : " · " + award.status()) : semClass;
+                Boolean stored = write.execute(x -> store(w, year, sn, y, level, ca, se, semGpa, decision, cgpa, finals, modules));
                 if (Boolean.TRUE.equals(stored)) kept++;
             }
         }
@@ -393,7 +410,8 @@ public class NactvetResultsPull implements JobHandler {
     }
 
     private boolean store(Who w, String year, int sem, int yearOfStudy, String level, NactvetMarksClient.Answer ca, NactvetMarksClient.Answer se,
-                          String gpa, String gpaClass, String overall) {
+                          String gpa, String gpaClass, String overall, List<NactvetAwardClient.Module> finals,
+                          Map<String, NactvetCurriculumClient.ModuleRow> modules) {
         Boolean own = jdbc.queryForObject("""
                 select exists (select 1 from semester_results r join result_sheets h on h.id = r.result_sheet_id join semesters m on m.id = h.semester_id
                                join academic_years y on y.id = m.academic_year_id where r.student_id = ? and m.semester_no = ? and y.code = ?)""",
@@ -418,25 +436,48 @@ public class NactvetResultsPull implements JobHandler {
         Map<String, NactvetMarksClient.Row> byCa = new LinkedHashMap<>(), bySe = new LinkedHashMap<>();
         ca.rows().forEach(r -> byCa.put(r.moduleCode().trim().toUpperCase(Locale.ROOT), r));
         se.rows().forEach(r -> bySe.put(r.moduleCode().trim().toUpperCase(Locale.ROOT), r));
+        Map<String, NactvetAwardClient.Module> byAward = new LinkedHashMap<>();
+        finals.forEach(m -> { if (m.code() != null) byAward.put(m.code().trim().toUpperCase(Locale.ROOT), m); });
         java.util.Set<String> codes = new java.util.TreeSet<>(byCa.keySet());
         codes.addAll(bySe.keySet());
+        codes.addAll(byAward.keySet());
         List<Band> bands = bands(level);
         for (String code : codes) {
             NactvetMarksClient.Row c = byCa.get(code), e = bySe.get(code);
-            BigDecimal caMark = c == null ? null : c.ca(), seMark = e == null ? null : e.se();
+            // CA from ca-components, else the CA NACTVET repeats in se-results (b115)
+            BigDecimal caMark = c != null && c.ca() != null ? c.ca() : e == null ? null : e.ca();
+            BigDecimal seMark = e == null ? null : e.se();
+            String items = c == null || c.caItems() == null || c.caItems().isEmpty() ? null : itemsJson(c.caItems());
             boolean confirmed = e != null && "CONFIRMED".equalsIgnoreCase(e.status());
             BigDecimal total = caMark != null && seMark != null ? caMark.add(seMark).min(BigDecimal.valueOf(100)).setScale(1, RoundingMode.HALF_UP) : null;
-            Band b = total == null ? null : band(bands, total);
-            String title = c != null && c.moduleName() != null ? c.moduleName() : e != null && e.moduleName() != null ? e.moduleName() : code;
-            BigDecimal credits = jdbc.queryForList("select credits from modules where upper(code) = ? order by id desc limit 1", BigDecimal.class, code)
+            NactvetAwardClient.Module f = byAward.get(code);
+            // NACTVET's awarded grade is final; otherwise the grade of the mark by the regulations
+            Band b = f != null && !blank(f.grade()) ? bandOf(bands, f.grade().trim()) : total == null ? null : band(bands, total);
+            NactvetCurriculumClient.ModuleRow cm = modules.get(code);
+            String title = c != null && c.moduleName() != null ? c.moduleName() : e != null && e.moduleName() != null ? e.moduleName()
+                    : f != null && f.name() != null ? f.name() : cm != null && cm.title() != null ? cm.title() : code;
+            // credits: NACTVET's award, else NACTVET's curriculum of that year (curriculum-details), else CIMS's module of the same code
+            BigDecimal credits = f != null && f.credits() != null && f.credits() > 0 ? BigDecimal.valueOf(f.credits())
+                    : cm != null && cm.credits() != null && cm.credits().signum() > 0 ? cm.credits()
+                    : jdbc.queryForList("select credits from modules where upper(code) = ? order by id desc limit 1", BigDecimal.class, code)
                     .stream().findFirst().orElse(null);
             jdbc.update("""
-                    insert into legacy_module_results (tenant_id, semester_result_id, module_code, module_title, credits, marks, grade, points, ca, se, se_confirmed)
-                    values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", semId, code.length() > 20 ? code.substring(0, 20) : code,
+                    insert into legacy_module_results (tenant_id, semester_result_id, module_code, module_title, credits, marks, grade, points, ca, se, se_confirmed,
+                                                       ca_items, written, practical)
+                    values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, cast(? as jsonb), ?, ?)""", semId, code.length() > 20 ? code.substring(0, 20) : code,
                     title.length() > 200 ? title.substring(0, 200) : title, credits, total, b == null ? null : b.grade(), b == null ? null : b.points(),
-                    caMark, seMark, e == null ? null : confirmed);
+                    caMark, seMark, e == null ? null : confirmed, items, e == null ? null : e.written(), e == null ? null : e.practical());
         }
         return true;
+    }
+
+    private static String itemsJson(Map<String, BigDecimal> items) {
+        StringBuilder b = new StringBuilder("{");
+        items.forEach((k, v) -> {
+            if (b.length() > 1) b.append(',');
+            b.append('"').append(k.replace("\\", "").replace("\"", "")).append("\":").append(v.toPlainString());
+        });
+        return b.append('}').toString();
     }
 
     record Band(String grade, int min, int max, BigDecimal points) {
@@ -457,6 +498,50 @@ public class NactvetResultsPull implements JobHandler {
         }
         return List.of(new Band("A", 75, 100, bd("5")), new Band("B+", 70, 74, bd("4")), new Band("B", 65, 69, bd("3")), new Band("C", 50, 64, bd("2")),
                 new Band("D", 40, 49, bd("1")), new Band("F", 0, 39, bd("0")));
+    }
+
+    /** NACTVET's curriculum of the programme for the year, level and semester, by module code; empty when it cannot be read (b115). */
+    private Map<String, NactvetCurriculumClient.ModuleRow> curriculumOf(String programmeId, String year, String level, String semester, String intake) {
+        Map<String, NactvetCurriculumClient.ModuleRow> out = new LinkedHashMap<>();
+        try {
+            NactvetCurriculumClient.Semester c = curriculum.fetch(programmeId, year, level, semester, intake);
+            if (c != null && c.modules() != null) {
+                c.modules().forEach(m -> { if (m.code() != null) out.put(m.code().trim().toUpperCase(Locale.ROOT), m); });
+            }
+        } catch (RuntimeException e) {
+            log.debug("No curriculum from NACTVET for {} {} {}: {}", year, level, semester, e.getMessage());
+        }
+        return out;
+    }
+
+    /** NACTVET's semester as ONE or TWO ("ONE", "1", "I", "Semester 2" …). */
+    static String semesterOf(String raw) {
+        if (raw == null) return "";
+        String t = raw.trim().toUpperCase(Locale.ROOT);
+        if (t.endsWith("ONE") || t.endsWith("1") || t.equals("I")) return "ONE";
+        if (t.endsWith("TWO") || t.endsWith("2") || t.equals("II")) return "TWO";
+        return t;
+    }
+
+    /** A grade NACTVET awarded, with its points by the bands (none when the bands have no such grade). */
+    static Band bandOf(List<Band> bands, String grade) {
+        for (Band b : bands) if (b.grade().equalsIgnoreCase(grade)) return b;
+        return new Band(grade.length() > 3 ? grade.substring(0, 3) : grade, 0, 0, null);
+    }
+
+    /** NACTVET's award of the level for the graduation year, when it has one for this student at this level; none otherwise. */
+    private NactvetAwardClient.NtaAward award(String regNo, int graduationYear, String level) {
+        try {
+            NactvetAwardClient.NtaAward a = awards.fetchAward(regNo, graduationYear).orElse(null);
+            if (a == null) return null;
+            if (a.registrationNumber() != null && !a.registrationNumber().trim().equalsIgnoreCase(regNo.trim())) return null;
+            Integer lv = NactvetAwardClient.level(level);
+            if (a.ntaLevel() != null && lv != null && !a.ntaLevel().equals(lv)) return null;
+            return a;
+        } catch (RuntimeException e) {
+            log.debug("No award from NACTVET for {} {}: {}", regNo, graduationYear, e.getMessage());
+            return null;
+        }
     }
 
     static Band band(List<Band> bands, BigDecimal mark) {

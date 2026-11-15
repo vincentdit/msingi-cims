@@ -92,15 +92,15 @@ class NactvetResultsPullIT {
                 insert into academic_years (tenant_id, code, start_date, end_date) values (cims_current_tenant(), '2024/2025', '2024-09-01', '2025-08-31') returning id""",
                 Long.class));
         long intake = db(() -> jdbc.queryForObject("select id from intakes where code = 'SEPTEMBER'", Long.class));
-        long asha = student(year, intake, "NS0001/0001/2024", "NS0001/0001/2024", "Asha");
+        long asha = student(year, intake, "NS0001/0000/2024", "NS0001/0000/2024", "Asha");
         student(year, intake, "NS0001/0002/2024", "NS0001/0002/2024", "Baraka");     // NACTVET has nothing for him
         student(year, intake, "OLD/0003", null, "Chausiku");                          // no NACTVET number: not asked
 
-        marks.giveFor("2024/2025", "ONE", "NS0001/0001/2024", "ITU 04101", new BigDecimal("30"), new BigDecimal("70"), new BigDecimal("60"),
+        marks.giveFor("2024/2025", "ONE", "NS0001/0000/2024", "ITU 04101", new BigDecimal("30"), new BigDecimal("70"), new BigDecimal("60"),
                 new BigDecimal("40"), true);
-        marks.giveFor("2024/2025", "TWO", "NS0001/0001/2024", "ITU 04102", new BigDecimal("20"), new BigDecimal("40"), null,
+        marks.giveFor("2024/2025", "TWO", "NS0001/0000/2024", "ITU 04102", new BigDecimal("20"), new BigDecimal("40"), null,
                 new BigDecimal("25"), false);
-        gpas.gpa("NS0001/0001/2024", "2024/2025", "3.0", "1.5", "2.3");
+        gpas.gpa("NS0001/0000/2024", "2024/2025", "3.0", "1.5", "2.3");
 
         String cohort = "/api/registry/nactvet-results/cohort?entryYearId=" + year + "&intakeId=" + intake;
         s.call(get(cohort), lecturer, null).andExpect(status().isForbidden());
@@ -114,8 +114,21 @@ class NactvetResultsPullIT {
         JsonNode done = waitFor(p.get("id").asLong());
         assertThat(done.get("status").asString()).as(done.toString()).isEqualTo("DONE");
         assertThat(done.get("asked").asInt()).isEqualTo(2);
-        assertThat(done.get("found").asInt()).isEqualTo(1);
-        assertThat(done.get("semesters").asInt()).isEqualTo(2);
+        assertThat(done.get("found").asInt()).isEqualTo(2);         // Baraka: NACTVET has only his award
+        assertThat(done.get("semesters").asInt()).isEqualTo(4);
+
+        // Baraka finished the level: NACTVET's award gives each module's final grade and credits, and the level's GPA and class
+        long baraka = db(() -> jdbc.queryForObject("select id from students where registration_no = 'NS0001/0002/2024'", Long.class));
+        JsonNode award = s.body(s.call(get("/api/registry/students/" + baraka + "/earlier-results"), registrar, null));
+        assertThat(award).hasSize(2);
+        JsonNode first = award.get(0).get("modules").get(0);
+        assertThat(first.get("code").asString()).isEqualTo("GST04101");
+        assertThat(first.get("grade").asString()).isEqualTo("B");
+        assertThat(first.get("points").decimalValue()).isEqualByComparingTo("3");
+        assertThat(first.get("credits").decimalValue()).isEqualByComparingTo("6");
+        assertThat(first.has("marks") && !first.get("marks").isNull()).isFalse();
+        assertThat(award.get(1).get("cgpa").isNull()).isFalse();
+        assertThat(award.get(1).get("decision").asString()).endsWith("· PASS");
 
         JsonNode earlier = s.body(s.call(get("/api/registry/students/" + asha + "/earlier-results"), registrar, null).andExpect(status().isOk()));
         assertThat(earlier).hasSize(2);
@@ -130,6 +143,9 @@ class NactvetResultsPullIT {
         assertThat(m.get("grade").asString()).isEqualTo("B");                // 65-79 for NTA level 4
         assertThat(m.get("points").decimalValue()).isEqualByComparingTo("3");
         assertThat(m.get("seConfirmed").asBoolean()).isTrue();
+        assertThat(m.at("/caItems/WRI").decimalValue()).isEqualByComparingTo("30");
+        assertThat(m.get("written").decimalValue()).isEqualByComparingTo("70");
+        assertThat(m.get("practical").decimalValue()).isEqualByComparingTo("60");
         JsonNode two = earlier.get(1);
         assertThat(two.get("cgpa").decimalValue()).isEqualByComparingTo("2.3");
         assertThat(two.at("/modules/0/grade").asString()).isEqualTo("D");    // 45: 40-49
