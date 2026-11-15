@@ -21,6 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class SimulatedNactvetMarksClient implements NactvetMarksClient {
 
     private final Map<String, List<Row>> byStudent = new ConcurrentHashMap<>();
+    private final Map<String, List<Row>> bySemester = new ConcurrentHashMap<>();
     private final Set<String> seConfirmed = ConcurrentHashMap.newKeySet();
 
     /**
@@ -40,21 +41,37 @@ public class SimulatedNactvetMarksClient implements NactvetMarksClient {
         if (confirmed) seConfirmed.add(registrationNumber.toUpperCase() + "|" + moduleCode);
     }
 
+    /** As {@link #give}, for one academic year and semester only (ONE or TWO): other years and semesters answer as before. */
+    public void giveFor(String academicYear, String semester, String registrationNumber, String moduleCode, BigDecimal ca, BigDecimal written,
+                        BigDecimal practical, BigDecimal se, boolean confirmed) {
+        String key = registrationNumber.toUpperCase() + "|" + academicYear + "|" + semester;
+        List<Row> rows = bySemester.computeIfAbsent(key, k -> new ArrayList<>());
+        rows.removeIf(r -> r.moduleCode().equals(moduleCode));
+        rows.add(new Row(moduleCode, "Module " + moduleCode, ca, Map.of("WRI", ca), BigDecimal.valueOf(95), written, practical, se,
+                confirmed ? "CONFIRMED" : "PENDING"));
+    }
+
+    private List<Row> rows(String registrationNumber, String academicYear, String semester) {
+        List<Row> one = bySemester.get(registrationNumber.toUpperCase() + "|" + academicYear + "|" + semester);
+        return one != null ? one : byStudent.getOrDefault(registrationNumber.toUpperCase(), List.of());
+    }
+
     public void clear() {
+        bySemester.clear();
         byStudent.clear();
         seConfirmed.clear();
     }
 
     @Override
     public Answer caComponents(String programmeId, String academicYear, String registrationNumber, String level, String semester, String intake) {
-        List<Row> rows = byStudent.getOrDefault(registrationNumber.toUpperCase(), List.of()).stream()
+        List<Row> rows = rows(registrationNumber, academicYear, semester).stream()
                 .map(r -> new Row(r.moduleCode(), r.moduleName(), r.ca(), r.caItems(), r.attendance(), null, null, null, "PENDING")).toList();
         return new Answer(registrationNumber, null, rows, rows.isEmpty() ? "No records found" : null);
     }
 
     @Override
     public Answer seResults(String programmeId, String academicYear, String registrationNumber, String level, String semester, String intake) {
-        List<Row> rows = byStudent.getOrDefault(registrationNumber.toUpperCase(), List.of()).stream().filter(r -> r.se() != null)
+        List<Row> rows = rows(registrationNumber, academicYear, semester).stream().filter(r -> r.se() != null)
                 .map(r -> new Row(r.moduleCode(), r.moduleName(), r.ca(), Map.of(), null, r.written(), r.practical(), r.se(), r.status())).toList();
         return new Answer(registrationNumber, null, rows, rows.isEmpty() ? "No records found" : null);
     }

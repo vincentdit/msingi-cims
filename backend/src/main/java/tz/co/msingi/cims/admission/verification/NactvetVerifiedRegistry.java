@@ -127,12 +127,11 @@ public class NactvetVerifiedRegistry {
 
     private Plan plan(String year, String intake) {
         int month = "MARCH".equals(intake) ? 3 : 9;
-        String intakeCode = jdbc.queryForList("select code from intakes where start_month = ? and active order by id limit 1", String.class, month)
-                .stream().findFirst().orElse(null);
+        String entry = NactvetVerifiedJobs.academicYear(year, intake);
+        String intakeCode = intakeFor(month, year);
         if (intakeCode == null) {
             throw new BusinessRuleException("NO_INTAKE", "Add the " + (month == 3 ? "March" : "September") + " intake on the academic calendar first");
         }
-        String entry = NactvetVerifiedJobs.academicYear(year, intake);
         int entryStart = Integer.parseInt(entry.substring(0, 4));
         LocalDate today = LocalDate.now();
         // academic years run from September: September 2025 and March 2026 are both 2025/2026
@@ -193,6 +192,22 @@ public class NactvetVerifiedRegistry {
             left.add(noNumber[0] + " registered at NACTVET without the number in CIMS yet: click Check at NACTVET first");
         }
         return new Plan(rows, 0, left);
+    }
+
+    /**
+     * The college's intake for the month and the year it starts: an intake named or coded with that year (some colleges keep one per
+     * year, "September 2024"), else one with no year in its name, else the first (b112).
+     */
+    String intakeFor(int month, String year) {
+        List<Map<String, Object>> all = jdbc.queryForList("select code, name from intakes where start_month = ? order by active desc, id", month);
+        Map<String, Object> best = null;
+        for (Map<String, Object> i : all) {
+            String text = i.get("code") + " " + i.get("name");
+            if (text.contains(year)) return (String) i.get("code");
+            if (best == null && !text.matches(".*\\b20\\d\\d\\b.*")) best = i;
+        }
+        if (best == null && !all.isEmpty()) best = all.get(0);
+        return best == null ? null : (String) best.get("code");
     }
 
     /** A Students file for this year and intake still waiting to be signed off, if any. */

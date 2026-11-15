@@ -1,0 +1,501 @@
+package tz.co.msingi.cims.registry.nactvet;
+
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tz.co.msingi.cims.academic.curriculum.NactvetCurriculumImporter;
+import tz.co.msingi.cims.academic.domain.AcademicRepositories.ProgrammeRepository;
+import tz.co.msingi.cims.academic.domain.Programme;
+import tz.co.msingi.cims.common.exception.BusinessRuleException;
+import tz.co.msingi.cims.common.exception.NotFoundException;
+import tz.co.msingi.cims.integration.nactvet.NactvetMarksClient;
+import tz.co.msingi.cims.integration.nactvet.NactvetStudentClient;
+import tz.co.msingi.cims.integration.nactvet.NactvetUnavailableException;
+import tz.co.msingi.cims.platform.audit.AuditService;
+import tz.co.msingi.cims.platform.infra.JobBus;
+import tz.co.msingi.cims.platform.infra.JobHandler;
+import tz.co.msingi.cims.platform.infra.SharedCache;
+import tz.co.msingi.cims.platform.jobs.JobLock;
+import tz.co.msingi.cims.platform.security.CurrentUser;
+import tz.co.msingi.cims.platform.tenancy.Tenant;
+import tz.co.msingi.cims.platform.tenancy.TenantContext;
+import tz.co.msingi.cims.platform.tenancy.TenantRepository;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Results of students CIMS has no results for, read from NACTVET (b112): those brought in from NACTVET's registered list or from an
+ * older system. A background job (on the {@link JobBus}) takes the students of an entry year and intake (and a programme, or all),
+ * and for each academic year since they joined, at the NTA level of that year of study, asks NACTVET for each semester's module
+ * coursework (ca-components) and examination (se-results) marks and for the year's GPAs and classes (resultdetails). They are kept as
+ * the student's earlier results (shown with the student's record and in the student's portal), marked as from NACTVET: CA and SE as
+ * NACTVET keeps them, the module mark their sum, its grade and points by the college's examination regulations for the level (the
+ * usual NACTVET bands when it has none), the credits of CIMS's own module of the same code when it has one. A semester CIMS has
+ * results for itself, or earlier results from a Data import, is left as it is; asking again replaces what came from NACTVET before.
+ */
+@Slf4j
+@Service
+public class NactvetResultsPull implements JobHandler {
+
+    public static final String KIND = "nactvet-results";
+    static final int CHUNK = 10;
+    static final int STALE_MINUTES = 10;
+
+    private final JdbcTemplate jdbc;
+    private final NactvetMarksClient marks;
+    private final NactvetStudentClient students;
+    private final NactvetCurriculumImporter curricula;
+    private final ProgrammeRepository programmes;
+    private final AuditService audit;
+    private final JobBus bus;
+    private final SharedCache cache;
+    private final JobLock jobLock;
+    private final TenantRepository tenants;
+    private final TransactionTemplate write;
+    private final TransactionTemplate read;
+
+    public NactvetResultsPull(JdbcTemplate jdbc, NactvetMarksClient marks, NactvetStudentClient students, NactvetCurriculumImporter curricula,
+                              ProgrammeRepository programmes, AuditService audit, @Lazy JobBus bus, SharedCache cache, JobLock jobLock,
+                              TenantRepository tenants, PlatformTransactionManager txm) {
+        this.jdbc = jdbc;
+        this.marks = marks;
+        this.students = students;
+        this.curricula = curricula;
+        this.programmes = programmes;
+        this.audit = audit;
+        this.bus = bus;
+        this.cache = cache;
+        this.jobLock = jobLock;
+        this.tenants = tenants;
+        this.write = new TransactionTemplate(txm);
+        this.write.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.read = new TransactionTemplate(txm);
+        this.read.setReadOnly(true);
+    }
+
+    public record Pull(Long id, Long entryYearId, String entryYear, Long intakeId, String intake, Long programmeId, String programme, String status,
+                       int students, int asked, int found, int failed, int semesters, String message, String requestedBy, OffsetDateTime requestedAt,
+                       OffsetDateTime finishedAt) {
+    }
+
+    /** Students of the entry year and intake (and programme) NACTVET can be asked about: with a NACTVET number, of an NTA programme with its NACTVET id. */
+    public record Cohort(int students, int withNumber, int withResultsInCims, List<String> notAsked) {
+    }
+
+    // ------------------------------------------------------------------ starting, stopping, views
+
+    public Cohort cohort(Long entryYearId, Long intakeId, Long programmeId) {
+        return read.execute(x -> {
+            List<Map<String, Object>> rows = withIds(jdbc.queryForList(cohortSql(), entryYearId, intakeId, programmeId, programmeId));
+            int n = rows.size(), numbered = 0, own = 0;
+            Map<String, Integer> notAsked = new LinkedHashMap<>();
+            for (Map<String, Object> r : rows) {
+                if (Boolean.TRUE.equals(r.get("has_cims_results"))) own++;
+                String why = whyNot(r);
+                if (why == null) numbered++;
+                else notAsked.merge(why, 1, Integer::sum);
+            }
+            List<String> left = new ArrayList<>();
+            notAsked.forEach((why, k) -> left.add(k + " " + (k == 1 ? "student" : "students") + ": " + why));
+            return new Cohort(n, numbered, own, left);
+        });
+    }
+
+    public Pull start(Long entryYearId, Long intakeId, Long programmeId) {
+        String by = CurrentUser.name();
+        Long id = write.execute(x -> {
+            Cohort c = cohortIn(entryYearId, intakeId, programmeId);
+            if (c.withNumber() == 0) {
+                throw new BusinessRuleException("NOBODY_TO_ASK", "No student of this entry year and intake can be asked about at NACTVET"
+                        + (c.notAsked().isEmpty() ? "" : ": " + String.join("; ", c.notAsked())));
+            }
+            try {
+                Long newId = jdbc.queryForObject("""
+                        insert into nactvet_result_pulls (tenant_id, entry_year_id, intake_id, programme_id, status, students, requested_by_name)
+                        values (cims_current_tenant(), ?, ?, ?, 'QUEUED', ?, ?) returning id""", Long.class, entryYearId, intakeId, programmeId,
+                        c.withNumber(), by);
+                audit.record("NACTVET_RESULTS_PULL_STARTED", "AcademicYear", entryYearId, Map.of("intake", intakeId, "students", c.withNumber(),
+                        "programme", programmeId == null ? "all" : programmeId));
+                return newId;
+            } catch (DuplicateKeyException e) {
+                throw new BusinessRuleException("PULL_RUNNING", "Results are already being read from NACTVET: wait for it to finish or stop it");
+            }
+        });
+        kickAfterCommit();
+        return pull(id);
+    }
+
+    private Cohort cohortIn(Long entryYearId, Long intakeId, Long programmeId) {
+        List<Map<String, Object>> rows = withIds(jdbc.queryForList(cohortSql(), entryYearId, intakeId, programmeId, programmeId));
+        int numbered = 0;
+        Map<String, Integer> notAsked = new LinkedHashMap<>();
+        for (Map<String, Object> r : rows) {
+            String why = whyNot(r);
+            if (why == null) numbered++;
+            else notAsked.merge(why, 1, Integer::sum);
+        }
+        List<String> left = new ArrayList<>();
+        notAsked.forEach((why, k) -> left.add(k + " " + (k == 1 ? "student" : "students") + ": " + why));
+        return new Cohort(rows.size(), numbered, 0, left);
+    }
+
+    public Pull resume(Long id) {
+        write.execute(x -> {
+            String st = jdbc.queryForObject("select status from nactvet_result_pulls where id = ?", String.class, id);
+            if (!"FAILED".equals(st) && !"STOPPED".equals(st)) throw new BusinessRuleException("NOT_STOPPED", "Only a stopped or failed reading can carry on");
+            try {
+                jdbc.update("update nactvet_result_pulls set status = 'QUEUED', finished_at = null, message = null where id = ?", id);
+            } catch (DuplicateKeyException e) {
+                throw new BusinessRuleException("PULL_RUNNING", "Results are already being read from NACTVET");
+            }
+            return null;
+        });
+        kickAfterCommit();
+        return pull(id);
+    }
+
+    public Pull stop(Long id) {
+        write.execute(x -> jdbc.update("""
+                update nactvet_result_pulls set status = 'STOPPED', finished_at = now(), message = 'Stopped by ' || ? where id = ? and status in ('QUEUED', 'RUNNING')""",
+                CurrentUser.name(), id));
+        return pull(id);
+    }
+
+    public Pull pull(Long id) {
+        return read.execute(x -> {
+            List<Pull> p = jdbc.query(PULL_SQL + " where r.id = ?", (rs, i) -> toPull(rs), id);
+            if (p.isEmpty()) throw new NotFoundException("Results reading", id);
+            return p.get(0);
+        });
+    }
+
+    public List<Pull> pulls() {
+        return read.execute(x -> jdbc.query(PULL_SQL + " order by r.id desc limit 10", (rs, i) -> toPull(rs)));
+    }
+
+    private static final String PULL_SQL = """
+            select r.*, y.code as entry_year, i.name as intake_name, p.name as programme_name from nactvet_result_pulls r
+            join academic_years y on y.id = r.entry_year_id join intakes i on i.id = r.intake_id left join programmes p on p.id = r.programme_id""";
+
+    private static Pull toPull(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return new Pull(rs.getLong("id"), rs.getLong("entry_year_id"), rs.getString("entry_year"), rs.getLong("intake_id"), rs.getString("intake_name"),
+                (Long) rs.getObject("programme_id", Long.class), rs.getString("programme_name"), rs.getString("status"), rs.getInt("students"),
+                rs.getInt("asked"), rs.getInt("found"), rs.getInt("failed"), rs.getInt("semesters"), rs.getString("message"),
+                rs.getString("requested_by_name"), time(rs.getTimestamp("requested_at")), time(rs.getTimestamp("finished_at")));
+    }
+
+    private static OffsetDateTime time(Timestamp t) {
+        return t == null ? null : t.toInstant().atOffset(ZoneOffset.UTC);
+    }
+
+    private String cohortSql() {
+        return """
+                select s.id, s.nactvet_reg_no, s.programme_id, p.award_family, p.nactvet_programme_id,
+                       exists (select 1 from semester_results r where r.student_id = s.id) as has_cims_results
+                from students s join programmes p on p.id = s.programme_id
+                where s.entry_academic_year_id = ? and s.intake_id = ? and (cast(? as bigint) is null or s.programme_id = ?)
+                order by s.id""";
+    }
+
+    /** Each row's programme's NACTVET id as CIMS knows it (given, or from NACTVET's catalogue by the NACTVET code). */
+    private List<Map<String, Object>> withIds(List<Map<String, Object>> rows) {
+        Map<Long, String> ids = new java.util.HashMap<>();
+        for (Map<String, Object> r : rows) {
+            Long pid = ((Number) r.get("programme_id")).longValue();
+            String id = ids.computeIfAbsent(pid, k -> programmes.findById(k).flatMap(curricula::nactvetIdOf).orElse(""));
+            r.put("nactvet_programme_id", id.isEmpty() ? null : id);
+        }
+        return rows;
+    }
+
+    private static String whyNot(Map<String, Object> r) {
+        if (r.get("nactvet_reg_no") == null || r.get("nactvet_reg_no").toString().isBlank()) return "no NACTVET registration number";
+        if (!"NTA".equals(r.get("award_family"))) return "not an NTA programme";
+        if (r.get("nactvet_programme_id") == null || r.get("nactvet_programme_id").toString().isBlank()) return "the programme has no NACTVET programme ID";
+        return null;
+    }
+
+    private void kickAfterCommit() {
+        TenantContext.TenantInfo tenant = TenantContext.require();
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    bus.publish(KIND, tenant, "");
+                }
+            });
+        } else {
+            bus.publish(KIND, tenant, "");
+        }
+    }
+
+    // ------------------------------------------------------------------ the job
+
+    @Override
+    public String kind() {
+        return KIND;
+    }
+
+    @Override
+    public void handle(String payload) {
+        TenantContext.TenantInfo tenant = TenantContext.require();
+        String lock = KIND + ":" + tenant.id();
+        Optional<String> token = cache.lock(lock, Duration.ofHours(4));
+        if (token.isEmpty()) return;
+        try {
+            while (!Thread.currentThread().isInterrupted()) {
+                Long id = write.execute(x -> {
+                    List<Long> q = jdbc.queryForList("select id from nactvet_result_pulls where status = 'QUEUED' order by id limit 1 for update skip locked", Long.class);
+                    if (q.isEmpty()) return null;
+                    jdbc.update("update nactvet_result_pulls set status = 'RUNNING', started_at = coalesce(started_at, now()), heartbeat_at = now() where id = ?", q.get(0));
+                    return q.get(0);
+                });
+                if (id == null) break;
+                try {
+                    run(id);
+                } catch (RuntimeException e) {
+                    log.warn("Reading results from NACTVET ({}) failed: {}", id, e.getMessage());
+                    String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                    write.execute(x -> jdbc.update("update nactvet_result_pulls set status = 'FAILED', finished_at = now(), message = ? where id = ? and status = 'RUNNING'",
+                            m.length() > 900 ? m.substring(0, 900) : m, id));
+                }
+            }
+        } finally {
+            cache.unlock(lock, token.get());
+        }
+    }
+
+    private record Who(Long id, String regNo, Programme programme, String nactvetId, int entryStart, int years, String intake) {
+    }
+
+    private void run(Long id) {
+        Map<String, Object> p = read.execute(x -> jdbc.queryForMap("""
+                select r.entry_year_id, r.intake_id, r.programme_id, y.code as entry_year, i.start_month from nactvet_result_pulls r
+                join academic_years y on y.id = r.entry_year_id join intakes i on i.id = r.intake_id where r.id = ?""", id));
+        Long entryYearId = ((Number) p.get("entry_year_id")).longValue(), intakeId = ((Number) p.get("intake_id")).longValue();
+        Long programmeId = p.get("programme_id") == null ? null : ((Number) p.get("programme_id")).longValue();
+        String entryCode = (String) p.get("entry_year");
+        int entryStart = Integer.parseInt(entryCode.replaceAll("^\\D*(\\d{4}).*$", "$1"));
+        String intake = ((Number) p.get("start_month")).intValue() == 3 ? "MARCH" : "SEPT";
+        while (true) {
+            long after = read.execute(x -> jdbc.queryForObject("select last_student_id from nactvet_result_pulls where id = ?", Long.class, id));
+            List<Who> chunk = read.execute(x -> {
+                List<Who> out = new ArrayList<>();
+                jdbc.query("""
+                        select s.id, s.nactvet_reg_no, s.programme_id, s.year_of_study, s.status from students s join programmes p on p.id = s.programme_id
+                        where s.entry_academic_year_id = ? and s.intake_id = ? and (cast(? as bigint) is null or s.programme_id = ?) and s.id > ?
+                          and s.nactvet_reg_no is not null and s.nactvet_reg_no <> '' and p.award_family = 'NTA'
+                        order by s.id limit ?""", rs -> {
+                    Programme pr = programmes.findById(rs.getLong("programme_id")).orElseThrow();
+                    String nid = curricula.nactvetIdOf(pr).orElse(null);     // none: passed over (kept so the reading moves on)
+                    List<String> levels = NactvetCurriculumImporter.levels(pr);
+                    String st = rs.getString("status");
+                    int years = st.equals("COMPLETED") || st.equals("GRADUATED") ? Math.max(rs.getInt("year_of_study"), levels.size()) : rs.getInt("year_of_study");
+                    out.add(new Who(rs.getLong("id"), rs.getString("nactvet_reg_no"), pr, nid, entryStart, years, intake));
+                }, entryYearId, intakeId, programmeId, programmeId, after, CHUNK);
+                return out;
+            });
+            if (chunk.isEmpty()) break;
+            int asked = 0, found = 0, failed = 0, semesters = 0, unreachable = 0;
+            for (Who w : chunk) {
+                if (w.nactvetId() == null) continue;
+                asked++;
+                try {
+                    int kept = ask(w);
+                    if (kept > 0) found++;
+                    semesters += kept;
+                } catch (NactvetUnavailableException e) {
+                    failed++;
+                    unreachable++;
+                } catch (RuntimeException e) {
+                    failed++;
+                    log.warn("Results of student {} from NACTVET not kept: {}", w.id(), e.getMessage());
+                }
+            }
+            if (asked > 0 && unreachable == asked) throw new NactvetUnavailableException("NACTVET could not be reached. Carry on later from where it stopped.", null);
+            long last = chunk.get(chunk.size() - 1).id();
+            int a = asked, f = found, fl = failed, sm = semesters;
+            String status = write.execute(x -> {
+                jdbc.update("""
+                        update nactvet_result_pulls set last_student_id = ?, asked = asked + ?, found = found + ?, failed = failed + ?, semesters = semesters + ?,
+                          heartbeat_at = now() where id = ?""", last, a, f, fl, sm, id);
+                return jdbc.queryForObject("select status from nactvet_result_pulls where id = ?", String.class, id);
+            });
+            if (!"RUNNING".equals(status)) return;
+        }
+        write.execute(x -> {
+            Map<String, Object> r = jdbc.queryForMap("select asked, found, failed, semesters from nactvet_result_pulls where id = ?", id);
+            jdbc.update("update nactvet_result_pulls set status = 'DONE', finished_at = now(), message = ? where id = ? and status = 'RUNNING'",
+                    "NACTVET was asked about " + r.get("asked") + " student(s): results of " + r.get("found") + " (" + r.get("semesters") + " semester(s)) kept"
+                            + (((Number) r.get("failed")).intValue() > 0 ? "; " + r.get("failed") + " could not be asked" : "") + ".", id);
+            audit.record("NACTVET_RESULTS_PULL_DONE", "AcademicYear", entryYearId, Map.of("asked", r.get("asked"), "found", r.get("found"),
+                    "semesters", r.get("semesters")));
+            return null;
+        });
+    }
+
+    /** Asks NACTVET about one student, year by year; the number of semesters of results kept. */
+    int ask(Who w) {
+        List<String> levels = NactvetCurriculumImporter.levels(w.programme());
+        int kept = 0;
+        for (int k = 1; k <= w.years() && k <= levels.size(); k++) {
+            String year = (w.entryStart() + k - 1) + "/" + (w.entryStart() + k);
+            String level = levels.get(k - 1);
+            NactvetStudentClient.Gpa gpa = null;
+            try {
+                gpa = students.resultDetails(w.regNo(), year);
+            } catch (NactvetUnavailableException e) {
+                throw e;
+            } catch (RuntimeException e) {
+                log.debug("No GPA from NACTVET for {} {}: {}", w.regNo(), year, e.getMessage());
+            }
+            for (int sem = 1; sem <= 2; sem++) {
+                String s = sem == 1 ? "ONE" : "TWO";
+                NactvetMarksClient.Answer ca = marks.caComponents(w.nactvetId(), year, w.regNo(), level, s, w.intake());
+                NactvetMarksClient.Answer se = marks.seResults(w.nactvetId(), year, w.regNo(), level, s, w.intake());
+                String semGpa = gpa == null || !gpa.found() ? null : sem == 1 ? gpa.semesterOneGpa() : gpa.semesterTwoGpa();
+                String semClass = gpa == null || !gpa.found() ? null : sem == 1 ? gpa.semesterOneClass() : gpa.semesterTwoClass();
+                String overall = gpa == null || !gpa.found() || sem == 1 ? null : gpa.overallGpa();
+                if (ca.rows().isEmpty() && se.rows().isEmpty() && blank(semGpa)) continue;
+                int y = k, sn = sem;
+                Boolean stored = write.execute(x -> store(w, year, sn, y, level, ca, se, semGpa, semClass, overall));
+                if (Boolean.TRUE.equals(stored)) kept++;
+            }
+        }
+        return kept;
+    }
+
+    private boolean store(Who w, String year, int sem, int yearOfStudy, String level, NactvetMarksClient.Answer ca, NactvetMarksClient.Answer se,
+                          String gpa, String gpaClass, String overall) {
+        Boolean own = jdbc.queryForObject("""
+                select exists (select 1 from semester_results r join result_sheets h on h.id = r.result_sheet_id join semesters m on m.id = h.semester_id
+                               join academic_years y on y.id = m.academic_year_id where r.student_id = ? and m.semester_no = ? and y.code = ?)""",
+                Boolean.class, w.id(), sem, year);
+        if (Boolean.TRUE.equals(own)) return false;                     // CIMS's own results stand
+        List<Map<String, Object>> existing = jdbc.queryForList("""
+                select id, source from legacy_semester_results where student_id = ? and academic_year = ? and semester_no = ?""", w.id(), year, sem);
+        if (!existing.isEmpty() && "IMPORT".equals(existing.get(0).get("source"))) return false;   // a Data import's results stand
+        Long semId;
+        if (existing.isEmpty()) {
+            semId = jdbc.queryForObject("""
+                    insert into legacy_semester_results (tenant_id, student_id, academic_year, semester_no, year_of_study, gpa, cgpa, decision, source, nta_level, fetched_at)
+                    values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, 'NACTVET', ?, now()) returning id""", Long.class,
+                    w.id(), year, sem, yearOfStudy, number(gpa), number(overall), blank(gpaClass) ? null : gpaClass, level);
+        } else {
+            semId = ((Number) existing.get(0).get("id")).longValue();
+            jdbc.update("""
+                    update legacy_semester_results set year_of_study = ?, gpa = ?, cgpa = ?, decision = ?, nta_level = ?, fetched_at = now() where id = ?""",
+                    yearOfStudy, number(gpa), number(overall), blank(gpaClass) ? null : gpaClass, level, semId);
+            jdbc.update("delete from legacy_module_results where semester_result_id = ?", semId);
+        }
+        Map<String, NactvetMarksClient.Row> byCa = new LinkedHashMap<>(), bySe = new LinkedHashMap<>();
+        ca.rows().forEach(r -> byCa.put(r.moduleCode().trim().toUpperCase(Locale.ROOT), r));
+        se.rows().forEach(r -> bySe.put(r.moduleCode().trim().toUpperCase(Locale.ROOT), r));
+        java.util.Set<String> codes = new java.util.TreeSet<>(byCa.keySet());
+        codes.addAll(bySe.keySet());
+        List<Band> bands = bands(level);
+        for (String code : codes) {
+            NactvetMarksClient.Row c = byCa.get(code), e = bySe.get(code);
+            BigDecimal caMark = c == null ? null : c.ca(), seMark = e == null ? null : e.se();
+            boolean confirmed = e != null && "CONFIRMED".equalsIgnoreCase(e.status());
+            BigDecimal total = caMark != null && seMark != null ? caMark.add(seMark).min(BigDecimal.valueOf(100)).setScale(1, RoundingMode.HALF_UP) : null;
+            Band b = total == null ? null : band(bands, total);
+            String title = c != null && c.moduleName() != null ? c.moduleName() : e != null && e.moduleName() != null ? e.moduleName() : code;
+            BigDecimal credits = jdbc.queryForList("select credits from modules where upper(code) = ? order by id desc limit 1", BigDecimal.class, code)
+                    .stream().findFirst().orElse(null);
+            jdbc.update("""
+                    insert into legacy_module_results (tenant_id, semester_result_id, module_code, module_title, credits, marks, grade, points, ca, se, se_confirmed)
+                    values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", semId, code.length() > 20 ? code.substring(0, 20) : code,
+                    title.length() > 200 ? title.substring(0, 200) : title, credits, total, b == null ? null : b.grade(), b == null ? null : b.points(),
+                    caMark, seMark, e == null ? null : confirmed);
+        }
+        return true;
+    }
+
+    record Band(String grade, int min, int max, BigDecimal points) {
+    }
+
+    /** The college's grade bands for the NTA level, else NACTVET's usual ones (as in the default examination regulations). */
+    List<Band> bands(String level) {
+        int lv = Integer.parseInt(level.replaceAll("\\D", ""));
+        List<Band> mine = jdbc.query("""
+                select b.grade, b.min_mark, b.max_mark, b.points from grade_bands b where b.regulation_set_id = (
+                  select r.id from regulation_sets r join academic_years y on y.id = r.effective_year_id
+                  where r.award_family = 'NTA' and ? between r.level_from and r.level_to order by y.start_date desc, r.id desc limit 1)
+                order by b.min_mark desc""", (rs, i) -> new Band(rs.getString(1), rs.getInt(2), rs.getInt(3), rs.getBigDecimal(4)), lv);
+        if (!mine.isEmpty()) return mine;
+        if (lv <= 5) {
+            return List.of(new Band("A", 80, 100, bd("4")), new Band("B", 65, 79, bd("3")), new Band("C", 50, 64, bd("2")), new Band("D", 40, 49, bd("1")),
+                    new Band("F", 0, 39, bd("0")));
+        }
+        return List.of(new Band("A", 75, 100, bd("5")), new Band("B+", 70, 74, bd("4")), new Band("B", 65, 69, bd("3")), new Band("C", 50, 64, bd("2")),
+                new Band("D", 40, 49, bd("1")), new Band("F", 0, 39, bd("0")));
+    }
+
+    static Band band(List<Band> bands, BigDecimal mark) {
+        int m = mark.setScale(0, RoundingMode.HALF_UP).intValue();
+        for (Band b : bands) if (m >= b.min() && m <= b.max()) return b;
+        return null;
+    }
+
+    private static BigDecimal bd(String v) {
+        return new BigDecimal(v);
+    }
+
+    private static BigDecimal number(String v) {
+        if (blank(v)) return null;
+        try {
+            BigDecimal d = new BigDecimal(v.trim());
+            return d.signum() < 0 || d.compareTo(BigDecimal.valueOf(99)) > 0 ? null : d.setScale(2, RoundingMode.HALF_UP);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static boolean blank(String s) {
+        return s == null || s.isBlank();
+    }
+
+    /** Puts back in the queue readings whose worker stopped (server restart) and gives colleges with readings waiting a worker. */
+    @Scheduled(cron = "${cims.registry.nactvet-results-cron:20 */2 * * * *}", zone = "Africa/Dar_es_Salaam")
+    public void sweep() {
+        jobLock.runOnce("nactvet-results-sweep", Duration.ofSeconds(90), Duration.ofSeconds(20), this::sweepNow);
+    }
+
+    public void sweepNow() {
+        for (Tenant t : tenants.findAll()) {
+            if (!"ACTIVE".equals(t.getStatus())) continue;
+            TenantContext.TenantInfo info = new TenantContext.TenantInfo(t.getId(), t.getCode());
+            try {
+                Boolean waiting = TenantContext.callAs(info, () -> write.execute(x -> {
+                    jdbc.update("""
+                            update nactvet_result_pulls set status = 'QUEUED', message = 'Carrying on from where it stopped (the server restarted or the worker stopped).'
+                            where status = 'RUNNING' and coalesce(heartbeat_at, started_at, requested_at) < now() - make_interval(mins => ?)""", STALE_MINUTES);
+                    return jdbc.queryForObject("select exists (select 1 from nactvet_result_pulls where status = 'QUEUED')", Boolean.class);
+                }));
+                if (Boolean.TRUE.equals(waiting)) bus.publish(KIND, info, "");
+            } catch (RuntimeException e) {
+                log.warn("NACTVET result readings of {} not looked at: {}", t.getCode(), e.getMessage());
+            }
+        }
+    }
+}

@@ -31,6 +31,7 @@ import { StudentTransferCard } from './TransferPages';
 import { StaffLink } from '../../components/StaffLink';
 import { useGepg } from '../../components/HowToPay';
 import NactvetNumbersDialog from './NactvetNumbersDialog';
+import NactvetResultsDialog from './NactvetResultsDialog';
 import PortalAccessDialog, { PortalAccessCard } from './PortalAccessDialog';
 
 import FamilyLinksCard from './FamilyLinksCard';
@@ -228,12 +229,14 @@ export function StudentsPage() {
   const [cards, setCards] = useState(false);
   const [nactvetNumbers, setNactvetNumbers] = useState(false);
   const [portalAccess, setPortalAccess] = useState(false);
+  const [nactvetResults, setNactvetResults] = useState(false);
   const [dlError, setDlError] = useState<unknown>(null);
   const canRegister = useCanRegister();
   useEffect(() => { const t = setTimeout(() => { setSearch(q); setPage(0); }, 300); return () => clearTimeout(t); }, [q]);
   const programmes = useQuery({ queryKey: ['staff', 'programmes'], queryFn: () => api<Programme[]>('/api/academic/programmes', staff) });
   const seesRequests = useRoles()(['INSTITUTION_ADMIN', 'REGISTRAR', 'DEPUTY_PRINCIPAL_ACADEMIC', 'MANAGEMENT_VIEWER']);
   const canNactvet = useRoles()(['INSTITUTION_ADMIN', 'REGISTRAR']);
+  const canNactvetResults = useRoles()(['INSTITUTION_ADMIN', 'REGISTRAR', 'EXAMINATIONS_OFFICER']);
   const stats = useQuery({ queryKey: ['staff', 'student-stats'], queryFn: () => api<Record<string, number>>('/api/registry/students/stats', staff) });
   const params = new URLSearchParams({ page: String(page), size: '25' });
   if (search) params.set('q', search);
@@ -252,6 +255,7 @@ export function StudentsPage() {
           {canRegister && <Button variant="outlined" startIcon={<BadgeIcon />} onClick={() => setCards(true)}>ID cards</Button>}
           {canNactvet && <Button variant="outlined" onClick={() => setNactvetNumbers(true)}>NACTVET numbers</Button>}
           {canNactvet && <Button variant="outlined" onClick={() => setPortalAccess(true)}>Portal sign-in</Button>}
+          {canNactvetResults && <Button variant="outlined" onClick={() => setNactvetResults(true)}>Results from NACTVET</Button>}
           <Button variant="outlined" startIcon={<NumbersIcon />} onClick={() => setNumbering(true)}>Numbering</Button>
         </Stack>} />
       <ErrorAlert error={list.error ?? dlError} />
@@ -335,6 +339,8 @@ export function StudentsPage() {
       </Card>
       {nactvetNumbers && <NactvetNumbersDialog onClose={() => setNactvetNumbers(false)} />}
       {portalAccess && <PortalAccessDialog onClose={() => setPortalAccess(false)} />}
+      {nactvetResults && <NactvetResultsDialog onClose={() => setNactvetResults(false)} programmes={programmes.data ?? []} yearId={yearId} intakeId={intakeId}
+        programmeId={programmeId} />}
       <NumberingDialog open={numbering} onClose={() => setNumbering(false)} canEdit={canRegister} />
       {canRegister && <IdCardBatchDialog open={cards} onClose={() => setCards(false)} programmes={programmes.data ?? []} />}
     </Container>

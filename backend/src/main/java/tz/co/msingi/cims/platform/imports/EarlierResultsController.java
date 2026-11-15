@@ -24,10 +24,14 @@ public class EarlierResultsController {
 
     private final JdbcTemplate jdbc;
 
-    public record Module(String code, String title, BigDecimal credits, BigDecimal marks, String grade, BigDecimal points) {
+    /** {@code ca} and {@code se} as NACTVET keeps them (out of their weights) for results read from NACTVET (b112). */
+    public record Module(String code, String title, BigDecimal credits, BigDecimal marks, String grade, BigDecimal points, BigDecimal ca, BigDecimal se,
+                         Boolean seConfirmed) {
     }
 
-    public record Semester(String academicYear, int semester, int yearOfStudy, BigDecimal gpa, BigDecimal cgpa, String decision, List<Module> modules) {
+    /** {@code source}: IMPORT (a Data import) or NACTVET. */
+    public record Semester(String academicYear, int semester, int yearOfStudy, BigDecimal gpa, BigDecimal cgpa, String decision, String source,
+                           String ntaLevel, java.time.OffsetDateTime fetchedAt, List<Module> modules) {
     }
 
     @GetMapping("/api/registry/students/{id}/earlier-results")
@@ -46,12 +50,22 @@ public class EarlierResultsController {
 
     private List<Semester> load(Long studentId) {
         List<Map<String, Object>> sems = jdbc.queryForList("""
-                select id, academic_year, semester_no, year_of_study, gpa, cgpa, decision from legacy_semester_results
+                select id, academic_year, semester_no, year_of_study, gpa, cgpa, decision, source, nta_level, fetched_at from legacy_semester_results
                 where student_id = ? order by academic_year, semester_no""", studentId);
         return sems.stream().map(s -> new Semester((String) s.get("academic_year"), ((Number) s.get("semester_no")).intValue(),
                 ((Number) s.get("year_of_study")).intValue(), (BigDecimal) s.get("gpa"), (BigDecimal) s.get("cgpa"), (String) s.get("decision"),
-                jdbc.query("select module_code, module_title, credits, marks, grade, points from legacy_module_results where semester_result_id = ? order by module_code",
-                        (rs, i) -> new Module(rs.getString(1), rs.getString(2), rs.getBigDecimal(3), rs.getBigDecimal(4), rs.getString(5), rs.getBigDecimal(6)),
+                (String) s.get("source"), (String) s.get("nta_level"), time(s.get("fetched_at")),
+                jdbc.query("""
+                        select module_code, module_title, credits, marks, grade, points, ca, se, se_confirmed from legacy_module_results
+                        where semester_result_id = ? order by module_code""",
+                        (rs, i) -> new Module(rs.getString(1), rs.getString(2), rs.getBigDecimal(3), rs.getBigDecimal(4), rs.getString(5), rs.getBigDecimal(6),
+                                rs.getBigDecimal(7), rs.getBigDecimal(8), (Boolean) rs.getObject(9)),
                         s.get("id")))).toList();
+    }
+
+    private static java.time.OffsetDateTime time(Object o) {
+        if (o instanceof java.time.OffsetDateTime t) return t;
+        if (o instanceof java.sql.Timestamp t) return t.toInstant().atOffset(java.time.ZoneOffset.UTC);
+        return null;
     }
 }

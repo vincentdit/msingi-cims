@@ -1,0 +1,172 @@
+package tz.co.msingi.cims.registry.nactvet;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tz.co.msingi.cims.integration.nactvet.NactvetMarksClient;
+import tz.co.msingi.cims.integration.nactvet.NactvetStudentClient;
+import tz.co.msingi.cims.integration.nactvet.SimulatedNactvetMarksClient;
+import tz.co.msingi.cims.integration.nactvet.SimulatedNactvetStudentClient;
+import tz.co.msingi.cims.platform.security.Role;
+import tz.co.msingi.cims.platform.tenancy.TenantContext;
+import tz.co.msingi.cims.support.AdmissionScenario;
+import tz.co.msingi.cims.support.IntegrationTest;
+import tz.co.msingi.cims.support.TestData;
+
+import java.math.BigDecimal;
+import java.util.UUID;
+import java.util.function.Supplier;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** b112: results of students CIMS has none for, read from NACTVET; and the menu's counts of what waits for the signed-in person. */
+@IntegrationTest
+class NactvetResultsPullIT {
+
+    static final String PROGRAMME = "51bb3a30123b806417c5b9407be9c33ceb2c2e4b";
+
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @Autowired TestData data;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired TransactionTemplate tx;
+    @Autowired NactvetMarksClient marksClient;
+    @Autowired NactvetStudentClient studentClient;
+
+    TestData.Institution inst;
+    AdmissionScenario s;
+    SimulatedNactvetMarksClient marks;
+    SimulatedNactvetStudentClient gpas;
+    String registrar, exams, lecturer;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        String tenant = "R" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        inst = data.institution(tenant, BigDecimal.ZERO);
+        data.staff(inst.tenant(), "registrar", Role.REGISTRAR);
+        data.staff(inst.tenant(), "exams", Role.EXAMINATIONS_OFFICER);
+        data.staff(inst.tenant(), "lecturer", Role.LECTURER);
+        s = new AdmissionScenario(mvc, json, tenant, inst);
+        registrar = s.staffToken("registrar");
+        exams = s.staffToken("exams");
+        lecturer = s.staffToken("lecturer");
+        marks = AopTestUtils.getTargetObject(marksClient);
+        gpas = AopTestUtils.getTargetObject(studentClient);
+        marks.clear();
+        gpas.clear();
+    }
+
+    @AfterEach
+    void tearDown() {
+        marks.clear();
+        gpas.clear();
+    }
+
+    private <T> T db(Supplier<T> work) {
+        return TenantContext.callAs(inst.info(), () -> tx.execute(x -> work.get()));
+    }
+
+    private long student(long year, long intake, String reg, String nactvetNo, String name) {
+        return db(() -> jdbc.queryForObject("""
+                insert into students (tenant_id, registration_no, first_name, surname, sex, date_of_birth, nationality, programme_id, entry_academic_year_id,
+                  intake_id, year_of_study, status, admitted_at, admitted_by_name, nactvet_reg_no)
+                values (cims_current_tenant(), ?, ?, 'Test', 'F', '2005-01-01', 'Tanzanian', ?, ?, ?, 1, 'COMPLETED', now(), 'test', ?) returning id""",
+                Long.class, reg, name, inst.programmeId(), year, intake, nactvetNo));
+    }
+
+    @Test
+    void resultsOfStudentsBroughtInAreReadFromNactvetYearByYearAndShownAsEarlierResults() throws Exception {
+        db(() -> jdbc.update("update programmes set nactvet_programme_id = ? where id = ?", PROGRAMME, inst.programmeId()));
+        long year = db(() -> jdbc.queryForObject("""
+                insert into academic_years (tenant_id, code, start_date, end_date) values (cims_current_tenant(), '2024/2025', '2024-09-01', '2025-08-31') returning id""",
+                Long.class));
+        long intake = db(() -> jdbc.queryForObject("select id from intakes where code = 'SEPTEMBER'", Long.class));
+        long asha = student(year, intake, "NS0001/0001/2024", "NS0001/0001/2024", "Asha");
+        student(year, intake, "NS0001/0002/2024", "NS0001/0002/2024", "Baraka");     // NACTVET has nothing for him
+        student(year, intake, "OLD/0003", null, "Chausiku");                          // no NACTVET number: not asked
+
+        marks.giveFor("2024/2025", "ONE", "NS0001/0001/2024", "ITU 04101", new BigDecimal("30"), new BigDecimal("70"), new BigDecimal("60"),
+                new BigDecimal("40"), true);
+        marks.giveFor("2024/2025", "TWO", "NS0001/0001/2024", "ITU 04102", new BigDecimal("20"), new BigDecimal("40"), null,
+                new BigDecimal("25"), false);
+        gpas.gpa("NS0001/0001/2024", "2024/2025", "3.0", "1.5", "2.3");
+
+        String cohort = "/api/registry/nactvet-results/cohort?entryYearId=" + year + "&intakeId=" + intake;
+        s.call(get(cohort), lecturer, null).andExpect(status().isForbidden());
+        JsonNode c = s.body(s.call(get(cohort), registrar, null).andExpect(status().isOk()));
+        assertThat(c.get("students").asInt()).isEqualTo(3);
+        assertThat(c.get("withNumber").asInt()).isEqualTo(2);
+        assertThat(c.get("notAsked").toString()).contains("1 student: no NACTVET registration number");
+
+        String start = "{\"entryYearId\":" + year + ",\"intakeId\":" + intake + "}";
+        JsonNode p = s.body(s.call(post("/api/registry/nactvet-results/pulls"), exams, start).andExpect(status().isOk()));
+        JsonNode done = waitFor(p.get("id").asLong());
+        assertThat(done.get("status").asString()).as(done.toString()).isEqualTo("DONE");
+        assertThat(done.get("asked").asInt()).isEqualTo(2);
+        assertThat(done.get("found").asInt()).isEqualTo(1);
+        assertThat(done.get("semesters").asInt()).isEqualTo(2);
+
+        JsonNode earlier = s.body(s.call(get("/api/registry/students/" + asha + "/earlier-results"), registrar, null).andExpect(status().isOk()));
+        assertThat(earlier).hasSize(2);
+        JsonNode one = earlier.get(0);
+        assertThat(one.get("source").asString()).isEqualTo("NACTVET");
+        assertThat(one.get("ntaLevel").asString()).isEqualTo("NTA4");
+        assertThat(one.get("gpa").decimalValue()).isEqualByComparingTo("3.0");
+        assertThat(one.get("decision").asString()).isEqualTo("PASS");
+        JsonNode m = one.get("modules").get(0);
+        assertThat(m.get("code").asString()).isEqualTo("ITU 04101");
+        assertThat(m.get("marks").decimalValue()).isEqualByComparingTo("70");
+        assertThat(m.get("grade").asString()).isEqualTo("B");                // 65-79 for NTA level 4
+        assertThat(m.get("points").decimalValue()).isEqualByComparingTo("3");
+        assertThat(m.get("seConfirmed").asBoolean()).isTrue();
+        JsonNode two = earlier.get(1);
+        assertThat(two.get("cgpa").decimalValue()).isEqualByComparingTo("2.3");
+        assertThat(two.at("/modules/0/grade").asString()).isEqualTo("D");    // 45: 40-49
+        assertThat(two.at("/modules/0/seConfirmed").asBoolean()).isFalse();
+
+        // read again: what came from NACTVET is replaced, not repeated
+        s.call(post("/api/registry/nactvet-results/pulls"), registrar, start).andExpect(status().isOk());
+        s.call(post("/api/registry/nactvet-results/pulls"), registrar, start).andExpect(jsonPath("$.code").value("PULL_RUNNING"));
+        JsonNode again = null;
+        for (JsonNode x : s.body(s.call(get("/api/registry/nactvet-results/pulls"), registrar, null))) { again = x; break; }
+        waitFor(again.get("id").asLong());
+        JsonNode after = s.body(s.call(get("/api/registry/students/" + asha + "/earlier-results"), registrar, null));
+        assertThat(after).hasSize(2);
+        assertThat(after.get(0).get("modules")).hasSize(1);
+    }
+
+    @Test
+    void theMenuShowsWhatWaitsForTheSignedInPerson() throws Exception {
+        db(() -> jdbc.update("""
+                insert into import_batches (tenant_id, batch_no, kind, file_name, status, total_rows, error_rows, rows, errors, uploaded_by_name)
+                values (cims_current_tenant(), 'IMP-T-1', 'STUDENTS', 'students.csv', 'VALIDATED', 3, 0, '[]'::jsonb, '[]'::jsonb, 'Someone else')"""));
+        JsonNode mine = s.body(s.call(get("/api/staff/pending"), registrar, null).andExpect(status().isOk()));
+        assertThat(mine.at("/imports/count").asInt()).isEqualTo(1);
+        assertThat(mine.at("/imports/hint").asString()).isEqualTo("1 file(s) to check and sign off");
+        JsonNode none = s.body(s.call(get("/api/staff/pending"), lecturer, null).andExpect(status().isOk()));
+        assertThat(none.has("imports")).isFalse();
+        // the examinations officer signs off results files, not students files
+        assertThat(s.body(s.call(get("/api/staff/pending"), exams, null)).has("imports")).isFalse();
+    }
+
+    private JsonNode waitFor(long id) throws Exception {
+        JsonNode p = null;
+        for (int i = 0; i < 200; i++) {
+            p = s.body(s.call(get("/api/registry/nactvet-results/pulls/" + id), registrar, null));
+            if (p.get("status").asString().matches("DONE|FAILED|STOPPED")) return p;
+            Thread.sleep(100);
+        }
+        return p;
+    }
+}

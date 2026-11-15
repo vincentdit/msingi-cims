@@ -361,7 +361,7 @@ public class ApprovalsService {
         return new Departments(false, ids);
     }
 
-    private static Set<Role> roles() {
+    static Set<Role> roles() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null) return Set.of();
         return auth.getAuthorities().stream().map(GrantedAuthority::getAuthority).filter(a -> a.startsWith("ROLE_"))

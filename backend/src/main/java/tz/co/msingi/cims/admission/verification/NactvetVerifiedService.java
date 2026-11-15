@@ -133,6 +133,17 @@ public class NactvetVerifiedService {
     public static final List<String> IMPAIRMENTS = List.of("None", "Cognitive Impairments", "Language Impairments", "Physical Impairments",
             "Sensory Impairments", "Specific Learning Difficulties", "Speech Impairments");
 
+    /** For the menu (b112): approved applicants ready to register at NACTVET, and those NACTVET registered who are not CIMS students yet. */
+    public record Waiting(long ready, long notStudents) {
+    }
+
+    public Waiting waiting() {
+        Map<String, Object> r = jdbc.queryForMap("select count(*) filter (where" + NactvetVerifiedSql.WAITING + " and" + NactvetVerifiedSql.COMPLETE + ") as ready,"
+                + " count(*) filter (where v.student_id is null and v.nactvet_reg_no is not null and v.programme_id is not null) as not_students"
+                + " from nactvet_verified_applicants v" + NactvetVerifiedSql.JOINS);
+        return new Waiting(((Number) r.get("ready")).longValue(), ((Number) r.get("not_students")).longValue());
+    }
+
     public Options options() {
         int now = Year.now().getValue();
         List<String> years = new ArrayList<>();

@@ -73,7 +73,7 @@ import { useProgrammeCodes } from './programmeCodes';
 import { useTranslation } from 'react-i18next';
 import { setLanguage } from '../i18n';
 import {
-  AppBar, Box, Divider, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Toolbar, Typography, useMediaQuery, useTheme,
+  AppBar, Box, Divider, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Toolbar, Tooltip, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import NextIcon from '@mui/icons-material/NavigateNext';
@@ -259,6 +259,10 @@ export default function StaffLayout() {
   const helpdesk = useQuery({ queryKey: ['helpdesk', 'counts'], enabled: can(roles, 'helpdesk') && !me?.mustChangePassword,
     refetchInterval: 60_000, queryFn: () => api<{ mine: number; unassigned: number }>('/api/helpdesk/counts', { realm: 'staff' }) }).data;
   const helpdeskWaiting = (helpdesk?.mine ?? 0) + (helpdesk?.unassigned ?? 0);
+  // what waits for this person on the other menu items: decisions where they are made, files to sign off, work queues (b112)
+  const pending = useQuery({ queryKey: ['staff', 'pending', location.pathname], staleTime: 15_000, placeholderData: (prev) => prev, enabled: !!me && !me.mustChangePassword, refetchInterval: 60_000,
+    queryFn: () => api<Record<string, { count: number; hint: string }>>('/api/staff/pending', { realm: 'staff' }) }).data ?? {};
+  const countOf = (page: PageKey) => (page === 'approvals' ? waiting : page === 'helpdesk' ? helpdeskWaiting : pending[page]?.count ?? 0);
   // parts of CIMS Msingi has turned off for the college leave the menu; their pages say why (FR-ADM-S10)
   const pagesOff = useQuery({ queryKey: ['staff', 'pages-off'], enabled: !!me && !me.mustChangePassword, staleTime: 120_000,
     queryFn: () => api<{ page: PageKey; label: string; reasonText: string; note?: string }[]>('/api/auth/pages-off', { realm: 'staff' }) }).data ?? [];
@@ -308,7 +312,7 @@ export default function StaffLayout() {
         {groups.map((g, gi) => {
           const openGroup = !!g.title && here?.group === g.title;
           const shown = !g.title || openGroup || unfolded.has(g.title) || groups.length <= 3;
-          const waitingHere = g.items.some((n) => (n.page === 'approvals' && waiting > 0) || (n.page === 'helpdesk' && helpdeskWaiting > 0));
+          const waitingHere = g.items.some((n) => countOf(n.page) > 0);
           return (
           <Box key={g.title ?? gi} role="group" aria-label={g.title ?? undefined} sx={{ mt: gi ? 0.75 : 0.5 }}>
             {g.title && (
@@ -335,9 +339,12 @@ export default function StaffLayout() {
                   sx={{ ...linkSx, '& .MuiListItemIcon-root': { color: 'inherit', minWidth: 38, opacity: 0.85 } }}
                 >
                   <ListItemIcon>{n.icon}</ListItemIcon>
-                  <ListItemText primary={n.label} primaryTypographyProps={{ fontSize: 14.5 }} />
-                  {n.page === 'approvals' && waiting > 0 && <Badge badgeContent={waiting} color="warning" sx={{ mr: 1.5 }} aria-label={`${waiting} waiting`} />}
-                  {n.page === 'helpdesk' && helpdeskWaiting > 0 && <Badge badgeContent={helpdeskWaiting} color="warning" sx={{ mr: 1.5 }} aria-label={`${helpdeskWaiting} waiting`} />}
+                  <ListItemText primary={n.label} primaryTypographyProps={{ fontSize: 14.5, fontWeight: countOf(n.page) > 0 ? 700 : undefined }} />
+                  {countOf(n.page) > 0 && (
+                    <Tooltip title={pending[n.page]?.hint ?? `${countOf(n.page)} waiting`} placement="right">
+                      <Badge badgeContent={countOf(n.page)} max={99} color="warning" sx={{ mr: 1.5 }} aria-label={pending[n.page]?.hint ?? `${countOf(n.page)} waiting`} />
+                    </Tooltip>
+                  )}
                 </ListItemButton>
               ))}
             </Collapse>

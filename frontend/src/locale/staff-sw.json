@@ -6380,5 +6380,11 @@
 "Find the other student": "Tafuta mwanafunzi mwingine",
 "Swap beds": "Badilishana vitanda",
 "No other student of the same sex has a current bed in this window.": "Hakuna mwanafunzi mwingine wa jinsia hiyo mwenye kitanda katika dirisha hili.",
-"Kept with both students' records, e.g. Both asked to share with classmates": "Huhifadhiwa kwenye kumbukumbu za wanafunzi wote wawili, mf. Wote wameomba kukaa na wanafunzi wenzao"
+"Kept with both students' records, e.g. Both asked to share with classmates": "Huhifadhiwa kwenye kumbukumbu za wanafunzi wote wawili, mf. Wote wameomba kukaa na wanafunzi wenzao",
+"Results from NACTVET": "Matokeo kutoka NACTVET",
+"Read results from NACTVET": "Soma matokeo kutoka NACTVET",
+"Recent readings": "Usomaji wa karibuni",
+"Reading from NACTVET": "Inasoma kutoka NACTVET",
+"To students": "Kuwa wanafunzi",
+"Make the Data import file": "Tengeneza faili la Uingizaji wa data"
 }

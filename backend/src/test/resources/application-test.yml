@@ -17,6 +17,8 @@ cims:
     sign-in-per-hour: 1000000
   exams:
     nactvet-marks-check-cron: "-"   # tests run the check through the job itself
+  registry:
+    nactvet-results-cron: "-"
   jobs:
     hold-minimum: false       # tests call jobs back to back; production keeps each job's minimum hold
   otp:

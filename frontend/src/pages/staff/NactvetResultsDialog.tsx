@@ -1,0 +1,115 @@
+import CloudDownloadIcon from '@mui/icons-material/CloudDownload';
+import {
+  Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Stack, TextField, Typography,
+} from '@mui/material';
+import Grid from '@mui/material/Grid2';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { api, formatDateTime } from '../../api/client';
+import type { Programme } from '../../api/types';
+import { ErrorAlert } from '../../components/common';
+import { pcode } from '../../components/programmeCodes';
+import { IntakeSelect, YearSelect } from '../../components/YearIntakeFilter';
+
+const staff = { realm: 'staff' as const };
+const BASE = '/api/registry/nactvet-results';
+
+interface Cohort { students: number; withNumber: number; withResultsInCims: number; notAsked: string[] }
+interface Pull {
+  id: number; entryYear: string; intake: string; programme?: string; status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | 'STOPPED'; students: number;
+  asked: number; found: number; failed: number; semesters: number; message?: string; requestedBy: string; requestedAt: string;
+}
+const STATUS: Record<Pull['status'], string> = { QUEUED: 'Waiting to start', RUNNING: 'Reading from NACTVET', DONE: 'Finished', FAILED: 'Stopped by a problem', STOPPED: 'Stopped' };
+
+/**
+ * Results of students CIMS has no results for (brought in from NACTVET or an older system), read from NACTVET year by year since they
+ * joined, in the background (b112). They show as earlier results on each student's record and in the student's portal.
+ */
+export default function NactvetResultsDialog({ onClose, programmes, yearId: y0, intakeId: i0, programmeId: p0 }: {
+  onClose: () => void; programmes: Programme[]; yearId?: string; intakeId?: string; programmeId?: string;
+}) {
+  const qc = useQueryClient();
+  const [yearId, setYearId] = useState(y0 ?? '');
+  const [intakeId, setIntakeId] = useState(i0 ?? '');
+  const [programmeId, setProgrammeId] = useState(p0 ?? '');
+  const ready = !!yearId && !!intakeId;
+  const cohort = useQuery({
+    queryKey: ['staff', 'nactvet-results', 'cohort', yearId, intakeId, programmeId], enabled: ready,
+    queryFn: () => api<Cohort>(`${BASE}/cohort?entryYearId=${yearId}&intakeId=${intakeId}${programmeId ? `&programmeId=${programmeId}` : ''}`, staff),
+  });
+  const pulls = useQuery({
+    queryKey: ['staff', 'nactvet-results', 'pulls'], queryFn: () => api<Pull[]>(`${BASE}/pulls`, staff),
+    refetchInterval: (q) => (q.state.data?.some((p) => p.status === 'QUEUED' || p.status === 'RUNNING') ? 2000 : false),
+  });
+  const refresh = () => qc.invalidateQueries({ queryKey: ['staff', 'nactvet-results'] });
+  const start = useMutation({
+    mutationFn: () => api<Pull>(`${BASE}/pulls`, { ...staff, method: 'POST', body: { entryYearId: Number(yearId), intakeId: Number(intakeId), programmeId: programmeId ? Number(programmeId) : null } }),
+    onSuccess: refresh,
+  });
+  const stop = useMutation({ mutationFn: (id: number) => api<Pull>(`${BASE}/pulls/${id}/stop`, { ...staff, method: 'POST' }), onSuccess: refresh });
+  const resume = useMutation({ mutationFn: (id: number) => api<Pull>(`${BASE}/pulls/${id}/resume`, { ...staff, method: 'POST' }), onSuccess: refresh });
+  const going = pulls.data?.find((p) => p.status === 'QUEUED' || p.status === 'RUNNING');
+  const c = cohort.data;
+
+  return (
+    <Dialog open onClose={onClose} maxWidth="md" fullWidth>
+      <DialogTitle>Results from NACTVET</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" sx={{ mb: 2 }}>
+          For students CIMS has no results for (brought in from NACTVET or an older system): CIMS asks NACTVET, year by year since they joined,
+          for each semester's coursework and examination marks and the GPA. They show as earlier results on the student's record and in the
+          student's portal. A semester CIMS has its own results for, or results from a Data import, is left as it is.
+        </Typography>
+        <Grid container spacing={2}>
+          <Grid size={{ xs: 12, sm: 4 }}><YearSelect value={yearId} onChange={setYearId} label="Joined in" required /></Grid>
+          <Grid size={{ xs: 12, sm: 4 }}><IntakeSelect yearId={yearId} value={intakeId} onChange={setIntakeId} /></Grid>
+          <Grid size={{ xs: 12, sm: 4 }}>
+            <TextField select fullWidth size="small" label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)}>
+              <MenuItem value="">All programmes</MenuItem>
+              {programmes.map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)} {p.name}</MenuItem>)}
+            </TextField>
+          </Grid>
+        </Grid>
+        <ErrorAlert error={cohort.error ?? start.error ?? stop.error ?? resume.error} />
+        {c && (
+          <Stack spacing={1} sx={{ mt: 2 }}>
+            <Alert severity={c.withNumber ? 'info' : 'warning'}>
+              {c.students} student(s) joined then; NACTVET can be asked about {c.withNumber}.
+              {c.withResultsInCims ? ` ${c.withResultsInCims} have results in CIMS: those semesters are left as they are.` : ''}
+            </Alert>
+            {c.notAsked.map((n) => <Alert key={n} severity="warning">{n}</Alert>)}
+          </Stack>
+        )}
+        {going && (
+          <Stack spacing={1} sx={{ mt: 2 }}>
+            <Typography variant="body2">
+              {STATUS[going.status]}: {going.entryYear} · {going.intake}{going.programme ? ` · ${going.programme}` : ''} — {going.asked} of {going.students} students,
+              results of {going.found} ({going.semesters} semesters) kept
+            </Typography>
+            <LinearProgress variant={going.students ? 'determinate' : 'indeterminate'} value={going.students ? (100 * going.asked) / going.students : 0} />
+          </Stack>
+        )}
+        {!!pulls.data?.length && (
+          <Stack spacing={0.5} sx={{ mt: 2 }}>
+            <Typography variant="subtitle2">Recent readings</Typography>
+            {pulls.data.map((p) => (
+              <Stack key={p.id} direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+                <Typography variant="body2" color="text.secondary">
+                  {p.entryYear} · {p.intake}{p.programme ? ` · ${p.programme}` : ''} · {STATUS[p.status]} · {p.message ?? `${p.asked} of ${p.students}`} · {p.requestedBy}, {formatDateTime(p.requestedAt)}
+                </Typography>
+                {(p.status === 'QUEUED' || p.status === 'RUNNING') && <Button size="small" color="warning" onClick={() => stop.mutate(p.id)}>Stop</Button>}
+                {(p.status === 'FAILED' || p.status === 'STOPPED') && p.asked < p.students && !going && <Button size="small" onClick={() => resume.mutate(p.id)}>Carry on</Button>}
+              </Stack>
+            ))}
+          </Stack>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Close</Button>
+        <Button variant="contained" startIcon={<CloudDownloadIcon />} disabled={!ready || !c?.withNumber || !!going || start.isPending} onClick={() => start.mutate()}>
+          Read results from NACTVET{c?.withNumber ? ` (${c.withNumber})` : ''}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
