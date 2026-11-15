@@ -2,7 +2,7 @@ import DownloadIcon from '@mui/icons-material/Download';
 import UploadIcon from '@mui/icons-material/UploadFile';
 import {
   Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, Tab, Table, TableBody,
-  TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Typography,
+  TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Tooltip, Typography,
 } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -58,7 +58,10 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
   const windows = useQuery({ queryKey: ['staff', 'windows'], enabled: k.kind === 'SELECTIONS', queryFn: () => api<AdmissionWindow[]>('/api/admission/windows', staff) });
   const bodies = useQuery({ queryKey: ['imports', 'bodies'], enabled: k.kind === 'SELECTIONS', queryFn: () => api<string[]>('/api/imports/external-bodies', staff) });
   const [windowId, setWindowId] = useState('');
+  const [programmeId, setProgrammeId] = useState('');
   const [body, setBody] = useState('');
+  const windowProgrammes = (windows.data ?? []).find((w) => String(w.id) === String(windowId))?.programmes ?? [];
+  const [tplError, setTplError] = useState<unknown>(null);
   useEffect(() => { if (!body && bodies.data?.length) setBody(bodies.data[0]); }, [bodies.data, body]);
   const [open, setOpen] = useState<Batch | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -76,10 +79,12 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
       <Card><CardContent>
         <Typography variant="body2" sx={{ mb: 2 }}>{k.intro}</Typography>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'center' }}>
-          <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/imports/templates/${k.kind}`, 'staff', `${k.kind.toLowerCase()}-template.csv`)}>Template</Button>
+          {k.kind !== 'SELECTIONS' && (
+            <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/imports/templates/${k.kind}`, 'staff', `${k.kind.toLowerCase()}-template.csv`)}>Template</Button>
+          )}
           {k.kind === 'SELECTIONS' && (
             <>
-              <TextField fullWidth={false} select size="small" label="Admission window" value={windowId} onChange={(e) => setWindowId(e.target.value)} sx={{ minWidth: 260 }}>
+              <TextField fullWidth={false} select size="small" label="Admission window" value={windowId} onChange={(e) => { setWindowId(e.target.value); setProgrammeId(''); }} sx={{ minWidth: 260 }}>
                 {(windows.data ?? []).filter((w) => w.state !== 'DRAFT').map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
               </TextField>
               <TextField fullWidth={false} select size="small" label="Selected by" value={body} onChange={(e) => setBody(e.target.value)} sx={{ minWidth: 200 }}>
@@ -93,6 +98,36 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
           <input ref={input} type="file" hidden accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             onChange={(e) => { const f = e.target.files?.[0]; if (f) up.mutate(f); e.target.value = ''; }} />
         </Stack>
+        {k.kind === 'SELECTIONS' && (
+          <Box sx={{ mt: 2, p: 2, borderRadius: 2, bgcolor: 'action.hover' }}>
+            <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Excel sheet to fill in</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+              Every column an applicant fills in when applying online: personal details, residence, next of kin, schools, Form Four and Form Six
+              index numbers (their results come from NECTA) and an earlier NTA award, with lists to choose from. Make it for the whole window,
+              or for one programme when the selection came by programme: the Programme column then fills itself.
+            </Typography>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
+              <TextField fullWidth={false} select size="small" label="For programme" value={programmeId} disabled={!windowId}
+                onChange={(e) => setProgrammeId(e.target.value)} sx={{ minWidth: 300 }} slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
+                <MenuItem value="">All the window's programmes</MenuItem>
+                {windowProgrammes.map((p) => <MenuItem key={p.programmeId} value={String(p.programmeId)}>{p.programmeName}</MenuItem>)}
+              </TextField>
+              <Tooltip title={windowId ? '' : 'Choose the admission window first'}>
+                <span>
+                  <Button variant="outlined" startIcon={<DownloadIcon />} disabled={!windowId}
+                    onClick={() => {
+                      setTplError(null);
+                      const name = programmeId ? windowProgrammes.find((p) => String(p.programmeId) === programmeId)?.programmeName ?? 'programme' : 'all-programmes';
+                      download(`/api/imports/templates/SELECTIONS/xlsx?windowId=${windowId}${programmeId ? `&programmeId=${programmeId}` : ''}`, 'staff',
+                        `selected-applicants-${name.replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}.xlsx`).catch(setTplError);
+                    }}>Excel sheet</Button>
+                </span>
+              </Tooltip>
+              <Button size="small" startIcon={<DownloadIcon />} onClick={() => download('/api/imports/templates/SELECTIONS', 'staff', 'selections-template.csv')}>CSV instead</Button>
+            </Stack>
+            <ErrorAlert error={tplError} />
+          </Box>
+        )}
         <ErrorAlert error={up.error} />
       </CardContent></Card>
       <Card>

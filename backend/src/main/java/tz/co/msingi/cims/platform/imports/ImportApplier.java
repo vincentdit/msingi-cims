@@ -213,7 +213,7 @@ class ImportApplier {
         String yearPart = ((String) w.get("year")).substring(0, 4);
         String prefix = TenantContext.require().code() + "/APP/" + yearPart + "/";
         String institution = jdbc.queryForObject("select name from tenants where id = cims_current_tenant()", String.class);
-        int newAccounts = 0;
+        int newAccounts = 0, ntaAwards = 0;
         List<String> notAtNecta = new ArrayList<>();
         for (Map<String, String> r : rows) {
             short examYear = Short.parseShort(r.get("examYear"));
@@ -224,6 +224,7 @@ class ImportApplier {
                 applicant = existing.get(0);
                 jdbc.update("update applicants set date_of_birth = coalesce(date_of_birth, ?::date), nationality = coalesce(nationality, ?) where id = ?",
                         r.get("dateOfBirth"), r.get("nationality"), applicant);
+                details(applicant, r, false);
             } else {
                 // as an unfinished sign-up: when the student signs up with the index number, the account is theirs (password and phone check)
                 String name = String.join(" ", r.get("firstName"), Objects.toString(r.get("middleName"), ""), r.get("surname")).replaceAll("\\s+", " ").trim();
@@ -238,6 +239,10 @@ class ImportApplier {
                         values (cims_current_tenant(), ?, ?, ?, ?, ?, ?::date, ?, ?, ?, ?, false, now(), 'EXTERNAL') returning id""", Long.class,
                         user, r.get("firstName"), r.get("middleName"), r.get("surname"), r.get("sex"), r.get("dateOfBirth"), r.get("nationality"),
                         r.get("phone"), r.get("indexNumber"), examYear);
+                details(applicant, r, true);
+                if (r.get("email") != null && count("select count(*) from user_accounts where lower(email) = lower(?)", r.get("email")) == 0) {
+                    jdbc.update("update user_accounts set email = ? where id = ?", r.get("email"), user);
+                }
                 newAccounts++;
             }
             // the Form Four results from NECTA, which NACTVET verification needs
@@ -252,6 +257,29 @@ class ImportApplier {
                 } else {
                     notAtNecta.add(r.get("indexNumber") + "/" + examYear);
                 }
+            }
+            // Form Six, from NECTA too
+            if (r.get("acseeIndexNumber") != null && !qualifications.existsByApplicantIdAndTypeAndIndexNumber(applicant,
+                    tz.co.msingi.cims.admission.domain.ApplicantQualification.Type.ACSEE, r.get("acseeIndexNumber"))) {
+                var six = necta.fetchResults(tz.co.msingi.cims.integration.necta.NectaClient.ExamType.ACSEE, r.get("acseeIndexNumber"),
+                        Short.parseShort(r.get("acseeExamYear")));
+                if (six.isPresent()) {
+                    qualifications.save(tz.co.msingi.cims.admission.service.ApplicantProfileService.fromNecta(applicants.findById(applicant).orElseThrow(),
+                            tz.co.msingi.cims.admission.domain.ApplicantQualification.Type.ACSEE, six.get()));
+                } else {
+                    notAtNecta.add(r.get("acseeIndexNumber") + "/" + r.get("acseeExamYear") + " (Form Six)");
+                }
+            }
+            // an earlier NACTVET award, declared: checked by the admissions office like one declared online
+            if (r.get("ntaAwardLevel") != null && count("select count(*) from applicant_qualifications where applicant_id = ? and type = 'NTA' and upper(index_number) = upper(?)",
+                    applicant, r.get("ntaRegistrationNo")) == 0) {
+                jdbc.update("""
+                        insert into applicant_qualifications (tenant_id, applicant_id, type, index_number, exam_year, award_level, award_name, institution, gpa,
+                          class_award, source, verified, check_status)
+                        values (cims_current_tenant(), ?, 'NTA', ?, ?, ?, ?, ?, ?::numeric, ?, 'MANUAL', false, 'PENDING')""",
+                        applicant, r.get("ntaRegistrationNo"), r.get("ntaAwardYear") == null ? null : Short.parseShort(r.get("ntaAwardYear")),
+                        Short.parseShort(r.get("ntaAwardLevel")), r.get("ntaAwardName"), r.get("ntaInstitution"), r.get("ntaGpa"), r.get("ntaClass"));
+                ntaAwards++;
             }
             Map<String, Object> wp = jdbc.queryForMap("""
                     select wp.id, p.name from window_programmes wp join programmes p on p.id = wp.programme_id
@@ -271,7 +299,31 @@ class ImportApplier {
                     "programme", (String) wp.get("name"), "referenceNo", ref));
         }
         return Map.of("applications", rows.size(), "newApplicants", newAccounts, "window", w.get("name"), "selectedBy", body,
-                "notFoundAtNecta", notAtNecta);
+                "notFoundAtNecta", notAtNecta, "earlierAwardsToCheck", ntaAwards);
+    }
+
+    /**
+     * The details an applicant fills in online (b106): a new applicant takes them all; an applicant already in CIMS keeps what they
+     * gave and takes only what is missing.
+     */
+    private void details(Long applicant, Map<String, String> r, boolean fresh) {
+        String[][] cols = {{"email", "email"}, {"disability", "disability"}, {"prem_number", "premNumber"}, {"region", "region"},
+                {"district", "district"}, {"ward", "ward"}, {"street", "street"}, {"postal_address", "postalAddress"},
+                {"next_of_kin_name", "nextOfKinName"}, {"next_of_kin_relation", "nextOfKinRelation"}, {"next_of_kin_phone", "nextOfKinPhone"},
+                {"next_of_kin_email", "nextOfKinEmail"}, {"next_of_kin_address", "nextOfKinAddress"}, {"next_of_kin_region", "nextOfKinRegion"},
+                {"next_of_kin_district", "nextOfKinDistrict"}, {"primary_school", "primarySchool"}, {"olevel_school", "olevelSchool"},
+                {"alevel_school", "alevelSchool"}};
+        StringBuilder sql = new StringBuilder("update applicants set updated_at = now()");
+        List<Object> args = new ArrayList<>();
+        for (String[] c : cols) {
+            if (r.get(c[1]) == null) continue;
+            sql.append(", ").append(c[0]).append(fresh ? " = ?" : " = coalesce(nullif(" + c[0] + ", ''), ?)");
+            args.add(r.get(c[1]));
+        }
+        if (args.isEmpty()) return;
+        sql.append(" where id = ?");
+        args.add(applicant);
+        jdbc.update(sql.toString(), args.toArray());
     }
 
     // ---------------------------------------------------------------- helpers

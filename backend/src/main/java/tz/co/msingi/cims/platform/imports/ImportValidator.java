@@ -32,8 +32,7 @@ class ImportValidator {
             Kind.RESULTS, List.of("registration_no", "academic_year", "semester", "year_of_study", "module_code", "module_title", "credits",
                     "marks", "grade", "points", "gpa", "cgpa", "decision"),
             Kind.BALANCES, List.of("registration_no", "amount", "as_at", "description"),
-            Kind.SELECTIONS, List.of("index_number", "exam_year", "first_name", "middle_name", "surname", "sex", "date_of_birth", "nationality", "phone",
-                    "programme_code", "reference"));
+            Kind.SELECTIONS, SelectionTemplate.COLUMNS.stream().map(SelectionTemplate::csvName).toList());
 
     static final Map<Kind, List<String>> EXAMPLES = Map.of(
             Kind.STUDENTS, List.of("DEMO/NTA4/24/0001", "Asha", "Juma", "Mwinyi", "F", "2005-03-14", "0712345678", "", "Tanzanian",
@@ -42,7 +41,7 @@ class ImportValidator {
             Kind.DETAILS, List.of("DEMO/NTA4/24/0001", "NS0387/0024/2021", "S0101/0023", "2021", "", "", "", "", "", "", "", "", "", ""),
             Kind.RESULTS, List.of("DEMO/NTA4/24/0001", "2024/2025", "1", "1", "ITU 04101", "Computer Applications", "12", "68", "B", "3", "3.4", "3.4", "PASS"),
             Kind.BALANCES, List.of("DEMO/NTA4/24/0001", "350000", "2026-06-30", "Fees balance from the old system"),
-            Kind.SELECTIONS, List.of("S0101/0001", "2025", "Asha", "Juma", "Mwinyi", "F", "2008-05-20", "Tanzanian", "0712345678", "ODIT", "TAMISEMI/2026/00123"));
+            Kind.SELECTIONS, SelectionTemplate.COLUMNS.stream().map(SelectionTemplate.Col::example).toList());
 
     private static final Pattern YEAR = Pattern.compile("^(\\d{4})(?:\\s*[/-]\\s*(\\d{2}|\\d{4}))?$");
     private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
@@ -50,6 +49,7 @@ class ImportValidator {
             DateTimeFormatter.ofPattern("d-M-yyyy"), DateTimeFormatter.ofPattern("d.M.yyyy"));
 
     private final JdbcTemplate jdbc;
+    private final tz.co.msingi.cims.reference.GeographyService geo;
 
     Checked check(Kind kind, List<Map<String, String>> rows, Long windowId) {
         Ctx c = new Ctx();
@@ -271,7 +271,10 @@ class ImportValidator {
 
     // ---------------------------------------------------------------- selections
 
-    private void selection(Ctx c, int line, Map<String, String> r, Map<String, String> out, Long windowId) {
+    private void selection(Ctx c, int line, Map<String, String> in, Map<String, String> out, Long windowId) {
+        // the Excel template's headings and older ones read as the same columns
+        Map<String, String> r = new HashMap<>(in);
+        SelectionTemplate.ALIASES.forEach((alias, key) -> { if (r.get(key) == null && r.get(alias) != null) r.put(key, r.get(alias)); });
         String index = null;
         Integer year = integer(c, line, r, "examyear", "exam_year", NectaIndex.FIRST_YEAR, LocalDate.now().getYear(), false);
         try {
@@ -298,6 +301,53 @@ class ImportValidator {
         out.put("phone", phone);
         out.put("programmeCode", programme(c, line, r, windowId == null ? -1L : windowId));
         out.put("reference", text(c, line, r, "reference", "reference", 60, false));
+        // b106: everything else an applicant fills in when applying online
+        out.put("email", email(c, line, r, "email", "email"));
+        out.put("disability", choice(c, line, r, "disability", "disability", tz.co.msingi.cims.reference.ProfileOptions.DISABILITIES));
+        out.put("premNumber", text(c, line, r, "premnumber", "prem_number", 30, false));
+        String region = region(c, line, r, "region", "region");
+        out.put("region", region);
+        out.put("district", district(c, line, r, region, "district", "district"));
+        out.put("ward", text(c, line, r, "ward", "ward", 60, false));
+        out.put("street", text(c, line, r, "street", "street", 100, false));
+        out.put("postalAddress", text(c, line, r, "postaladdress", "postal_address", 150, false));
+        out.put("nextOfKinName", text(c, line, r, "nextofkinname", "next_of_kin_name", 150, false));
+        out.put("nextOfKinRelation", choice(c, line, r, "nextofkinrelation", "next_of_kin_relation", tz.co.msingi.cims.reference.ProfileOptions.RELATIONSHIPS));
+        out.put("nextOfKinPhone", otherPhone(c, line, r, "nextofkinphone", "next_of_kin_phone"));
+        out.put("nextOfKinEmail", email(c, line, r, "nextofkinemail", "next_of_kin_email"));
+        out.put("nextOfKinAddress", text(c, line, r, "nextofkinaddress", "next_of_kin_address", 200, false));
+        String kinRegion = region(c, line, r, "nextofkinregion", "next_of_kin_region");
+        out.put("nextOfKinRegion", kinRegion);
+        out.put("nextOfKinDistrict", district(c, line, r, kinRegion, "nextofkindistrict", "next_of_kin_district"));
+        out.put("primarySchool", text(c, line, r, "primaryschool", "primary_school", 150, false));
+        out.put("olevelSchool", text(c, line, r, "olevelschool", "olevel_school", 150, false));
+        out.put("alevelSchool", text(c, line, r, "alevelschool", "alevel_school", 150, false));
+        // Form Six: the results come from NECTA like Form Four's
+        Integer sixYear = integer(c, line, r, "acseeexamyear", "form_six_year", NectaIndex.FIRST_YEAR, LocalDate.now().getYear(), false);
+        if (r.get("acseeindexnumber") != null) {
+            try {
+                NectaIndex six = NectaIndex.parse(r.get("acseeindexnumber"), sixYear);
+                out.put("acseeIndexNumber", six.indexNumber());
+                out.put("acseeExamYear", String.valueOf(six.year()));
+            } catch (RuntimeException e) {
+                c.err(line, "form_six_index_number", e.getMessage());
+            }
+        } else if (sixYear != null) {
+            c.err(line, "form_six_index_number", "Required with the Form Six year");
+        }
+        // an earlier NACTVET award, declared: the admissions office checks it like one an applicant declares online
+        Integer level = r.get("ntaawardlevel") == null ? null
+                : integer(c, line, Map.of("l", r.get("ntaawardlevel").replaceAll("(?i)nta\\s*", "")), "l", "nta_award_level", 4, 8, false);
+        String ntaReg = text(c, line, r, "ntaregistrationno", "nta_registration_no", 40, level != null);
+        if (level == null && ntaReg != null) c.err(line, "nta_award_level", "Required with the NTA registration number");
+        out.put("ntaAwardLevel", level == null ? null : level.toString());
+        out.put("ntaRegistrationNo", ntaReg);
+        out.put("ntaAwardName", text(c, line, r, "ntaawardname", "nta_award_name", 200, false));
+        out.put("ntaInstitution", text(c, line, r, "ntainstitution", "nta_college", 200, false));
+        out.put("ntaGpa", number(c, line, r, "ntagpa", "nta_gpa", BigDecimal.ZERO, new BigDecimal("5"), false));
+        Integer ntaYear = integer(c, line, r, "ntaawardyear", "nta_award_year", 1990, LocalDate.now().getYear(), false);
+        out.put("ntaAwardYear", ntaYear == null ? null : ntaYear.toString());
+        out.put("ntaClass", text(c, line, r, "ntaclass", "nta_class", 60, false));
         if (index != null && year != null) {
             if (!c.seen.add("idx:" + index + "/" + year)) c.err(line, "index_number", "Appears twice in the file");
             if (count("""
@@ -339,6 +389,53 @@ class ImportValidator {
         v = v.trim().replaceAll("\\s+", " ");
         if (v.length() > max) c.err(line, col, "Longer than " + max + " characters");
         return v;
+    }
+
+    private String email(Ctx c, int line, Map<String, String> r, String key, String col) {
+        String v = text(c, line, r, key, col, 120, false);
+        if (v != null && !EMAIL.matcher(v).matches()) {
+            c.err(line, col, "Not an email address");
+            return null;
+        }
+        return v == null ? null : v.toLowerCase(Locale.ROOT);
+    }
+
+    /** One of the options the online application offers (case does not matter); empty, "None" or "No" means none. */
+    private String choice(Ctx c, int line, Map<String, String> r, String key, String col, List<String> options) {
+        String v = text(c, line, r, key, col, 100, false);
+        if (v == null || v.equalsIgnoreCase("none") || v.equalsIgnoreCase("no") || v.equals("-")) return null;
+        for (String o : options) if (o.equalsIgnoreCase(v)) return o;
+        c.err(line, col, "Choose one of: " + String.join(", ", options));
+        return null;
+    }
+
+    private String region(Ctx c, int line, Map<String, String> r, String key, String col) {
+        String v = text(c, line, r, key, col, 60, false);
+        if (v == null) return null;
+        for (String g : geo.regions()) if (g.equalsIgnoreCase(v) || g.equalsIgnoreCase(v + " Region")) return g;
+        c.err(line, col, "Not a region of Tanzania");
+        return null;
+    }
+
+    private String district(Ctx c, int line, Map<String, String> r, String region, String key, String col) {
+        String v = text(c, line, r, key, col, 60, false);
+        if (v == null || region == null) return v;
+        List<String> known = geo.districts(region);
+        if (known.isEmpty()) return v;
+        for (String d : known) if (d.equalsIgnoreCase(v) || d.toLowerCase(Locale.ROOT).startsWith(v.toLowerCase(Locale.ROOT) + " ")) return d;
+        c.err(line, col, "Not a district of " + region);
+        return v;
+    }
+
+    private String otherPhone(Ctx c, int line, Map<String, String> r, String key, String col) {
+        String v = r.get(key);
+        if (v == null) return null;
+        try {
+            return PhoneNumbers.normalise(v);
+        } catch (RuntimeException e) {
+            c.err(line, col, "Not a Tanzanian mobile number");
+            return null;
+        }
     }
 
     private String sex(Ctx c, int line, Map<String, String> r) {
@@ -454,7 +551,9 @@ class ImportValidator {
      * one programme has it (b99: people see category codes, not CIMS's codes). Gives CIMS's code to the rest of the import.
      */
     private String programme(Ctx c, int line, Map<String, String> r, Long windowId) {
-        String v = text(c, line, r, "programmecode", "programme_code", 200, true);
+        String key = r.get("programme") != null || r.get("programmecode") == null ? "programme" : "programmecode";
+        String col = key.equals("programme") ? "programme" : "programme_code";
+        String v = text(c, line, r, key, col, 200, true);
         if (v == null) return null;
         String in = windowId == null ? "" : " and exists (select 1 from window_programmes wp where wp.programme_id = p.id and wp.window_id = " + windowId + ")";
         List<String> exact = jdbc.queryForList("select p.code from programmes p where (upper(p.code) = upper(?) or p.nactvet_programme_id = ? "
@@ -463,7 +562,7 @@ class ImportValidator {
         List<String> byCategory = jdbc.queryForList("select p.code from programmes p where upper(btrim(p.nactvet_category_code)) = upper(btrim(?))" + in,
                 String.class, v);
         if (byCategory.size() == 1) return byCategory.get(0);
-        c.err(line, "programme_code", byCategory.size() > 1
+        c.err(line, col, byCategory.size() > 1
                 ? "Several programmes have NACTVET category code " + v + ": give the programme's name instead"
                 : windowId == null ? "No programme with this code or name" : "This programme is not offered in the window");
         return v;

@@ -71,6 +71,15 @@ public class ImportController {
         return csv(kind.name().toLowerCase() + "-template.csv", ImportService.template(kind));
     }
 
+    @Operation(summary = "The Excel sheet for applicants selected by another body: every column of the online application, for a window and optionally one programme")
+    @GetMapping(value = "/templates/SELECTIONS/xlsx", produces = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    public ResponseEntity<byte[]> selectionTemplate(@RequestParam Long windowId, @RequestParam(required = false) Long programmeId) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"selected-applicants" + (programmeId == null ? "" : "-programme-" + programmeId) + ".xlsx\"")
+                .body(service.selectionTemplate(windowId, programmeId));
+    }
+
     private static ResponseEntity<byte[]> csv(String name, String body) {
         return ResponseEntity.ok().contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + name + "\"")

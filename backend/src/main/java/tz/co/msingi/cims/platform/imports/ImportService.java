@@ -53,6 +53,14 @@ public class ImportService {
     private final ImportValidator validator;
     private final ImportApplier applier;
     private final tz.co.msingi.cims.integration.settings.IntegrationSettingsService integrations;
+    private final SelectionTemplate selectionTemplate;
+
+    /** The Excel sheet for applicants selected by another body, for an admission window and optionally one of its programmes (b106). */
+    @Transactional(readOnly = true)
+    public byte[] selectionTemplate(Long windowId, Long programmeId) {
+        requireRole(Kind.SELECTIONS);
+        return selectionTemplate.build(windowId, programmeId);
+    }
 
     /** Who can have selected students for this institution: TAMISEMI selects for government institutions only. */
     @Transactional(readOnly = true)

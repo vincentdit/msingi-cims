@@ -6337,5 +6337,11 @@
 "Pull results": "Vuta matokeo",
 "Progress and result": "Maendeleo na matokeo",
 "Search by name, index number, SVID or NACTVET registration number": "Tafuta kwa jina, namba ya mtihani, SVID au namba ya usajili ya NACTVET",
-"Empty fields are taken from the student's or applicant's record in CIMS.": "Sehemu tupu huchukuliwa kutoka kwenye kumbukumbu za mwanafunzi au mwombaji ndani ya CIMS."
+"Empty fields are taken from the student's or applicant's record in CIMS.": "Sehemu tupu huchukuliwa kutoka kwenye kumbukumbu za mwanafunzi au mwombaji ndani ya CIMS.",
+"Excel sheet to fill in": "Jedwali la Excel la kujaza",
+"Excel sheet": "Jedwali la Excel",
+"CSV instead": "CSV badala yake",
+"For programme": "Kwa programu",
+"All the window's programmes": "Programu zote za dirisha",
+"Choose the admission window first": "Chagua kwanza dirisha la udahili"
 }

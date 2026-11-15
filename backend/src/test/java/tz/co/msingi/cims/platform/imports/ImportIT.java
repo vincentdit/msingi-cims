@@ -20,6 +20,8 @@ import tz.co.msingi.cims.support.TestData;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -190,5 +192,80 @@ class ImportIT {
         assertThat(again.get("errors").toString()).contains("Already has an application in this window");
         String template = s.text(s.call(get("/api/imports/templates/SELECTIONS"), officer, null).andExpect(status().isOk()));
         assertThat(template).contains("index_number,exam_year");
+    }
+
+    /** b106: the Excel sheet for one programme carries every column of the online application, and the applicant gets them all. */
+    @Test
+    void selectedApplicantsComeInFromTheExcelSheetWithEverythingAnOnlineApplicationHas() throws Exception {
+        byte[] xlsx = s.call(get("/api/imports/templates/SELECTIONS/xlsx?windowId=" + inst.windowId() + "&programmeId=" + inst.programmeId()), officer, null)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        String programmeName = db(() -> jdbc.queryForObject("select name from programmes where id = ?", String.class, inst.programmeId()));
+        byte[] filled;
+        try (var wb = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(xlsx))) {
+            assertThat(wb.getSheetName(0)).isEqualTo("Applicants");
+            assertThat(wb.getSheet("How to fill")).isNotNull();
+            assertThat(wb.getSheet("Programmes").getRow(1).getCell(0).getStringCellValue()).isEqualTo(programmeName);
+            var sheet = wb.getSheetAt(0);
+            assertThat(sheet.getRow(0).getCell(0).getStringCellValue()).isEqualTo("Programme *");
+            assertThat(sheet.getRow(1).getCell(0).getCellFormula()).contains(programmeName.replace("\"", "\"\""));
+            Map<String, String> asha = new java.util.HashMap<>(Map.ofEntries(
+                    Map.entry("indexnumber", "S0101/0001"), Map.entry("examyear", "2025"), Map.entry("firstname", "Asha"), Map.entry("surname", "Mwinyi"),
+                    Map.entry("sex", "F"), Map.entry("dateofbirth", "2008-05-20"), Map.entry("phone", "+255 713 111 001"), Map.entry("email", "Asha.Mwinyi@example.com"),
+                    Map.entry("disability", "albinism"), Map.entry("region", "Pwani"), Map.entry("ward", "Tumbi"), Map.entry("street", "Mwendapole"),
+                    Map.entry("postaladdress", "P.O. Box 30112"), Map.entry("nextofkinname", "Juma Mwinyi"), Map.entry("nextofkinrelation", "father"),
+                    Map.entry("nextofkinphone", "0754321098"), Map.entry("nextofkinregion", "Pwani"), Map.entry("primaryschool", "Tumbi Primary School"),
+                    Map.entry("olevelschool", "Kibaha Secondary School"), Map.entry("ntaawardlevel", "NTA 4"), Map.entry("ntaregistrationno", "NS0387/0001/2023"),
+                    Map.entry("ntaawardname", "Basic Technician Certificate in IT"), Map.entry("ntainstitution", "Kibaha College"), Map.entry("ntagpa", "3.8"),
+                    Map.entry("ntaawardyear", "2024"), Map.entry("reference", "MOH/26/001")));
+            Map<String, String> bad = new java.util.HashMap<>(Map.of("indexnumber", "S0101/0003", "examyear", "2025", "firstname", "Juma", "surname", "Ali",
+                    "sex", "M", "dateofbirth", "2008-01-02", "phone", "0713111002", "email", "not-an-email", "region", "Atlantis", "nextofkinrelation", "Neighbour"));
+            int row = 1;
+            for (Map<String, String> person : List.of(asha, bad)) {
+                var r = sheet.getRow(row) == null ? sheet.createRow(row) : sheet.getRow(row);
+                for (int c = 0; c < SelectionTemplate.COLUMNS.size(); c++) {
+                    String v = person.get(SelectionTemplate.COLUMNS.get(c).key());
+                    if (v != null) (r.getCell(c) == null ? r.createCell(c) : r.getCell(c)).setCellValue(v);
+                }
+                row++;
+            }
+            var out = new java.io.ByteArrayOutputStream();
+            wb.write(out);
+            filled = out.toByteArray();
+        }
+        JsonNode checked = s.body(upload(officer, "SELECTIONS", "moh.xlsx", filled, "windowId=" + inst.windowId() + "&externalBody=MINISTRY_OF_HEALTH")
+                .andExpect(status().isCreated()));
+        assertThat(checked.get("totalRows").asInt()).isEqualTo(2);         // the 1,998 empty rows of the sheet are not rows
+        assertThat(checked.get("errorRows").asInt()).isEqualTo(1);
+        assertThat(checked.get("errors").toString()).contains("Not an email address", "Not a region of Tanzania", "Choose one of: Father")
+                .doesNotContain("\"row\":2,");
+        // without the wrong row
+        try (var wb = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(filled))) {
+            var r = wb.getSheetAt(0).getRow(2);
+            for (int c = 1; c < SelectionTemplate.COLUMNS.size(); c++) if (r.getCell(c) != null) r.removeCell(r.getCell(c));
+            var out = new java.io.ByteArrayOutputStream();
+            wb.write(out);
+            filled = out.toByteArray();
+        }
+        JsonNode ok = s.body(upload(officer, "SELECTIONS", "moh.xlsx", filled, "windowId=" + inst.windowId() + "&externalBody=MINISTRY_OF_HEALTH"));
+        assertThat(ok.get("errorRows").asInt()).as(ok.get("errors").toString()).isZero();
+        s.call(post("/api/imports/batches/" + ok.get("id").asLong() + "/apply"), admin, null)
+                .andExpect(jsonPath("$.summary.applications").value(1)).andExpect(jsonPath("$.summary.earlierAwardsToCheck").value(1));
+        Map<String, Object> a = db(() -> jdbc.queryForMap("select * from applicants where necta_index_number = 'S0101/0001'"));
+        assertThat(a.get("email")).isEqualTo("asha.mwinyi@example.com");
+        assertThat(a.get("phone")).isEqualTo("255713111001");
+        assertThat(a.get("disability")).isEqualTo("Albinism");
+        assertThat(a.get("region")).isEqualTo("Pwani");
+        assertThat(a.get("next_of_kin_relation")).isEqualTo("Father");
+        assertThat(a.get("next_of_kin_phone")).isEqualTo("255754321098");
+        assertThat(a.get("olevel_school")).isEqualTo("Kibaha Secondary School");
+        assertThat(db(() -> jdbc.queryForObject("""
+                select type || ' ' || award_level || ' ' || source || ' ' || check_status from applicant_qualifications q
+                join applicants a on a.id = q.applicant_id where a.necta_index_number = 'S0101/0001' and q.type = 'NTA'""", String.class)))
+                .isEqualTo("NTA 4 MANUAL PENDING");
+        assertThat(db(() -> jdbc.queryForObject("""
+                select p.name from applications ap join window_programmes wp on wp.id = ap.selected_window_programme_id join programmes p on p.id = wp.programme_id
+                where ap.external_ref = 'MOH/26/001'""", String.class))).isEqualTo(programmeName);
+        s.call(get("/api/imports/templates/SELECTIONS/xlsx?windowId=" + inst.windowId() + "&programmeId=999999"), officer, null)
+                .andExpect(jsonPath("$.code").value("PROGRAMME_NOT_IN_WINDOW"));
     }
 }
