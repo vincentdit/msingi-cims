@@ -320,6 +320,7 @@ public class NactvetResultsPull implements JobHandler {
             });
             if (chunk.isEmpty()) break;
             int asked = 0, found = 0, failed = 0, semesters = 0, unreachable = 0;
+            String reason = null;
             for (Who w : chunk) {
                 if (w.nactvetId() == null) continue;
                 asked++;
@@ -330,12 +331,16 @@ public class NactvetResultsPull implements JobHandler {
                 } catch (NactvetUnavailableException e) {
                     failed++;
                     unreachable++;
+                    if (reason == null) reason = e.getMessage();
+                    log.warn("NACTVET could not be asked about student {}: {}", w.id(), e.getMessage());
                 } catch (RuntimeException e) {
                     failed++;
                     log.warn("Results of student {} from NACTVET not kept: {}", w.id(), e.getMessage());
                 }
             }
-            if (asked > 0 && unreachable == asked) throw new NactvetUnavailableException("NACTVET could not be reached. Carry on later from where it stopped.", null);
+            if (asked > 0 && unreachable == asked) {
+                throw new NactvetUnavailableException((reason == null ? "NACTVET could not be reached" : reason) + ". Carry on later from where it stopped.", null);
+            }
             long last = chunk.get(chunk.size() - 1).id();
             int a = asked, f = found, fl = failed, sm = semesters;
             String status = write.execute(x -> {
@@ -367,9 +372,8 @@ public class NactvetResultsPull implements JobHandler {
             NactvetStudentClient.Gpa gpa = null;
             try {
                 gpa = students.resultDetails(w.regNo(), year);
-            } catch (NactvetUnavailableException e) {
-                throw e;
             } catch (RuntimeException e) {
+                // the GPA is a bonus: without it the marks are still read (b113)
                 log.debug("No GPA from NACTVET for {} {}: {}", w.regNo(), year, e.getMessage());
             }
             for (int sem = 1; sem <= 2; sem++) {

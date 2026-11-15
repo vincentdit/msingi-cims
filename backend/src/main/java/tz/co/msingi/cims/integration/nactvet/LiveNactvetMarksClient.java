@@ -97,12 +97,30 @@ public class LiveNactvetMarksClient implements NactvetMarksClient {
                 return root;
             } catch (NactvetUnavailableException e) {
                 throw e;
+            } catch (org.springframework.web.client.RestClientResponseException e) {
+                // NACTVET answers "no records" with HTTP 404 (and other refusals) and a JSON body: read it as an answer (b113)
+                JsonNode answer = null;
+                try {
+                    answer = new tools.jackson.databind.ObjectMapper().readTree(e.getResponseBodyAsString());
+                } catch (RuntimeException ignored) {
+                    // not JSON
+                }
+                if (answer != null && answer.isObject()) {
+                    refused(answer);
+                    return answer;
+                }
+                if (e.getStatusCode().value() == 404) return tools.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("code", 404)
+                        .put("message", "No records found");
+                last = e;
+                log.warn("NACTVET marks {} {} attempt {}/{} failed: HTTP {}", path.substring(path.lastIndexOf('/') + 1), level, attempt, MAX_ATTEMPTS,
+                        e.getStatusCode().value());
             } catch (RuntimeException e) {
                 last = e;
                 log.warn("NACTVET marks {} {} attempt {}/{} failed: {}", path.substring(path.lastIndexOf('/') + 1), level, attempt, MAX_ATTEMPTS, e.getMessage());
             }
         }
-        throw new NactvetUnavailableException("NACTVET did not answer the marks request. Check that this server can reach www.nacte.go.tz.", last);
+        throw new NactvetUnavailableException("NACTVET did not answer the marks request (" + (last == null ? "no answer" : last.getMessage())
+                + "). Check that this server can reach www.nacte.go.tz", last);
     }
 
     private static void refused(JsonNode root) {

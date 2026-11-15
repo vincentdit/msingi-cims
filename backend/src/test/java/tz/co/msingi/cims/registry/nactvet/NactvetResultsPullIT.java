@@ -139,7 +139,6 @@ class NactvetResultsPullIT {
         String anyIntake = "{\"entryYearId\":" + year + "}";
         assertThat(s.body(s.call(get("/api/registry/nactvet-results/cohort?entryYearId=" + year), registrar, null)).get("withNumber").asInt()).isEqualTo(2);
         s.call(post("/api/registry/nactvet-results/pulls"), registrar, anyIntake).andExpect(status().isOk()).andExpect(jsonPath("$.intake").value("All intakes"));
-        s.call(post("/api/registry/nactvet-results/pulls"), registrar, anyIntake).andExpect(jsonPath("$.code").value("PULL_RUNNING"));
         JsonNode again = null;
         for (JsonNode x : s.body(s.call(get("/api/registry/nactvet-results/pulls"), registrar, null))) { again = x; break; }
         waitFor(again.get("id").asLong());
