@@ -18,7 +18,8 @@ import java.util.Random;
  *                            S0101/0000 → no such candidate.
  *                   teacher exams (GATCE, GATSCEE, DSEE, DTE), b120: E0545/0001 → Distinction 4.6; E0545/0002 → Fail 1.2;
  *                   others Credit or Pass with grades from the index number, the college as the centre.
- * Names, sex, school and PREM number are made up from the index number.
+ * Names and sex are made up from the candidate number without its last digit (one person's results in every examination carry the
+ * same names; a number ending 99 is someone else), the school and PREM number from the index number.
  */
 @Slf4j
 @Component
@@ -95,11 +96,18 @@ public class SimulatedNectaClient implements NectaClient {
     /** Names, sex and school derived from the index number, so the same candidate always has the same particulars. */
     private static NectaResult result(ExamType exam, String idx, int year, String division, int points, List<SubjectGrade> subjects) {
         log.debug("[NECTA simulated] {} {} {}", exam, idx, year);
-        Random r = new Random(idx.hashCode());
+        // the person comes from the candidate number without its last digit (b122), so one person's Form Four sittings, Form Six and
+        // teacher results carry the same names: S0101/0001, S0101/0002 and E0545/0004 are one person; a number ending 99 is someone else
+        boolean other = idx.endsWith("99");
+        int person = Integer.parseInt(idx.substring(idx.length() - 4, idx.length() - 1));
+        Random r = new Random(person * 7919L + 17);
         boolean female = r.nextBoolean();
         String[] first = female ? FEMALE : MALE;
-        return new NectaResult(exam, idx, year, first[r.nextInt(first.length)], MALE[r.nextInt(MALE.length)],
-                SURNAMES[r.nextInt(SURNAMES.length)], female ? "F" : "M", SCHOOLS[r.nextInt(SCHOOLS.length)], division, points, subjects,
+        String firstName = other ? "Zuhura" : first[r.nextInt(first.length)];
+        String middle = MALE[r.nextInt(MALE.length)];
+        String surname = other ? "Kitwana" : SURNAMES[r.nextInt(SURNAMES.length)];
+        Random school = new Random(idx.hashCode());
+        return new NectaResult(exam, idx, year, firstName, middle, surname, female ? "F" : "M", SCHOOLS[school.nextInt(SCHOOLS.length)], division, points, subjects,
                 prem(idx, exam == ExamType.CSEE ? year : year - 2));
     }
 

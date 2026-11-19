@@ -129,7 +129,7 @@ class ApplicantProfileIT {
                 .andExpect(jsonPath("$.primarySchoolCode").doesNotExist());
 
         // Form Six results from NECTA bring the A-level school; removing them lets the applicant type it again
-        JsonNode acsee = s.body(s.call(post("/api/applicant/qualifications/necta"), token, "{\"type\":\"ACSEE\",\"indexNumber\":\"S0909/0101\",\"year\":2025}")
+        JsonNode acsee = s.body(s.call(post("/api/applicant/qualifications/necta"), token, "{\"type\":\"ACSEE\",\"indexNumber\":\"S0909/0005\",\"year\":2025}")
                 .andExpect(status().isCreated()));
         s.call(get("/api/applicant/profile"), token, null)
                 .andExpect(jsonPath("$.alevelSchool").value(acsee.get("centreName").asString())).andExpect(jsonPath("$.alevelFromNecta").value(true));
@@ -141,17 +141,25 @@ class ApplicantProfileIT {
     /** b120: a teacher certificate or diploma is read from NECTA by its examination, index number and year. */
     @Test
     void aTeacherCertificateIsReadFromNecta() throws Exception {
-        String token = s.applicantToken();
-        JsonNode q = s.body(s.call(post("/api/applicant/qualifications/necta"), token, "{\"type\":\"GATCE\",\"indexNumber\":\"E0545/0001\",\"year\":2020}")
+        String token = s.applicantToken("S0911/0041");
+        // b122: results of someone else are neither kept nor shown (the simulated .../0099 is another person)
+        JsonNode other = s.body(s.call(post("/api/applicant/qualifications/necta"), token, "{\"type\":\"GATCE\",\"indexNumber\":\"E0545/0099\",\"year\":2020}")
+                .andExpect(status().is(422)));
+        assertThat(other.get("code").asString()).isEqualTo("NECTA_NAME_MISMATCH");
+        assertThat(other.toString()).doesNotContain("Zuhura").doesNotContain("ZUHURA");
+        s.call(post("/api/applicant/qualifications/necta"), token, "{\"type\":\"ACSEE\",\"indexNumber\":\"S0911/0199\",\"year\":2025}")
+                .andExpect(jsonPath("$.code").value("NECTA_NAME_MISMATCH"));
+        assertThat(s.body(s.call(get("/api/applicant/qualifications"), token, null)).size()).isEqualTo(1);   // only the registration results
+
+        JsonNode q = s.body(s.call(post("/api/applicant/qualifications/necta"), token, "{\"type\":\"GATCE\",\"indexNumber\":\"E0545/0041\",\"year\":2020}")
                 .andExpect(status().isCreated()));
         assertThat(q.get("type").asString()).isEqualTo("GATCE");
-        assertThat(q.get("division").asString()).isEqualTo("Distinction");
-        assertThat(q.get("gpa").decimalValue()).isEqualByComparingTo("4.6");
+        assertThat(q.get("division").asString()).isIn("Credit", "Pass");
         assertThat(q.get("verified").asBoolean()).isTrue();
         assertThat(q.get("awardName").asString()).isEqualTo("Grade IIIA teacher certificate (GATCE)");
         assertThat(q.get("institution").asString()).contains("TEACHERS' COLLEGE");
         // a teachers' college number is not Form Six
-        s.call(post("/api/applicant/qualifications/necta"), token, "{\"type\":\"ACSEE\",\"indexNumber\":\"E0545/0003\",\"year\":2020}")
+        s.call(post("/api/applicant/qualifications/necta"), token, "{\"type\":\"ACSEE\",\"indexNumber\":\"E0545/0041\",\"year\":2020}")
                 .andExpect(jsonPath("$.code").value("INVALID_INDEX_NUMBER"));
         s.call(post("/api/applicant/qualifications/necta"), token, "{\"type\":\"DTE\",\"indexNumber\":\"E0545/0000\",\"year\":2020}")
                 .andExpect(jsonPath("$.code").value("NECTA_NOT_FOUND"));

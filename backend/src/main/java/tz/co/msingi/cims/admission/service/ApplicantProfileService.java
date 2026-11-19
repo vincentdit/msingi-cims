@@ -136,6 +136,7 @@ public class ApplicantProfileService {
         NectaClient.NectaResult r = necta.fetchResults(NectaClient.ExamType.valueOf(req.type().name()), index, req.year())
                 .orElseThrow(() -> new BusinessRuleException("NECTA_NOT_FOUND",
                         "No NECTA results found for " + index + " (" + req.year() + "). Check the index number and year."));
+        requireSameNames(a, r);
         ApplicantQualification q = fromNecta(a, req.type(), r);
         takeSchool(a, req.type(), r);
         if (a.getPremNumber() == null && r.premNumber() != null) a.setPremNumber(r.premNumber());
@@ -275,7 +276,38 @@ public class ApplicantProfileService {
         }
     }
 
-    private static List<String> tokens(String... parts) {
+    /**
+     * Results from NECTA must be the applicant's own (b122): before they are kept or shown, NECTA's candidate must carry the
+     * applicant's first name and one more of the applicant's names. A middle name written as an initial (MARIA F MZELELA) matches the
+     * full name (MARIA FRANCIS MZELELA). NECTA's names are not shown when they do not match: they belong to someone else.
+     */
+    static void requireSameNames(Applicant a, NectaClient.NectaResult r) {
+        List<String> mine = tokens(a.getFirstName(), a.getMiddleName(), a.getSurname());
+        if (!namesMatch(mine, tokens(r.firstName(), r.middleName(), r.surname()))) {
+            throw new BusinessRuleException("NECTA_NAME_MISMATCH", "The names on these " + r.exam().label() + " results do not match your names ("
+                    + String.join(" ", mine) + "). Check the index number, the year and the examination: you can only add results that are yours.");
+        }
+    }
+
+    /** The first names are the same and at least one other name is too (an initial matches a name with that first letter). */
+    static boolean namesMatch(List<String> mine, List<String> theirs) {
+        if (theirs.isEmpty() || mine.isEmpty()) return true;      // nothing to compare
+        if (!same(mine.get(0), theirs.get(0))) return false;
+        if (mine.size() < 2 || theirs.size() < 2) return true;
+        for (String t : theirs.subList(1, theirs.size())) {
+            for (String m : mine.subList(1, mine.size())) if (same(m, t)) return true;
+        }
+        return false;
+    }
+
+    private static boolean same(String a, String b) {
+        String x = a.replaceAll("[^A-Z]", ""), y = b.replaceAll("[^A-Z]", "");
+        if (x.isEmpty() || y.isEmpty()) return false;
+        if (x.equals(y)) return true;
+        return (x.length() == 1 && y.startsWith(x)) || (y.length() == 1 && x.startsWith(y));
+    }
+
+    static List<String> tokens(String... parts) {
         List<String> out = new java.util.ArrayList<>();
         for (String p : parts) {
             if (p == null) continue;

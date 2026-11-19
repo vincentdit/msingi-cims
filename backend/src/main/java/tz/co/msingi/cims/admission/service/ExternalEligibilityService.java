@@ -526,21 +526,10 @@ public class ExternalEligibilityService implements JobHandler {
 
     // ------------------------------------------------------------------ helpers
 
-    /**
-     * NECTA's candidate can be the applicant (b120): NECTA's first name or surname is among the applicant's names. One is enough, as
-     * names are often spelt differently between a certificate and a selection list (Mzimbili, Mzimbiri).
-     */
+    /** NECTA's candidate is the applicant: the first name and one more name are the same (b122, as for applicants). */
     static boolean sameNames(Applicant a, NectaClient.NectaResult r) {
-        java.util.Set<String> mine = new java.util.HashSet<>();
-        for (String n : new String[]{a.getFirstName(), a.getMiddleName(), a.getSurname()}) {
-            if (n != null) for (String w : n.trim().toUpperCase(Locale.ROOT).split("\\s+")) if (!w.isEmpty()) mine.add(w);
-        }
-        int hits = 0;
-        for (String n : new String[]{r.firstName(), r.surname()}) {
-            if (n == null || n.isBlank()) continue;
-            if (mine.contains(n.trim().toUpperCase(Locale.ROOT).split("\\s+")[0])) hits++;
-        }
-        return hits >= 1;
+        return ApplicantProfileService.namesMatch(ApplicantProfileService.tokens(a.getFirstName(), a.getMiddleName(), a.getSurname()),
+                ApplicantProfileService.tokens(r.firstName(), r.middleName(), r.surname()));
     }
 
     private static ApplicantQualification fromNactvet(Applicant a, String reg, Integer year, NactvetAwardClient.NtaAward award) {
