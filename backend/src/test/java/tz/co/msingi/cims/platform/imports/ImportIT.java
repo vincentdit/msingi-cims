@@ -281,6 +281,7 @@ class ImportIT {
                 "windowId=" + inst.windowId() + "&externalBody=MINISTRY_OF_HEALTH").andExpect(status().isCreated()));
         assertThat(b.get("errorRows").asInt()).as(b.get("errors").toString()).isEqualTo(1);
         assertThat(b.get("errors").toString()).contains("appears twice in the file").doesNotContain("date_of_birth").doesNotContain("district");
+        assertThat(b.toString()).contains("10/02/1996").doesNotContain("35105");
     }
 
     /** b107: with the check, NECTA and NACTVET are read at sign-off and only eligible applicants go to NACTVET; the rest are corrected and checked again. */

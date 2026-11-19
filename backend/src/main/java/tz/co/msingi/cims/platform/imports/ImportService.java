@@ -92,7 +92,7 @@ public class ImportService {
     @Transactional(readOnly = true)
     public Checked precheck(Kind kind, byte[] data, Long windowId) {
         requireRole(kind);
-        List<Map<String, String>> raw = TabularFile.read(data);
+        List<Map<String, String>> raw = ImportValidator.readableDates(TabularFile.read(data));
         Checked c = validator.check(kind, raw, windowId);
         return new Checked(raw, c.errors(), c.notes());
     }
@@ -113,7 +113,7 @@ public class ImportService {
                 throw new BusinessRuleException("BODY_REQUIRED", "Choose who selected the students: " + String.join(", ", bodies));
             }
         }
-        List<Map<String, String>> raw = TabularFile.read(data);
+        List<Map<String, String>> raw = ImportValidator.readableDates(TabularFile.read(data));
         if (raw.isEmpty()) throw new BusinessRuleException("EMPTY_FILE", "The file has a header row but no data.");
         Checked c = validator.check(kind, raw, windowId);
         int errorRows = (int) c.errors().stream().map(Problem::row).distinct().count();

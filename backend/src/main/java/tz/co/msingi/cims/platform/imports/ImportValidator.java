@@ -553,6 +553,24 @@ class ImportValidator {
         return d;
     }
 
+    private static final DateTimeFormatter SHOWN = DateTimeFormatter.ofPattern("dd/MM/uuuu");
+
+    /**
+     * The file's dates written the way people read them, DD/MM/YYYY (b119): Excel's day numbers ("35105" or "35105.0", from a date
+     * column without a date format) and the other forms {@link #parseDate} reads, in every column whose heading says date. This is
+     * what the preview shows and what is kept; a value that is not a date is left as it is, for the check to report.
+     */
+    public static List<Map<String, String>> readableDates(List<Map<String, String>> rows) {
+        for (Map<String, String> row : rows) {
+            for (Map.Entry<String, String> e : row.entrySet()) {
+                if (e.getValue() == null || !e.getKey().contains("date")) continue;
+                LocalDate d = parseDate(e.getValue());
+                if (d != null) e.setValue(d.format(SHOWN));
+            }
+        }
+        return rows;
+    }
+
     /**
      * A date as people type it (b117): the forms in {@link #DATES}, a time after it (Excel's "14/03/2005 00:00:00"), commas, a
      * two-digit year (a birth year: 05 is 2005, 98 is 1998), month-first when the day cannot be the month (03/14/2005), and Excel's

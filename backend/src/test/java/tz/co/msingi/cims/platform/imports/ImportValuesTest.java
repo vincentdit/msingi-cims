@@ -25,6 +25,18 @@ class ImportValuesTest {
     }
 
     @Test
+    void datesAreKeptTheWayPeopleReadThem() {
+        java.util.Map<String, String> row = new java.util.LinkedHashMap<>();
+        row.put("dateofbirth", "35105.0");
+        row.put("ntaawardyear", "35105");
+        row.put("nextofkindate", "2005-3-14");
+        row.put("dateofadmission", "not a date");
+        ImportValidator.readableDates(List.of(row));
+        assertThat(row).containsEntry("dateofbirth", "10/02/1996").containsEntry("ntaawardyear", "35105")
+                .containsEntry("nextofkindate", "14/03/2005").containsEntry("dateofadmission", "not a date");
+    }
+
+    @Test
     void districtsNamedAfterTheirCouncils() {
         List<String> tabora = List.of("Igunga", "Kaliua", "Nzega", "Sikonge", "Tabora CBD", "Urambo", "Uyui");
         for (String v : List.of("Tabora CBD", "tabora", "Tabora Municipal", "Tabora Muncipal", "Tabora Municipality", "Tabora MC", "Tabora Urban",
