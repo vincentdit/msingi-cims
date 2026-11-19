@@ -45,8 +45,21 @@ class ImportValidator {
 
     private static final Pattern YEAR = Pattern.compile("^(\\d{4})(?:\\s*[/-]\\s*(\\d{2}|\\d{4}))?$");
     private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
-    private static final List<DateTimeFormatter> DATES = List.of(DateTimeFormatter.ISO_LOCAL_DATE, DateTimeFormatter.ofPattern("d/M/yyyy"),
-            DateTimeFormatter.ofPattern("d-M-yyyy"), DateTimeFormatter.ofPattern("d.M.yyyy"));
+    // day first, as Tanzania writes dates; the month as a number or a name (b117)
+    private static final List<DateTimeFormatter> DATES = List.of(DateTimeFormatter.ISO_LOCAL_DATE, strict("uuuu-M-d"),
+            strict("uuuu/M/d"), strict("uuuu.M.d"), strict("d/M/uuuu"),
+            strict("d-M-uuuu"), strict("d.M.uuuu"), strict("d M uuuu"),
+            caseless("d MMM uuuu"), caseless("d-MMM-uuuu"), caseless("d/MMM/uuuu"), caseless("d MMMM uuuu"), caseless("d-MMMM-uuuu"),
+            caseless("MMM d uuuu"), caseless("MMMM d uuuu"));
+
+    private static DateTimeFormatter caseless(String pattern) {
+        return new java.time.format.DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(pattern).toFormatter(Locale.ENGLISH)
+                .withResolverStyle(java.time.format.ResolverStyle.STRICT);
+    }
+
+    private static DateTimeFormatter strict(String pattern) {
+        return DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH).withResolverStyle(java.time.format.ResolverStyle.STRICT);
+    }
 
     private final JdbcTemplate jdbc;
     private final tz.co.msingi.cims.reference.GeographyService geo;
@@ -336,10 +349,15 @@ class ImportValidator {
             c.err(line, "form_six_index_number", "Required with the Form Six year");
         }
         // an earlier NACTVET award, declared: the admissions office checks it like one an applicant declares online
-        Integer level = r.get("ntaawardlevel") == null ? null
-                : integer(c, line, Map.of("l", r.get("ntaawardlevel").replaceAll("(?i)nta\\s*", "")), "l", "nta_award_level", 4, 8, false);
-        String ntaReg = text(c, line, r, "ntaregistrationno", "nta_registration_no", 40, level != null);
-        if (level == null && ntaReg != null) c.err(line, "nta_award_level", "Required with the NTA registration number");
+        // "none", "N/A", "-" or "0" in either column means no earlier award (b117); the level can also be read from the award's name
+        String levelIn = nothing(r.get("ntaawardlevel")) ? null : r.get("ntaawardlevel");
+        String ntaRegIn = nothing(r.get("ntaregistrationno")) ? null : r.get("ntaregistrationno");
+        if (levelIn == null && ntaRegIn != null) levelIn = levelFromName(r.get("ntaawardname"));
+        Integer level = levelIn == null ? null
+                : integer(c, line, Map.of("l", levelIn.replaceAll("(?i)nta\\s*|level\\s*", "")), "l", "nta_award_level", 4, 8, false);
+        String ntaReg = ntaRegIn == null ? null : text(c, line, Map.of("n", ntaRegIn), "n", "nta_registration_no", 40, false);
+        if (level == null && levelIn == null && ntaReg != null)
+            c.err(line, "nta_award_level", "Required with the NTA registration number '" + ntaReg + "' (4, 5 or 6). Leave both empty if the applicant has no earlier NTA award");
         out.put("ntaAwardLevel", level == null ? null : level.toString());
         out.put("ntaRegistrationNo", ntaReg);
         out.put("ntaAwardName", text(c, line, r, "ntaawardname", "nta_award_name", 200, false));
@@ -378,6 +396,22 @@ class ImportValidator {
         void err(int row, String field, String message) {
             errors.add(new Problem(row, field, message));
         }
+    }
+
+    private static boolean nothing(String v) {
+        return v == null || v.isBlank() || v.trim().matches("(?i)none|nil|no|n/?a|-+|0|null|hakuna");
+    }
+
+    /** NTA level from an award's name: "NTA Level 5", "Ordinary Diploma (NTA 6)", "Technician Certificate"... */
+    static String levelFromName(String name) {
+        if (name == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)nta\\s*(level)?\\s*([4-8])").matcher(name);
+        if (m.find()) return m.group(2);
+        String n = name.toLowerCase(Locale.ROOT);
+        if (n.contains("basic technician")) return "4";
+        if (n.contains("technician certificate")) return "5";
+        if (n.contains("ordinary diploma")) return "6";
+        return null;
     }
 
     private String text(Ctx c, int line, Map<String, String> r, String key, String col, int max, boolean required) {
@@ -422,9 +456,36 @@ class ImportValidator {
         if (v == null || region == null) return v;
         List<String> known = geo.districts(region);
         if (known.isEmpty()) return v;
-        for (String d : known) if (d.equalsIgnoreCase(v) || d.toLowerCase(Locale.ROOT).startsWith(v.toLowerCase(Locale.ROOT) + " ")) return d;
-        c.err(line, col, "Not a district of " + region);
+        String d = districtOf(known, v);
+        if (d != null) return d;
+        c.err(line, col, "'" + v + "' is not a district of " + region + " (one of: " + String.join(", ", known) + ")");
         return v;
+    }
+
+    private static final java.util.regex.Pattern COUNCIL = java.util.regex.Pattern.compile(
+            "(?i)\\b(mu?ni?ci?pa?l?\\w*|munispaa|manispaa|mc|tc|dc|cc|urban|mjini|town|city|jiji|cbd|rural|vijijini|district|wilaya|council|halmashauri|ya|of)\\b");
+
+    /**
+     * The district of {@code known} meant by {@code v} (b117): its name, or the same place named after its council the way people
+     * write it: "Tabora Municipal", "Tabora Muncipal", "Tabora MC", "Tabora Urban" or "Tabora Mjini" for Tabora CBD, "Uyui DC" for Uyui.
+     */
+    static String districtOf(List<String> known, String v) {
+        for (String d : known) if (d.equalsIgnoreCase(v) || d.toLowerCase(Locale.ROOT).startsWith(v.toLowerCase(Locale.ROOT) + " ")) return d;
+        String base = base(v);
+        if (base.isEmpty()) return null;
+        boolean urban = urban(v);
+        List<String> same = known.stream().filter(d -> base(d).equals(base)).toList();
+        if (same.size() == 1) return same.get(0);
+        for (String d : same) if (urban(d) == urban) return d;
+        return null;
+    }
+
+    private static String base(String name) {
+        return COUNCIL.matcher(name).replaceAll(" ").replaceAll("[^A-Za-z ]", " ").trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean urban(String name) {
+        return name.matches("(?i).*\\b(mu?ni?ci?pa?l?\\w*|munispaa|manispaa|mc|tc|cc|urban|mjini|town|city|jiji|cbd)\\b.*");
     }
 
     private String otherPhone(Ctx c, int line, Map<String, String> r, String key, String col) {
@@ -471,14 +532,44 @@ class ImportValidator {
             if (required) c.err(line, col, "Required");
             return null;
         }
+        LocalDate d = parseDate(v);
+        if (d == null) c.err(line, col, "'" + v.trim() + "' is not a date (use DD/MM/YYYY, e.g. 14/03/2005)");
+        return d;
+    }
+
+    /**
+     * A date as people type it (b117): the forms in {@link #DATES}, a time after it (Excel's "14/03/2005 00:00:00"), commas, a
+     * two-digit year (a birth year: 05 is 2005, 98 is 1998), month-first when the day cannot be the month (03/14/2005), and Excel's
+     * day number when a date cell lost its date format (38425).
+     */
+    static LocalDate parseDate(String raw) {
+        String v = raw.trim().replaceAll("[T ]\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?\\s*(?i:am|pm)?$", "").replace(",", " ")
+                .replaceAll("(?i)(\\d)(st|nd|rd|th)\\b", "$1").replaceAll("\\s+", " ").trim();
+        if (v.matches("\\d{5}(\\.0+)?")) {
+            int n = (int) Double.parseDouble(v);
+            if (n > 7000 && n < 60000) return LocalDate.of(1899, 12, 30).plusDays(n);
+        }
+        java.util.regex.Matcher two = java.util.regex.Pattern.compile("^(\\d{1,2})([/.-])(\\d{1,2})\\2(\\d{2})$").matcher(v);
+        if (two.matches()) {
+            int y = Integer.parseInt(two.group(4));
+            int now = LocalDate.now().getYear() % 100;
+            v = two.group(1) + two.group(2) + two.group(3) + two.group(2) + (y <= now ? 2000 + y : 1900 + y);
+        }
         for (DateTimeFormatter f : DATES) {
             try {
-                return LocalDate.parse(v.trim(), f);
+                return LocalDate.parse(v, f);
             } catch (DateTimeParseException ignored) {
                 // try the next form
             }
         }
-        c.err(line, col, "Not a date (use YYYY-MM-DD or DD/MM/YYYY)");
+        java.util.regex.Matcher us = java.util.regex.Pattern.compile("^(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{4})$").matcher(v);
+        if (us.matches() && Integer.parseInt(us.group(2)) > 12) {
+            try {
+                return LocalDate.of(Integer.parseInt(us.group(3)), Integer.parseInt(us.group(1)), Integer.parseInt(us.group(2)));
+            } catch (java.time.DateTimeException ignored) {
+                return null;
+            }
+        }
         return null;
     }
 
