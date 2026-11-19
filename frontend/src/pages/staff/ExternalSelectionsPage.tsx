@@ -15,6 +15,7 @@ import type { AdmissionWindow, EligibilityResult, Qualification } from '../../ap
 import { ROLES } from '../../auth/access';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
+import { NoPublishedWindow, windowItems } from './selectionWindows';
 
 const staff = { realm: 'staff' as const };
 const BASE = '/api/admission/external-eligibility';
@@ -77,12 +78,13 @@ export default function ExternalSelectionsPage() {
       <PageTitle title="Selected by other bodies"
         subtitle="Applicants selected by TAMISEMI, the Ministry of Health or a sponsor. Before they go to NACTVET, CIMS reads their results from NECTA and their earlier awards from NACTVET and tests them against the programme's entry requirements: only eligible ones are sent to NACTVET. Correct the qualifications of those not eligible and check them again." />
       <ErrorAlert error={windows.error ?? list.error ?? checkAll.error} />
+      {windows.data && <NoPublishedWindow windows={windows.data} />}
       <Card sx={{ mb: 2.5 }}>
         <CardContent>
           <Grid container spacing={1.5} alignItems="center">
             <Grid size={{ xs: 12, md: 4 }}>
               <TextField select fullWidth size="small" label="Admission window" value={windowId} onChange={(e) => setWindowId(e.target.value)}>
-                {(windows.data ?? []).filter((w) => w.state !== 'DRAFT').map((w) => <MenuItem key={w.id} value={String(w.id)}>{w.name}</MenuItem>)}
+                {windowItems(windows.data)}
               </TextField>
             </Grid>
             <Grid size={{ xs: 12, md: 5 }}>

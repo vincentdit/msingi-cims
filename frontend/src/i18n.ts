@@ -432,7 +432,7 @@ const en = {
     },
     o: { EMPLOYED: 'Employed', SELF_EMPLOYED: 'Self-employed / own business', FURTHER_STUDIES: 'Further studies', SEEKING: 'Looking for work', NOT_SEEKING: 'Not looking for work' },
   },
-  earlier: { title: 'Earlier results', intro: 'Results from before the institution moved to CIMS, as kept by the examinations office.', semester: 'Semester {{n}}', year: 'Year {{n}}', module: 'Module', credits: 'Credits', marks: 'Marks', grade: 'Grade', fromNactvet: 'From NACTVET, read on {{date}}. * NACTVET has not confirmed this SE yet.' },
+  earlier: { title: 'Earlier results', intro: 'Results from before the institution moved to CIMS, as kept by the examinations office.', semester: 'Semester {{n}}', year: 'Year {{n}}', module: 'Module', credits: 'Credits', marks: 'Marks', grade: 'Grade', fromNactvet: 'From NACTVET, read on {{date}}.', unconfirmed: '* NACTVET has not confirmed this SE yet.' },
   docs: {
     title: 'Documents', intro: 'Upload a clear scan or photo of each document: PDF, JPG or PNG. Required documents must be uploaded before you submit.',
     required: 'Required', optional: 'Optional', upload: 'Upload', replace: 'Replace', view: 'View', remove: 'Remove', maxSize: 'up to {{size}}',
@@ -970,7 +970,7 @@ const sw: typeof en = {
     },
     o: { EMPLOYED: 'Nimeajiriwa', SELF_EMPLOYED: 'Nimejiajiri / biashara yangu', FURTHER_STUDIES: 'Naendelea na masomo', SEEKING: 'Natafuta kazi', NOT_SEEKING: 'Sitafuti kazi' },
   },
-  earlier: { title: 'Matokeo ya awali', intro: 'Matokeo ya kabla chuo hakijaanza kutumia CIMS, kama yalivyohifadhiwa na ofisi ya mitihani.', semester: 'Muhula {{n}}', year: 'Mwaka {{n}}', module: 'Somo', credits: 'Krediti', marks: 'Alama', grade: 'Daraja', fromNactvet: 'Kutoka NACTVET, yalisomwa {{date}}. * NACTVET bado haijathibitisha SE hii.' },
+  earlier: { title: 'Matokeo ya awali', intro: 'Matokeo ya kabla chuo hakijaanza kutumia CIMS, kama yalivyohifadhiwa na ofisi ya mitihani.', semester: 'Muhula {{n}}', year: 'Mwaka {{n}}', module: 'Somo', credits: 'Krediti', marks: 'Alama', grade: 'Daraja', fromNactvet: 'Kutoka NACTVET, yalisomwa {{date}}.', unconfirmed: '* NACTVET bado haijathibitisha SE hii.' },
   docs: {
     title: 'Nyaraka', intro: 'Pakia nakala au picha iliyo wazi ya kila nyaraka: PDF, JPG au PNG. Nyaraka za lazima zipakiwe kabla ya kuwasilisha.',
     required: 'Lazima', optional: 'Si lazima', upload: 'Pakia', replace: 'Badilisha', view: 'Tazama', remove: 'Ondoa', maxSize: 'hadi {{size}}',

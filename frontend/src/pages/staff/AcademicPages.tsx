@@ -555,7 +555,8 @@ function CurriculumList() {
   return (
     <>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }} justifyContent="space-between">
-        <TextField fullWidth={false} select size="small" label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)} sx={{ width: { xs: '100%', sm: 360 } }}>
+        <TextField fullWidth={false} select size="small" label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)} sx={{ width: { xs: '100%', sm: 360 } }}
+          slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
           <MenuItem value="">All programmes</MenuItem>
           {programmes.data?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)} · {p.name}</MenuItem>)}
         </TextField>
@@ -572,7 +573,7 @@ function CurriculumList() {
         {[...byProgramme.entries()].map(([pid, versions]) => (
           <Card key={pid}>
             <CardContent sx={{ pb: 1 }}>
-              <Typography variant="h6">{versions[0].programmeCode} · {versions[0].programmeName}</Typography>
+              <Typography variant="h6">{pcode(versions[0].programmeCode)} · {versions[0].programmeName}</Typography>
             </CardContent>
             {versions.map((c) => (
               <CardActionArea key={c.id} component={StaffLink} to={`/staff/curricula/${c.id}`} sx={{ px: 2, py: 1.25, borderTop: 1, borderColor: 'divider' }}>
@@ -590,15 +591,40 @@ function CurriculumList() {
             ))}
           </Card>
         ))}
-        {!!without.length && list.data && (
-          <Alert severity="warning">
-            No curriculum yet for {without.map((p) => p.code).join(', ')}. Students on {without.length === 1 ? 'this programme' : 'these programmes'} cannot register for a semester.
-          </Alert>
-        )}
+        {!!without.length && list.data && <WithoutCurriculum programmes={without} canGet={can(PREPARERS)} onGet={() => setFromNactvet(true)} />}
       </Stack>
       {fromNactvet && <NactvetCurriculumDialog onClose={() => setFromNactvet(false)} />}
       {creating && <NewCurriculumDialog programmes={programmes.data ?? []} onClose={() => setCreating(false)} onCreated={(id) => navigate(`/staff/curricula/${id}`)} />}
     </>
+  );
+}
+
+/** Programmes with no curriculum, by name (b116): the first few, the rest on request, and the way to get them from NACTVET. */
+function WithoutCurriculum({ programmes, canGet, onGet }: { programmes: Programme[]; canGet: boolean; onGet: () => void }) {
+  const [all, setAll] = useState(false);
+  const FEW = 5;
+  const shown = all ? programmes : programmes.slice(0, FEW);
+  const label = (p: Programme) => { const c = pcode(p.code); return c && c !== '—' ? `${p.name} (${c})` : p.name; };
+  return (
+    <Alert severity="warning" action={canGet ? <Button color="inherit" size="small" onClick={onGet} sx={{ whiteSpace: 'nowrap' }}>Get from NACTVET</Button> : undefined}>
+      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+        {programmes.length === 1 ? '1 programme has' : `${programmes.length} programmes have`} no curriculum yet: their students cannot register for a semester.
+      </Typography>
+      <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
+        {shown.map((p) => <li key={p.id}><Typography variant="body2">{label(p)}</Typography></li>)}
+      </Box>
+      {programmes.length > FEW && (
+        <Button size="small" color="inherit" sx={{ mt: 0.5, px: 0 }} onClick={() => setAll(!all)}>
+          {all ? 'Show fewer' : `Show all ${programmes.length}`}
+        </Button>
+      )}
+      {canGet && (
+        <Typography variant="caption" component="div" sx={{ mt: 0.5 }}>
+          Get from NACTVET reads each programme's modules from NACTVET into a draft; the Deputy Principal (Academic) then approves it.
+          Programmes NACTVET does not list need a new curriculum made by hand.
+        </Typography>
+      )}
+    </Alert>
   );
 }
 

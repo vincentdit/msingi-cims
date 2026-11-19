@@ -401,7 +401,7 @@ public class NactvetResultsPull implements JobHandler {
                 // the level's GPA and class from the award go with the second semester
                 String cgpa = sem == 2 && award != null && award.gpa() != null ? award.gpa().toPlainString() : overall;
                 String decision = sem == 2 && award != null && !blank(award.classAward())
-                        ? award.classAward() + (blank(award.status()) ? "" : " · " + award.status()) : semClass;
+                        ? award.classAward() + (blank(award.status()) || award.status().trim().equalsIgnoreCase(award.classAward().trim()) ? "" : " · " + award.status()) : semClass;
                 Boolean stored = write.execute(x -> store(w, year, sn, y, level, ca, se, semGpa, decision, cgpa, finals, modules));
                 if (Boolean.TRUE.equals(stored)) kept++;
             }

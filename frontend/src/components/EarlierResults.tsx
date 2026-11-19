@@ -26,10 +26,11 @@ export default function EarlierResults({ path, realm }: { path: string; realm: R
             <Typography sx={{ fontWeight: 600 }}>
               {s.academicYear} · {t('earlier.semester', { n: s.semester })} · {t('earlier.year', { n: s.yearOfStudy })}
               {s.ntaLevel ? ` · ${s.ntaLevel}` : ''}
-              {s.gpa != null ? ` · GPA ${s.gpa}` : ''}{s.cgpa != null ? ` · CGPA ${s.cgpa}` : ''}{s.decision ? ` · ${s.decision}` : ''}
+              {s.gpa != null ? ` · GPA ${s.gpa}` : ''}{s.cgpa != null ? ` · CGPA ${s.cgpa}` : ''}{s.decision ? ` · ${once(s.decision)}` : ''}
             </Typography>
             {s.source === 'NACTVET' && (
-              <Typography variant="caption" color="text.secondary">{t('earlier.fromNactvet', { date: s.fetchedAt ? formatDate(s.fetchedAt) : '' })}</Typography>
+              <Typography variant="caption" color="text.secondary">{t('earlier.fromNactvet', { date: s.fetchedAt ? formatDate(s.fetchedAt) : '' })}
+                {s.modules.some((m) => m.se != null && m.seConfirmed === false) ? ` ${t('earlier.unconfirmed')}` : ''}</Typography>
             )}
             <Table size="small">
               <TableHead><TableRow><TableCell>{t('earlier.module')}</TableCell><TableCell align="right">{t('earlier.credits')}</TableCell>
@@ -49,6 +50,13 @@ export default function EarlierResults({ path, realm }: { path: string; realm: R
       </CardContent>
     </Card>
   );
+}
+
+/** A decision NACTVET gave as class and status, each said once ("PASS · PASS" is "PASS"). */
+function once(decision: string) {
+  const seen: string[] = [];
+  for (const p of decision.split(' · ')) if (!seen.some((x) => x.toUpperCase() === p.trim().toUpperCase())) seen.push(p.trim());
+  return seen.join(' · ');
 }
 
 /** The parts of a module's marks NACTVET gives: coursework items, then the written and practical papers in per cent (b115). */

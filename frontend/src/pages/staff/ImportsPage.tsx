@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, download, formatDateTime, uploadForm } from '../../api/client';
 import type { AdmissionWindow } from '../../api/types';
+import { NoPublishedWindow, windowItems } from './selectionWindows';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 
@@ -79,6 +80,7 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
     <Stack spacing={2.5}>
       <Card><CardContent>
         <Typography variant="body2" sx={{ mb: 2 }}>{k.intro}</Typography>
+        {k.kind === 'SELECTIONS' && windows.data && <NoPublishedWindow windows={windows.data} />}
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'center' }}>
           {k.kind !== 'SELECTIONS' && (
             <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/imports/templates/${k.kind}`, 'staff', `${k.kind.toLowerCase()}-template.csv`)}>Template</Button>
@@ -86,7 +88,7 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
           {k.kind === 'SELECTIONS' && (
             <>
               <TextField fullWidth={false} select size="small" label="Admission window" value={windowId} onChange={(e) => { setWindowId(e.target.value); setProgrammeId(''); }} sx={{ minWidth: 260 }}>
-                {(windows.data ?? []).filter((w) => w.state !== 'DRAFT').map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
+                {windowItems(windows.data)}
               </TextField>
               <TextField fullWidth={false} select size="small" label="Selected by" value={body} onChange={(e) => setBody(e.target.value)} sx={{ minWidth: 200 }}>
                 {(bodies.data ?? []).map((b) => <MenuItem key={b} value={b}>{b.replace(/_/g, ' ')}</MenuItem>)}
