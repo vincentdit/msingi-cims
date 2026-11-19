@@ -65,6 +65,13 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
   const windowProgrammes = (windows.data ?? []).find((w) => String(w.id) === String(windowId))?.programmes ?? [];
   const [tplError, setTplError] = useState<unknown>(null);
   useEffect(() => { if (!body && bodies.data?.length) setBody(bodies.data[0]); }, [bodies.data, body]);
+  // b124: discarded files, and files with problems a later upload of the same kind replaced, are history: hidden unless asked for
+  const [showAll, setShowAll] = useState(false);
+  const all = list.data ?? [];
+  const replaced = (b: Batch) => b.status === 'VALIDATED' && b.errorRows > 0 && all.some((o) => o.id > b.id);
+  const live = all.filter((b) => b.status !== 'DISCARDED' && !replaced(b));
+  const shown = showAll ? all : live;
+  const hidden = all.length - live.length;
   const [open, setOpen] = useState<Batch | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const up = useMutation({
@@ -138,12 +145,12 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
         <ErrorAlert error={up.error} />
       </CardContent></Card>
       <Card>
-        {list.isLoading ? <Loading /> : (
+        {list.isLoading ? <Loading /> : (<>
           <TableContainer>
             <Table size="small">
               <TableHead><TableRow><TableCell>File</TableCell><TableCell>Rows</TableCell><TableCell>Uploaded</TableCell><TableCell>Status</TableCell><TableCell /></TableRow></TableHead>
               <TableBody>
-                {(list.data ?? []).map((b) => (
+                {shown.map((b) => (
                   <TableRow key={b.id} hover sx={{ cursor: 'pointer' }} onClick={() => setOpen(b)}>
                     <TableCell><b>{b.batchNo}</b> · {b.fileName}{b.externalBody ? ` · ${b.externalBody}` : ''}{b.checkEligibility ? ' · eligibility checked before NACTVET' : ''}</TableCell>
                     <TableCell>{b.totalRows}{b.errorRows ? <Chip size="small" color="error" label={`${b.errorRows} with problems`} sx={{ ml: 1 }} /> : null}</TableCell>
@@ -153,10 +160,20 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
                   </TableRow>
                 ))}
                 {list.data?.length === 0 && <TableRow><TableCell colSpan={5}><Typography color="text.secondary" sx={{ py: 2 }}>Nothing imported yet.</Typography></TableCell></TableRow>}
+                {list.data?.length !== 0 && shown.length === 0 && <TableRow><TableCell colSpan={5}><Typography color="text.secondary" sx={{ py: 2 }}>Nothing waiting or applied.</Typography></TableCell></TableRow>}
               </TableBody>
             </Table>
           </TableContainer>
-        )}
+          {hidden > 0 && (
+            <Box sx={{ px: 2, py: 1, display: 'flex', alignItems: 'center', gap: 1, borderTop: 1, borderColor: 'divider' }}>
+              <Typography variant="caption" color="text.secondary" sx={{ flexGrow: 1 }}>
+                {showAll ? 'Showing every file, with those discarded or replaced by a later upload.'
+                  : `${hidden} file(s) discarded or replaced by a later upload are hidden. They stay in the audit trail.`}
+              </Typography>
+              <Button size="small" onClick={() => setShowAll(!showAll)}>{showAll ? 'Hide them' : 'Show them'}</Button>
+            </Box>
+          )}
+        </>)}
       </Card>
       {open && <BatchDialog batch={open} me={user('staff')?.fullName} onClose={() => setOpen(null)} />}
     </Stack>

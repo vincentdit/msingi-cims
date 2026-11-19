@@ -1,8 +1,8 @@
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography } from '@mui/material';
-import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
-import type { AdmissionWindow, EntryRules, Programme, WindowProgramme } from '../../api/types';
+import type { AdmissionWindow, EntryRules, Pathway, Programme, WindowProgramme } from '../../api/types';
 import { ErrorAlert } from '../../components/common';
 import EntryRulesEditor, { rulesProblems } from '../../components/EntryRulesEditor';
 
@@ -22,6 +22,19 @@ export default function ProgrammeOfferDialog({ win, offer, programmes, onClose, 
   const [capacity, setCapacity] = useState(String(offer?.capacity ?? 50));
   const [rules, setRules] = useState<EntryRules>(() => structuredClone(offer?.entryRules ?? DEFAULT_RULES));
   const [tried, setTried] = useState(false);
+  // b124: NACTVET's entry requirements name a teacher qualification: the teacher route, added for a new offer, offered for one already made
+  const route = useQuery({
+    queryKey: ['staff', 'teacher-route', programmeId], enabled: !!programmeId,
+    queryFn: async () => (await api<Pathway | undefined>(`/api/academic/programmes/${programmeId}/teacher-route`, { realm: 'staff' })) ?? null,
+  });
+  const hasTeacher = rules.pathways.some((p) => p.conditions.some((c) => c.type === 'TEACHER_AWARD'));
+  const [added, setAdded] = useState(false);
+  const addRoute = () => {
+    if (!route.data || hasTeacher) return;
+    setRules((r) => ({ ...r, pathways: [...r.pathways, structuredClone(route.data!)] }));
+    setAdded(true);
+  };
+  useEffect(() => { if (!offer && route.data) addRoute(); }, [route.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = useMutation({
     mutationFn: () => api(offer ? `/api/admission/windows/${win.id}/programmes/${offer.id}` : `/api/admission/windows/${win.id}/programmes`, {
       realm: 'staff', method: offer ? 'PUT' : 'POST',
@@ -52,6 +65,14 @@ export default function ProgrammeOfferDialog({ win, offer, programmes, onClose, 
             <Alert severity="info">
               New requirements apply to choices made from now on. Applicants who already chose this programme keep their choice; use Qualification checks and
               Test entry rules to see who meets the new requirements.
+            </Alert>
+          )}
+          {route.data && added && (
+            <Alert severity="info">{`NACTVET's entry requirements for this programme name a teacher qualification: the route "${route.data.label}" was added. Check it and its division.`}</Alert>
+          )}
+          {route.data && !added && !hasTeacher && (
+            <Alert severity="info" action={<Button color="inherit" size="small" onClick={addRoute}>Add route</Button>}>
+              NACTVET's entry requirements for this programme name a teacher qualification, but these requirements have no teacher route.
             </Alert>
           )}
           <EntryRulesEditor value={rules} onChange={setRules} />

@@ -23,6 +23,17 @@ describe('back-office Kiswahili (BR-40)', () => {
       .toBe('Mkuu wa Idara: Information and Communication Technology');
   });
 
+  it('has the qualification checks and teacher qualifications in Kiswahili (b124)', () => {
+    expect(translateUi('Between 1988 and 2026')).toBe('Kati ya 1988 na 2026');
+    expect(translateUi('Use the format S0101/0001: a letter, four digits, a slash and four digits'))
+      .toBe('Tumia muundo S0101/0001: herufi moja, tarakimu nne, mkwaju na tarakimu nne');
+    expect(translateUi('Not before 2015, the year of the registration number')).toBe('Si kabla ya 2015, mwaka wa namba ya usajili');
+    expect(translateUi('Grade IIIA teacher certificate (GATCE)')).toBe('Cheti cha ualimu Daraja IIIA (GATCE)');
+    expect(translateUi('3.8 points')).toBe('alama 3.8');
+    expect(translateUi('4 file(s) discarded or replaced by a later upload are hidden. They stay in the audit trail.'))
+      .toBe('Faili 4 zilizotupwa au kubadilishwa na faili la baadaye zimefichwa. Zinabaki kwenye kumbukumbu za ukaguzi.');
+  });
+
   it('applies "{0} of {1}" to numbers only', () => {
     expect(translateUi('3 of 10')).toBe('3 kati ya 10');
     expect(translateUi('Head of Department')).toBe('Mkuu wa Idara');

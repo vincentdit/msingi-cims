@@ -37,6 +37,7 @@ import PortalAccessDialog, { PortalAccessCard } from './PortalAccessDialog';
 import FamilyLinksCard from './FamilyLinksCard';
 import { pcode } from '../../components/programmeCodes';
 import { IntakeSelect, YearSelect } from '../../components/YearIntakeFilter';
+import { maskRegistration, registrationError } from '../../components/qualificationRules';
 const staff = { realm: 'staff' as const };
 const REGISTRY_ROLES = ['INSTITUTION_ADMIN', 'REGISTRAR'];
 
@@ -600,10 +601,11 @@ function NactvetNumberCard({ studentId, detail, canEdit }: { studentId: number; 
         ) : (
           <Stack spacing={1}>
             <TextField size="small" label="NACTVET registration number" placeholder="NS0387/0024/2021" value={value} autoFocus
-              onChange={(e) => setValue(e.target.value.toUpperCase())} inputProps={{ maxLength: 40, style: { fontFamily: 'monospace' } }} />
+              onChange={(e) => setValue(maskRegistration(e.target.value))} inputProps={{ maxLength: 24, spellCheck: false, style: { fontFamily: 'monospace' } }}
+              error={!!value && !!registrationError(value.replace(/\/+$/, ''))} helperText={value ? registrationError(value.replace(/\/+$/, '')) ?? ' ' : ' '} />
             <ErrorAlert error={save.error} />
             <Stack direction="row" spacing={1}>
-              <Button size="small" variant="contained" disabled={save.isPending} onClick={() => save.mutate()}>Save</Button>
+              <Button size="small" variant="contained" disabled={save.isPending || (!!value && !!registrationError(value.replace(/\/+$/, '')))} onClick={() => save.mutate()}>Save</Button>
               <Button size="small" onClick={() => { setValue(null); save.reset(); }}>Cancel</Button>
             </Stack>
           </Stack>

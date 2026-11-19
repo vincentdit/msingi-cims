@@ -95,6 +95,7 @@ class NactvetResultsPullIT {
         long asha = student(year, intake, "NS0001/0000/2024", "NS0001/0000/2024", "Asha");
         student(year, intake, "NS0001/0002/2024", "NS0001/0002/2024", "Baraka");     // NACTVET has nothing for him
         student(year, intake, "OLD/0003", null, "Chausiku");                          // no NACTVET number: not asked
+        student(year, intake, "NS0003/0000/2024", "NS0003/0000/2024", "Daudi");      // b124: NACTVET has nothing at all: a gap
 
         marks.giveFor("2024/2025", "ONE", "NS0001/0000/2024", "ITU 04101", new BigDecimal("30"), new BigDecimal("70"), new BigDecimal("60"),
                 new BigDecimal("40"), true);
@@ -105,17 +106,24 @@ class NactvetResultsPullIT {
         String cohort = "/api/registry/nactvet-results/cohort?entryYearId=" + year + "&intakeId=" + intake;
         s.call(get(cohort), lecturer, null).andExpect(status().isForbidden());
         JsonNode c = s.body(s.call(get(cohort), registrar, null).andExpect(status().isOk()));
-        assertThat(c.get("students").asInt()).isEqualTo(3);
-        assertThat(c.get("withNumber").asInt()).isEqualTo(2);
+        assertThat(c.get("students").asInt()).isEqualTo(4);
+        assertThat(c.get("withNumber").asInt()).isEqualTo(3);
         assertThat(c.get("notAsked").toString()).contains("1 student: no NACTVET registration number");
 
         String start = "{\"entryYearId\":" + year + ",\"intakeId\":" + intake + "}";
         JsonNode p = s.body(s.call(post("/api/registry/nactvet-results/pulls"), exams, start).andExpect(status().isOk()));
         JsonNode done = waitFor(p.get("id").asLong());
         assertThat(done.get("status").asString()).as(done.toString()).isEqualTo("DONE");
-        assertThat(done.get("asked").asInt()).isEqualTo(2);
+        assertThat(done.get("asked").asInt()).isEqualTo(3);
         assertThat(done.get("found").asInt()).isEqualTo(2);         // Baraka: NACTVET has only his award
         assertThat(done.get("semesters").asInt()).isEqualTo(4);
+        // b124: who has gaps, and which years
+        assertThat(done.get("gaps").asInt()).isEqualTo(1);
+        JsonNode gaps = s.body(s.call(get("/api/registry/nactvet-results/pulls/" + done.get("id").asLong() + "/gaps"), registrar, null).andExpect(status().isOk()));
+        assertThat(gaps).hasSize(1);
+        assertThat(gaps.get(0).get("registrationNo").asString()).isEqualTo("NS0003/0000/2024");
+        assertThat(gaps.get(0).get("missing").asString()).isEqualTo("2024/2025 (NTA4): nothing for the year");
+        s.call(get("/api/registry/nactvet-results/pulls/" + done.get("id").asLong() + "/gaps"), lecturer, null).andExpect(status().isForbidden());
 
         // Baraka finished the level: NACTVET's award gives each module's final grade and credits, and the level's GPA and class
         long baraka = db(() -> jdbc.queryForObject("select id from students where registration_no = 'NS0001/0002/2024'", Long.class));
@@ -153,7 +161,7 @@ class NactvetResultsPullIT {
 
         // read again, for every intake of the year: what came from NACTVET is replaced, not repeated
         String anyIntake = "{\"entryYearId\":" + year + "}";
-        assertThat(s.body(s.call(get("/api/registry/nactvet-results/cohort?entryYearId=" + year), registrar, null)).get("withNumber").asInt()).isEqualTo(2);
+        assertThat(s.body(s.call(get("/api/registry/nactvet-results/cohort?entryYearId=" + year), registrar, null)).get("withNumber").asInt()).isEqualTo(3);
         s.call(post("/api/registry/nactvet-results/pulls"), registrar, anyIntake).andExpect(status().isOk()).andExpect(jsonPath("$.intake").value("All intakes"));
         JsonNode again = null;
         for (JsonNode x : s.body(s.call(get("/api/registry/nactvet-results/pulls"), registrar, null))) { again = x; break; }

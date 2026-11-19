@@ -608,7 +608,8 @@ function WithoutCurriculum({ programmes, canGet, onGet }: { programmes: Programm
   return (
     <Alert severity="warning" action={canGet ? <Button color="inherit" size="small" onClick={onGet} sx={{ whiteSpace: 'nowrap' }}>Get from NACTVET</Button> : undefined}>
       <Typography variant="body2" sx={{ fontWeight: 600 }}>
-        {programmes.length === 1 ? '1 programme has' : `${programmes.length} programmes have`} no curriculum yet: their students cannot register for a semester.
+        {programmes.length === 1 ? '1 programme has no curriculum yet: its students cannot register for a semester.'
+          : `${programmes.length} programmes have no curriculum yet: their students cannot register for a semester.`}
       </Typography>
       <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
         {shown.map((p) => <li key={p.id}><Typography variant="body2">{label(p)}</Typography></li>)}

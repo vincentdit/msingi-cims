@@ -166,6 +166,14 @@ export default function NactvetVerifiedPage() {
   const filtered = !!(year || intake || outcome || registration || match || programmeId || search);
   const show = (y: string, i: string, o: string, r = '') => { setYear(y); setIntake(i); setOutcome(o); setRegistration(r); setMatch(''); setPage(0); };
 
+  // b124: only the latest job of each kind, year and intake (and any still going); earlier ones on request
+  const [allPulls, setAllPulls] = useState(false);
+  const pullKey = (p: { kind: string; academicYear: string; intake: string }) => `${p.kind}|${p.academicYear}|${p.intake}`;
+  const latestPull = new Map<string, number>();
+  for (const p of pulls.data ?? []) if ((latestPull.get(pullKey(p)) ?? 0) < p.id) latestPull.set(pullKey(p), p.id);
+  const livePulls = (pulls.data ?? []).filter((p) => p.status === 'QUEUED' || p.status === 'RUNNING' || latestPull.get(pullKey(p)) === p.id);
+  const shownPulls = allPulls ? pulls.data ?? [] : livePulls;
+  const olderPulls = (pulls.data?.length ?? 0) - livePulls.length;
   if (options.isLoading) return <Loading />;
   const o = options.data;
 
@@ -239,7 +247,7 @@ export default function NactvetVerifiedPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {pulls.data.map((p) => {
+                {shownPulls.map((p) => {
                   const done = Math.max(0, p.nextPage - 1);
                   const pct = p.totalPages ? Math.min(100, Math.round((done / p.totalPages) * 100)) : 0;
                   return (
@@ -262,7 +270,7 @@ export default function NactvetVerifiedPage() {
                       <TableCell sx={{ whiteSpace: 'nowrap' }}><Typography variant="body2">{p.requestedByName}</Typography>
                         <Typography variant="caption" color="text.secondary">{formatDateTime(p.requestedAt)}</Typography></TableCell>
                       <TableCell align="right">
-                        {office && (p.status === 'FAILED' || p.status === 'STOPPED') && !busy && (
+                        {office && (p.status === 'FAILED' || p.status === 'STOPPED') && !busy && latestPull.get(pullKey(p)) === p.id && (
                           <Button size="small" startIcon={<ReplayIcon />} disabled={resume.isPending} onClick={() => resume.mutate(p.id)}>Resume</Button>
                         )}
                       </TableCell>
@@ -272,6 +280,14 @@ export default function NactvetVerifiedPage() {
               </TableBody>
             </Table>
           </TableContainer>
+          {olderPulls > 0 && (
+            <Box sx={{ px: 2, py: 1, display: 'flex', alignItems: 'center', gap: 1, borderTop: 1, borderColor: 'divider' }}>
+              <Typography variant="caption" color="text.secondary" sx={{ flexGrow: 1 }}>
+                {allPulls ? 'Showing every job.' : `${olderPulls} earlier job(s) for the same year, intake and kind are hidden. They stay in the audit trail.`}
+              </Typography>
+              <Button size="small" onClick={() => setAllPulls(!allPulls)}>{allPulls ? 'Hide them' : 'Show them'}</Button>
+            </Box>
+          )}
         </Card>
       )}
 

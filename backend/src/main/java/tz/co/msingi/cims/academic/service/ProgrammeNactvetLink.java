@@ -125,4 +125,32 @@ public class ProgrammeNactvetLink {
                 where id = ?""", id, id.length() > 30 ? id.substring(0, 30) : id, id, id, programmeId);
         refresh(programmeId);
     }
+
+    /**
+     * The teacher route into a programme when NACTVET's entry requirements name a teacher qualification (b124): Grade IIIA (GATCE, and the
+     * Grade A special course GATSCEE) or a teacher diploma (DSEE, DTE), with the lowest division they name (Credit, Distinction; Pass
+     * otherwise). Empty when they name none. The college adds it to the programme's entry requirements in an admission window.
+     */
+    public java.util.Optional<tz.co.msingi.cims.admission.eligibility.EntryRules.Pathway> teacherRoute(long programmeId) {
+        return entry(programmeId).flatMap(e -> teacherRoute(String.join(" ", java.util.stream.Stream.of(e.entryRequirement(), e.selectionCriteria(),
+                e.raw() == null ? null : e.raw().toString()).filter(java.util.Objects::nonNull).toList())));
+    }
+
+    static java.util.Optional<tz.co.msingi.cims.admission.eligibility.EntryRules.Pathway> teacherRoute(String text) {
+        if (text == null || text.isBlank()) return java.util.Optional.empty();
+        String t = text.toUpperCase(java.util.Locale.ROOT).replaceAll("\\s+", " ");
+        java.util.List<String> exams = new java.util.ArrayList<>();
+        if (t.matches(".*(GRADE ?(III|3) ?A|GATCE|TEACHER(S'?)? CERTIFICATE|CHETI CHA UALIMU).*")) exams.add("GATCE");
+        if (t.matches(".*(GATSCC?EE|SPECIAL COURSE).*") || exams.contains("GATCE")) exams.add("GATSCEE");
+        if (t.matches(".*(DIPLOMA IN SECONDARY EDUCATION|DSEE).*")) exams.add("DSEE");
+        if (t.matches(".*(DIPLOMA IN (PRIMARY )?TEACHER EDUCATION|DIPLOMA IN EDUCATION|\\bDTE\\b|TEACHER DIPLOMA|STASHAHADA YA UALIMU).*")) exams.add("DTE");
+        if (exams.isEmpty()) return java.util.Optional.empty();
+        String min = t.matches(".*(GRADE ?(III|3) ?A|TEACHER|DIPLOMA)[^.;]{0,80}DISTINCTION.*") ? "DISTINCTION"
+                : t.matches(".*(GRADE ?(III|3) ?A|TEACHER|DIPLOMA)[^.;]{0,80}CREDIT.*") ? "CREDIT" : "PASS";
+        String label = exams.contains("GATCE") && !exams.contains("DSEE") && !exams.contains("DTE") ? "Grade IIIA teacher certificate"
+                : exams.contains("GATCE") ? "Teacher certificate or diploma" : "Teacher diploma";
+        return java.util.Optional.of(new tz.co.msingi.cims.admission.eligibility.EntryRules.Pathway(label, java.util.List.of(
+                new tz.co.msingi.cims.admission.eligibility.EntryRules.Condition(tz.co.msingi.cims.admission.eligibility.EntryRules.ConditionType.TEACHER_AWARD,
+                        null, min, java.util.List.copyOf(new java.util.LinkedHashSet<>(exams)), null, null))));
+    }
 }

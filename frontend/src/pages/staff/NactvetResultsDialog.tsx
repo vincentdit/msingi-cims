@@ -1,6 +1,7 @@
 import CloudDownloadIcon from '@mui/icons-material/CloudDownload';
 import {
-  Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Stack, TextField, Typography,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Stack, Table, TableBody, TableCell, TableHead,
+  TableRow, TextField, Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,8 +18,10 @@ const BASE = '/api/registry/nactvet-results';
 interface Cohort { students: number; withNumber: number; withResultsInCims: number; notAsked: string[] }
 interface Pull {
   id: number; entryYear: string; intake: string; programme?: string; status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | 'STOPPED'; students: number;
-  asked: number; found: number; failed: number; semesters: number; message?: string; requestedBy: string; requestedAt: string;
+  asked: number; found: number; failed: number; semesters: number; message?: string; requestedBy: string; requestedAt: string; gaps: number;
 }
+interface Gap { studentId: number; registrationNo: string; name: string; nactvetRegNo?: string; programme: string; missing: string }
+const cohortKey = (p: Pull) => `${p.entryYear}|${p.intake}|${p.programme ?? ''}`;
 const STATUS: Record<Pull['status'], string> = { QUEUED: 'Waiting to start', RUNNING: 'Reading from NACTVET', DONE: 'Finished', FAILED: 'Stopped by a problem', STOPPED: 'Stopped' };
 
 /**
@@ -49,6 +52,10 @@ export default function NactvetResultsDialog({ onClose, programmes, yearId: y0, 
   const stop = useMutation({ mutationFn: (id: number) => api<Pull>(`${BASE}/pulls/${id}/stop`, { ...staff, method: 'POST' }), onSuccess: refresh });
   const resume = useMutation({ mutationFn: (id: number) => api<Pull>(`${BASE}/pulls/${id}/resume`, { ...staff, method: 'POST' }), onSuccess: refresh });
   const going = pulls.data?.find((p) => p.status === 'QUEUED' || p.status === 'RUNNING');
+  // b124: a reading read again later is history: no Carry on for it
+  const latest = new Map<string, number>();
+  for (const p of pulls.data ?? []) if ((latest.get(cohortKey(p)) ?? 0) < p.id) latest.set(cohortKey(p), p.id);
+  const [open, setOpen] = useState<number | null>(null);
   const c = cohort.data;
 
   return (
@@ -96,13 +103,23 @@ export default function NactvetResultsDialog({ onClose, programmes, yearId: y0, 
             <Typography variant="subtitle2">Recent readings</Typography>
             {pulls.data.map((p) => (
               <Stack key={p.id} direction="row" spacing={1} alignItems="center" justifyContent="space-between">
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" color="text.secondary" sx={{ opacity: latest.get(cohortKey(p)) === p.id ? 1 : 0.6 }}>
                   {p.entryYear} · {p.intake}{p.programme ? ` · ${p.programme}` : ''} · {STATUS[p.status]} · {p.message ?? `${p.asked} of ${p.students}`} · {p.requestedBy}, {formatDateTime(p.requestedAt)}
+                  {latest.get(cohortKey(p)) !== p.id && (p.status === 'FAILED' || p.status === 'STOPPED') ? ' · read again since' : ''}
                 </Typography>
-                {(p.status === 'QUEUED' || p.status === 'RUNNING') && <Button size="small" color="warning" onClick={() => stop.mutate(p.id)}>Stop</Button>}
-                {(p.status === 'FAILED' || p.status === 'STOPPED') && p.asked < p.students && !going && <Button size="small" onClick={() => resume.mutate(p.id)}>Carry on</Button>}
+                <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0 }}>
+                  {p.gaps > 0 && p.status !== 'RUNNING' && p.status !== 'QUEUED' && (
+                    <Button size="small" onClick={() => setOpen(open === p.id ? null : p.id)}>{open === p.id ? 'Hide gaps' : `Gaps (${p.gaps})`}</Button>
+                  )}
+                  {(p.status === 'QUEUED' || p.status === 'RUNNING') && <Button size="small" color="warning" onClick={() => stop.mutate(p.id)}>Stop</Button>}
+                  {(p.status === 'FAILED' || p.status === 'STOPPED') && p.asked < p.students && !going && latest.get(cohortKey(p)) === p.id
+                    && <Button size="small" onClick={() => resume.mutate(p.id)}>Carry on</Button>}
+                </Stack>
               </Stack>
-            ))}
+            )).flatMap((row, i) => {
+              const p = pulls.data![i];
+              return open === p.id ? [row, <Gaps key={`g${p.id}`} pullId={p.id} />] : [row];
+            })}
           </Stack>
         )}
       </DialogContent>
@@ -113,5 +130,35 @@ export default function NactvetResultsDialog({ onClose, programmes, yearId: y0, 
         </Button>
       </DialogActions>
     </Dialog>
+  );
+}
+
+/** The students a reading left gaps for (b124): the years or semesters NACTVET had nothing for, or why they could not be asked. */
+function Gaps({ pullId }: { pullId: number }) {
+  const q = useQuery({ queryKey: ['staff', 'nactvet-results', 'gaps', pullId], queryFn: () => api<Gap[]>(`${BASE}/pulls/${pullId}/gaps`, staff) });
+  return (
+    <Box sx={{ pl: 2, py: 1, borderLeft: 3, borderColor: 'warning.light' }}>
+      <ErrorAlert error={q.error} />
+      {q.isLoading && <LinearProgress />}
+      {q.data && (
+        <>
+          <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>
+            NACTVET had nothing for these. Check the student's NACTVET number, programme and the year they joined; years still going on are not counted.
+          </Typography>
+          <Table size="small">
+            <TableHead><TableRow><TableCell>Student</TableCell><TableCell>NACTVET number</TableCell><TableCell>Missing</TableCell></TableRow></TableHead>
+            <TableBody>
+              {q.data.map((g) => (
+                <TableRow key={g.studentId}>
+                  <TableCell>{g.name}<Typography variant="caption" color="text.secondary" component="div">{g.registrationNo} · {g.programme}</Typography></TableCell>
+                  <TableCell>{g.nactvetRegNo ?? '—'}</TableCell>
+                  <TableCell>{g.missing}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </>
+      )}
+    </Box>
   );
 }

@@ -41,6 +41,7 @@ export default function VerificationPage() {
   const win = useQuery({ queryKey: ['staff', 'window', id], queryFn: () => api<AdmissionWindow>(`/api/admission/windows/${id}`, staff) });
   const ov = useQuery({ queryKey: ['staff', 'verification', id], queryFn: () => api<VerificationOverview>(`/api/admission/windows/${id}/verification`, staff) });
   const [tab, setTab] = useState<TabKey>('ready');
+  const [showWithdrawn, setShowWithdrawn] = useState(false);   // b124: withdrawn batches are history
   const [notice, setNotice] = useState<string | null>(null);
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['staff', 'verification', id] });
@@ -122,6 +123,7 @@ export default function VerificationPage() {
   });
   if (win.isLoading || ov.isLoading) return <Loading />;
   const d = ov.data;
+  const withdrawn = d?.submissions.filter((s) => s.status === 'WITHDRAWN').length ?? 0;
   if (!d) return <ErrorAlert error={ov.error ?? win.error} />;
 
   const readyCount = d.ready.filter((r) => r.issues.length === 0).length;
@@ -175,7 +177,7 @@ export default function VerificationPage() {
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" sx={{ mb: 2 }}>
         <Tab value="ready" label={`Ready to submit (${d.ready.length})`} />
-        <Tab value="submissions" label={`Submissions (${d.submissions.length})`} />
+        <Tab value="submissions" label={`Submissions (${d.submissions.length - withdrawn})`} />
         <Tab value="queries" label={<Stack direction="row" spacing={1} alignItems="center"><span>Queries</span>{!!queries.length && <Chip size="small" color="warning" label={queries.length} />}</Stack>} />
         <Tab value="offers" label={`Offers (${offers.length})`} />
         <Tab value="rejected" label={`Not verified (${rejected.length})`} />
@@ -211,7 +213,7 @@ export default function VerificationPage() {
             <Table size="small">
               <TableHead><TableRow><TableCell>Batch</TableCell><TableCell>Submitted</TableCell><TableCell>Outcomes</TableCell><TableCell>Status</TableCell><TableCell align="right">Actions</TableCell></TableRow></TableHead>
               <TableBody>
-                {d.submissions.map((s) => (
+                {d.submissions.filter((s) => showWithdrawn || s.status !== 'WITHDRAWN').map((s) => (
                   <TableRow key={s.id}>
                     <TableCell>
                       <strong>#{s.batchNo}</strong> · {s.channel === 'API' ? 'API' : 'File'}
@@ -254,6 +256,14 @@ export default function VerificationPage() {
                 ))}
               </TableBody>
             </Table>
+            {withdrawn > 0 && (
+              <Box sx={{ pt: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography variant="caption" color="text.secondary" sx={{ flexGrow: 1 }}>
+                  {showWithdrawn ? 'Showing withdrawn batches too.' : `${withdrawn} withdrawn batch(es) hidden: NACTVET never answered for them. They stay in the audit trail.`}
+                </Typography>
+                <Button size="small" onClick={() => setShowWithdrawn(!showWithdrawn)}>{showWithdrawn ? 'Hide them' : 'Show them'}</Button>
+              </Box>
+            )}
           </Section>
           {!!atNactvet.length && (
             <Section title={`At NACTVET (${atNactvet.length})`}>

@@ -16,6 +16,7 @@ import {
   NECTA_FIRST_YEAR, certificateError, graduationYearError, indexError, maskCertificate, maskIndex, maskName, maskRegistration, maskYear, nameError,
   registrationError, yearError,
 } from '../../components/qualificationRules';
+import { useChecks } from '../../components/useChecks';
 
 type Path = 'necta' | 'nta' | 'nva' | 'other' | 'none';
 const OTHER_LEVELS = ['CERTIFICATE', 'DIPLOMA', 'ADVANCED_DIPLOMA', 'DEGREE', 'MASTERS', 'OTHER'] as const;
@@ -130,22 +131,6 @@ function Action({ children }: { children: React.ReactNode }) {
 
 const field = { fullWidth: true, size: 'small' as const, sx: { '& .MuiInputBase-root': { bgcolor: 'background.paper' } } };
 
-/**
- * The checks of a form (b123): a field's message shows once the field has been left or the form sent; nothing is sent while any
- * check fails.
- */
-function useChecks(errors: Record<string, string | null>) {
-  const [left, setLeft] = useState<Record<string, boolean>>({});
-  const [tried, setTried] = useState(false);
-  const ok = Object.values(errors).every((e) => !e);
-  const show = (k: string) => (left[k] || tried) && !!errors[k];
-  return {
-    ok,
-    props: (k: string, hint?: string) => ({ error: show(k), helperText: show(k) ? errors[k] : hint, onBlur: () => setLeft((l) => ({ ...l, [k]: true })) }),
-    submit: (send: () => void) => (e: React.FormEvent) => { e.preventDefault(); setTried(true); if (ok) send(); },
-    reset: () => { setLeft({}); setTried(false); },
-  };
-}
 
 function NectaSitting({ onAdded }: { onAdded: () => void }) {
   const { t } = useTranslation();

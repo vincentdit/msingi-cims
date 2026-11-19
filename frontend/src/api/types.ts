@@ -73,9 +73,11 @@ export interface Condition {
   minLevel?: number | null;
 }
 
+export interface Pathway { label: string; conditions: Condition[] }
+
 export interface EntryRules {
   summary: string;
-  pathways: { label: string; conditions: Condition[] }[];
+  pathways: Pathway[];
 }
 
 export interface WindowProgramme {

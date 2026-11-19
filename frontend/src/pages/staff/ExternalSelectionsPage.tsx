@@ -17,6 +17,8 @@ import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { NoPublishedWindow, windowItems } from './selectionWindows';
 import { TEACHER_EXAMS, isTeacher } from '../../components/teacherQualifications';
+import { NECTA_FIRST_YEAR, graduationYearError, indexError, maskIndex, maskRegistration, maskYear, registrationError, yearError } from '../../components/qualificationRules';
+import { useChecks } from '../../components/useChecks';
 
 const staff = { realm: 'staff' as const };
 const BASE = '/api/admission/external-eligibility';
@@ -167,11 +169,15 @@ function ApplicantDialog({ id, onClose, canEdit }: { id: number | null; onClose:
   const [necta, setNecta] = useState({ type: 'CSEE', indexNumber: '', year: '' });
   const [nta, setNta] = useState({ registrationNumber: '', graduationYear: '' });
   useEffect(() => { setNecta({ type: 'CSEE', indexNumber: '', year: '' }); setNta({ registrationNumber: '', graduationYear: '' }); }, [id]);
+  // b124: the same checks as the applicant portal, before NECTA or NACTVET is asked
+  const nectaChecks = useChecks({ index: indexError(necta.type, necta.indexNumber), year: yearError(necta.year, NECTA_FIRST_YEAR) });
+  const ntaReg = nta.registrationNumber.replace(/\/+$/, '');
+  const ntaChecks = useChecks({ reg: registrationError(ntaReg), year: graduationYearError(nta.graduationYear, ntaReg) });
   const fetchNecta = useMutation({
     mutationFn: () => api<Detail>(`${BASE}/${id}/necta`, { ...staff, method: 'POST', body: { ...necta, year: Number(necta.year) } }), onSuccess: done,
   });
   const lookupNta = useMutation({
-    mutationFn: () => api<Detail>(`${BASE}/${id}/nta-award`, { ...staff, method: 'POST', body: { ...nta, graduationYear: Number(nta.graduationYear) } }), onSuccess: done,
+    mutationFn: () => api<Detail>(`${BASE}/${id}/nta-award`, { ...staff, method: 'POST', body: { registrationNumber: ntaReg, graduationYear: Number(nta.graduationYear) } }), onSuccess: done,
   });
   const remove = useMutation({ mutationFn: (qid: number) => api<Detail>(`${BASE}/${id}/qualifications/${qid}`, { ...staff, method: 'DELETE' }), onSuccess: done });
   const recheck = useMutation({ mutationFn: () => api<Detail>(`${BASE}/${id}/check`, { ...staff, method: 'POST' }), onSuccess: done });
@@ -256,15 +262,20 @@ function ApplicantDialog({ id, onClose, canEdit }: { id: number | null; onClose:
                       {TEACHER_EXAMS.map((e) => <MenuItem key={e.value} value={e.value}>{e.short} ({e.value})</MenuItem>)}
                     </TextField>
                   </Grid>
-                  <Grid size={{ xs: 7, sm: 4 }}><TextField fullWidth size="small" label="Index number" placeholder={isTeacher(necta.type) ? 'E0545/0045' : 'S0101/0023'} value={necta.indexNumber} onChange={(e) => setNecta({ ...necta, indexNumber: e.target.value })} /></Grid>
-                  <Grid size={{ xs: 5, sm: 2 }}><TextField fullWidth size="small" label="Year" value={necta.year} onChange={(e) => setNecta({ ...necta, year: e.target.value.replace(/\D/g, '').slice(0, 4) })} /></Grid>
-                  <Grid size={{ xs: 12, sm: 3 }}><Button fullWidth variant="outlined" disabled={busy || !necta.indexNumber || necta.year.length !== 4} onClick={() => fetchNecta.mutate()}>Read from NECTA</Button></Grid>
+                  <Grid size={{ xs: 7, sm: 4 }}><TextField fullWidth size="small" label="Index number" placeholder={isTeacher(necta.type) ? 'E0545/0045' : 'S0101/0023'} value={necta.indexNumber}
+                    onChange={(e) => { const m = maskIndex(e.target.value); setNecta({ ...necta, indexNumber: m.index, year: m.year ?? necta.year }); }}
+                    slotProps={{ htmlInput: { maxLength: 10, spellCheck: false } }} {...nectaChecks.props('index')} /></Grid>
+                  <Grid size={{ xs: 5, sm: 2 }}><TextField fullWidth size="small" label="Year" value={necta.year} onChange={(e) => setNecta({ ...necta, year: maskYear(e.target.value) })}
+                    slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 4 } }} {...nectaChecks.props('year')} /></Grid>
+                  <Grid size={{ xs: 12, sm: 3 }}><Button fullWidth variant="outlined" disabled={busy || !nectaChecks.ok} onClick={nectaChecks.submit(() => fetchNecta.mutate())}>Read from NECTA</Button></Grid>
                 </Grid>
                 <Typography variant="subtitle2">NTA award from NACTVET</Typography>
                 <Grid container spacing={1.5}>
-                  <Grid size={{ xs: 7, sm: 5 }}><TextField fullWidth size="small" label="NACTVET registration number" placeholder="NS0387/0024/2021" value={nta.registrationNumber} onChange={(e) => setNta({ ...nta, registrationNumber: e.target.value })} /></Grid>
-                  <Grid size={{ xs: 5, sm: 3 }}><TextField fullWidth size="small" label="Year of the award" value={nta.graduationYear} onChange={(e) => setNta({ ...nta, graduationYear: e.target.value.replace(/\D/g, '').slice(0, 4) })} /></Grid>
-                  <Grid size={{ xs: 12, sm: 4 }}><Button fullWidth variant="outlined" disabled={busy || !nta.registrationNumber || nta.graduationYear.length !== 4} onClick={() => lookupNta.mutate()}>Look up at NACTVET</Button></Grid>
+                  <Grid size={{ xs: 7, sm: 5 }}><TextField fullWidth size="small" label="NACTVET registration number" placeholder="NS0387/0024/2021" value={nta.registrationNumber}
+                    onChange={(e) => setNta({ ...nta, registrationNumber: maskRegistration(e.target.value) })} slotProps={{ htmlInput: { maxLength: 24, spellCheck: false } }} {...ntaChecks.props('reg')} /></Grid>
+                  <Grid size={{ xs: 5, sm: 3 }}><TextField fullWidth size="small" label="Year of the award" value={nta.graduationYear} onChange={(e) => setNta({ ...nta, graduationYear: maskYear(e.target.value) })}
+                    slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 4 } }} {...ntaChecks.props('year')} /></Grid>
+                  <Grid size={{ xs: 12, sm: 4 }}><Button fullWidth variant="outlined" disabled={busy || !ntaChecks.ok} onClick={ntaChecks.submit(() => lookupNta.mutate())}>Look up at NACTVET</Button></Grid>
                 </Grid>
               </>
             )}

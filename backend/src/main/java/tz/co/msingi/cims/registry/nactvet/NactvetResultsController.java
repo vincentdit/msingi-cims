@@ -53,6 +53,13 @@ public class NactvetResultsController {
         return service.pull(id);
     }
 
+    @Operation(summary = "The students a reading left gaps for: semesters NACTVET had nothing for, or students it could not be asked about")
+    @GetMapping(BASE + "/pulls/{id}/gaps")
+    @PreAuthorize(WHO)
+    public List<NactvetResultsPull.Gap> gaps(@PathVariable Long id) {
+        return service.gaps(id);
+    }
+
     @PostMapping(BASE + "/pulls/{id}/stop")
     @PreAuthorize(WHO)
     public NactvetResultsPull.Pull stop(@PathVariable Long id) {

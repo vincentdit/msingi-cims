@@ -281,7 +281,15 @@ public class ExternalEligibilityService implements JobHandler {
         if (req == null || req.registrationNumber() == null || req.registrationNumber().isBlank() || req.graduationYear() == null) {
             throw new BusinessRuleException("NTA_DETAILS_REQUIRED", "Give the NACTVET registration number and the year of the award");
         }
-        String reg = req.registrationNumber().trim().toUpperCase(Locale.ROOT).replaceAll("\\s+", "");
+        String reg = req.registrationNumber().trim().toUpperCase(Locale.ROOT).replaceAll("\\s+", "").replace('-', '/');
+        // b124: the format and the years checked as for applicants, before NACTVET is asked
+        if (!reg.matches("[A-Z]{1,4}\\d{3,5}/\\d{3,5}/\\d{4}|\\d{2}[A-Z]{2,5}\\d{3,6}[A-Z]{0,3}")) {
+            throw new BusinessRuleException("INVALID_REGISTRATION_NUMBER", "Use NACTVET's format, e.g. NS0816/0129/2015");
+        }
+        ApplicantProfileService.notInFuture(req.graduationYear(), "The year of the award");
+        if (reg.matches(".*/\\d{4}") && req.graduationYear() < Integer.parseInt(reg.substring(reg.length() - 4))) {
+            throw new BusinessRuleException("INVALID_YEAR", "The year of the award cannot be before " + reg.substring(reg.length() - 4) + ", the year of the registration number");
+        }
         NactvetAwardClient.NtaAward award = awards.fetchAward(reg, req.graduationYear())
                 .orElseThrow(() -> new BusinessRuleException("NTA_AWARD_NOT_FOUND", "NACTVET has no NTA award " + reg + " for " + req.graduationYear()
                         + ". Check the registration number and the year, or accept the typed-in award against the certificate."));

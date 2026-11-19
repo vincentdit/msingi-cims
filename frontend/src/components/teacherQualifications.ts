@@ -1,4 +1,5 @@
 import type { Qualification } from '../api/types';
+import { tr } from '../locale/ui';
 
 /** The teacher qualifications NECTA examines (b120), with the names people know them by. */
 export const TEACHER_EXAMS = [
@@ -16,5 +17,5 @@ export const teacherLabel = (type: string) => TEACHER_EXAMS.find((e) => e.value 
 
 /** A teacher qualification's line: its number, college, year, division and points. */
 export function teacherDetails(q: Qualification) {
-  return [q.indexNumber, q.institution ?? q.centreName, q.examYear, q.division, q.gpa != null ? `${q.gpa} points` : null].filter(Boolean).join(' · ');
+  return [q.indexNumber, q.institution ?? q.centreName, q.examYear, q.division, q.gpa != null ? tr(`${q.gpa} points`) : null].filter(Boolean).join(' · ');
 }

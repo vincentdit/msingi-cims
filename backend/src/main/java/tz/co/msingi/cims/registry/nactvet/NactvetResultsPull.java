@@ -101,7 +101,11 @@ public class NactvetResultsPull implements JobHandler {
 
     public record Pull(Long id, Long entryYearId, String entryYear, Long intakeId, String intake, Long programmeId, String programme, String status,
                        int students, int asked, int found, int failed, int semesters, String message, String requestedBy, OffsetDateTime requestedAt,
-                       OffsetDateTime finishedAt) {
+                       OffsetDateTime finishedAt, int gaps) {
+    }
+
+    /** A student a reading left gaps for (b124): the semesters NACTVET had nothing for, or why the student could not be asked. */
+    public record Gap(Long studentId, String registrationNo, String name, String nactvetRegNo, String programme, String missing) {
     }
 
     /** Students of the entry year and intake (and programme) NACTVET can be asked about: with a NACTVET number, of an NTA programme with its NACTVET id. */
@@ -195,19 +199,53 @@ public class NactvetResultsPull implements JobHandler {
         });
     }
 
+    /** The students a reading left gaps for, with what is missing in words (b124). */
+    public List<Gap> gaps(Long id) {
+        pull(id);
+        return read.execute(x -> {
+            Map<Long, Gap> out = new LinkedHashMap<>();
+            Map<Long, List<String>> missing = new LinkedHashMap<>();
+            jdbc.query("""
+                    select g.student_id, s.registration_no, s.first_name || ' ' || s.surname as name, s.nactvet_reg_no, p.name as programme,
+                      g.academic_year, g.nta_level, g.reason, g.detail, string_agg(g.semester::text, ',' order by g.semester) as sems, count(*) as n,
+                      bool_or(g.semester is null) as whole
+                    from nactvet_result_gaps g join students s on s.id = g.student_id join programmes p on p.id = s.programme_id
+                    where g.pull_id = ?
+                    group by g.student_id, s.registration_no, s.first_name, s.surname, s.nactvet_reg_no, p.name, g.academic_year, g.nta_level, g.reason, g.detail
+                    order by s.surname, s.first_name, g.student_id, g.academic_year""", rs -> {
+                long sid = rs.getLong("student_id");
+                out.putIfAbsent(sid, new Gap(sid, rs.getString("registration_no"), rs.getString("name"), rs.getString("nactvet_reg_no"), rs.getString("programme"), null));
+                String reason = rs.getString("reason");
+                String text;
+                if (rs.getString("academic_year") == null) {
+                    text = "UNREACHABLE".equals(reason) ? "NACTVET could not be reached for this student" : "Not read: " + rs.getString("detail");
+                } else {
+                    String sems = rs.getString("sems");
+                    String which = rs.getBoolean("whole") || "1,2".equals(sems) ? "nothing for the year" : "nothing for semester " + sems;
+                    text = rs.getString("academic_year") + " (" + rs.getString("nta_level") + "): " + which;
+                }
+                missing.computeIfAbsent(sid, k -> new ArrayList<>()).add(text);
+            }, id);
+            List<Gap> list = new ArrayList<>();
+            out.forEach((sid, g) -> list.add(new Gap(g.studentId(), g.registrationNo(), g.name(), g.nactvetRegNo(), g.programme(), String.join("; ", missing.get(sid)))));
+            return list;
+        });
+    }
+
     public List<Pull> pulls() {
         return read.execute(x -> jdbc.query(PULL_SQL + " order by r.id desc limit 10", (rs, i) -> toPull(rs)));
     }
 
     private static final String PULL_SQL = """
-            select r.*, y.code as entry_year, i.name as intake_name, p.name as programme_name from nactvet_result_pulls r
+            select r.*, y.code as entry_year, i.name as intake_name, p.name as programme_name,
+              (select count(distinct g.student_id) from nactvet_result_gaps g where g.pull_id = r.id) as gaps from nactvet_result_pulls r
             join academic_years y on y.id = r.entry_year_id left join intakes i on i.id = r.intake_id left join programmes p on p.id = r.programme_id""";
 
     private static Pull toPull(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new Pull(rs.getLong("id"), rs.getLong("entry_year_id"), rs.getString("entry_year"), (Long) rs.getObject("intake_id", Long.class), rs.getString("intake_name") == null ? "All intakes" : rs.getString("intake_name"),
                 (Long) rs.getObject("programme_id", Long.class), rs.getString("programme_name"), rs.getString("status"), rs.getInt("students"),
                 rs.getInt("asked"), rs.getInt("found"), rs.getInt("failed"), rs.getInt("semesters"), rs.getString("message"),
-                rs.getString("requested_by_name"), time(rs.getTimestamp("requested_at")), time(rs.getTimestamp("finished_at")));
+                rs.getString("requested_by_name"), time(rs.getTimestamp("requested_at")), time(rs.getTimestamp("finished_at")), rs.getInt("gaps"));
     }
 
     private static OffsetDateTime time(Timestamp t) {
@@ -332,7 +370,7 @@ public class NactvetResultsPull implements JobHandler {
                 if (w.nactvetId() == null) continue;
                 asked++;
                 try {
-                    int kept = ask(w);
+                    int kept = ask(w, id);
                     if (kept > 0) found++;
                     semesters += kept;
                 } catch (NactvetUnavailableException e) {
@@ -340,9 +378,11 @@ public class NactvetResultsPull implements JobHandler {
                     unreachable++;
                     if (reason == null) reason = e.getMessage();
                     log.warn("NACTVET could not be asked about student {}: {}", w.id(), e.getMessage());
+                    gap(id, w, null, 0, null, 0, "UNREACHABLE", e.getMessage());
                 } catch (RuntimeException e) {
                     failed++;
                     log.warn("Results of student {} from NACTVET not kept: {}", w.id(), e.getMessage());
+                    gap(id, w, null, 0, null, 0, "FAILED", e.getMessage());
                 }
             }
             if (asked > 0 && unreachable == asked) {
@@ -369,8 +409,31 @@ public class NactvetResultsPull implements JobHandler {
         });
     }
 
-    /** Asks NACTVET about one student, year by year; the number of semesters of results kept. */
     int ask(Who w) {
+        return ask(w, null);
+    }
+
+    /** The first calendar year of the academic year going on now (September to August). */
+    static int currentYearStart() {
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam"));
+        return today.getMonthValue() >= 9 ? today.getYear() : today.getYear() - 1;
+    }
+
+    /** One gap of a reading (b124); never fails the reading. */
+    private void gap(Long pullId, Who w, String year, int yearOfStudy, String level, int semester, String reason, String detail) {
+        if (pullId == null) return;
+        try {
+            write.execute(x -> jdbc.update("""
+                    insert into nactvet_result_gaps (tenant_id, pull_id, student_id, academic_year, year_of_study, nta_level, semester, reason, detail)
+                    values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, ?)""", pullId, w.id(), year, yearOfStudy == 0 ? null : (short) yearOfStudy, level,
+                    semester == 0 ? null : (short) semester, reason, detail == null ? null : detail.length() > 300 ? detail.substring(0, 300) : detail));
+        } catch (RuntimeException e) {
+            log.debug("Gap of student {} not kept: {}", w.id(), e.getMessage());
+        }
+    }
+
+    /** Asks NACTVET about one student, year by year; the number of semesters of results kept. Semesters NACTVET has nothing for are noted. */
+    int ask(Who w, Long pullId) {
         List<String> levels = NactvetCurriculumImporter.levels(w.programme());
         int kept = 0;
         for (int k = 1; k <= w.years() && k <= levels.size(); k++) {
@@ -395,7 +458,11 @@ public class NactvetResultsPull implements JobHandler {
                 String semGpa = gpa == null || !gpa.found() ? null : sem == 1 ? gpa.semesterOneGpa() : gpa.semesterTwoGpa();
                 String semClass = gpa == null || !gpa.found() ? null : sem == 1 ? gpa.semesterOneClass() : gpa.semesterTwoClass();
                 String overall = gpa == null || !gpa.found() || sem == 1 ? null : gpa.overallGpa();
-                if (ca.rows().isEmpty() && se.rows().isEmpty() && blank(semGpa) && finals.isEmpty()) continue;
+                if (ca.rows().isEmpty() && se.rows().isEmpty() && blank(semGpa) && finals.isEmpty()) {
+                    // the year still going on has no results yet: not a gap
+                    if (w.entryStart() + k - 1 < currentYearStart()) gap(pullId, w, year, k, level, sem, "NO_RECORDS", null);
+                    continue;
+                }
                 Map<String, NactvetCurriculumClient.ModuleRow> modules = curriculumOf(w.nactvetId(), year, level, s, w.intake());
                 int y = k, sn = sem;
                 // the level's GPA and class from the award go with the second semester
