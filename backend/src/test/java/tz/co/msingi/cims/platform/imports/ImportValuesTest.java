@@ -32,6 +32,12 @@ class ImportValuesTest {
             assertThat(ImportValidator.districtOf(tabora, v)).as(v).isEqualTo("Tabora CBD");
         }
         assertThat(ImportValidator.districtOf(tabora, "Uyui DC")).isEqualTo("Uyui");
+        // Tabora DC is the district council around the town: Uyui, never Tabora CBD (b118)
+        for (String v : List.of("Tabora DC", "Tabora Dc", "tabora  dc", "Tabora Rural", "Tabora District Council"))
+            assertThat(ImportValidator.districtOf(tabora, v)).as(v).isEqualTo("Uyui");
+        assertThat(ImportValidator.districtOf(List.of("Kigoma", "Kigoma CBD", "Uvinza"), "Kigoma DC")).isEqualTo("Kigoma");
+        assertThat(ImportValidator.districtOf(List.of("Kigoma", "Kigoma CBD", "Uvinza"), "Kigoma Municipal")).isEqualTo("Kigoma CBD");
+        assertThat(ImportValidator.districtOf(List.of("Musoma CBD", "Butiama"), "Musoma DC")).isNull();
         assertThat(ImportValidator.districtOf(tabora, "Nzega District Council")).isEqualTo("Nzega");
         assertThat(ImportValidator.districtOf(tabora, "Kahama")).isNull();
         // two of the same place: the town council or the district council

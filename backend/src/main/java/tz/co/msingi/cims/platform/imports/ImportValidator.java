@@ -358,6 +358,9 @@ class ImportValidator {
         String ntaReg = ntaRegIn == null ? null : text(c, line, Map.of("n", ntaRegIn), "n", "nta_registration_no", 40, false);
         if (level == null && levelIn == null && ntaReg != null)
             c.err(line, "nta_award_level", "Required with the NTA registration number '" + ntaReg + "' (4, 5 or 6). Leave both empty if the applicant has no earlier NTA award");
+        // the same award twice is the same person twice, even under another Form Four index or year (b118)
+        if (ntaReg != null && !c.seen.add("nta:" + ntaReg.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "")))
+            c.err(line, "nta_registration_no", "'" + ntaReg + "' appears twice in the file: the same applicant twice?");
         out.put("ntaAwardLevel", level == null ? null : level.toString());
         out.put("ntaRegistrationNo", ntaReg);
         out.put("ntaAwardName", text(c, line, r, "ntaawardname", "nta_award_name", 200, false));
@@ -471,13 +474,26 @@ class ImportValidator {
      */
     static String districtOf(List<String> known, String v) {
         for (String d : known) if (d.equalsIgnoreCase(v) || d.toLowerCase(Locale.ROOT).startsWith(v.toLowerCase(Locale.ROOT) + " ")) return d;
+        String renamed = RENAMED.get(v.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT));
+        if (renamed != null) for (String d : known) if (d.equalsIgnoreCase(renamed)) return d;
         String base = base(v);
         if (base.isEmpty()) return null;
-        boolean urban = urban(v);
+        boolean urban = urban(v), rural = rural(v);
         List<String> same = known.stream().filter(d -> base(d).equals(base)).toList();
+        // "Tabora DC" is the district council around the town, never the town itself (b118)
+        if (rural) same = same.stream().filter(d -> !urban(d)).toList();
         if (same.size() == 1) return same.get(0);
         for (String d : same) if (urban(d) == urban) return d;
         return null;
+    }
+
+    /** District councils still called by the town's name although the district now has its own (b118). */
+    private static final Map<String, String> RENAMED = Map.of(
+            "tabora dc", "Uyui", "tabora rural", "Uyui", "tabora district council", "Uyui", "tabora vijijini", "Uyui",
+            "mpanda dc", "Tanganyika", "mpanda rural", "Tanganyika");
+
+    private static boolean rural(String name) {
+        return name.matches("(?i).*\\b(dc|rural|vijijini|district council|halmashauri ya wilaya)\\b.*");
     }
 
     private static String base(String name) {

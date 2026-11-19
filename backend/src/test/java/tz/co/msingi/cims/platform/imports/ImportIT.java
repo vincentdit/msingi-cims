@@ -269,6 +269,20 @@ class ImportIT {
                 .andExpect(jsonPath("$.code").value("PROGRAMME_NOT_IN_WINDOW"));
     }
 
+    /** b118: the same NTA award on two rows is the same applicant twice, even under another Form Four index or year. */
+    @Test
+    void theSameNtaAwardTwiceIsFlagged() throws Exception {
+        String file = """
+                index_number,exam_year,first_name,surname,sex,date_of_birth,phone,programme,nta_award_level,nta_registration_no,district,region
+                S0101/0011,2015,Eliasafu,Masatu,M,35105.0,0713111011,BTCIT,4,E0518-0184-2015,Tabora Dc,Tabora
+                S0101/0012,2008,Eliasafu,Masatu,M,14/03/1995,0713111012,BTCIT,4,E0518-0184-2015 ,Tabora Municipal,Tabora
+                """;
+        JsonNode b = s.body(upload(officer, "SELECTIONS", "dup.csv", file.getBytes(StandardCharsets.UTF_8),
+                "windowId=" + inst.windowId() + "&externalBody=MINISTRY_OF_HEALTH").andExpect(status().isCreated()));
+        assertThat(b.get("errorRows").asInt()).as(b.get("errors").toString()).isEqualTo(1);
+        assertThat(b.get("errors").toString()).contains("appears twice in the file").doesNotContain("date_of_birth").doesNotContain("district");
+    }
+
     /** b107: with the check, NECTA and NACTVET are read at sign-off and only eligible applicants go to NACTVET; the rest are corrected and checked again. */
     @Test
     void selectedApplicantsAreCheckedForEligibilityBeforeNactvetAndCorrectedWhenNot() throws Exception {
