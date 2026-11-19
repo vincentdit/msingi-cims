@@ -127,6 +127,7 @@ public class ApplicantProfileService {
         if (!req.type().nectaTeacher() && req.indexNumber().trim().toUpperCase().startsWith("E")) {
             throw new BusinessRuleException("INVALID_INDEX_NUMBER", "An index number starting with E is a teachers' college candidate's: choose the teacher certificate or diploma");
         }
+        notInFuture(req.year(), "The examination year");
         Applicant a = currentApplicant();
         List<Application> submitted = requireNoSubmittedApplication(a);
         String index = req.indexNumber().trim().toUpperCase();
@@ -198,7 +199,12 @@ public class ApplicantProfileService {
     public QualificationView lookupNtaAward(NtaAwardRequest req) {
         Applicant a = currentApplicant();
         List<Application> submitted = requireNoSubmittedApplication(a);
-        String reg = req.registrationNumber().trim().toUpperCase().replaceAll("\\s+", "");
+        String reg = req.registrationNumber().trim().toUpperCase().replaceAll("\\s+", "").replace('-', '/');
+        notInFuture(req.graduationYear(), "The year you graduated");
+        java.util.regex.Matcher joined = java.util.regex.Pattern.compile("/(\\d{4})$").matcher(reg);
+        if (joined.find() && req.graduationYear() < Integer.parseInt(joined.group(1))) {
+            throw new BusinessRuleException("INVALID_YEAR", "The year you graduated cannot be before " + joined.group(1) + ", the year of the registration number");
+        }
         if (qualifications.existsByApplicantIdAndTypeAndIndexNumber(a.getId(), ApplicantQualification.Type.NTA, reg)) {
             throw new BusinessRuleException("QUALIFICATION_EXISTS", "This NTA award is already on your application");
         }
@@ -237,6 +243,7 @@ public class ApplicantProfileService {
     /** Another award (not NTA or NVA) declared by the applicant; the Admissions Office checks it against the certificate. */
     @Transactional
     public QualificationView addOtherAward(OtherAwardRequest req) {
+        notInFuture(req.year(), "The year of the award");
         Applicant a = currentApplicant();
         List<Application> submitted = requireNoSubmittedApplication(a);
         String ref = ApplicantAccountService.blankToNull(req.reference());
@@ -307,6 +314,12 @@ public class ApplicantProfileService {
         return (x.length() == 1 && y.startsWith(x)) || (y.length() == 1 && x.startsWith(y));
     }
 
+    /** b123: no qualification is from a year still to come. */
+    static void notInFuture(Integer year, String what) {
+        int now = java.time.Year.now(java.time.ZoneId.of("Africa/Dar_es_Salaam")).getValue();
+        if (year != null && year > now) throw new BusinessRuleException("INVALID_YEAR", what + " cannot be after " + now);
+    }
+
     static List<String> tokens(String... parts) {
         List<String> out = new java.util.ArrayList<>();
         for (String p : parts) {
@@ -322,6 +335,7 @@ public class ApplicantProfileService {
      */
     @Transactional
     public QualificationView addPriorAward(PriorAwardRequest req) {
+        notInFuture(req.year() == null ? null : req.year().intValue(), "The year of the award");
         if (req.type() != ApplicantQualification.Type.NTA && req.type() != ApplicantQualification.Type.NVA) {
             throw new BusinessRuleException("INVALID_TYPE", "Prior awards are NTA or NVA");
         }

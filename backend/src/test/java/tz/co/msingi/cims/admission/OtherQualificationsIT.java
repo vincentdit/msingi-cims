@@ -63,6 +63,16 @@ class OtherQualificationsIT {
                 .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsStringIgnoringCase("SOMEONE"))))
                 .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.startsWith("The names on this NTA award do not match your names from NECTA (")));
         s.call(post("/api/applicant/qualifications/nta"), token, "{\"registrationNumber\":\"NS5123/0001/2019\"}").andExpect(status().isBadRequest());
+        // b123: checked before NACTVET is asked - the format, a year to come, a year before the registration
+        s.call(post("/api/applicant/qualifications/nta"), token, "{\"registrationNumber\":\"NS5123\",\"graduationYear\":2022}").andExpect(status().isBadRequest());
+        s.call(post("/api/applicant/qualifications/nta"), token, "{\"registrationNumber\":\"NS5123/0001/2019\",\"graduationYear\":2099}")
+                .andExpect(jsonPath("$.code").value("INVALID_YEAR"));
+        s.call(post("/api/applicant/qualifications/nta"), token, "{\"registrationNumber\":\"NS5123/0001/2019\",\"graduationYear\":2017}")
+                .andExpect(jsonPath("$.code").value("INVALID_YEAR"));
+        s.call(post("/api/applicant/qualifications/necta"), token, "{\"type\":\"CSEE\",\"indexNumber\":\"S0101-0001\",\"year\":2024}").andExpect(status().isBadRequest());
+        s.call(post("/api/applicant/qualifications/necta"), token, "{\"type\":\"CSEE\",\"indexNumber\":\"S0101/0001\",\"year\":2099}")
+                .andExpect(jsonPath("$.code").value("INVALID_YEAR"));
+        s.call(post("/api/applicant/qualifications/prior-award"), token, "{\"type\":\"NVA\",\"number\":\"AB\",\"level\":3,\"year\":2021}").andExpect(status().isBadRequest());
 
         // a verified NTA award counts for programmes that accept prior awards; it can be removed again
         s.call(delete("/api/applicant/qualifications/" + nta.get("id").asLong()), token, null).andExpect(status().isNoContent());

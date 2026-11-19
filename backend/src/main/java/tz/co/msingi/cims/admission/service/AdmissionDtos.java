@@ -148,7 +148,8 @@ public final class AdmissionDtos {
 
     public record PriorAwardRequest(
             @NotNull ApplicantQualification.Type type,
-            @NotBlank @Size(max = 40) String number,
+            @NotBlank @Size(max = 40) @Pattern(regexp = "(?i)^\\s*(?=[A-Z0-9/.\\-]*\\d)[A-Z0-9][A-Z0-9/.\\-]{2,39}\\s*$",
+                    message = "A certificate number: letters, digits and / . - (at least three, with digits)") String number,
             @Min(1) @Max(8) short level,
             @Min(1990) @Max(2100) Short year) {
     }
@@ -166,7 +167,9 @@ public final class AdmissionDtos {
     }
 
     /** An NTA award to look up at NACTVET, e.g. NS0816/0129/2015 graduating in 2018. */
-    public record NtaAwardRequest(@NotBlank @Size(max = 40) String registrationNumber, @NotNull @Min(1990) @Max(2100) Integer graduationYear) {
+    /** b123: a NACTVET registration number (NS0816/0129/2015) or an AVN (15NAT0012ME), as the portal checks it before sending. */
+    public record NtaAwardRequest(@NotBlank @Size(max = 40) @Pattern(regexp = "(?i)^\\s*([A-Z]{1,4}\\d{3,5}[/-]\\d{3,5}[/-]\\d{4}|\\d{2}[A-Z]{2,5}\\d{3,6}[A-Z]{0,3})\\s*$",
+            message = "Use NACTVET's format, e.g. NS0816/0129/2015") String registrationNumber, @NotNull @Min(1990) @Max(2100) Integer graduationYear) {
     }
 
     /** Another (non-NTA) award declared by the applicant, checked by the Admissions Office. */

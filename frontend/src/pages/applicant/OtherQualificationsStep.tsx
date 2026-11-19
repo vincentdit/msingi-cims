@@ -12,6 +12,10 @@ import type { Application, Qualification } from '../../api/types';
 import { ErrorAlert, Loading } from '../../components/common';
 import { Busy, Waiting } from '../../components/Progress';
 import { TEACHER_EXAMS, isTeacher, teacherDetails, teacherLabel } from '../../components/teacherQualifications';
+import {
+  NECTA_FIRST_YEAR, certificateError, graduationYearError, indexError, maskCertificate, maskIndex, maskName, maskRegistration, maskYear, nameError,
+  registrationError, yearError,
+} from '../../components/qualificationRules';
 
 type Path = 'necta' | 'nta' | 'nva' | 'other' | 'none';
 const OTHER_LEVELS = ['CERTIFICATE', 'DIPLOMA', 'ADVANCED_DIPLOMA', 'DEGREE', 'MASTERS', 'OTHER'] as const;
@@ -124,18 +128,40 @@ function Action({ children }: { children: React.ReactNode }) {
   return <Grid size={12} sx={{ display: 'flex', justifyContent: 'flex-end' }}>{children}</Grid>;
 }
 
-const field = { fullWidth: true, size: 'small' as const, sx: { bgcolor: 'background.paper' } };
+const field = { fullWidth: true, size: 'small' as const, sx: { '& .MuiInputBase-root': { bgcolor: 'background.paper' } } };
+
+/**
+ * The checks of a form (b123): a field's message shows once the field has been left or the form sent; nothing is sent while any
+ * check fails.
+ */
+function useChecks(errors: Record<string, string | null>) {
+  const [left, setLeft] = useState<Record<string, boolean>>({});
+  const [tried, setTried] = useState(false);
+  const ok = Object.values(errors).every((e) => !e);
+  const show = (k: string) => (left[k] || tried) && !!errors[k];
+  return {
+    ok,
+    props: (k: string, hint?: string) => ({ error: show(k), helperText: show(k) ? errors[k] : hint, onBlur: () => setLeft((l) => ({ ...l, [k]: true })) }),
+    submit: (send: () => void) => (e: React.FormEvent) => { e.preventDefault(); setTried(true); if (ok) send(); },
+    reset: () => { setLeft({}); setTried(false); },
+  };
+}
 
 function NectaSitting({ onAdded }: { onAdded: () => void }) {
   const { t } = useTranslation();
   const [f, setF] = useState({ type: 'ACSEE', index: '', year: String(thisYear - 1) });
+  const c = useChecks({ index: indexError(f.type, f.index), year: yearError(f.year, NECTA_FIRST_YEAR) });
   const m = useMutation({
-    mutationFn: () => api('/api/applicant/qualifications/necta', { ...applicant, method: 'POST', body: { type: f.type, indexNumber: f.index.trim().toUpperCase(), year: Number(f.year) } }),
-    onSuccess: () => { setF({ ...f, index: '' }); onAdded(); },
+    mutationFn: () => api('/api/applicant/qualifications/necta', { ...applicant, method: 'POST', body: { type: f.type, indexNumber: f.index, year: Number(f.year) } }),
+    onSuccess: () => { setF({ ...f, index: '' }); c.reset(); onAdded(); },
   });
+  const typed = (raw: string) => {
+    const { index, year } = maskIndex(raw);
+    setF({ ...f, index, year: year ?? f.year });
+  };
   return (
     <Panel title={t('other.nectaText')}>
-      <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
+      <form noValidate onSubmit={c.submit(() => m.mutate())}>
         <Grid container spacing={2}>
           <Grid size={{ xs: 12, md: 6 }}>
             <TextField {...field} select label={t('app.examType')} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>
@@ -146,13 +172,15 @@ function NectaSitting({ onAdded }: { onAdded: () => void }) {
           </Grid>
           <Grid size={{ xs: 8, md: 4 }}>
             <TextField {...field} label={t('app.indexNumber')} placeholder={isTeacher(f.type) ? 'E0545/0045' : 'S0101/0001'} value={f.index}
-              onChange={(e) => setF({ ...f, index: e.target.value })} required />
+              onChange={(e) => typed(e.target.value)} required slotProps={{ htmlInput: { maxLength: 10, autoCapitalize: 'characters', spellCheck: false } }}
+              {...c.props('index')} />
           </Grid>
           <Grid size={{ xs: 4, md: 2 }}>
-            <TextField {...field} label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: e.target.value.replace(/\D/g, '').slice(0, 4) })} required />
+            <TextField {...field} label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: maskYear(e.target.value) })} required
+              slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 4 } }} {...c.props('year')} />
           </Grid>
           <Action>
-            <Button type="submit" variant="contained" disabled={m.isPending || !f.index.trim()}>{m.isPending ? <Busy label={t('common.fetching')} /> : t('other.fetchNecta')}</Button>
+            <Button type="submit" variant="contained" disabled={m.isPending || !c.ok}>{m.isPending ? <Busy label={t('common.fetching')} /> : t('other.fetchNecta')}</Button>
           </Action>
         </Grid>
         <Box sx={{ mt: 1 }}><Waiting active={m.isPending} message={t('other.fetchingNecta')} /></Box>
@@ -165,22 +193,26 @@ function NectaSitting({ onAdded }: { onAdded: () => void }) {
 function NtaAward({ onAdded }: { onAdded: () => void }) {
   const { t } = useTranslation();
   const [f, setF] = useState({ reg: '', year: String(thisYear - 1) });
+  const reg = f.reg.replace(/\/+$/, '');
+  const c = useChecks({ reg: registrationError(reg), year: graduationYearError(f.year, reg) });
   const m = useMutation({
-    mutationFn: () => api('/api/applicant/qualifications/nta', { ...applicant, method: 'POST', body: { registrationNumber: f.reg.trim(), graduationYear: Number(f.year) } }),
-    onSuccess: () => { setF({ ...f, reg: '' }); onAdded(); },
+    mutationFn: () => api('/api/applicant/qualifications/nta', { ...applicant, method: 'POST', body: { registrationNumber: reg, graduationYear: Number(f.year) } }),
+    onSuccess: () => { setF({ ...f, reg: '' }); c.reset(); onAdded(); },
   });
   return (
     <Panel title={t('other.ntaText')}>
-      <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
+      <form noValidate onSubmit={c.submit(() => m.mutate())}>
         <Grid container spacing={2}>
           <Grid size={{ xs: 12, md: 8 }}>
-            <TextField {...field} label={t('other.regNo')} placeholder="NS0816/0129/2015" value={f.reg} onChange={(e) => setF({ ...f, reg: e.target.value.toUpperCase() })} required />
+            <TextField {...field} label={t('other.regNo')} placeholder="NS0816/0129/2015" value={f.reg} onChange={(e) => setF({ ...f, reg: maskRegistration(e.target.value) })} required
+              slotProps={{ htmlInput: { maxLength: 24, autoCapitalize: 'characters', spellCheck: false } }} {...c.props('reg')} />
           </Grid>
           <Grid size={{ xs: 12, md: 4 }}>
-            <TextField {...field} label={t('other.gradYear')} value={f.year} onChange={(e) => setF({ ...f, year: e.target.value.replace(/\D/g, '').slice(0, 4) })} required />
+            <TextField {...field} label={t('other.gradYear')} value={f.year} onChange={(e) => setF({ ...f, year: maskYear(e.target.value) })} required
+              slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 4 } }} {...c.props('year')} />
           </Grid>
           <Action>
-            <Button type="submit" variant="contained" disabled={m.isPending || !f.reg.trim()}>{m.isPending ? <Busy label={t('common.fetching')} /> : t('other.fetchNactvet')}</Button>
+            <Button type="submit" variant="contained" disabled={m.isPending || !c.ok}>{m.isPending ? <Busy label={t('common.fetching')} /> : t('other.fetchNactvet')}</Button>
           </Action>
         </Grid>
         <Box sx={{ mt: 1 }}><Waiting active={m.isPending} message={t('other.fetchingNactvet')} /></Box>
@@ -193,16 +225,18 @@ function NtaAward({ onAdded }: { onAdded: () => void }) {
 function NvaAward({ onAdded }: { onAdded: () => void }) {
   const { t } = useTranslation();
   const [f, setF] = useState({ number: '', level: '3', year: String(thisYear - 1) });
+  const c = useChecks({ number: certificateError(f.number), year: yearError(f.year, 1990) });
   const m = useMutation({
-    mutationFn: () => api('/api/applicant/qualifications/prior-award', { ...applicant, method: 'POST', body: { type: 'NVA', number: f.number.trim(), level: Number(f.level), year: Number(f.year) } }),
-    onSuccess: () => { setF({ ...f, number: '' }); onAdded(); },
+    mutationFn: () => api('/api/applicant/qualifications/prior-award', { ...applicant, method: 'POST', body: { type: 'NVA', number: f.number, level: Number(f.level), year: Number(f.year) } }),
+    onSuccess: () => { setF({ ...f, number: '' }); c.reset(); onAdded(); },
   });
   return (
     <Panel title={t('other.nvaText')}>
-      <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
+      <form noValidate onSubmit={c.submit(() => m.mutate())}>
         <Grid container spacing={2}>
           <Grid size={{ xs: 12, md: 6 }}>
-            <TextField {...field} label={t('other.certNo')} value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} required />
+            <TextField {...field} label={t('other.certNo')} value={f.number} onChange={(e) => setF({ ...f, number: maskCertificate(e.target.value) })} required
+              slotProps={{ htmlInput: { maxLength: 40, autoCapitalize: 'characters', spellCheck: false } }} {...c.props('number')} />
           </Grid>
           <Grid size={{ xs: 6, md: 3 }}>
             <TextField {...field} select label={t('app.level')} value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })}>
@@ -210,9 +244,10 @@ function NvaAward({ onAdded }: { onAdded: () => void }) {
             </TextField>
           </Grid>
           <Grid size={{ xs: 6, md: 3 }}>
-            <TextField {...field} label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: e.target.value.replace(/\D/g, '').slice(0, 4) })} required />
+            <TextField {...field} label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: maskYear(e.target.value) })} required
+              slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 4 } }} {...c.props('year')} />
           </Grid>
-          <Action><Button type="submit" variant="contained" disabled={m.isPending || !f.number.trim()}>{t('app.add')}</Button></Action>
+          <Action><Button type="submit" variant="contained" disabled={m.isPending || !c.ok}>{t('app.add')}</Button></Action>
         </Grid>
         <ErrorAlert error={m.error} />
       </form>
@@ -224,17 +259,22 @@ function OtherAward({ onAdded }: { onAdded: () => void }) {
   const { t } = useTranslation();
   const empty = { awardName: '', institution: '', year: String(thisYear - 1), reference: '', level: 'CERTIFICATE' };
   const [f, setF] = useState(empty);
+  const c = useChecks({
+    awardName: nameError(f.awardName, t('other.awardName').toLowerCase()), institution: nameError(f.institution, t('other.institution').toLowerCase()),
+    year: yearError(f.year, 1960), reference: certificateError(f.reference, false),
+  });
   const m = useMutation({
     mutationFn: () => api('/api/applicant/qualifications/other', { ...applicant, method: 'POST',
-      body: { ...f, awardName: f.awardName.trim(), institution: f.institution.trim(), year: Number(f.year), reference: f.reference.trim() || null } }),
-    onSuccess: () => { setF(empty); onAdded(); },
+      body: { ...f, awardName: f.awardName.trim(), institution: f.institution.trim(), year: Number(f.year), reference: f.reference || null } }),
+    onSuccess: () => { setF(empty); c.reset(); onAdded(); },
   });
   return (
     <Panel title={t('other.otherText')}>
-      <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
+      <form noValidate onSubmit={c.submit(() => m.mutate())}>
         <Grid container spacing={2}>
           <Grid size={{ xs: 12, md: 8 }}>
-            <TextField {...field} label={t('other.awardName')} placeholder={t('other.awardNameHint')} value={f.awardName} onChange={(e) => setF({ ...f, awardName: e.target.value })} required />
+            <TextField {...field} label={t('other.awardName')} placeholder={t('other.awardNameHint')} value={f.awardName} onChange={(e) => setF({ ...f, awardName: maskName(e.target.value) })} required
+              {...c.props('awardName')} />
           </Grid>
           <Grid size={{ xs: 12, md: 4 }}>
             <TextField {...field} select label={t('app.level')} value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })}>
@@ -242,16 +282,19 @@ function OtherAward({ onAdded }: { onAdded: () => void }) {
             </TextField>
           </Grid>
           <Grid size={{ xs: 12, md: 8 }}>
-            <TextField {...field} label={t('other.institution')} value={f.institution} onChange={(e) => setF({ ...f, institution: e.target.value })} required />
+            <TextField {...field} label={t('other.institution')} value={f.institution} onChange={(e) => setF({ ...f, institution: maskName(e.target.value) })} required
+              {...c.props('institution')} />
           </Grid>
           <Grid size={{ xs: 12, md: 4 }}>
-            <TextField {...field} label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: e.target.value.replace(/\D/g, '').slice(0, 4) })} required />
+            <TextField {...field} label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: maskYear(e.target.value) })} required
+              slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 4 } }} {...c.props('year')} />
           </Grid>
           <Grid size={12}>
-            <TextField {...field} label={t('other.reference')} value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} />
+            <TextField {...field} label={t('other.reference')} value={f.reference} onChange={(e) => setF({ ...f, reference: maskCertificate(e.target.value) })}
+              slotProps={{ htmlInput: { maxLength: 40, spellCheck: false } }} {...c.props('reference')} />
           </Grid>
           <Action>
-            <Button type="submit" variant="contained" disabled={m.isPending || !f.awardName.trim() || !f.institution.trim()}>{t('app.add')}</Button>
+            <Button type="submit" variant="contained" disabled={m.isPending || !c.ok}>{t('app.add')}</Button>
           </Action>
         </Grid>
         <ErrorAlert error={m.error} />
