@@ -142,7 +142,7 @@ public final class AdmissionDtos {
     // ------------------------------------------------------------------ qualifications
     public record NectaFetchRequest(
             @NotNull ApplicantQualification.Type type,
-            @NotBlank @Pattern(regexp = "^[SP]\\d{4}/\\d{4}$", message = "Use the NECTA format, e.g. S0101/0001") String indexNumber,
+            @NotBlank @Pattern(regexp = "^[SPE]\\d{4}/\\d{4}$", message = "Use the NECTA format, e.g. S0101/0001 (E0545/0045 for a teachers' college)") String indexNumber,
             @Min(1988) @Max(2100) int year) {
     }
 

@@ -16,6 +16,7 @@ import { ROLES } from '../../auth/access';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { NoPublishedWindow, windowItems } from './selectionWindows';
+import { TEACHER_EXAMS, isTeacher } from '../../components/teacherQualifications';
 
 const staff = { realm: 'staff' as const };
 const BASE = '/api/admission/external-eligibility';
@@ -31,7 +32,8 @@ interface Detail { row: Row; applicantId: number; phone?: string; qualifications
 const STATE: Record<State, { label: string; color: 'info' | 'success' | 'error' }> = {
   PENDING: { label: 'Being checked', color: 'info' }, ELIGIBLE: { label: 'Eligible', color: 'success' }, NOT_ELIGIBLE: { label: 'Not eligible', color: 'error' },
 };
-const TYPE: Record<Qualification['type'], string> = { CSEE: 'Form Four', ACSEE: 'Form Six', NTA: 'NTA award', NVA: 'NVA award', OTHER: 'Other award' };
+const TYPE: Record<Qualification['type'], string> = { CSEE: 'Form Four', ACSEE: 'Form Six', NTA: 'NTA award', NVA: 'NVA award', OTHER: 'Other award',
+  GATCE: 'Grade IIIA (GATCE)', GATSCEE: 'Grade A special course (GATSCEE)', DSEE: 'Diploma, secondary education (DSEE)', DTE: 'Diploma, teacher education (DTE)' };
 
 /**
  * Applicants selected by another body (TAMISEMI, the Ministry of Health, a sponsor…): their eligibility is checked against NECTA,
@@ -222,7 +224,7 @@ function ApplicantDialog({ id, onClose, canEdit }: { id: number | null; onClose:
               <Stack key={qq.id} direction="row" spacing={1} alignItems="flex-start" justifyContent="space-between">
                 <Box>
                   <Typography variant="body2" fontWeight={600}>
-                    {TYPE[qq.type]}{qq.awardLevel ? ` Level ${qq.awardLevel}` : ''} · {qq.indexNumber}{qq.examYear ? ` (${qq.examYear})` : ''}
+                    {TYPE[qq.type]}{qq.awardLevel ? ` Level ${qq.awardLevel}` : ''} · {qq.indexNumber}{qq.examYear ? ` (${qq.examYear})` : ''}{isTeacher(qq.type) && qq.division ? ` · ${qq.division}` : ''}
                     {qq.division ? ` · Division ${qq.division}` : ''}{qq.gpa ? ` · GPA ${qq.gpa}` : ''}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
@@ -246,14 +248,15 @@ function ApplicantDialog({ id, onClose, canEdit }: { id: number | null; onClose:
               <>
                 <Divider />
                 <Typography variant="subtitle2">Results from NECTA</Typography>
-                <Typography variant="caption" color="text.secondary">Under the right index number and year. Form Four replaces the Form Four results CIMS has.</Typography>
+                <Typography variant="caption" color="text.secondary">Under the right index number and year. Form Four replaces the Form Four results CIMS has. Teachers: choose Grade IIIA or the diploma, with the college's number (E0545/0045).</Typography>
                 <Grid container spacing={1.5}>
                   <Grid size={{ xs: 12, sm: 3 }}>
                     <TextField select fullWidth size="small" label="Examination" value={necta.type} onChange={(e) => setNecta({ ...necta, type: e.target.value })}>
                       <MenuItem value="CSEE">Form Four</MenuItem><MenuItem value="ACSEE">Form Six</MenuItem>
+                      {TEACHER_EXAMS.map((e) => <MenuItem key={e.value} value={e.value}>{e.short} ({e.value})</MenuItem>)}
                     </TextField>
                   </Grid>
-                  <Grid size={{ xs: 7, sm: 4 }}><TextField fullWidth size="small" label="Index number" placeholder="S0101/0023" value={necta.indexNumber} onChange={(e) => setNecta({ ...necta, indexNumber: e.target.value })} /></Grid>
+                  <Grid size={{ xs: 7, sm: 4 }}><TextField fullWidth size="small" label="Index number" placeholder={isTeacher(necta.type) ? 'E0545/0045' : 'S0101/0023'} value={necta.indexNumber} onChange={(e) => setNecta({ ...necta, indexNumber: e.target.value })} /></Grid>
                   <Grid size={{ xs: 5, sm: 2 }}><TextField fullWidth size="small" label="Year" value={necta.year} onChange={(e) => setNecta({ ...necta, year: e.target.value.replace(/\D/g, '').slice(0, 4) })} /></Grid>
                   <Grid size={{ xs: 12, sm: 3 }}><Button fullWidth variant="outlined" disabled={busy || !necta.indexNumber || necta.year.length !== 4} onClick={() => fetchNecta.mutate()}>Read from NECTA</Button></Grid>
                 </Grid>

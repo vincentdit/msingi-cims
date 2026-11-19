@@ -16,6 +16,8 @@ import java.util.Random;
  * Handy test values (CSEE):  S0101/0001 → strong results (Division I);
  *                            S0101/0002 → weak results (fewer than four passes);
  *                            S0101/0000 → no such candidate.
+ *                   teacher exams (GATCE, GATSCEE, DSEE, DTE), b120: E0545/0001 → Distinction 4.6; E0545/0002 → Fail 1.2;
+ *                   others Credit or Pass with grades from the index number, the college as the centre.
  * Names, sex, school and PREM number are made up from the index number.
  */
 @Slf4j
@@ -38,6 +40,7 @@ public class SimulatedNectaClient implements NectaClient {
             return Optional.empty();
         }
         List<SubjectGrade> subjects = new ArrayList<>();
+        if (exam.teacher()) return teacher(exam, idx, year);
         if (idx.endsWith("/0001")) {
             for (String[] s : exam == ExamType.CSEE ? CSEE_SUBJECTS : ACSEE_SUBJECTS) {
                 subjects.add(new SubjectGrade(s[0], s[1], s[1].contains("MATHEMATICS") ? "B" : "A"));
@@ -60,6 +63,26 @@ public class SimulatedNectaClient implements NectaClient {
         }
         String[] divisions = {"I", "II", "III", "IV"};
         return Optional.of(result(exam, idx, year, divisions[Math.abs(rnd.nextInt()) % 4], 7 + Math.abs(rnd.nextInt()) % 25, subjects));
+    }
+
+    private static final String[][] TEACHER_SUBJECTS = {
+            {"610", "UALIMU"}, {"612", "URAIA"}, {"621", "KISWAHILI"}, {"622", "ENGLISH LANGUAGE"}, {"632", "SAYANSI"}, {"640", "HISABATI"}};
+    private static final String[] COLLEGES = {"MTWARA TECHNICAL TEACHERS' COLLEGE", "TABORA TEACHERS' COLLEGE", "MOROGORO TEACHERS' COLLEGE"};
+
+    /** A teacher qualification as NECTA gives it: division Distinction, Credit, Pass or Fail with decimal points, the college as centre. */
+    private static Optional<NectaResult> teacher(ExamType exam, String idx, int year) {
+        Random rnd = new Random((idx + year + exam).hashCode());
+        boolean best = idx.endsWith("/0001"), fail = idx.endsWith("/0002");
+        String[] grades = {"A", "B", "C", "D"};
+        List<SubjectGrade> subjects = new ArrayList<>();
+        for (String[] s : TEACHER_SUBJECTS) {
+            subjects.add(new SubjectGrade(s[0], s[1], best ? "A" : fail ? "F" : grades[Math.abs(rnd.nextInt()) % 4]));
+        }
+        String division = best ? "Distinction" : fail ? "Fail" : rnd.nextBoolean() ? "Credit" : "Pass";
+        java.math.BigDecimal points = new java.math.BigDecimal(best ? "4.6" : fail ? "1.2" : division.equals("Credit") ? "3.8" : "2.7");
+        NectaResult r = result(exam, idx, year, division, points.intValue(), subjects);
+        return Optional.of(new NectaResult(exam, idx, year, r.firstName(), r.middleName(), r.surname(), r.sex(),
+                COLLEGES[Math.floorMod(idx.hashCode(), COLLEGES.length)], division, (int) Math.round(points.doubleValue()), subjects, null, points));
     }
 
     private static final String[] FEMALE = {"Neema", "Asha", "Rehema", "Zawadi", "Halima", "Grace", "Mwanaidi", "Upendo", "Faraja", "Salma"};

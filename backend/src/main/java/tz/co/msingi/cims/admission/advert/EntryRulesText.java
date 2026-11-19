@@ -67,6 +67,20 @@ public final class EntryRulesText {
                 case PRIOR_AWARD -> main.add(sw
                         ? "mwenye " + (c.family() == null ? "NTA au NVA" : c.family()) + " ngazi ya " + roman(c.minLevel()) + " au zaidi"
                         : "holder of " + (c.family() == null ? "an NTA or NVA award" : c.family()) + " Level " + roman(c.minLevel()) + " or above");
+                case TEACHER_AWARD -> {
+                    List<String> exams = c.subjects() == null || c.subjects().isEmpty() ? tz.co.msingi.cims.admission.eligibility.EligibilityEngine.TEACHER_EXAMS
+                            : c.subjects().stream().map(x -> x.trim().toUpperCase(java.util.Locale.ROOT)).toList();
+                    String min = c.minGrade() == null || c.minGrade().isBlank() || c.minGrade().equalsIgnoreCase("PASS") ? null : c.minGrade().trim().toLowerCase(java.util.Locale.ROOT);
+                    java.util.Map<String, String> sw2 = java.util.Map.of("GATCE", "cheti cha ualimu Daraja IIIA", "GATSCEE", "cheti cha ualimu Daraja A (kozi maalum)",
+                            "DSEE", "stashahada ya ualimu wa sekondari", "DTE", "stashahada ya ualimu");
+                    java.util.Map<String, String> en = java.util.Map.of("GATCE", "a Grade IIIA teacher certificate", "GATSCEE", "a Grade A teacher certificate (special course)",
+                            "DSEE", "a Diploma in Secondary Education", "DTE", "a Diploma in Teacher Education");
+                    String what = exams.containsAll(tz.co.msingi.cims.admission.eligibility.EligibilityEngine.TEACHER_EXAMS)
+                            ? (sw ? "cheti au stashahada ya ualimu ya NECTA" : "a NECTA teacher certificate or diploma")
+                            : String.join(sw ? " au " : " or ", exams.stream().map(e -> (sw ? sw2 : en).getOrDefault(e, e)).toList());
+                    main.add(sw ? "mwenye " + what + (min == null ? "" : " (" + min + " au zaidi)")
+                            : "holder of " + what + (min == null ? "" : " (" + min + " or better)"));
+                }
             }
         }
         String s = String.join(sw ? ", na " : ", and ", main);

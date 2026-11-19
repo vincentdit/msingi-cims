@@ -27,10 +27,18 @@ public class EligibilityEngine {
             "A", 7, "B", 6, "C", 5, "D", 4, "E", 3, "S", 2, "F", 1);
 
     /** A verified qualification as seen by the engine. */
-    public record Qualification(String type, Integer awardLevel, boolean verified, List<Subject> subjects) {
+    public record Qualification(String type, Integer awardLevel, boolean verified, List<Subject> subjects, String division) {
+        public Qualification(String type, Integer awardLevel, boolean verified, List<Subject> subjects) {
+            this(type, awardLevel, verified, subjects, null);
+        }
+
         public record Subject(String code, String name, String grade) {
         }
     }
+
+    /** The teacher qualifications NECTA examines (b120), and the order of their divisions: higher is better. */
+    public static final List<String> TEACHER_EXAMS = List.of("GATCE", "GATSCEE", "DSEE", "DTE");
+    private static final Map<String, Integer> TEACHER_DIVISION = Map.of("DISTINCTION", 3, "CREDIT", 2, "PASS", 1);
 
     /**
      * Eligibility for a programme: the applicant's entry level first (as in NOAS, only the level their highest
@@ -88,6 +96,18 @@ public class EligibilityEngine {
                 yield new EligibilityResult.ConditionResult(
                         "At least " + count + " ACSEE principal pass(es)",
                         principal >= count, acsee.isEmpty() ? "No verified ACSEE results" : principal + " principal pass(es)");
+            }
+            case TEACHER_AWARD -> {
+                List<String> exams = c.subjects() == null || c.subjects().isEmpty() ? TEACHER_EXAMS
+                        : c.subjects().stream().map(x -> x.trim().toUpperCase(Locale.ROOT)).toList();
+                String min = c.minGrade() == null || c.minGrade().isBlank() ? "PASS" : c.minGrade().trim().toUpperCase(Locale.ROOT);
+                int need = TEACHER_DIVISION.getOrDefault(min, 1);
+                List<Qualification> held = quals.stream().filter(q -> exams.contains(q.type())).toList();
+                int best = held.stream().mapToInt(q -> teacherRank(q.division())).max().orElse(0);
+                yield new EligibilityResult.ConditionResult(
+                        teacherNames(exams) + (need > 1 ? " with " + cap(min) + " or better" : ""),
+                        best >= need, held.isEmpty() ? "No verified " + teacherNames(exams)
+                                : held.stream().map(q -> q.type() + " " + (q.division() == null ? "" : q.division())).collect(java.util.stream.Collectors.joining(", ")).trim());
             }
             case PRIOR_AWARD -> {
                 String family = c.family() == null ? "NTA" : c.family().toUpperCase(Locale.ROOT);
@@ -157,6 +177,28 @@ public class EligibilityEngine {
             }
         });
         return new Grades(best, codes);
+    }
+
+    /**
+     * Distinction 3, Credit 2, Pass 1; a fail 0. A division NECTA words otherwise counts as a pass, and so does none: a certificate the
+     * Admissions Office accepted by hand has no division.
+     */
+    static int teacherRank(String division) {
+        if (division == null || division.isBlank()) return 1;
+        String d = division.trim().toUpperCase(Locale.ROOT);
+        if (d.startsWith("F") || d.equals("0") || d.equals("ABS") || d.startsWith("ABSENT") || d.startsWith("WITHHELD")) return 0;
+        return TEACHER_DIVISION.getOrDefault(d, 1);
+    }
+
+    static String teacherNames(List<String> exams) {
+        Map<String, String> names = Map.of("GATCE", "Grade IIIA (GATCE)", "GATSCEE", "Grade A special course (GATSCEE)",
+                "DSEE", "Diploma in Secondary Education (DSEE)", "DTE", "Diploma in Teacher Education (DTE)");
+        if (exams.containsAll(TEACHER_EXAMS)) return "A NECTA teacher certificate or diploma";
+        return String.join(" or ", exams.stream().map(e -> names.getOrDefault(e, e)).toList());
+    }
+
+    private static String cap(String s) {
+        return s.isEmpty() ? s : s.charAt(0) + s.substring(1).toLowerCase(Locale.ROOT);
     }
 
     private static String normalise(String s) {

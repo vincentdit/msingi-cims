@@ -66,4 +66,43 @@ class EntryLevelTest {
         assertThat(r.summary()).startsWith("Not at your entry level");
         assertThat(engine.evaluate("NTA", 4, EntryRules.openEntry("Open"), List.of(q("CSEE", null, true))).eligible()).isTrue();
     }
+
+    static EligibilityEngine.Qualification teacher(String exam, String division, boolean verified) {
+        return new EligibilityEngine.Qualification(exam, null, verified, List.of(), division);
+    }
+
+    static EntryRules teacherRule(String min, String... exams) {
+        return new EntryRules("Grade IIIA", List.of(new EntryRules.Pathway("Teachers",
+                List.of(new EntryRules.Condition(EntryRules.ConditionType.TEACHER_AWARD, null, min, List.of(exams), null, null)))));
+    }
+
+    /** b120: a Grade IIIA certificate counts as NTA 4, a teacher diploma as NTA 6, at entry; a failed one counts for nothing. */
+    @Test
+    void teacherQualificationsFromNectaStandForNtaAwards() {
+        EntryLevel grade3a = EntryLevel.of(List.of(q("CSEE", null, true), teacher("GATCE", "Credit", true)));
+        assertThat(grade3a.rule()).isEqualTo(EntryLevel.Rule.NTA_NEXT_LEVEL);
+        assertThat(grade3a.ntaLevel()).isEqualTo(5);
+        assertThat(grade3a.allows("NTA", 5, CSEE_ONLY)).isTrue();
+        assertThat(grade3a.reason()).contains("Grade IIIA (GATCE)");
+        assertThat(EntryLevel.of(List.of(teacher("DTE", "Pass", true))).ntaLevel()).isEqualTo(7);
+        // a higher NTA award leads
+        assertThat(EntryLevel.of(List.of(teacher("GATCE", "Pass", true), q("NTA", 6, true))).ntaLevel()).isEqualTo(7);
+        // failed, or not verified: Form Four decides
+        assertThat(EntryLevel.of(List.of(q("CSEE", null, true), teacher("GATCE", "Fail", true))).rule()).isEqualTo(EntryLevel.Rule.CSEE);
+        assertThat(EntryLevel.of(List.of(q("CSEE", null, true), teacher("GATCE", "Credit", false))).rule()).isEqualTo(EntryLevel.Rule.CSEE);
+    }
+
+    @Test
+    void theTeacherConditionChecksTheExaminationAndTheDivision() {
+        EligibilityEngine engine = new EligibilityEngine();
+        List<EligibilityEngine.Qualification> credit = List.of(q("CSEE", null, true), teacher("GATCE", "Credit", true));
+        assertThat(engine.evaluate("NTA", 5, teacherRule("PASS", "GATCE"), credit).eligible()).isTrue();
+        assertThat(engine.evaluate("NTA", 5, teacherRule("CREDIT"), credit).eligible()).isTrue();          // any teacher exam
+        EligibilityResult r = engine.evaluate("NTA", 5, teacherRule("DISTINCTION", "GATCE"), credit);
+        assertThat(r.eligible()).isFalse();
+        assertThat(r.pathways().get(0).conditions().get(0).requirement()).contains("Grade IIIA").contains("Distinction");
+        assertThat(engine.evaluate("NTA", 5, teacherRule("PASS", "DSEE", "DTE"), credit).eligible()).isFalse();   // a diploma wanted
+        // accepted by hand against the certificate: no division, counted as a pass
+        assertThat(engine.evaluate(teacherRule("PASS", "GATCE"), List.of(teacher("GATCE", null, true))).eligible()).isTrue();
+    }
 }

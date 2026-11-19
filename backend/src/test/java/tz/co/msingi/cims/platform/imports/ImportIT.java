@@ -269,6 +269,48 @@ class ImportIT {
                 .andExpect(jsonPath("$.code").value("PROGRAMME_NOT_IN_WINDOW"));
     }
 
+    /** b120: teacher certificates and diplomas are read from NECTA; a teachers' college number in the NTA columns is one. */
+    @Test
+    void teacherQualificationsAreReadFromNecta() throws Exception {
+        String file = """
+                index_number,exam_year,first_name,surname,sex,date_of_birth,phone,programme,nta_award_level,nta_registration_no,teacher_exam,teacher_index_number,teacher_exam_year
+                S0101/0031,2010,Kulwa,Charles,F,35105,0713111031,BTCIT,4,E0554-0027-2016,,,
+                S0101/0032,2009,Peter,Julius,M,1995-03-14,0713111032,BTCIT,,,DSEE,E0545/0001,2018
+                S0101/0033,2009,Rehema,Ali,F,1995-03-14,0713111033,BTCIT,,,Grade IIIA,E0545/0000,2015
+                S0101/0034,2009,Juma,Ali,M,1995-03-14,0713111034,BTCIT,,,Certificate of Nursing,E0545/0002,2015
+                """;
+        JsonNode b = s.body(upload(officer, "SELECTIONS", "teachers.csv", file.getBytes(StandardCharsets.UTF_8),
+                "windowId=" + inst.windowId() + "&externalBody=MINISTRY_OF_HEALTH").andExpect(status().isCreated()));
+        assertThat(b.get("errorRows").asInt()).as(b.get("errors").toString()).isEqualTo(1);
+        assertThat(b.get("errors").toString()).contains("teacher_exam").contains("Certificate of Nursing");
+        assertThat(b.get("notes").toString()).contains("Grade IIIA (GATCE)");
+        s.call(post("/api/imports/batches/" + b.get("id").asLong() + "/discard"), officer, null);
+
+        String good = file.lines().filter(l -> !l.contains("Nursing")).collect(java.util.stream.Collectors.joining("\n"));
+        b = s.body(upload(officer, "SELECTIONS", "teachers.csv", good.getBytes(StandardCharsets.UTF_8),
+                "windowId=" + inst.windowId() + "&externalBody=MINISTRY_OF_HEALTH").andExpect(status().isCreated()));
+        assertThat(b.get("errorRows").asInt()).as(b.get("errors").toString()).isZero();
+        JsonNode applied = s.body(s.call(post("/api/imports/batches/" + b.get("id").asLong() + "/apply"), admin, null).andExpect(status().isOk()));
+        assertThat(applied.at("/summary/teacherQualifications").asInt()).isEqualTo(3);
+        assertThat(applied.at("/summary/notFoundAtNecta").toString()).contains("E0545/0000/2015 (GATCE)");
+
+        java.util.List<java.util.Map<String, Object>> quals = db(() -> jdbc.queryForList("""
+                select q.type, q.index_number, q.exam_year, q.division, q.gpa, q.verified, q.source from applicant_qualifications q
+                join applicants a on a.id = q.applicant_id where a.necta_index_number in ('S0101/0031', 'S0101/0032', 'S0101/0033') and q.type <> 'CSEE'
+                order by a.necta_index_number"""));
+        assertThat(quals).hasSize(3);
+        // moved from the NTA columns: Grade IIIA E0554/0027 of 2016, from NECTA
+        assertThat(quals.get(0)).containsEntry("type", "GATCE").containsEntry("index_number", "E0554/0027").containsEntry("verified", true);
+        assertThat(((Number) quals.get(0).get("exam_year")).intValue()).isEqualTo(2016);
+        assertThat(quals.get(1)).containsEntry("type", "DSEE").containsEntry("division", "Distinction").containsEntry("verified", true);
+        assertThat(quals.get(1).get("gpa").toString()).isEqualTo("4.60");
+        // NECTA did not have it: kept to be looked up again, not an NTA award
+        assertThat(quals.get(2)).containsEntry("type", "GATCE").containsEntry("verified", false).containsEntry("source", "MANUAL");
+        assertThat(db(() -> jdbc.queryForObject("""
+                select count(*) from applicant_qualifications q join applicants a on a.id = q.applicant_id
+                where a.necta_index_number = 'S0101/0031' and q.type = 'NTA'""", Integer.class))).isZero();
+    }
+
     /** b118: the same NTA award on two rows is the same applicant twice, even under another Form Four index or year. */
     @Test
     void theSameNtaAwardTwiceIsFlagged() throws Exception {

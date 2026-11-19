@@ -36,6 +36,7 @@ public record EntryRules(String summary, List<Pathway> pathways) {
      * @param subjects subject names or NECTA codes, any of which may satisfy the condition
      * @param family   NTA or NVA (PRIOR_AWARD)
      * @param minLevel minimum award level (PRIOR_AWARD)
+     * Teacher qualifications (TEACHER_AWARD): {@code subjects} lists the examinations, {@code minGrade} the division.
      */
     public record Condition(ConditionType type, Integer count, String minGrade, List<String> subjects,
                             String family, Integer minLevel) {
@@ -51,7 +52,12 @@ public record EntryRules(String summary, List<Pathway> pathways) {
         /** At least {count} of the listed ACSEE subjects at {minGrade} or better. */
         ACSEE_SUBJECT,
         /** Holder of an NTA/NVA award at {minLevel} or above. */
-        PRIOR_AWARD
+        PRIOR_AWARD,
+        /**
+         * Holder of a teacher qualification from NECTA (b120): any of {subjects} (GATCE, GATSCEE, DSEE, DTE; all when empty), with
+         * {minGrade} (PASS, CREDIT, DISTINCTION; PASS when empty) or better.
+         */
+        TEACHER_AWARD
     }
 
     public static EntryRules openEntry(String summary) {

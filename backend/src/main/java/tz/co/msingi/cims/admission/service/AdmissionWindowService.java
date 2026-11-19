@@ -373,6 +373,16 @@ public class AdmissionWindowService {
                 if (c.type() == EntryRules.ConditionType.PRIOR_AWARD && (c.family() == null || c.minLevel() == null)) {
                     throw new BusinessRuleException("INVALID_RULE", "PRIOR_AWARD needs family (NTA/NVA) and minLevel");
                 }
+                if (c.type() == EntryRules.ConditionType.TEACHER_AWARD) {
+                    for (String e : c.subjects() == null ? List.<String>of() : c.subjects()) {
+                        if (!tz.co.msingi.cims.admission.eligibility.EligibilityEngine.TEACHER_EXAMS.contains(e.trim().toUpperCase(java.util.Locale.ROOT))) {
+                            throw new BusinessRuleException("INVALID_RULE", "A teacher qualification is GATCE, GATSCEE, DSEE or DTE, not " + e);
+                        }
+                    }
+                    if (c.minGrade() != null && !c.minGrade().isBlank() && !List.of("PASS", "CREDIT", "DISTINCTION").contains(c.minGrade().trim().toUpperCase(java.util.Locale.ROOT))) {
+                        throw new BusinessRuleException("INVALID_RULE", "A teacher qualification's division is Pass, Credit or Distinction");
+                    }
+                }
             }
         }
     }

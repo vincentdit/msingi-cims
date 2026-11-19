@@ -230,8 +230,20 @@ class ImportApplier {
         String yearPart = ((String) w.get("year")).substring(0, 4);
         String prefix = TenantContext.require().code() + "/APP/" + yearPart + "/";
         String institution = jdbc.queryForObject("select name from tenants where id = cims_current_tenant()", String.class);
-        int newAccounts = 0, ntaAwards = 0;
+        int newAccounts = 0, ntaAwards = 0, teacherAwards = 0;
         List<String> notAtNecta = new ArrayList<>();
+        // NECTA asked for everyone first, several at a time (b120): the rows below then find the answers ready
+        List<tz.co.msingi.cims.integration.necta.NectaClient.Ask> asks = new ArrayList<>();
+        for (Map<String, String> r : rows) {
+            asks.add(new tz.co.msingi.cims.integration.necta.NectaClient.Ask(tz.co.msingi.cims.integration.necta.NectaClient.ExamType.CSEE,
+                    r.get("indexNumber"), Integer.parseInt(r.get("examYear"))));
+            if (r.get("acseeIndexNumber") != null) asks.add(new tz.co.msingi.cims.integration.necta.NectaClient.Ask(
+                    tz.co.msingi.cims.integration.necta.NectaClient.ExamType.ACSEE, r.get("acseeIndexNumber"), Integer.parseInt(r.get("acseeExamYear"))));
+            if (r.get("teacherIndexNumber") != null) asks.add(new tz.co.msingi.cims.integration.necta.NectaClient.Ask(
+                    tz.co.msingi.cims.integration.necta.NectaClient.ExamType.valueOf(r.get("teacherExam")), r.get("teacherIndexNumber"),
+                    Integer.parseInt(r.get("teacherExamYear"))));
+        }
+        necta.prefetch(asks);
         for (Map<String, String> r : rows) {
             short examYear = Short.parseShort(r.get("examYear"));
             List<Long> existing = jdbc.queryForList("select id from applicants where necta_index_number = ? and necta_exam_year = ?", Long.class,
@@ -287,6 +299,30 @@ class ImportApplier {
                     notAtNecta.add(r.get("acseeIndexNumber") + "/" + r.get("acseeExamYear") + " (Form Six)");
                 }
             }
+            // a teacher certificate or diploma (b120): from NECTA when NECTA has it, otherwise kept to be looked up again by the check
+            if (r.get("teacherIndexNumber") != null) {
+                var type = tz.co.msingi.cims.admission.domain.ApplicantQualification.Type.valueOf(r.get("teacherExam"));
+                var exam = tz.co.msingi.cims.integration.necta.NectaClient.ExamType.valueOf(r.get("teacherExam"));
+                short ty = Short.parseShort(r.get("teacherExamYear"));
+                if (!qualifications.existsByApplicantIdAndTypeAndIndexNumber(applicant, type, r.get("teacherIndexNumber"))) {
+                    java.util.Optional<tz.co.msingi.cims.integration.necta.NectaClient.NectaResult> t;
+                    try {
+                        t = necta.fetchResults(exam, r.get("teacherIndexNumber"), ty);
+                    } catch (RuntimeException e) {
+                        t = java.util.Optional.empty();
+                    }
+                    if (t.isPresent()) {
+                        qualifications.save(tz.co.msingi.cims.admission.service.ApplicantProfileService.fromNecta(applicants.findById(applicant).orElseThrow(), type, t.get()));
+                    } else {
+                        jdbc.update("""
+                                insert into applicant_qualifications (tenant_id, applicant_id, type, index_number, exam_year, award_name, source, verified, check_status)
+                                values (cims_current_tenant(), ?, ?, ?, ?, ?, 'MANUAL', false, 'PENDING')""",
+                                applicant, type.name(), r.get("teacherIndexNumber"), ty, exam.label());
+                        notAtNecta.add(r.get("teacherIndexNumber") + "/" + ty + " (" + type.name() + ")");
+                    }
+                    teacherAwards++;
+                }
+            }
             // an earlier NACTVET award, declared: checked by the admissions office like one declared online
             if (r.get("ntaAwardLevel") != null && count("select count(*) from applicant_qualifications where applicant_id = ? and type = 'NTA' and upper(index_number) = upper(?)",
                     applicant, r.get("ntaRegistrationNo")) == 0) {
@@ -316,7 +352,7 @@ class ImportApplier {
                     "programme", (String) wp.get("name"), "referenceNo", ref));
         }
         return Map.of("applications", rows.size(), "newApplicants", newAccounts, "window", w.get("name"), "selectedBy", body,
-                "notFoundAtNecta", notAtNecta, "earlierAwardsToCheck", ntaAwards);
+                "notFoundAtNecta", notAtNecta, "earlierAwardsToCheck", ntaAwards, "teacherQualifications", teacherAwards);
     }
 
     /**

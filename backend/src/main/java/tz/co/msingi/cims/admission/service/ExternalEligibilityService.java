@@ -225,7 +225,7 @@ public class ExternalEligibilityService implements JobHandler {
     /** Results from NECTA under the index number and year the office gives (Form Four replaces the one CIMS had). */
     public Detail fetchNecta(Long applicationId, NectaRequest req) {
         if (req == null || req.type() == null || req.indexNumber() == null || req.indexNumber().isBlank() || req.year() == null) {
-            throw new BusinessRuleException("NECTA_DETAILS_REQUIRED", "Give the examination (CSEE or ACSEE), the index number and the year");
+            throw new BusinessRuleException("NECTA_DETAILS_REQUIRED", "Give the examination (CSEE, ACSEE or a teacher qualification), the index number and the year");
         }
         ApplicantQualification.Type type;
         try {
@@ -233,19 +233,20 @@ public class ExternalEligibilityService implements JobHandler {
         } catch (IllegalArgumentException e) {
             type = null;
         }
-        if (type != ApplicantQualification.Type.CSEE && type != ApplicantQualification.Type.ACSEE) {
-            throw new BusinessRuleException("INVALID_TYPE", "NECTA results are CSEE (Form Four) or ACSEE (Form Six)");
+        if (type == null || !type.fromNecta()) {
+            throw new BusinessRuleException("INVALID_TYPE", "NECTA results are CSEE (Form Four), ACSEE (Form Six), or a teacher certificate or diploma (GATCE, GATSCEE, DSEE, DTE)");
         }
         ApplicantQualification.Type t = type;
         NectaIndex idx;
         try {
-            idx = NectaIndex.parse(req.indexNumber(), req.year());
+            idx = t.nectaTeacher() ? NectaIndex.parseTeacher(req.indexNumber(), req.year()) : NectaIndex.parse(req.indexNumber(), req.year());
         } catch (RuntimeException e) {
             throw new BusinessRuleException("INVALID_INDEX_NUMBER", e.getMessage());
         }
-        NectaClient.NectaResult r = necta.fetchResults(NectaClient.ExamType.valueOf(t.name()), idx.indexNumber(), idx.year())
-                .orElseThrow(() -> new BusinessRuleException("NECTA_NOT_FOUND", "NECTA has no " + (t == ApplicantQualification.Type.CSEE ? "Form Four" : "Form Six")
-                        + " results for " + idx.indexNumber() + " (" + idx.year() + "). Check the index number and year."));
+        NectaClient.ExamType exam = NectaClient.ExamType.valueOf(t.name());
+        NectaClient.NectaResult r = necta.fetchResults(exam, idx.indexNumber(), idx.year())
+                .orElseThrow(() -> new BusinessRuleException("NECTA_NOT_FOUND", "NECTA has no " + exam.label()
+                        + " results for " + idx.indexNumber() + " (" + idx.year() + "). Check the index number, the year and the examination."));
         write.execute(x -> {
             Application app = external(applicationId);
             requireSelected(app);
@@ -322,21 +323,39 @@ public class ExternalEligibilityService implements JobHandler {
         return KIND;
     }
 
-    /** Works through the college's applicants waiting for the check, one at a time; one worker per college across instances. */
+    /** Applicants checked at the same time (b120): their look-ups at NECTA and NACTVET go together, so 354 take minutes, not an hour. */
+    static final int AT_ONCE = 6;
+
+    /** Works through the college's applicants waiting for the check, several at a time; one worker per college across instances. */
     @Override
     public void handle(String payload) {
         TenantContext.TenantInfo tenant = TenantContext.require();
         String lock = KIND + ":" + tenant.id();
         Optional<String> token = cache.lock(lock, Duration.ofHours(2));
         if (token.isEmpty()) return;
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(AT_ONCE);
         try {
             for (int guard = 0; guard < 20_000; guard++) {
-                Long next = read.execute(x -> jdbc.queryForList("select id from applications where eligibility_check = 'PENDING' order by id limit 1", Long.class)
-                        .stream().findFirst().orElse(null));
-                if (next == null) return;
-                check(next, "CIMS");
+                List<Long> next = read.execute(x -> jdbc.queryForList("select id from applications where eligibility_check = 'PENDING' order by id limit ?",
+                        Long.class, AT_ONCE));
+                if (next.isEmpty()) return;
+                List<java.util.concurrent.Callable<Void>> work = next.stream().<java.util.concurrent.Callable<Void>>map(id -> () -> {
+                    TenantContext.runAs(tenant, () -> check(id, "CIMS"));
+                    return null;
+                }).toList();
+                try {
+                    pool.invokeAll(work);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                // check() never leaves an applicant PENDING; should one stay so, stop rather than ask again and again
+                Integer still = read.execute(x -> jdbc.queryForObject("select count(*) from applications where eligibility_check = 'PENDING' and id = any(?)",
+                        Integer.class, (Object) next.toArray(Long[]::new)));
+                if (still != null && still == next.size()) return;
             }
         } finally {
+            pool.shutdownNow();
             cache.unlock(lock, token.get());
         }
     }
@@ -397,6 +416,36 @@ public class ExternalEligibilityService implements JobHandler {
                     } catch (RuntimeException e) {
                         notes.add("NECTA could not be reached for the Form Four results: check again later");
                     }
+                }
+            }
+            // 1b. teacher certificates and diplomas typed in (b120): looked up at NECTA; kept when they carry the applicant's names
+            for (ApplicantQualification q : have) {
+                if (!q.getType().nectaTeacher() || q.isVerified() || q.getCheckStatus() == ApplicantQualification.CheckStatus.REJECTED) continue;
+                NectaClient.ExamType exam = NectaClient.ExamType.valueOf(q.getType().name());
+                if (q.getExamYear() == null) {
+                    notes.add(exam.label() + " " + q.getIndexNumber() + " has no year: give it with Results from NECTA");
+                    continue;
+                }
+                try {
+                    Optional<NectaClient.NectaResult> r = necta.fetchResults(exam, q.getIndexNumber(), q.getExamYear());
+                    if (r.isEmpty()) {
+                        notes.add("NECTA has no " + exam.label() + " results for " + q.getIndexNumber() + " (" + q.getExamYear()
+                                + "): correct the index number, year or examination with Results from NECTA");
+                        continue;
+                    }
+                    write.execute(x -> {
+                        Applicant a = applicants.findById(applicantId).orElseThrow();
+                        if (!sameNames(a, r.get())) {
+                            notes.add(exam.label() + " " + q.getIndexNumber() + " at NECTA is " + r.get().candidateName() + ", not the applicant");
+                            return null;
+                        }
+                        qualifications.deleteById(q.getId());
+                        qualifications.flush();
+                        qualifications.save(ApplicantProfileService.fromNecta(a, q.getType(), r.get()));
+                        return null;
+                    });
+                } catch (RuntimeException e) {
+                    notes.add("NECTA could not be reached for " + exam.label() + " " + q.getIndexNumber() + ": check again later");
                 }
             }
             // 2. earlier NTA awards typed in: looked up at NACTVET
@@ -476,6 +525,23 @@ public class ExternalEligibilityService implements JobHandler {
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /**
+     * NECTA's candidate can be the applicant (b120): NECTA's first name or surname is among the applicant's names. One is enough, as
+     * names are often spelt differently between a certificate and a selection list (Mzimbili, Mzimbiri).
+     */
+    static boolean sameNames(Applicant a, NectaClient.NectaResult r) {
+        java.util.Set<String> mine = new java.util.HashSet<>();
+        for (String n : new String[]{a.getFirstName(), a.getMiddleName(), a.getSurname()}) {
+            if (n != null) for (String w : n.trim().toUpperCase(Locale.ROOT).split("\\s+")) if (!w.isEmpty()) mine.add(w);
+        }
+        int hits = 0;
+        for (String n : new String[]{r.firstName(), r.surname()}) {
+            if (n == null || n.isBlank()) continue;
+            if (mine.contains(n.trim().toUpperCase(Locale.ROOT).split("\\s+")[0])) hits++;
+        }
+        return hits >= 1;
+    }
 
     private static ApplicantQualification fromNactvet(Applicant a, String reg, Integer year, NactvetAwardClient.NtaAward award) {
         ApplicantQualification q = new ApplicantQualification();

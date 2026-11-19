@@ -9,6 +9,7 @@ import { api } from '../../api/client';
 import type { Application, Qualification } from '../../api/types';
 import { ErrorAlert, Loading } from '../../components/common';
 import { Busy, Waiting } from '../../components/Progress';
+import { TEACHER_EXAMS, isTeacher, teacherDetails, teacherLabel } from '../../components/teacherQualifications';
 
 type Path = 'necta' | 'nta' | 'nva' | 'other' | 'none';
 const OTHER_LEVELS = ['CERTIFICATE', 'DIPLOMA', 'ADVANCED_DIPLOMA', 'DEGREE', 'MASTERS', 'OTHER'] as const;
@@ -57,10 +58,10 @@ export function OtherQualificationsStep({ app, onNext }: { app: Application; onN
                 <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
                   <Box>
                     <Typography sx={{ fontWeight: 700 }}>
-                      {q.type === 'OTHER' ? q.awardName : q.type === 'NTA' ? `NTA Level ${q.awardLevel} · ${q.awardName ?? ''}` : q.type === 'NVA' ? `NVA Level ${q.awardLevel}` : `${q.type} · ${q.indexNumber}`}
+                      {q.type === 'OTHER' ? q.awardName : q.type === 'NTA' ? `NTA Level ${q.awardLevel} · ${q.awardName ?? ''}` : q.type === 'NVA' ? `NVA Level ${q.awardLevel}` : isTeacher(q.type) ? teacherLabel(q.type) : `${q.type} · ${q.indexNumber}`}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
-                      {[q.type === 'CSEE' || q.type === 'ACSEE' || q.indexNumber.startsWith('OTH-') ? null : q.indexNumber, q.institution ?? q.centreName, q.examYear,
+                      {isTeacher(q.type) ? teacherDetails(q) : [q.type === 'CSEE' || q.type === 'ACSEE' || q.indexNumber.startsWith('OTH-') ? null : q.indexNumber, q.institution ?? q.centreName, q.examYear,
                         q.division ? `Division ${q.division}` : null, q.gpa != null ? `GPA ${q.gpa}` : null, q.classAward,
                         q.otherLevel ? t(`other.level_${q.otherLevel}`) : null].filter(Boolean).join(' · ')}
                     </Typography>
@@ -115,8 +116,9 @@ function NectaSitting({ onAdded }: { onAdded: () => void }) {
           <TextField fullWidth={false} select size="small" label={t('app.examType')} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} sx={{ minWidth: 170 }}>
             <MenuItem value="CSEE">CSEE (Form Four)</MenuItem>
             <MenuItem value="ACSEE">ACSEE (Form Six)</MenuItem>
+            {TEACHER_EXAMS.map((e) => <MenuItem key={e.value} value={e.value}>{e.label}</MenuItem>)}
           </TextField>
-          <TextField size="small" label={t('app.indexNumber')} placeholder="S0101/0001" value={f.index} onChange={(e) => setF({ ...f, index: e.target.value })} required />
+          <TextField size="small" label={t('app.indexNumber')} placeholder={isTeacher(f.type) ? 'E0545/0045' : 'S0101/0001'} value={f.index} onChange={(e) => setF({ ...f, index: e.target.value })} required />
           <TextField size="small" label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: e.target.value.replace(/\D/g, '') })} required sx={{ maxWidth: { sm: 110 } }} />
           <Button type="submit" variant="contained" disabled={m.isPending || !f.index.trim()}>{m.isPending ? <Busy label={t('common.fetching')} /> : t('other.fetchNecta')}</Button>
         </Stack>

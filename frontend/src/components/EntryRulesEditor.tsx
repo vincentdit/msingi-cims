@@ -2,6 +2,7 @@ import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import { Autocomplete, Box, Button, Chip, IconButton, MenuItem, Paper, Stack, TextField, Tooltip, Typography } from '@mui/material';
 import type { Condition, ConditionType, EntryRules } from '../api/types';
+import { TEACHER_EXAMS } from './teacherQualifications';
 
 /** NECTA subject names as they appear in results and in entry requirements. */
 export const CSEE_SUBJECTS = ['BASIC MATHEMATICS', 'ENGLISH LANGUAGE', 'KISWAHILI', 'BIOLOGY', 'CHEMISTRY', 'PHYSICS', 'CIVICS', 'HISTORY', 'GEOGRAPHY',
@@ -15,7 +16,9 @@ const TYPES: { value: ConditionType; label: string }[] = [
   { value: 'ACSEE_MIN_PRINCIPAL_PASSES', label: 'ACSEE principal passes' },
   { value: 'ACSEE_SUBJECT', label: 'ACSEE subjects' },
   { value: 'PRIOR_AWARD', label: 'NTA / NVA award held' },
+  { value: 'TEACHER_AWARD', label: 'Teacher certificate or diploma (NECTA)' },
 ];
+const DIVISIONS = ['PASS', 'CREDIT', 'DISTINCTION'];
 const GRADES: Record<string, string[]> = { CSEE: ['A', 'B', 'C', 'D'], ACSEE: ['A', 'B', 'C', 'D', 'E', 'S'] };
 const exam = (t: ConditionType) => (t.startsWith('ACSEE') ? 'ACSEE' : 'CSEE');
 
@@ -26,6 +29,7 @@ export function blankCondition(type: ConditionType): Condition {
     case 'ACSEE_MIN_PRINCIPAL_PASSES': return { type, count: 1, minGrade: 'E' };
     case 'ACSEE_SUBJECT': return { type, count: 1, minGrade: 'E', subjects: [] };
     case 'PRIOR_AWARD': return { type, family: 'NVA', minLevel: 3 };
+    case 'TEACHER_AWARD': return { type, subjects: ['GATCE'], minGrade: 'PASS' };
   }
 }
 
@@ -41,6 +45,13 @@ export function describeCondition(c: Condition): string {
     case 'ACSEE_MIN_PRINCIPAL_PASSES': return `${n === 1 ? 'one principal pass' : `${n} principal passes`} in ACSEE`;
     case 'ACSEE_SUBJECT': return `${n > 1 ? `${n} principal passes from ` : 'a principal pass in '}${list} (ACSEE)`;
     case 'PRIOR_AWARD': return `${c.family} Level ${c.minLevel} or above`;
+    case 'TEACHER_AWARD': {
+      const exams = (c.subjects ?? []).length ? (c.subjects ?? []) : TEACHER_EXAMS.map((e) => e.value);
+      const what = exams.length === TEACHER_EXAMS.length ? 'a NECTA teacher certificate or diploma'
+        : exams.map((e) => TEACHER_EXAMS.find((x) => x.value === e)?.short ?? e).join(' or ');
+      const min = c.minGrade && c.minGrade !== 'PASS' ? ` (${c.minGrade.charAt(0)}${c.minGrade.slice(1).toLowerCase()} or better)` : '';
+      return `${what}${min}`;
+    }
   }
 }
 
@@ -63,7 +74,7 @@ export function rulesProblems(rules: EntryRules): string[] {
     if (!p.conditions.length) out.push(`Route ${i + 1} has no conditions: add one or remove the route.`);
     p.conditions.forEach((c) => {
       if ((c.type === 'CSEE_SUBJECT' || c.type === 'ACSEE_SUBJECT') && !(c.subjects ?? []).length) out.push(`Route ${i + 1}: choose at least one subject.`);
-      if (c.type !== 'PRIOR_AWARD' && !(Number(c.count) >= 1)) out.push(`Route ${i + 1}: the number must be 1 or more.`);
+      if (c.type !== 'PRIOR_AWARD' && c.type !== 'TEACHER_AWARD' && !(Number(c.count) >= 1)) out.push(`Route ${i + 1}: the number must be 1 or more.`);
       if (c.type === 'PRIOR_AWARD' && !(Number(c.minLevel) >= 1)) out.push(`Route ${i + 1}: give the award level.`);
     });
   });
@@ -133,7 +144,17 @@ function ConditionRow({ condition: c, first, onChange, onRemove }: { condition: 
       <TextField fullWidth={false} select size="small" label="Condition" value={c.type} onChange={(e) => onChange(blankCondition(e.target.value as ConditionType))} sx={{ width: { md: 250 }, flexShrink: 0 }}>
         {TYPES.map((t) => <MenuItem key={t.value} value={t.value}>{t.label}</MenuItem>)}
       </TextField>
-      {c.type === 'PRIOR_AWARD' ? (
+      {c.type === 'TEACHER_AWARD' ? (
+        <>
+          <Autocomplete multiple size="small" options={TEACHER_EXAMS.map((e) => e.value)} value={c.subjects ?? []}
+            getOptionLabel={(v) => TEACHER_EXAMS.find((e) => e.value === v)?.label ?? v}
+            onChange={(_, v) => set({ subjects: v })} sx={{ flexGrow: 1, minWidth: 260 }}
+            renderInput={(params) => <TextField {...params} label="Any of these" placeholder={(c.subjects ?? []).length ? '' : 'Any teacher qualification'} />} />
+          <TextField fullWidth={false} select size="small" label="Min. division" value={c.minGrade ?? 'PASS'} onChange={(e) => set({ minGrade: e.target.value })} sx={{ width: { md: 140 }, flexShrink: 0 }}>
+            {DIVISIONS.map((d) => <MenuItem key={d} value={d}>{d.charAt(0) + d.slice(1).toLowerCase()}</MenuItem>)}
+          </TextField>
+        </>
+      ) : c.type === 'PRIOR_AWARD' ? (
         <>
           <TextField fullWidth={false} select size="small" label="Award" value={c.family ?? 'NVA'} onChange={(e) => set({ family: e.target.value })} sx={{ width: { md: 110 }, flexShrink: 0 }}>
             <MenuItem value="NVA">NVA</MenuItem><MenuItem value="NTA">NTA</MenuItem>

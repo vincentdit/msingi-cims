@@ -137,4 +137,23 @@ class ApplicantProfileIT {
         s.call(get("/api/applicant/profile"), token, null)
                 .andExpect(jsonPath("$.alevelSchool").doesNotExist()).andExpect(jsonPath("$.alevelFromNecta").value(false));
     }
+
+    /** b120: a teacher certificate or diploma is read from NECTA by its examination, index number and year. */
+    @Test
+    void aTeacherCertificateIsReadFromNecta() throws Exception {
+        String token = s.applicantToken();
+        JsonNode q = s.body(s.call(post("/api/applicant/qualifications/necta"), token, "{\"type\":\"GATCE\",\"indexNumber\":\"E0545/0001\",\"year\":2020}")
+                .andExpect(status().isCreated()));
+        assertThat(q.get("type").asString()).isEqualTo("GATCE");
+        assertThat(q.get("division").asString()).isEqualTo("Distinction");
+        assertThat(q.get("gpa").decimalValue()).isEqualByComparingTo("4.6");
+        assertThat(q.get("verified").asBoolean()).isTrue();
+        assertThat(q.get("awardName").asString()).isEqualTo("Grade IIIA teacher certificate (GATCE)");
+        assertThat(q.get("institution").asString()).contains("TEACHERS' COLLEGE");
+        // a teachers' college number is not Form Six
+        s.call(post("/api/applicant/qualifications/necta"), token, "{\"type\":\"ACSEE\",\"indexNumber\":\"E0545/0003\",\"year\":2020}")
+                .andExpect(jsonPath("$.code").value("INVALID_INDEX_NUMBER"));
+        s.call(post("/api/applicant/qualifications/necta"), token, "{\"type\":\"DTE\",\"indexNumber\":\"E0545/0000\",\"year\":2020}")
+                .andExpect(jsonPath("$.code").value("NECTA_NOT_FOUND"));
+    }
 }

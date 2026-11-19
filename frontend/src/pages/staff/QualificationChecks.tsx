@@ -9,6 +9,7 @@ import type { AdmissionWindow, Qualification } from '../../api/types';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle, humanise, statusColour } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
+import { isTeacher, teacherDetails, teacherLabel } from '../../components/teacherQualifications';
 
 const staff = { realm: 'staff' as const };
 const DECIDE = ['INSTITUTION_ADMIN', 'ADMISSIONS_OFFICER'];
@@ -23,6 +24,7 @@ export const CHECK_LABEL = { PENDING: 'Waiting for check', VERIFIED: 'Verified',
 
 /** One line describing a qualification: type, level, award, number, institution, year. */
 export function describe(q: Qualification) {
+  if (isTeacher(q.type)) return { head: teacherLabel(q.type), rest: teacherDetails(q) };
   const head = q.type === 'OTHER' ? `${q.awardName} (${humanise(q.otherLevel ?? 'OTHER')})`
     : q.type === 'NTA' || q.type === 'NVA' ? `${q.type} Level ${q.awardLevel}${q.awardName ? ` · ${q.awardName}` : ''}` : `${q.type} · ${q.indexNumber}`;
   const rest = [q.indexNumber.startsWith('OTH-') || q.type === 'CSEE' || q.type === 'ACSEE' ? null : q.indexNumber, q.institution ?? q.centreName,

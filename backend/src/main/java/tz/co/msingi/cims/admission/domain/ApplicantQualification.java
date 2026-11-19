@@ -20,14 +20,29 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/** A CSEE/ACSEE result (from NECTA) or a prior NTA/NVA award held by an applicant. */
+/**
+ * A CSEE/ACSEE result (from NECTA), a teacher qualification from NECTA (GATCE, GATSCEE, DSEE, DTE - b120: division Distinction, Credit or
+ * Pass, points in {@code gpa}) or a prior NTA/NVA award held by an applicant.
+ */
 @Getter
 @Setter
 @Entity
 @Table(name = "applicant_qualifications")
 public class ApplicantQualification extends BaseEntity {
 
-    public enum Type { CSEE, ACSEE, NTA, NVA, OTHER }
+    public enum Type {
+        CSEE, ACSEE, NTA, NVA, OTHER, GATCE, GATSCEE, DSEE, DTE;
+
+        /** A teacher qualification NECTA examines (b120). */
+        public boolean nectaTeacher() {
+            return this == GATCE || this == GATSCEE || this == DSEE || this == DTE;
+        }
+
+        /** Read from NECTA: Form Four, Form Six or a teacher qualification. */
+        public boolean fromNecta() {
+            return this == CSEE || this == ACSEE || nectaTeacher();
+        }
+    }
 
     /** Level of an award that is not NTA or NVA (declared by the applicant). */
     public enum OtherLevel { CERTIFICATE, DIPLOMA, ADVANCED_DIPLOMA, DEGREE, MASTERS, OTHER }
@@ -106,6 +121,7 @@ public class ApplicantQualification extends BaseEntity {
 
     public EligibilityEngine.Qualification toEngine() {
         return new EligibilityEngine.Qualification(type.name(), awardLevel == null ? null : awardLevel.intValue(), verified,
-                subjects.stream().map(s -> new EligibilityEngine.Qualification.Subject(s.getSubjectCode(), s.getSubjectName(), s.getGrade())).toList());
+                subjects.stream().map(s -> new EligibilityEngine.Qualification.Subject(s.getSubjectCode(), s.getSubjectName(), s.getGrade())).toList(),
+                division);
     }
 }

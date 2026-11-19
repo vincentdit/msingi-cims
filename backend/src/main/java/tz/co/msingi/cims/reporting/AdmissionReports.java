@@ -51,7 +51,7 @@ class AdmissionReports extends ReportQueries implements ReportProvider {
                 new Definition("ADM-02", "Admissions", "Applications by region and gender", "Where applicants come from.", ROLES, false,
                         common, this::byRegion),
                 new Definition("ADM-03", "Admissions", "Applications by entry qualification",
-                        "Applicants holding each type of qualification (CSEE, ACSEE, NTA and NVA awards).", ROLES, false, common, this::byQualification),
+                        "Applicants holding each type of qualification (CSEE, ACSEE, NTA and NVA awards, NECTA teacher certificates and diplomas).", ROLES, false, common, this::byQualification),
                 new Definition("ADM-04", "Admissions", "Applications by status",
                         "Where every submitted application stands, from review to acceptance.", ROLES, false,
                         List.of(ACADEMIC_YEAR, INTAKE, WINDOW, PROGRAMME, AWARD, LEVEL, SEX), this::byStatus),
@@ -144,7 +144,9 @@ class AdmissionReports extends ReportQueries implements ReportProvider {
                 from applications a join applicants ap on ap.id = a.applicant_id join admission_windows w on w.id = a.window_id
                 join applicant_qualifications q on q.applicant_id = ap.id
                 where a.status not in ('DRAFT', 'PAYMENT_PENDING')""" + q + " group by q.type order by 4 desc", q);
-        Map<String, String> names = Map.of("CSEE", "CSEE (Form IV)", "ACSEE", "ACSEE (Form VI)", "NTA", "NTA award", "NVA", "NVA certificate");
+        Map<String, String> names = Map.of("CSEE", "CSEE (Form IV)", "ACSEE", "ACSEE (Form VI)", "NTA", "NTA award", "NVA", "NVA certificate",
+                "GATCE", "Grade IIIA teacher certificate (GATCE)", "GATSCEE", "Grade A teacher certificate, special course (GATSCEE)",
+                "DSEE", "Diploma in Secondary Education (DSEE)", "DTE", "Diploma in Teacher Education (DTE)", "OTHER", "Other award");
         r.forEach(x -> x.set(0, names.getOrDefault(String.valueOf(x.get(0)), String.valueOf(x.get(0)))));
         return new Data(List.of(Column.text("qualification", "Qualification"), Column.number("female", "Female"), Column.number("male", "Male"),
                 Column.number("applications", "Applications")), r)

@@ -84,6 +84,9 @@ public class SelectionTemplate {
             new Col("A-level school", "alevelschool", false, 24, "Only for those who did Form Six.", "", null),
             new Col("Form Six index number", "acseeindexnumber", false, 20, "Only for those who did Form Six; the results are read from NECTA.", "", null),
             new Col("Form Six year", "acseeexamyear", false, 12, "With the Form Six index number.", "", "year"),
+            new Col("Teacher qualification", "teacherexam", false, 14, "Only for teachers: GATCE (Grade IIIA), GATSCEE (Grade A special course), DSEE or DTE (diplomas). The results are read from NECTA.", "", "teacher"),
+            new Col("Teacher index number", "teacherindexnumber", false, 18, "As on the teacher certificate, e.g. E0545/0045 (the college's centre number first).", "", null),
+            new Col("Teacher exam year", "teacherexamyear", false, 12, "The year of that examination.", "", "year"),
             new Col("NTA award level", "ntaawardlevel", false, 12, "Only for those entering with an earlier NACTVET award: 4, 5 or 6.", "", "nta"),
             new Col("NTA registration number", "ntaregistrationno", false, 20, "NACTVET's registration number (or AVN) of that award.", "", null),
             new Col("NTA award name", "ntaawardname", false, 30, "e.g. Basic Technician Certificate in Nursing.", "", null),
@@ -115,6 +118,9 @@ public class SelectionTemplate {
             case "alevelschool" -> "alevel_school";
             case "acseeindexnumber" -> "form_six_index_number";
             case "acseeexamyear" -> "form_six_year";
+            case "teacherexam" -> "teacher_exam";
+            case "teacherindexnumber" -> "teacher_index_number";
+            case "teacherexamyear" -> "teacher_exam_year";
             case "ntaawardlevel" -> "nta_award_level";
             case "ntaregistrationno" -> "nta_registration_no";
             case "ntaawardname" -> "nta_award_name";
@@ -133,6 +139,8 @@ public class SelectionTemplate {
             Map.entry("mobilephone", "phone"), Map.entry("phonenumber", "phone"), Map.entry("streetorvillage", "street"), Map.entry("village", "street"),
             Map.entry("nextofkinrelationship", "nextofkinrelation"), Map.entry("relationship", "nextofkinrelation"),
             Map.entry("formsixindexnumber", "acseeindexnumber"), Map.entry("formsixyear", "acseeexamyear"),
+            Map.entry("teacherqualification", "teacherexam"), Map.entry("teacherexamination", "teacherexam"), Map.entry("teacherindex", "teacherindexnumber"),
+            Map.entry("gatceindexnumber", "teacherindexnumber"), Map.entry("teacheryear", "teacherexamyear"),
             Map.entry("ntaregistrationnumber", "ntaregistrationno"), Map.entry("ntacollege", "ntainstitution"), Map.entry("selectionreference", "reference"));
 
     private final JdbcTemplate jdbc;
@@ -192,6 +200,7 @@ public class SelectionTemplate {
                     case "relationship" -> dv.createFormulaListConstraint(relRange);
                     case "sex" -> dv.createExplicitListConstraint(new String[]{"F", "M"});
                     case "nta" -> dv.createExplicitListConstraint(new String[]{"4", "5", "6"});
+                    case "teacher" -> dv.createExplicitListConstraint(new String[]{"GATCE", "GATSCEE", "DSEE", "DTE"});
                     case "year" -> dv.createTextLengthConstraint(DataValidationConstraint.OperatorType.EQUAL, "4", null);
                     default -> null;
                 };

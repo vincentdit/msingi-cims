@@ -61,7 +61,8 @@ export type ConditionType =
   | 'CSEE_SUBJECT'
   | 'ACSEE_MIN_PRINCIPAL_PASSES'
   | 'ACSEE_SUBJECT'
-  | 'PRIOR_AWARD';
+  | 'PRIOR_AWARD'
+  | 'TEACHER_AWARD';
 
 export interface Condition {
   type: ConditionType;
@@ -177,7 +178,7 @@ export interface Profile {
 
 export interface Qualification {
   id: number;
-  type: 'CSEE' | 'ACSEE' | 'NTA' | 'NVA' | 'OTHER';
+  type: 'CSEE' | 'ACSEE' | 'NTA' | 'NVA' | 'OTHER' | 'GATCE' | 'GATSCEE' | 'DSEE' | 'DTE';
   indexNumber: string;
   examYear?: number;
   awardLevel?: number;

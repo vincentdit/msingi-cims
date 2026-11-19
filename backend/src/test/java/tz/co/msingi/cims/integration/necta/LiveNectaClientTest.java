@@ -138,4 +138,62 @@ class LiveNectaClientTest {
         assertThat(client().fetchResults(NectaClient.ExamType.CSEE, "S0101/0000", 2023)).isEmpty();
         assertThat(calls.get()).isEqualTo(LiveNectaClient.ATTEMPTS);
     }
+
+    /** NECTA's answer for a Grade IIIA candidate (b120), as it came in Postman: division a word, points a decimal, the college the centre. */
+    static final String GATCE = """
+            {"particulars":{"index_number":"E0545-0045","first_name":"MARIA","middle_name":"F","last_name":"MZELELA","sex":"F","prem_number":null,
+             "center_number":"E0545","center_name":"MTWARA TECHNICAL TEACHERS' COLLEGE","exam_id":10},
+             "results":{"division":"Credit","points":3.8},
+             "subjects":[{"subject_code":"610","subject_name":"UALIMU","grade":"C"},{"subject_code":"612","subject_name":"URAIA","grade":"A"}],
+             "status":{"code":1,"message":"Ok"}}""";
+
+    @Test
+    void aTeacherCertificateIsAskedWithItsExamIdAndKeepsItsDivisionAndDecimalPoints() {
+        response.set(GATCE);
+        NectaClient.NectaResult r = client().fetchResults(NectaClient.ExamType.GATCE, "E0545/0045", 2020).orElseThrow();
+        assertThat(request.get().get("exam_id").asString()).isEqualTo("10");
+        assertThat(request.get().get("index_number").asString()).isEqualTo("E0545-0045");
+        assertThat(r.division()).isEqualTo("Credit");
+        assertThat(r.exactPoints()).isEqualByComparingTo("3.8");
+        assertThat(r.points()).isEqualTo(4);
+        assertThat(r.centreName()).isEqualTo("MTWARA TECHNICAL TEACHERS' COLLEGE");
+        assertThat(r.candidateName()).isEqualTo("Maria F Mzelela");
+        assertThat(r.premNumber()).isNull();
+        assertThat(r.subjects()).hasSize(2);
+        // the other teacher examinations, by NECTA's ids
+        java.util.Map<NectaClient.ExamType, String> ids = java.util.Map.of(NectaClient.ExamType.GATSCEE, "12", NectaClient.ExamType.DSEE, "14", NectaClient.ExamType.DTE, "17");
+        ids.forEach((exam, id) -> {
+            client().fetchResults(exam, "E0545/0045", 2020);
+            assertThat(request.get().get("exam_id").asString()).as(exam.name()).isEqualTo(id);
+        });
+    }
+
+    @Test
+    void theDocumentedNestedDivisionIsReadToo() {
+        response.set(FOUND.replaceFirst("\"results\":\\{[^}]*\\}", "\"results\":{\"division\":{\"division\":\"II\",\"point\":\"18\"}}"));
+        NectaClient.NectaResult r = client().fetchResults(NectaClient.ExamType.CSEE, "S0101/0001", 2023).orElseThrow();
+        assertThat(r.division()).isEqualTo("II");
+        assertThat(r.points()).isEqualTo(18);
+    }
+
+    @Test
+    void manyCandidatesAreAskedSeveralAtATimeAndTheAnswersAreReady() {
+        LiveNectaClient c = client();
+        java.util.List<NectaClient.Ask> asks = new java.util.ArrayList<>();
+        for (int i = 1; i <= 12; i++) asks.add(new NectaClient.Ask(NectaClient.ExamType.CSEE, String.format("S0101/%04d", i), 2023));
+        c.prefetch(asks);
+        assertThat(calls.get()).isEqualTo(12);
+        for (NectaClient.Ask a : asks) assertThat(c.fetchResults(a.exam(), a.indexNumber(), a.year())).isPresent();
+        assertThat(calls.get()).isEqualTo(12);    // nothing asked again
+    }
+
+    @Test
+    void aCandidateNectaDoesNotHaveIsNotAskedForAgainStraightAway() {
+        response.set("{\"status\":{\"code\":0,\"message\":\"Candidate not found\"}}");
+        LiveNectaClient c = client();
+        assertThat(c.fetchResults(NectaClient.ExamType.GATCE, "E0545/0000", 2020)).isEmpty();
+        int asked = calls.get();
+        assertThat(c.fetchResults(NectaClient.ExamType.GATCE, "E0545/0000", 2020)).isEmpty();
+        assertThat(calls.get()).isEqualTo(asked);
+    }
 }

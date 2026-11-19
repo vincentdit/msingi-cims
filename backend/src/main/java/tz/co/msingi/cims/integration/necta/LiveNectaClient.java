@@ -50,6 +50,12 @@ public class LiveNectaClient implements NectaClient {
     private record Cached(NectaResult result, java.time.Instant until) {
     }
 
+    /** Candidates NECTA did not have just now (b120): asked again only after a while, so a prefetch's answer holds for the look-up after it. */
+    private final Map<String, java.time.Instant> missing = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Duration MISSING_FOR = Duration.ofMinutes(10);
+    /** Look-ups at the same time in a prefetch: enough to be quick, few enough not to burden NECTA. */
+    static final int AT_ONCE = 6;
+
     LiveNectaClient(String baseUrl, String resultsPath, String apiKey, int connectTimeout, int readTimeout) {
         this(baseUrl, resultsPath, apiKey, connectTimeout, readTimeout, 0);
     }
@@ -84,6 +90,8 @@ public class LiveNectaClient implements NectaClient {
         String key = exam + "|" + index + "|" + year;
         Cached c = found.get(key);
         if (c != null && c.until().isAfter(java.time.Instant.now())) return Optional.of(c.result());
+        java.time.Instant gone = missing.get(key);
+        if (gone != null && gone.isAfter(java.time.Instant.now())) return Optional.empty();
 
         NectaUnavailableException failure = null;
         long started = System.nanoTime();
@@ -105,7 +113,38 @@ public class LiveNectaClient implements NectaClient {
         }
         if (failure != null) throw failure;
         log.info("NECTA has no {} candidate {} in {} ({} attempts)", exam, index, year, ATTEMPTS);
+        if (missing.size() > CACHE_SIZE) missing.clear();
+        missing.put(key, java.time.Instant.now().plus(MISSING_FOR));
         return Optional.empty();
+    }
+
+    @Override
+    public void prefetch(java.util.Collection<Ask> asks) {
+        List<Ask> todo = asks.stream().distinct().toList();
+        if (todo.size() < 2) return;
+        tz.co.msingi.cims.platform.tenancy.TenantContext.TenantInfo tenant = tz.co.msingi.cims.platform.tenancy.TenantContext.current().orElse(null);
+        long started = System.nanoTime();
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(Math.min(AT_ONCE, todo.size()));
+        try {
+            List<java.util.concurrent.Callable<Void>> work = todo.stream().<java.util.concurrent.Callable<Void>>map(a -> () -> {
+                Runnable ask = () -> {
+                    try {
+                        fetchResults(a.exam(), a.indexNumber(), a.year());
+                    } catch (RuntimeException ignored) {
+                        // asked again, one by one, by the work that follows
+                    }
+                };
+                if (tenant != null) tz.co.msingi.cims.platform.tenancy.TenantContext.runAs(tenant, ask);
+                else ask.run();
+                return null;
+            }).toList();
+            pool.invokeAll(work);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            pool.shutdownNow();
+        }
+        log.info("NECTA: {} candidates asked {} at a time in {} s", todo.size(), AT_ONCE, Duration.ofNanos(System.nanoTime() - started).toSeconds());
     }
 
     private void pause(int n) {
@@ -140,11 +179,19 @@ public class LiveNectaClient implements NectaClient {
         JsonNode p = root.path("particulars");
         String division = null;
         Integer points = null;
+        java.math.BigDecimal exact = null;
         JsonNode results = root.path("results");
         if (results.isObject()) {
-            division = text(results.path("division"));
+            // Form Four and Six: "division": "I"; the documented form nests it: "division": {"division": "I", "point": "8"}
+            JsonNode div = results.path("division");
             JsonNode pts = results.path("points");
-            if (pts.isNumber() || (pts.isString() && pts.asString().matches("\\d+(\\.\\d+)?"))) {
+            if (div.isObject()) {
+                if (pts.isMissingNode()) pts = div.path("point").isMissingNode() ? div.path("points") : div.path("point");
+                div = div.path("division");
+            }
+            division = text(div);
+            if (pts.isNumber() || (pts.isString() && pts.asString().trim().matches("\\d+(\\.\\d+)?"))) {
+                exact = new java.math.BigDecimal(pts.asString().trim());
                 points = (int) Math.round(pts.asDouble());
             }
         }
@@ -155,7 +202,7 @@ public class LiveNectaClient implements NectaClient {
             subjects.add(new SubjectGrade(text(s.path("subject_code")), upper(s.path("subject_name")), grade.toUpperCase()));
         }
         return Optional.of(new NectaResult(exam, index, year, name(p.path("first_name")), name(p.path("middle_name")),
-                name(p.path("last_name")), sex(text(p.path("sex"))), upper(p.path("center_name")), division, points, subjects, prem(root)));
+                name(p.path("last_name")), sex(text(p.path("sex"))), upper(p.path("center_name")), division, points, subjects, prem(root), exact));
     }
 
     /**

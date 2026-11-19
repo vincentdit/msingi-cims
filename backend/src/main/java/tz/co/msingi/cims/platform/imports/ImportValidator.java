@@ -349,9 +349,37 @@ class ImportValidator {
             c.err(line, "form_six_index_number", "Required with the Form Six year");
         }
         // an earlier NACTVET award, declared: the admissions office checks it like one an applicant declares online
-        // "none", "N/A", "-" or "0" in either column means no earlier award (b117); the level can also be read from the award's name
-        String levelIn = nothing(r.get("ntaawardlevel")) ? null : r.get("ntaawardlevel");
+        // a teacher certificate or diploma, read from NECTA (b120); a teachers' college number put in the NTA columns is one
         String ntaRegIn = nothing(r.get("ntaregistrationno")) ? null : r.get("ntaregistrationno");
+        String teacherIn = nothing(r.get("teacherindexnumber")) ? null : r.get("teacherindexnumber");
+        String teacherYearIn = nothing(r.get("teacherexamyear")) ? null : r.get("teacherexamyear");
+        boolean moved = false;
+        if (teacherIn == null && ntaRegIn != null && tz.co.msingi.cims.admission.service.NectaIndex.looksLikeTeacherIndex(ntaRegIn)) {
+            teacherIn = ntaRegIn;
+            if (teacherYearIn == null && !nothing(r.get("ntaawardyear"))) teacherYearIn = r.get("ntaawardyear");
+            ntaRegIn = null;
+            moved = true;
+            c.notes.add("Teachers' college numbers (E0545-0045-2020) in the NTA registration number column are read as teacher qualifications from NECTA, "
+                    + "Grade IIIA (GATCE) unless the Teacher qualification column says otherwise");
+        }
+        String exam = teacherExam(c, line, r.get("teacherexam"), teacherIn != null);
+        if (teacherIn != null) {
+            Integer ty = teacherYearIn == null ? null : integer(c, line, Map.of("y", teacherYearIn), "y", "teacher_exam_year", NectaIndex.FIRST_YEAR, LocalDate.now().getYear(), false);
+            try {
+                NectaIndex t = NectaIndex.parseTeacher(teacherIn, ty);
+                out.put("teacherExam", exam);
+                out.put("teacherIndexNumber", t.indexNumber());
+                out.put("teacherExamYear", String.valueOf(t.year()));
+                if (!c.seen.add("teacher:" + exam + "|" + t.indexNumber() + "|" + t.year()))
+                    c.err(line, "teacher_index_number", "'" + t.indexNumber() + " (" + t.year() + ")' appears twice in the file: the same applicant twice?");
+            } catch (RuntimeException e) {
+                c.err(line, moved ? "nta_registration_no" : "teacher_index_number", e.getMessage());
+            }
+        } else if (r.get("teacherexam") != null && !nothing(r.get("teacherexam"))) {
+            c.err(line, "teacher_index_number", "Required with the teacher qualification");
+        }
+        // "none", "N/A", "-" or "0" in either column means no earlier award (b117); the level can also be read from the award's name
+        String levelIn = moved || nothing(r.get("ntaawardlevel")) ? null : r.get("ntaawardlevel");
         if (levelIn == null && ntaRegIn != null) levelIn = levelFromName(r.get("ntaawardname"));
         Integer level = levelIn == null ? null
                 : integer(c, line, Map.of("l", levelIn.replaceAll("(?i)nta\\s*|level\\s*", "")), "l", "nta_award_level", 4, 8, false);
@@ -399,6 +427,18 @@ class ImportValidator {
         void err(int row, String field, String message) {
             errors.add(new Problem(row, field, message));
         }
+    }
+
+    /** The teacher examination from what people write: GATCE, "Grade IIIA", "Diploma in Secondary Education"... (b120); GATCE by default. */
+    private static String teacherExam(Ctx c, int line, String v, boolean needed) {
+        if (nothing(v)) return needed ? "GATCE" : null;
+        String t = v.trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9 ]", " ").replaceAll("\\s+", " ");
+        if (t.matches("GATCE|GRADE III ?A|GRADE 3 ?A|GRADE IIIA|CERTIFICATE|CHETI.*")) return "GATCE";
+        if (t.matches("GATSCEE|GATSCCE|GRADE A.*SPECIAL.*|SPECIAL COURSE")) return "GATSCEE";
+        if (t.matches("DSEE|DIPLOMA IN SECONDARY.*")) return "DSEE";
+        if (t.matches("DTE|DIPLOMA IN TEACHER.*|DIPLOMA|STASHAHADA.*")) return "DTE";
+        c.err(line, "teacher_exam", "'" + v.trim() + "' is not a teacher qualification NECTA examines: GATCE, GATSCEE, DSEE or DTE");
+        return null;
     }
 
     private static boolean nothing(String v) {

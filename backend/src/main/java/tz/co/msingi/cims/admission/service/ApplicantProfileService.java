@@ -118,11 +118,14 @@ public class ApplicantProfileService {
         return qualifications.findByApplicantIdOrderByIdAsc(currentApplicant().getId()).stream().map(QualificationView::of).toList();
     }
 
-    /** Retrieves CSEE/ACSEE results from NECTA and stores them as verified (BR-04). */
+    /** Retrieves CSEE/ACSEE results, or a teacher qualification (b120), from NECTA and stores them as verified (BR-04). */
     @Transactional
     public QualificationView fetchNectaResults(NectaFetchRequest req) {
-        if (req.type() != ApplicantQualification.Type.CSEE && req.type() != ApplicantQualification.Type.ACSEE) {
-            throw new BusinessRuleException("INVALID_TYPE", "NECTA results are CSEE or ACSEE");
+        if (!req.type().fromNecta()) {
+            throw new BusinessRuleException("INVALID_TYPE", "NECTA results are Form Four (CSEE), Form Six (ACSEE) or a teacher certificate or diploma (GATCE, GATSCEE, DSEE, DTE)");
+        }
+        if (!req.type().nectaTeacher() && req.indexNumber().trim().toUpperCase().startsWith("E")) {
+            throw new BusinessRuleException("INVALID_INDEX_NUMBER", "An index number starting with E is a teachers' college candidate's: choose the teacher certificate or diploma");
         }
         Applicant a = currentApplicant();
         List<Application> submitted = requireNoSubmittedApplication(a);
@@ -160,7 +163,7 @@ public class ApplicantProfileService {
         return v == null ? null : v.toUpperCase();
     }
 
-    /** A verified CSEE/ACSEE qualification from NECTA's answer. */
+    /** A verified qualification from NECTA's answer: Form Four, Form Six or a teacher certificate or diploma. */
     public static ApplicantQualification fromNecta(Applicant a, ApplicantQualification.Type type, NectaClient.NectaResult r) {
         ApplicantQualification q = new ApplicantQualification();
         q.setApplicant(a);
@@ -170,6 +173,13 @@ public class ApplicantProfileService {
         q.setCentreName(r.centreName());
         q.setDivision(r.division());
         q.setPoints(r.points() == null ? null : r.points().shortValue());
+        if (type.nectaTeacher()) {
+            // b120: Distinction, Credit or Pass with decimal points (3.8); the college is the centre
+            q.setGpa(r.exactPoints());
+            q.setClassAward(r.division());
+            q.setAwardName(r.exam().label());
+            q.setInstitution(r.centreName());
+        }
         q.setCandidateName(r.candidateName());
         q.setPremNumber(r.premNumber());
         q.setSource(ApplicantQualification.Source.NECTA);
