@@ -1,7 +1,9 @@
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, IconButton, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
+  Alert, Box, Button, ButtonBase, Card, CardContent, Chip, IconButton, MenuItem, Stack, TextField, Typography,
 } from '@mui/material';
+import Grid from '@mui/material/Grid2';
+import { alpha } from '@mui/material/styles';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,7 +18,9 @@ const OTHER_LEVELS = ['CERTIFICATE', 'DIPLOMA', 'ADVANCED_DIPLOMA', 'DEGREE', 'M
 const applicant = { realm: 'applicant' as const };
 const thisYear = new Date().getFullYear();
 
-/** After the fee, as in NOAS: another CSEE/ACSEE sitting, an NTA award (from NACTVET), an NVA award, another award — or none. */
+const PATHS: Path[] = ['necta', 'nta', 'nva', 'other', 'none'];
+
+/** After the fee, as in NOAS: another NECTA award or sitting (Form Four, Form Six, teacher qualifications), an NTA award (from NACTVET), an NVA award, another award — or none. */
 export function OtherQualificationsStep({ app, onNext }: { app: Application; onNext: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -33,14 +37,27 @@ export function OtherQualificationsStep({ app, onNext }: { app: Application; onN
         <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{t('other.question')}</Typography>
         <Typography variant="body2" color="text.secondary">{t('other.intro')}</Typography>
       </Box>
-      <ToggleButtonGroup exclusive value={path} onChange={(_, v) => v && setPath(v)} color="primary"
-        sx={{ flexWrap: 'wrap', gap: 1, '& .MuiToggleButton-root': { border: 1, borderColor: 'divider', borderRadius: '8px !important', textTransform: 'none', px: 2 } }}>
-        <ToggleButton value="necta">{t('other.necta')}</ToggleButton>
-        <ToggleButton value="nta">{t('other.nta')}</ToggleButton>
-        <ToggleButton value="nva">{t('other.nva')}</ToggleButton>
-        <ToggleButton value="other">{t('other.other')}</ToggleButton>
-        <ToggleButton value="none">{t('other.none')}</ToggleButton>
-      </ToggleButtonGroup>
+      <Grid container spacing={1.5} role="radiogroup" aria-label={t('other.question')}>
+        {PATHS.map((p) => {
+          const on = path === p;
+          return (
+            <Grid key={p} size={{ xs: 12, sm: 6, md: p === 'other' || p === 'none' ? 6 : 4 }}>
+              <ButtonBase role="radio" aria-checked={on} onClick={() => setPath(p)} focusRipple
+                sx={(th) => ({
+                  width: '100%', height: '100%', minHeight: 72, justifyContent: 'flex-start', textAlign: 'left', p: 1.75, borderRadius: 2,
+                  border: 1.5, borderColor: on ? 'primary.main' : 'divider',
+                  bgcolor: on ? alpha(th.palette.primary.main, 0.08) : 'background.paper',
+                  transition: 'border-color .15s, background-color .15s', '&:hover': { borderColor: 'primary.main' },
+                })}>
+                <Box>
+                  <Typography variant="body2" sx={{ fontWeight: 700, color: on ? 'primary.main' : 'text.primary' }}>{t(`other.${p}`)}</Typography>
+                  <Typography variant="caption" color="text.secondary">{t(`other.${p}Hint`)}</Typography>
+                </Box>
+              </ButtonBase>
+            </Grid>
+          );
+        })}
+      </Grid>
 
       {path === 'necta' && <NectaSitting onAdded={done} />}
       {path === 'nta' && <NtaAward onAdded={done} />}
@@ -93,14 +110,21 @@ export function OtherQualificationsStep({ app, onNext }: { app: Application; onN
 
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <Card variant="outlined" sx={{ bgcolor: 'action.hover' }}>
-      <CardContent>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>{title}</Typography>
+    <Card variant="outlined" sx={{ bgcolor: 'action.hover', borderRadius: 2 }}>
+      <CardContent sx={{ p: { xs: 2, sm: 2.5 }, '&:last-child': { pb: { xs: 2, sm: 2.5 } } }}>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{title}</Typography>
         {children}
       </CardContent>
     </Card>
   );
 }
+
+/** The button under a form, on its own row at the right. */
+function Action({ children }: { children: React.ReactNode }) {
+  return <Grid size={12} sx={{ display: 'flex', justifyContent: 'flex-end' }}>{children}</Grid>;
+}
+
+const field = { fullWidth: true, size: 'small' as const, sx: { bgcolor: 'background.paper' } };
 
 function NectaSitting({ onAdded }: { onAdded: () => void }) {
   const { t } = useTranslation();
@@ -112,16 +136,25 @@ function NectaSitting({ onAdded }: { onAdded: () => void }) {
   return (
     <Panel title={t('other.nectaText')}>
       <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-          <TextField fullWidth={false} select size="small" label={t('app.examType')} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} sx={{ minWidth: 170 }}>
-            <MenuItem value="CSEE">CSEE (Form Four)</MenuItem>
-            <MenuItem value="ACSEE">ACSEE (Form Six)</MenuItem>
-            {TEACHER_EXAMS.map((e) => <MenuItem key={e.value} value={e.value}>{e.label}</MenuItem>)}
-          </TextField>
-          <TextField size="small" label={t('app.indexNumber')} placeholder={isTeacher(f.type) ? 'E0545/0045' : 'S0101/0001'} value={f.index} onChange={(e) => setF({ ...f, index: e.target.value })} required />
-          <TextField size="small" label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: e.target.value.replace(/\D/g, '') })} required sx={{ maxWidth: { sm: 110 } }} />
-          <Button type="submit" variant="contained" disabled={m.isPending || !f.index.trim()}>{m.isPending ? <Busy label={t('common.fetching')} /> : t('other.fetchNecta')}</Button>
-        </Stack>
+        <Grid container spacing={2}>
+          <Grid size={{ xs: 12, md: 6 }}>
+            <TextField {...field} select label={t('app.examType')} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>
+              <MenuItem value="CSEE">CSEE (Form Four)</MenuItem>
+              <MenuItem value="ACSEE">ACSEE (Form Six)</MenuItem>
+              {TEACHER_EXAMS.map((e) => <MenuItem key={e.value} value={e.value}>{e.label}</MenuItem>)}
+            </TextField>
+          </Grid>
+          <Grid size={{ xs: 8, md: 4 }}>
+            <TextField {...field} label={t('app.indexNumber')} placeholder={isTeacher(f.type) ? 'E0545/0045' : 'S0101/0001'} value={f.index}
+              onChange={(e) => setF({ ...f, index: e.target.value })} required />
+          </Grid>
+          <Grid size={{ xs: 4, md: 2 }}>
+            <TextField {...field} label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: e.target.value.replace(/\D/g, '').slice(0, 4) })} required />
+          </Grid>
+          <Action>
+            <Button type="submit" variant="contained" disabled={m.isPending || !f.index.trim()}>{m.isPending ? <Busy label={t('common.fetching')} /> : t('other.fetchNecta')}</Button>
+          </Action>
+        </Grid>
         <Box sx={{ mt: 1 }}><Waiting active={m.isPending} message={t('other.fetchingNecta')} /></Box>
         <ErrorAlert error={m.error} />
       </form>
@@ -139,11 +172,17 @@ function NtaAward({ onAdded }: { onAdded: () => void }) {
   return (
     <Panel title={t('other.ntaText')}>
       <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-          <TextField size="small" label={t('other.regNo')} placeholder="NS0816/0129/2015" value={f.reg} onChange={(e) => setF({ ...f, reg: e.target.value.toUpperCase() })} required sx={{ flex: 1 }} />
-          <TextField size="small" label={t('other.gradYear')} value={f.year} onChange={(e) => setF({ ...f, year: e.target.value.replace(/\D/g, '') })} required sx={{ maxWidth: { sm: 140 } }} />
-          <Button type="submit" variant="contained" disabled={m.isPending || !f.reg.trim()}>{m.isPending ? <Busy label={t('common.fetching')} /> : t('other.fetchNactvet')}</Button>
-        </Stack>
+        <Grid container spacing={2}>
+          <Grid size={{ xs: 12, md: 8 }}>
+            <TextField {...field} label={t('other.regNo')} placeholder="NS0816/0129/2015" value={f.reg} onChange={(e) => setF({ ...f, reg: e.target.value.toUpperCase() })} required />
+          </Grid>
+          <Grid size={{ xs: 12, md: 4 }}>
+            <TextField {...field} label={t('other.gradYear')} value={f.year} onChange={(e) => setF({ ...f, year: e.target.value.replace(/\D/g, '').slice(0, 4) })} required />
+          </Grid>
+          <Action>
+            <Button type="submit" variant="contained" disabled={m.isPending || !f.reg.trim()}>{m.isPending ? <Busy label={t('common.fetching')} /> : t('other.fetchNactvet')}</Button>
+          </Action>
+        </Grid>
         <Box sx={{ mt: 1 }}><Waiting active={m.isPending} message={t('other.fetchingNactvet')} /></Box>
         <ErrorAlert error={m.error} />
       </form>
@@ -161,14 +200,20 @@ function NvaAward({ onAdded }: { onAdded: () => void }) {
   return (
     <Panel title={t('other.nvaText')}>
       <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-          <TextField size="small" label={t('other.certNo')} value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} required sx={{ flex: 1 }} />
-          <TextField fullWidth={false} select size="small" label={t('app.level')} value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })} sx={{ minWidth: 110 }}>
-            {[1, 2, 3].map((l) => <MenuItem key={l} value={String(l)}>NVA {l}</MenuItem>)}
-          </TextField>
-          <TextField size="small" label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: e.target.value.replace(/\D/g, '') })} required sx={{ maxWidth: { sm: 110 } }} />
-          <Button type="submit" variant="contained" disabled={m.isPending || !f.number.trim()}>{t('app.add')}</Button>
-        </Stack>
+        <Grid container spacing={2}>
+          <Grid size={{ xs: 12, md: 6 }}>
+            <TextField {...field} label={t('other.certNo')} value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} required />
+          </Grid>
+          <Grid size={{ xs: 6, md: 3 }}>
+            <TextField {...field} select label={t('app.level')} value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })}>
+              {[1, 2, 3].map((l) => <MenuItem key={l} value={String(l)}>NVA {l}</MenuItem>)}
+            </TextField>
+          </Grid>
+          <Grid size={{ xs: 6, md: 3 }}>
+            <TextField {...field} label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: e.target.value.replace(/\D/g, '').slice(0, 4) })} required />
+          </Grid>
+          <Action><Button type="submit" variant="contained" disabled={m.isPending || !f.number.trim()}>{t('app.add')}</Button></Action>
+        </Grid>
         <ErrorAlert error={m.error} />
       </form>
     </Panel>
@@ -187,20 +232,28 @@ function OtherAward({ onAdded }: { onAdded: () => void }) {
   return (
     <Panel title={t('other.otherText')}>
       <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
-        <Stack spacing={1.5}>
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-            <TextField size="small" fullWidth label={t('other.awardName')} placeholder={t('other.awardNameHint')} value={f.awardName} onChange={(e) => setF({ ...f, awardName: e.target.value })} required />
-            <TextField fullWidth={false} select size="small" label={t('app.level')} value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })} sx={{ minWidth: 190 }}>
+        <Grid container spacing={2}>
+          <Grid size={{ xs: 12, md: 8 }}>
+            <TextField {...field} label={t('other.awardName')} placeholder={t('other.awardNameHint')} value={f.awardName} onChange={(e) => setF({ ...f, awardName: e.target.value })} required />
+          </Grid>
+          <Grid size={{ xs: 12, md: 4 }}>
+            <TextField {...field} select label={t('app.level')} value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })}>
               {OTHER_LEVELS.map((l) => <MenuItem key={l} value={l}>{t(`other.level_${l}`)}</MenuItem>)}
             </TextField>
-          </Stack>
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-            <TextField size="small" fullWidth label={t('other.institution')} value={f.institution} onChange={(e) => setF({ ...f, institution: e.target.value })} required />
-            <TextField size="small" label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: e.target.value.replace(/\D/g, '') })} required sx={{ maxWidth: { sm: 110 } }} />
-            <TextField fullWidth={false} size="small" label={t('other.reference')} value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} sx={{ minWidth: 200 }} />
-          </Stack>
-          <Box><Button type="submit" variant="contained" disabled={m.isPending || !f.awardName.trim() || !f.institution.trim()}>{t('app.add')}</Button></Box>
-        </Stack>
+          </Grid>
+          <Grid size={{ xs: 12, md: 8 }}>
+            <TextField {...field} label={t('other.institution')} value={f.institution} onChange={(e) => setF({ ...f, institution: e.target.value })} required />
+          </Grid>
+          <Grid size={{ xs: 12, md: 4 }}>
+            <TextField {...field} label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: e.target.value.replace(/\D/g, '').slice(0, 4) })} required />
+          </Grid>
+          <Grid size={12}>
+            <TextField {...field} label={t('other.reference')} value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} />
+          </Grid>
+          <Action>
+            <Button type="submit" variant="contained" disabled={m.isPending || !f.awardName.trim() || !f.institution.trim()}>{t('app.add')}</Button>
+          </Action>
+        </Grid>
         <ErrorAlert error={m.error} />
       </form>
     </Panel>

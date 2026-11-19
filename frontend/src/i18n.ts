@@ -342,7 +342,8 @@ const en = {
   other: {
     payFirst: 'Pay the application fee first; then you can add other qualifications.',
     question: 'Do you have other qualifications?', intro: 'Choose the type of award you want to add, or continue if you do not have another award.',
-    necta: 'Other CSEE / ACSEE sitting', nta: 'NTA award', nva: 'NVA (VETA) award', other: 'Other non-NTA award', none: 'No other award',
+    necta: 'Other NECTA award / sitting', nta: 'NTA award', nva: 'NVA (VETA) award', other: 'Other non-NTA award', none: 'No other award',
+    nectaHint: 'Form Four, Form Six, Grade IIIA, teacher diplomas', ntaHint: 'Certificate or diploma from NACTVET', nvaHint: 'VETA certificate, levels 1–3', otherHint: 'Any other certificate, diploma or degree', noneHint: 'Continue to programmes',
     noneText: 'You can continue without adding another award.', added: 'Qualifications you have added',
     notAccepted: 'Not accepted', notAcceptedReason: 'The Admissions Office did not accept this qualification: {{reason}}. You can remove it and add it again with the correct details.',
     nectaText: 'Another Form Four sitting, your Form Six results, or a teacher certificate or diploma (Grade IIIA, DSEE, DTE), fetched from NECTA by index number and year.', fetchNecta: 'Fetch from NECTA', fetchingNecta: 'Fetching the results from NECTA…', fetchingNactvet: 'Fetching the award from NACTVET…',
@@ -880,7 +881,8 @@ const sw: typeof en = {
   other: {
     payFirst: 'Lipa ada ya maombi kwanza; kisha unaweza kuongeza sifa nyingine.',
     question: 'Una sifa nyingine?', intro: 'Chagua aina ya tuzo unayotaka kuongeza, au endelea kama huna tuzo nyingine.',
-    necta: 'Mtihani mwingine wa CSEE / ACSEE', nta: 'Tuzo ya NTA', nva: 'Tuzo ya NVA (VETA)', other: 'Tuzo nyingine isiyo ya NTA', none: 'Sina tuzo nyingine',
+    necta: 'Tuzo / mtihani mwingine wa NECTA', nta: 'Tuzo ya NTA', nva: 'Tuzo ya NVA (VETA)', other: 'Tuzo nyingine isiyo ya NTA', none: 'Sina tuzo nyingine',
+    nectaHint: 'Kidato cha nne, cha sita, Daraja IIIA, stashahada za ualimu', ntaHint: 'Cheti au stashahada kutoka NACTVET', nvaHint: 'Cheti cha VETA, ngazi 1–3', otherHint: 'Cheti, stashahada au shahada nyingine', noneHint: 'Endelea kwenye programu',
     noneText: 'Unaweza kuendelea bila kuongeza tuzo nyingine.', added: 'Sifa ulizoongeza',
     notAccepted: 'Haikukubaliwa', notAcceptedReason: 'Ofisi ya Udahili haikukubali sifa hii: {{reason}}. Unaweza kuiondoa na kuiongeza tena kwa taarifa sahihi.',
     nectaText: 'Mtihani mwingine wa kidato cha nne, matokeo ya kidato cha sita, au cheti au stashahada ya ualimu (Daraja IIIA, DSEE, DTE), kutoka NECTA kwa namba ya mtihani na mwaka.', fetchNecta: 'Pata kutoka NECTA', fetchingNecta: 'Inachukua matokeo kutoka NECTA…', fetchingNactvet: 'Inachukua tuzo kutoka NACTVET…',
