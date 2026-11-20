@@ -337,7 +337,7 @@ class ImportApplier {
                 }
             }
             // an earlier NACTVET award, declared: checked by the admissions office like one declared online
-            if (r.get("ntaAwardLevel") != null && count("select count(*) from applicant_qualifications where applicant_id = ? and type = 'NTA' and upper(index_number) = upper(?)",
+            if (r.get("ntaAwardLevel") != null && r.get("ntaRegistrationNo") != null && count("select count(*) from applicant_qualifications where applicant_id = ? and type = 'NTA' and upper(index_number) = upper(?)",
                     applicant, r.get("ntaRegistrationNo")) == 0) {
                 jdbc.update("""
                         insert into applicant_qualifications (tenant_id, applicant_id, type, index_number, exam_year, award_level, award_name, institution, gpa,

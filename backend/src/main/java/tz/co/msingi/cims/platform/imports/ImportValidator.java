@@ -383,6 +383,12 @@ class ImportValidator {
         // "none", "N/A", "-" or "0" in either column means no earlier award (b117); the level can also be read from the award's name
         String levelIn = moved || nothing(r.get("ntaawardlevel")) ? null : r.get("ntaawardlevel");
         if (levelIn == null && ntaRegIn != null) levelIn = levelFromName(r.get("ntaawardname"));
+        // b127: a level with no registration number is no NTA award CIMS can keep or check: left out, and said so
+        if (levelIn != null && ntaRegIn == null) {
+            c.notes.add("NTA award level is filled in without an NTA registration number on some rows: those levels are left out"
+                    + (teacherIn != null ? " (a teacher qualification is read from NECTA instead)" : "") + ". Give the registration number for an earlier NTA award.");
+            levelIn = null;
+        }
         Integer level = levelIn == null ? null
                 : integer(c, line, Map.of("l", levelIn.replaceAll("(?i)nta\\s*|level\\s*", "")), "l", "nta_award_level", 4, 8, false);
         String ntaReg = ntaRegIn == null ? null : text(c, line, Map.of("n", ntaRegIn), "n", "nta_registration_no", 40, false);

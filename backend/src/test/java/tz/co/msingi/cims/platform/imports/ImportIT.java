@@ -311,6 +311,23 @@ class ImportIT {
                 where a.necta_index_number = 'S0101/0031' and q.type = 'NTA'""", Integer.class))).isZero();
     }
 
+    /** b127: an NTA award level with no registration number is left out (a teacher's Grade IIIA is read from NECTA instead). */
+    @Test
+    void anNtaLevelWithoutItsNumberIsLeftOut() throws Exception {
+        String file = """
+                index_number,exam_year,first_name,surname,sex,date_of_birth,phone,programme,teacher_exam,teacher_index_number,nta_award_level
+                S0101/0061,2011,Peter,Julius,M,36526,0713999061,BTCIT,GATCE,E0544-0186-2008,4
+                """;
+        JsonNode b = s.body(upload(officer, "SELECTIONS", "levels.csv", file.getBytes(StandardCharsets.UTF_8),
+                "windowId=" + inst.windowId() + "&externalBody=OTHER").andExpect(status().isCreated()));
+        assertThat(b.get("errorRows").asInt()).as(b.get("errors").toString()).isZero();
+        assertThat(b.get("notes").toString()).contains("without an NTA registration number");
+        s.call(post("/api/imports/batches/" + b.get("id").asLong() + "/apply"), admin, null).andExpect(jsonPath("$.status").value("APPLIED"));
+        assertThat(db(() -> jdbc.queryForList("""
+                select q.type from applicant_qualifications q join applicants a on a.id = q.applicant_id where a.necta_index_number = 'S0101/0061'
+                order by q.type""", String.class))).containsExactly("CSEE", "GATCE");
+    }
+
     /** b126: signing off in the background, with where it has got to. */
     @Test
     void signingOffShowsItsProgress() throws Exception {
