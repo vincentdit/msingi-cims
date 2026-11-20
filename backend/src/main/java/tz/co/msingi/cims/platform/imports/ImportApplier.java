@@ -39,6 +39,7 @@ class ImportApplier {
     private final SecureRandom random = new SecureRandom();
 
     Map<String, Object> apply(Kind kind, Long batchId, List<Map<String, String>> rows, Long windowId, String body) {
+        if (kind != Kind.SELECTIONS) ImportProgress.current().at(ImportProgress.Stage.RECORDS, 0, rows.size(), "Applying " + rows.size() + " rows");
         return switch (kind) {
             case STUDENTS -> students(batchId, rows);
             case RESULTS -> results(batchId, rows);
@@ -243,8 +244,19 @@ class ImportApplier {
                     tz.co.msingi.cims.integration.necta.NectaClient.ExamType.valueOf(r.get("teacherExam")), r.get("teacherIndexNumber"),
                     Integer.parseInt(r.get("teacherExamYear"))));
         }
-        necta.prefetch(asks);
+        // in parts, so the bar moves while NECTA answers
+        ImportProgress progress = ImportProgress.current();
+        int part = 24;
+        for (int i = 0; i < asks.size(); i += part) {
+            progress.at(ImportProgress.Stage.NECTA, i, asks.size(), "Results " + (i + 1) + "–" + Math.min(i + part, asks.size()) + " of " + asks.size()
+                    + " (Form Four, Form Six and teacher certificates), six at a time");
+            necta.prefetch(asks.subList(i, Math.min(i + part, asks.size())));
+        }
+        progress.at(ImportProgress.Stage.NECTA, asks.size(), asks.size(), "NECTA has answered");
+        int rowNo = 0;
         for (Map<String, String> r : rows) {
+          progress.at(ImportProgress.Stage.APPLYING, rowNo++, rows.size(), "Row " + r.get("_row") + ": " + r.get("firstName") + " " + r.get("surname")
+                  + " (" + r.get("indexNumber") + ")");
           try {
             short examYear = Short.parseShort(r.get("examYear"));
             List<Long> existing = jdbc.queryForList("select id from applicants where necta_index_number = ? and necta_exam_year = ?", Long.class,

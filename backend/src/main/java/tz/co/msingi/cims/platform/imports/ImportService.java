@@ -55,6 +55,15 @@ public class ImportService {
     private final tz.co.msingi.cims.integration.settings.IntegrationSettingsService integrations;
     private final SelectionTemplate selectionTemplate;
     private final tz.co.msingi.cims.admission.service.ExternalEligibilityService eligibility;
+    private final tz.co.msingi.cims.platform.infra.SharedCache cache;
+    private final org.springframework.transaction.PlatformTransactionManager txm;
+
+    /** Files being signed off in the background (b126), a few at a time across the colleges of this instance. */
+    private static final java.util.concurrent.ExecutorService SIGNING = java.util.concurrent.Executors.newFixedThreadPool(4, r -> {
+        Thread t = new Thread(r, "import-sign-off");
+        t.setDaemon(true);
+        return t;
+    });
 
     /** The Excel sheet for applicants selected by another body, for an admission window and optionally one of its programmes (b106). */
     @Transactional(readOnly = true)
@@ -156,9 +165,14 @@ public class ImportService {
         Long windowId = b.get("window_id") == null ? null : ((Number) b.get("window_id")).longValue();
         Checked again = validator.check(kind, rows, windowId);
         if (!again.errors().isEmpty()) {
-            jdbc.update("update import_batches set errors = ?::jsonb, error_rows = ? where id = ?", json(again.errors()),
-                    (int) again.errors().stream().map(Problem::row).distinct().count(), id);
-            throw new BusinessRuleException("IMPORT_HAS_ERRORS", "The file has rows that are not valid now. Correct the file and upload it again.");
+            // b126: kept apart from the work, which is undone, so the file shows its problems afterwards
+            int bad = (int) again.errors().stream().map(Problem::row).distinct().count();
+            org.springframework.transaction.support.TransactionTemplate keep = new org.springframework.transaction.support.TransactionTemplate(txm);
+            keep.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            keep.executeWithoutResult(x -> jdbc.update("update import_batches set errors = ?::jsonb, error_rows = ? where id = ?", json(again.errors()), bad, id));
+            String first = String.join("; ", again.errors().stream().limit(3).map(e -> "row " + e.row() + " " + e.field() + ": " + e.message()).toList());
+            throw new BusinessRuleException("IMPORT_HAS_ERRORS", bad + " row(s) are not valid now (" + first + (again.errors().size() > 3 ? "; …" : "")
+                    + "). The file now lists them: correct the file and upload it again.");
         }
         Map<String, Object> summary = applier.apply(kind, id, again.rows(), windowId, (String) b.get("external_body"));
         if (kind == Kind.SELECTIONS && Boolean.TRUE.equals(b.get("check_eligibility"))) {
@@ -171,6 +185,51 @@ public class ImportService {
                 CurrentUser.name(), note == null || note.isBlank() ? null : note.trim(), json(summary), id);
         audit.record("IMPORT_APPLIED", "ImportBatch", id, Map.of("kind", kind.name(), "summary", summary));
         return get(id);
+    }
+
+    /**
+     * Signs the file off in the background (b126), so the person sees a progress bar instead of a button that waits: the checks of who
+     * may sign it off are made now; the work - checking every row again, asking NECTA, adding the records - runs after, all or nothing,
+     * reporting where it is to {@link #progress}.
+     */
+    public Map<String, Object> startApply(Long id, String note) {
+        Map<String, Object> b = new org.springframework.transaction.support.TransactionTemplate(txm).execute(x -> row(id));
+        Kind kind = Kind.valueOf((String) b.get("kind"));
+        requireRole(kind);
+        if (!"VALIDATED".equals(b.get("status"))) throw new BusinessRuleException("BATCH_CLOSED", "This file has already been applied or discarded.");
+        Long uploader = b.get("uploaded_by_id") == null ? null : ((Number) b.get("uploaded_by_id")).longValue();
+        if (uploader != null && uploader.equals(CurrentUser.id().orElse(null))) {
+            throw new BusinessRuleException("SIGN_OFF_OWN", "Someone other than the person who uploaded the file must sign it off.");
+        }
+        tz.co.msingi.cims.platform.tenancy.TenantContext.TenantInfo tenant = tz.co.msingi.cims.platform.tenancy.TenantContext.require();
+        String lockKey = "import-apply:" + tenant.id() + ":" + id;
+        String token = cache.lock(lockKey, java.time.Duration.ofHours(2))
+                .orElseThrow(() -> new BusinessRuleException("SIGN_OFF_RUNNING", "This file is being signed off already: watch its progress."));
+        ImportProgress p = ImportProgress.start(cache, tenant.id(), id);
+        p.at(ImportProgress.Stage.STARTING, 0, 1, "Signed off by " + CurrentUser.name());
+        ImportProgress.clear();
+        Runnable work = () -> tz.co.msingi.cims.platform.tenancy.TenantContext.runAs(tenant, () -> {
+            ImportProgress mine = ImportProgress.start(cache, tenant.id(), id);
+            try {
+                BatchView v = new org.springframework.transaction.support.TransactionTemplate(txm).execute(x -> apply(id, note));
+                mine.done(v == null || v.summary() == null ? null : String.valueOf(v.summary().getOrDefault("applications", v.totalRows())) + " row(s) applied");
+            } catch (BusinessRuleException e) {
+                mine.failed(e.getMessage());
+            } catch (RuntimeException e) {
+                org.slf4j.LoggerFactory.getLogger(ImportService.class).warn("Signing off file {} failed", id, e);
+                mine.failed("Not applied: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+            } finally {
+                ImportProgress.clear();
+                cache.unlock(lockKey, token);
+            }
+        });
+        SIGNING.submit(new org.springframework.security.concurrent.DelegatingSecurityContextRunnable(work));
+        return progress(id);
+    }
+
+    /** Where signing the file off has got to: state NONE, RUNNING, DONE or FAILED, with the percentage, stage and detail. */
+    public Map<String, Object> progress(Long id) {
+        return ImportProgress.read(cache, tz.co.msingi.cims.platform.tenancy.TenantContext.require().id(), id);
     }
 
     @Transactional

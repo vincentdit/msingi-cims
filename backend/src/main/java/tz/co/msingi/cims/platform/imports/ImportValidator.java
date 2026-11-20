@@ -67,8 +67,10 @@ class ImportValidator {
     Checked check(Kind kind, List<Map<String, String>> rows, Long windowId) {
         Ctx c = new Ctx();
         List<Map<String, String>> out = new ArrayList<>();
+        int seenRows = 0;
         for (Map<String, String> r : rows) {
             int line = Integer.parseInt(r.getOrDefault("_row", "0"));
+            ImportProgress.current().at(ImportProgress.Stage.CHECKING, seenRows++, rows.size(), "Row " + line);
             Map<String, String> clean = new LinkedHashMap<>();
             clean.put("_row", String.valueOf(line));
             switch (kind) {

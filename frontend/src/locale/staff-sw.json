@@ -6476,5 +6476,19 @@
 "Written {0}%": "Maandishi {0}%",
 "Practical {0}%": "Vitendo {0}%",
 "At sign-off, read their results from NECTA and earlier awards from NACTVET and test them against the programme's entry requirements: only eligible ones go to NACTVET verification. The others are corrected under Admissions › Selected by other bodies.": "Wakati wa kuidhinisha, soma matokeo yao kutoka NECTA na tuzo za awali kutoka NACTVET na uyapime dhidi ya sifa za kujiunga za programu: wanaostahili tu ndio huenda kwenye uhakiki wa NACTVET. Wengine husahihishwa chini ya Udahili › Waliochaguliwa na taasisi nyingine.",
-"Teacher qualification": "Sifa ya ualimu"
+"Teacher qualification": "Sifa ya ualimu",
+"Starting": "Inaanza",
+"Checking every row again": "Inakagua kila safu tena",
+"Asking NECTA for the results": "Inaiuliza NECTA matokeo",
+"Adding the applicants and applications": "Inaongeza waombaji na maombi",
+"Starting the eligibility check and finishing": "Inaanza uhakiki wa ustahiki na kumalizia",
+"Applying the rows": "Inatumia safu",
+"Signing off…": "Inaidhinisha…",
+"Sign off again": "Idhinisha tena",
+"Row {0}": "Safu {0}",
+"All or nothing: if any row fails, nothing is applied. You can close this window; signing off carries on.": "Yote au hakuna: safu yoyote ikishindikana, hakuna kinachotumika. Unaweza kufunga dirisha hili; uidhinishaji unaendelea.",
+"NECTA has answered": "NECTA imejibu",
+"Not applied.": "Haikutumika.",
+"Signed off by {0}": "Imeidhinishwa na {0}",
+"{0} row(s) applied": "Safu {0} zimetumika"
 }

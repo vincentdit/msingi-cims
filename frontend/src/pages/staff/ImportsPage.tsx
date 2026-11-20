@@ -1,7 +1,7 @@
 import DownloadIcon from '@mui/icons-material/Download';
 import UploadIcon from '@mui/icons-material/UploadFile';
 import {
-  Alert, Box, Button, Card, CardContent, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, Tab, Table, TableBody,
+  Alert, Box, Button, Card, CardContent, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Stack, Tab, Table, TableBody,
   TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Tooltip, Typography, FormControlLabel,
 } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -190,7 +190,25 @@ function BatchDialog({ batch, me, onClose }: { batch: Batch; me?: string; onClos
   const qc = useQueryClient();
   const [note, setNote] = useState('');
   const done = () => { qc.invalidateQueries({ queryKey: ['imports', batch.kind] }); onClose(); };
-  const apply = useMutation({ mutationFn: () => api(`/api/imports/batches/${batch.id}/apply`, { ...staff, method: 'POST', body: { note } }), onSuccess: done });
+  // b126: signing off runs in the background; the bar shows how far it has got and what it is doing
+  const [watching, setWatching] = useState(false);
+  const progress = useQuery({
+    queryKey: ['imports', 'progress', batch.id], enabled: batch.status === 'VALIDATED',
+    queryFn: () => api<Progress>(`/api/imports/batches/${batch.id}/progress`, staff),
+    refetchInterval: (q) => (watching || q.state.data?.state === 'RUNNING' ? 1000 : false),
+  });
+  const running = progress.data?.state === 'RUNNING';
+  const apply = useMutation({
+    mutationFn: () => api<Progress>(`/api/imports/batches/${batch.id}/sign-off`, { ...staff, method: 'POST', body: { note } }),
+    onSuccess: (p) => { setWatching(true); qc.setQueryData(['imports', 'progress', batch.id], p); },
+  });
+  useEffect(() => {
+    const st = progress.data?.state;
+    if (!watching || (st !== 'DONE' && st !== 'FAILED')) return;
+    setWatching(false);
+    qc.invalidateQueries({ queryKey: ['imports', batch.kind] });
+    if (st === 'DONE') { const t = setTimeout(onClose, 1500); return () => clearTimeout(t); }
+  }, [progress.data?.state, watching]); // eslint-disable-line react-hooks/exhaustive-deps
   const discard = useMutation({ mutationFn: () => api(`/api/imports/batches/${batch.id}/discard`, { ...staff, method: 'POST' }), onSuccess: done });
   const cols = batch.preview.length ? Object.keys(batch.preview[0]).filter((c) => c !== '_row') : [];
   const own = me === batch.uploadedByName;
@@ -227,14 +245,47 @@ function BatchDialog({ batch, me, onClose }: { batch: Batch; me?: string; onClos
           own ? <Alert severity="warning" sx={{ mt: 2 }}>Someone other than you must sign this file off.</Alert>
             : <TextField fullWidth sx={{ mt: 2 }} label="Sign-off note (optional)" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Checked against the 2025 class register" />
         )}
+        {(running || watching || progress.data?.state === 'DONE' || progress.data?.state === 'FAILED') && progress.data && progress.data.state !== 'NONE' && (
+          <SignOffProgress p={progress.data} />
+        )}
         <ErrorAlert error={apply.error ?? discard.error} />
       </DialogContent>
       <DialogActions>
-        {batch.status === 'VALIDATED' && <Button color="inherit" onClick={() => discard.mutate()} disabled={discard.isPending}>Discard</Button>}
+        {batch.status === 'VALIDATED' && <Button color="inherit" onClick={() => discard.mutate()} disabled={discard.isPending || running || watching}>Discard</Button>}
         <Box sx={{ flex: 1 }} />
         <Button onClick={onClose}>Close</Button>
-        {batch.status === 'VALIDATED' && batch.errorRows === 0 && !own && <Button variant="contained" onClick={() => apply.mutate()} disabled={apply.isPending}>Sign off and apply</Button>}
+        {batch.status === 'VALIDATED' && batch.errorRows === 0 && !own && progress.data?.state !== 'DONE' && (
+          <Button variant="contained" onClick={() => apply.mutate()} disabled={apply.isPending || running || watching}>
+            {running || watching ? 'Signing off…' : progress.data?.state === 'FAILED' ? 'Sign off again' : 'Sign off and apply'}
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
+  );
+}
+
+interface Progress { state: 'NONE' | 'RUNNING' | 'DONE' | 'FAILED'; percent: number; stage: string; done: number; total: number; detail?: string; message?: string }
+
+/** Where signing the file off has got to (b126): the percentage, the stage, the row being worked on; the reason when it stopped. */
+function SignOffProgress({ p }: { p: Progress }) {
+  if (p.state === 'FAILED') return <Alert severity="error" sx={{ mt: 2 }}>{p.message ?? 'Not applied.'}</Alert>;
+  const done = p.state === 'DONE';
+  return (
+    <Box sx={{ mt: 2, p: 2, borderRadius: 2, border: 1, borderColor: done ? 'success.light' : 'divider', bgcolor: 'action.hover' }} role="status" aria-live="polite">
+      <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mb: 1 }}>
+        <Typography variant="subtitle2">{done ? 'Applied' : p.stage}</Typography>
+        <Typography variant="h6" component="span" sx={{ fontVariantNumeric: 'tabular-nums' }}>{p.percent}%</Typography>
+      </Stack>
+      <LinearProgress variant="determinate" value={p.percent} color={done ? 'success' : 'primary'} sx={{ height: 8, borderRadius: 4 }} />
+      <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
+        <Typography variant="caption" color="text.secondary">{p.detail ?? ''}</Typography>
+        {!done && p.total > 0 && <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>{p.done} of {p.total}</Typography>}
+      </Stack>
+      {!done && (
+        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+          All or nothing: if any row fails, nothing is applied. You can close this window; signing off carries on.
+        </Typography>
+      )}
+    </Box>
   );
 }

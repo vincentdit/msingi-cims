@@ -311,6 +311,37 @@ class ImportIT {
                 where a.necta_index_number = 'S0101/0031' and q.type = 'NTA'""", Integer.class))).isZero();
     }
 
+    /** b126: signing off in the background, with where it has got to. */
+    @Test
+    void signingOffShowsItsProgress() throws Exception {
+        String file = """
+                index_number,exam_year,first_name,surname,sex,date_of_birth,phone,programme,teacher_exam,teacher_index_number,teacher_exam_year
+                S0101/0051,2015,Asha,Musa,F,14/03/1999,0713999051,BTCIT,GATCE,E0545/0051,2018
+                S0101/0052,2015,Juma,Ali,M,14/03/1999,0713999052,BTCIT,,,
+                """;
+        JsonNode b = s.body(upload(officer, "SELECTIONS", "progress.csv", file.getBytes(StandardCharsets.UTF_8),
+                "windowId=" + inst.windowId() + "&externalBody=MINISTRY_OF_HEALTH").andExpect(status().isCreated()));
+        long id = b.get("id").asLong();
+        s.call(get("/api/imports/batches/" + id + "/progress"), admin, null).andExpect(jsonPath("$.state").value("NONE"));
+        s.call(post("/api/imports/batches/" + id + "/sign-off"), officer, null).andExpect(jsonPath("$.code").value("SIGN_OFF_OWN"));
+        JsonNode started = s.body(s.call(post("/api/imports/batches/" + id + "/sign-off"), admin, "{\"note\":\"checked\"}").andExpect(status().isAccepted()));
+        assertThat(started.get("state").asString()).isIn("RUNNING", "DONE");
+        JsonNode p = started;
+        for (int i = 0; i < 100 && !"DONE".equals(p.get("state").asString()) && !"FAILED".equals(p.get("state").asString()); i++) {
+            Thread.sleep(200);
+            p = s.body(s.call(get("/api/imports/batches/" + id + "/progress"), admin, null));
+        }
+        assertThat(p.get("state").asString()).as(p.toString()).isEqualTo("DONE");
+        assertThat(p.get("percent").asInt()).isEqualTo(100);
+        JsonNode after = s.body(s.call(get("/api/imports/batches/" + id), admin, null));
+        assertThat(after.get("status").asString()).isEqualTo("APPLIED");
+        assertThat(after.get("decidedByName").asString()).isNotBlank();
+        assertThat(after.get("signOffNote").asString()).isEqualTo("checked");
+        assertThat(db(() -> jdbc.queryForObject("select count(*) from audit_logs where action = 'IMPORT_APPLIED' and entity_id = ?", Integer.class, id))).isEqualTo(1);
+        // signed off once only
+        s.call(post("/api/imports/batches/" + id + "/sign-off"), admin, null).andExpect(jsonPath("$.code").value("BATCH_CLOSED"));
+    }
+
     /** b125: a phone that is another account's, or a withdrawn application, is named at upload, not refused at sign-off. */
     @Test
     void conflictsWithWhatIsInCimsAreNamed() throws Exception {

@@ -52,6 +52,19 @@ public class ImportController {
         return service.get(id);
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Sign the file off in the background; follow it with /progress (b126)")
+    @PostMapping("/batches/{id}/sign-off")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.ACCEPTED)
+    public Map<String, Object> signOff(@PathVariable Long id, @RequestBody(required = false) Decision d) {
+        return service.startApply(id, d == null ? null : d.note());
+    }
+
+    @io.swagger.v3.oas.annotations.Operation(summary = "Where signing the file off has got to: percentage, stage and what is being done")
+    @org.springframework.web.bind.annotation.GetMapping("/batches/{id}/progress")
+    public Map<String, Object> progress(@PathVariable Long id) {
+        return service.progress(id);
+    }
+
     @PostMapping("/batches/{id}/apply")
     public ImportService.BatchView apply(@PathVariable Long id, @RequestBody(required = false) Decision d) {
         return service.apply(id, d == null ? null : d.note());
