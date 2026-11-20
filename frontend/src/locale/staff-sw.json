@@ -6490,5 +6490,9 @@
 "NECTA has answered": "NECTA imejibu",
 "Not applied.": "Haikutumika.",
 "Signed off by {0}": "Imeidhinishwa na {0}",
-"{0} row(s) applied": "Safu {0} zimetumika"
+"{0} row(s) applied": "Safu {0} zimetumika",
+"Choose the admission window first.": "Chagua dirisha la udahili kwanza.",
+"{0} is not an Excel (.xlsx) or CSV file. Save it as .xlsx and choose it again.": "{0} si faili la Excel (.xlsx) wala CSV. Lihifadhi kama .xlsx kisha ulichague tena.",
+"{0} is checked: it is open below.": "{0} limekaguliwa: limefunguliwa hapa chini.",
+"Uploading and checking {0} ({1} KB): every row is checked against CIMS. A few hundred rows take up to a minute.": "Inapakia na kukagua {0} ({1} KB): kila safu inakaguliwa dhidi ya CIMS. Safu mia kadhaa huchukua hadi dakika moja."
 }

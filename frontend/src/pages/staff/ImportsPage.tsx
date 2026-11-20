@@ -69,12 +69,16 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
   const [showAll, setShowAll] = useState(false);
   const all = list.data ?? [];
   const replaced = (b: Batch) => b.status === 'VALIDATED' && b.errorRows > 0 && all.some((o) => o.id > b.id);
-  const live = all.filter((b) => b.status !== 'DISCARDED' && !replaced(b));
+  const newest = all.reduce((m, b) => Math.max(m, b.id), 0);
+  const live = all.filter((b) => b.id === newest ? b.status !== 'DISCARDED' : b.status !== 'DISCARDED' && !replaced(b));
   const shown = showAll ? all : live;
   const hidden = all.length - live.length;
   const [open, setOpen] = useState<Batch | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  // b128: what happens after Upload and check is said at the button - the file chosen, the upload, the check - and so is a failure
+  const [chosen, setChosen] = useState<{ name: string; size: number } | null>(null);
   const up = useMutation({
+    onMutate: (f: File) => { setChosen({ name: f.name, size: f.size }); },
     mutationFn: (f: File) => {
       const form = new FormData(); form.append('file', f);
       const q = k.kind === 'SELECTIONS' ? `?windowId=${windowId}&externalBody=${body}&checkEligibility=${checkEligibility}` : '';
@@ -83,6 +87,7 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
     onSuccess: (b) => { qc.invalidateQueries({ queryKey: ['imports', k.kind] }); setOpen(b); },
   });
   const ready = k.kind !== 'SELECTIONS' || !!windowId;
+  const [badType, setBadType] = useState(false);
   return (
     <Stack spacing={2.5}>
       <Card><CardContent>
@@ -106,12 +111,32 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
               </Tooltip>
             </>
           )}
-          <Button variant="contained" startIcon={<UploadIcon />} disabled={!ready || up.isPending} onClick={() => input.current?.click()}>
+          <Button variant="contained" startIcon={<UploadIcon />} disabled={!ready || up.isPending} component="label">
             {up.isPending ? 'Checking…' : 'Upload and check'}
+            {/* in the button, not hidden: every browser hands the chosen file back (b128) */}
+            <input ref={input} type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              style={{ position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}
+              onClick={() => { up.reset(); setBadType(false); }}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (!f) return;
+                if (!/\.(xlsx|csv)$/i.test(f.name)) { setChosen({ name: f.name, size: f.size }); setBadType(true); return; }
+                setBadType(false);
+                up.mutate(f);
+              }} />
           </Button>
-          <input ref={input} type="file" hidden accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) up.mutate(f); e.target.value = ''; }} />
+          {!ready && k.kind === 'SELECTIONS' && <Typography variant="caption" color="text.secondary">Choose the admission window first.</Typography>}
         </Stack>
+        {(up.isPending || up.isSuccess || badType) && (
+          <Alert severity={badType ? 'error' : up.isSuccess ? 'success' : 'info'} sx={{ mt: 1.5 }} icon={up.isPending ? false : undefined}>
+            {badType ? `${chosen?.name} is not an Excel (.xlsx) or CSV file. Save it as .xlsx and choose it again.`
+              : up.isSuccess ? `${chosen?.name} is checked: it is open below.`
+                : `Uploading and checking ${chosen?.name} (${Math.max(1, Math.round((chosen?.size ?? 0) / 1024))} KB): every row is checked against CIMS. A few hundred rows take up to a minute.`}
+            {up.isPending && <LinearProgress sx={{ mt: 1 }} />}
+          </Alert>
+        )}
+        <Box sx={{ mt: up.error ? 1.5 : 0 }}><ErrorAlert error={up.error} /></Box>
         {k.kind === 'SELECTIONS' && (
           <Box sx={{ mt: 2, p: 2, borderRadius: 2, bgcolor: 'action.hover' }}>
             <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Excel sheet to fill in</Typography>
@@ -142,7 +167,6 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
             <ErrorAlert error={tplError} />
           </Box>
         )}
-        <ErrorAlert error={up.error} />
       </CardContent></Card>
       <Card>
         {list.isLoading ? <Loading /> : (<>
