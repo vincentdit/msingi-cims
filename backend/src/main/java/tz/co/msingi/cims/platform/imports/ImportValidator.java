@@ -399,21 +399,34 @@ class ImportValidator {
         out.put("ntaClass", text(c, line, r, "ntaclass", "nta_class", 60, false));
         if (index != null && year != null) {
             if (!c.seen.add("idx:" + index + "/" + year)) c.err(line, "index_number", "Appears twice in the file");
-            if (count("""
-                    select count(*) from applications ap join applicants a on a.id = ap.applicant_id
-                    where ap.window_id = ? and a.necta_index_number = ? and a.necta_exam_year = ? and ap.status <> 'WITHDRAWN'""", windowId, index, year) > 0) {
-                c.err(line, "index_number", "Already has an application in this window");
+            // b125: one application per applicant and window, a withdrawn one included (the database allows no second)
+            String had = first("""
+                    select ap.status from applications ap join applicants a on a.id = ap.applicant_id
+                    where ap.window_id = ? and a.necta_index_number = ? and a.necta_exam_year = ?""", windowId, index, year);
+            if (had != null) {
+                c.err(line, "index_number", "WITHDRAWN".equals(had) ? "Has a withdrawn application in this window: reinstate it there instead"
+                        : "Already has an application in this window");
             }
             if (count("select count(*) from students s join applicants a on a.id = s.applicant_id where a.necta_index_number = ? and a.necta_exam_year = ?", index, year) > 0) {
                 c.err(line, "index_number", "Already a student of the institution");
             }
-            if (phone != null && count("""
-                    select count(*) from user_accounts u where u.phone = ? and not exists
-                      (select 1 from applicants a where a.user_id = u.id and a.necta_index_number = ? and a.necta_exam_year = ?)""", phone, index, year) > 0) {
-                c.err(line, "phone", "This phone number belongs to another account");
+            // b125: the phone is the new account's sign-in name too; say whose it is when the account is an applicant's
+            if (phone != null) {
+                String owner = first("""
+                        select coalesce(a.necta_index_number || '/' || a.necta_exam_year || ' ', '') || u.full_name from user_accounts u
+                        left join applicants a on a.user_id = u.id
+                        where (u.phone = ? or u.username = ?) and not exists
+                          (select 1 from applicants x where x.user_id = u.id and x.necta_index_number = ? and x.necta_exam_year = ?)
+                        limit 1""", phone, phone, index, year);
+                if (owner != null) c.err(line, "phone", "This phone number belongs to another account (" + owner + "): give this applicant's own number");
             }
             if (phone != null && !c.seen.add("phone:" + phone)) c.err(line, "phone", "Two students in the file have this phone number");
         }
+    }
+
+    private String first(String sql, Object... args) {
+        List<String> l = jdbc.queryForList(sql, String.class, args);
+        return l.isEmpty() ? null : l.get(0);
     }
 
     // ---------------------------------------------------------------- helpers

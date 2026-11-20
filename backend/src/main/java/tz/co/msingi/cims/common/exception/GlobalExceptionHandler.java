@@ -103,8 +103,15 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ProblemDetail integrity(DataIntegrityViolationException ex) {
-        log.warn("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
-        return problem(HttpStatus.CONFLICT, "DATA_CONFLICT", "The request conflicts with existing data (duplicate or invalid reference).");
+        String cause = String.valueOf(ex.getMostSpecificCause().getMessage());
+        log.warn("Data integrity violation: {}", cause);
+        // b125: say what is already there when the database names it
+        String what = cause.contains("uq_user_accounts_phone") || cause.contains("uq_user_accounts_username") ? "That phone number already belongs to another account."
+                : cause.contains("uq_user_accounts_email") ? "That e-mail already belongs to another account."
+                : cause.contains("uq_applications_window") ? "This applicant already has an application in this admission window."
+                : cause.contains("value too long") ? "A value is longer than CIMS keeps."
+                : "The request conflicts with existing data (duplicate or invalid reference).";
+        return problem(HttpStatus.CONFLICT, "DATA_CONFLICT", what);
     }
 
     /** A path that does not exist is a 404, not an error to log. */

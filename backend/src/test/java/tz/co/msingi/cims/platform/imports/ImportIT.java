@@ -311,6 +311,33 @@ class ImportIT {
                 where a.necta_index_number = 'S0101/0031' and q.type = 'NTA'""", Integer.class))).isZero();
     }
 
+    /** b125: a phone that is another account's, or a withdrawn application, is named at upload, not refused at sign-off. */
+    @Test
+    void conflictsWithWhatIsInCimsAreNamed() throws Exception {
+        db(() -> jdbc.update("""
+                insert into user_accounts (tenant_id, username, phone, full_name, password_hash, user_type, status)
+                values (cims_current_tenant(), '0713999041', '255713999041', 'Existing Person', 'x', 'APPLICANT', 'ACTIVE')"""));
+        String file = """
+                index_number,exam_year,first_name,surname,sex,date_of_birth,phone,programme
+                S0101/0041,2015,Asha,Musa,F,14/03/1999,0713999041,BTCIT
+                S0101/0042,2015,Juma,Ali,M,14/03/1999,0713999042,BTCIT
+                """;
+        JsonNode b = s.body(upload(officer, "SELECTIONS", "conflicts.csv", file.getBytes(StandardCharsets.UTF_8),
+                "windowId=" + inst.windowId() + "&externalBody=MINISTRY_OF_HEALTH").andExpect(status().isCreated()));
+        assertThat(b.get("errorRows").asInt()).as(b.get("errors").toString()).isEqualTo(1);
+        assertThat(b.get("errors").toString()).contains("belongs to another account (Existing Person)");
+    }
+
+    @Test
+    void aRowTheDatabaseRefusesIsNamedInWords() {
+        var e = new org.springframework.dao.DataIntegrityViolationException("x", new RuntimeException(
+                "ERROR: duplicate key value violates unique constraint \"uq_user_accounts_phone\""));
+        var r = java.util.Map.of("_row", "57", "firstName", "Kulwa", "surname", "Charles", "indexNumber", "S1785/0031", "examYear", "2009", "phone", "255621904947");
+        String m = ImportApplier.rowConflict(r, e).getMessage();
+        assertThat(m).startsWith("Row 57, Kulwa Charles (S1785/0031, 2009): the phone number 255621904947 already belongs to another CIMS account");
+        assertThat(ImportApplier.conflictReason("ERROR: value too long for type character varying(60)", r)).contains("character varying(60)");
+    }
+
     /** b118: the same NTA award on two rows is the same applicant twice, even under another Form Four index or year. */
     @Test
     void theSameNtaAwardTwiceIsFlagged() throws Exception {

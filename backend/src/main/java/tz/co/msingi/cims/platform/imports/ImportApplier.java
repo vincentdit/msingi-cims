@@ -245,6 +245,7 @@ class ImportApplier {
         }
         necta.prefetch(asks);
         for (Map<String, String> r : rows) {
+          try {
             short examYear = Short.parseShort(r.get("examYear"));
             List<Long> existing = jdbc.queryForList("select id from applicants where necta_index_number = ? and necta_exam_year = ?", Long.class,
                     r.get("indexNumber"), examYear);
@@ -350,9 +351,39 @@ class ImportApplier {
                     "{\"eligible\":true,\"matchedPathway\":\"" + body + "\",\"summary\":\"Selected by " + body + "\",\"pathways\":[]}");
             messaging.event("EXTERNAL_SELECTION", r.get("phone"), Map.of("institution", institution, "organisation", body.replace('_', ' '),
                     "programme", (String) wp.get("name"), "referenceNo", ref));
+          } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            // b125: nothing is applied, and the person signing off is told which row and why, not only that something conflicts
+            throw rowConflict(r, e);
+          }
         }
         return Map.of("applications", rows.size(), "newApplicants", newAccounts, "window", w.get("name"), "selectedBy", body,
                 "notFoundAtNecta", notAtNecta, "earlierAwardsToCheck", ntaAwards, "teacherQualifications", teacherAwards);
+    }
+
+    /** A row the database refused (b125), in words: the row, the applicant and what is already there. */
+    static tz.co.msingi.cims.common.exception.BusinessRuleException rowConflict(Map<String, String> r, org.springframework.dao.DataIntegrityViolationException e) {
+        String cause = e.getMostSpecificCause().getMessage();
+        org.slf4j.LoggerFactory.getLogger(ImportApplier.class).warn("Selections row {} refused by the database: {}", r.get("_row"), cause);
+        String who = String.join(" ", java.util.Objects.toString(r.get("firstName"), ""), java.util.Objects.toString(r.get("surname"), "")).trim()
+                + " (" + r.get("indexNumber") + ", " + r.get("examYear") + ")";
+        return new tz.co.msingi.cims.common.exception.BusinessRuleException("IMPORT_ROW_CONFLICT",
+                "Row " + r.get("_row") + ", " + who + ": " + conflictReason(cause, r) + ". Nothing was applied: correct the row (or discard the file and upload it again).");
+    }
+
+    static String conflictReason(String cause, Map<String, String> r) {
+        String c = cause == null ? "" : cause;
+        if (c.contains("uq_user_accounts_phone") || c.contains("uq_user_accounts_username")) {
+            return "the phone number " + r.get("phone") + " already belongs to another CIMS account (an applicant, a student or staff)";
+        }
+        if (c.contains("uq_user_accounts_email")) return "the e-mail " + r.get("email") + " already belongs to another CIMS account";
+        if (c.contains("uq_applications_window")) return "this applicant already has an application in this admission window, perhaps withdrawn";
+        if (c.contains("uq_applicants_necta_index")) return "an applicant with this Form Four index number and year is already in CIMS";
+        if (c.contains("uq_applicant_qualifications")) return "the same qualification is given twice";
+        if (c.contains("uq_applications_reference")) return "the next application number was already taken; sign off again";
+        if (c.contains("value too long")) return "a value is longer than CIMS keeps (" + c.replaceAll("(?s).*value too long for type ([^\\n]*).*", "$1") + ")";
+        if (c.contains("violates check constraint")) return "a value is not one CIMS accepts (" + c.replaceAll("(?s).*check constraint \"([^\"]+)\".*", "$1") + ")";
+        if (c.contains("violates foreign key")) return "it refers to something no longer in CIMS";
+        return "the database refused it (" + (c.length() > 160 ? c.substring(0, 160) : c) + ")";
     }
 
     /**
