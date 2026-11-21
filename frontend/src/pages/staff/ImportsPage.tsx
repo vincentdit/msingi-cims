@@ -400,7 +400,7 @@ function Summary({ summary, batchNo }: { summary: Record<string, unknown>; batch
           )}
           {k === 'notFoundAtNecta' && (
             <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
-              The eligibility check looks for these again under the other teacher examinations and the year either side, then lists what is still missing under Admissions › Selected by other bodies.
+              NECTA has nothing under these numbers and years as given. Correct them under Admissions › Selected by other bodies (What to fix lists them), then check again.
             </Typography>
           )}
         </Box>

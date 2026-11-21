@@ -6497,7 +6497,6 @@
 "Uploading and checking {0} ({1} KB): every row is checked against CIMS. A few hundred rows take up to a minute.": "Inapakia na kukagua {0} ({1} KB): kila safu inakaguliwa dhidi ya CIMS. Safu mia kadhaa huchukua hadi dakika moja.",
 "What to fix (Excel)": "Cha kurekebisha (Excel)",
 "What to fix": "Cha kurekebisha",
-"Corrected by CIMS": "Imerekebishwa na CIMS",
 "Form Four not at NECTA": "Kidato cha Nne hakipo NECTA",
 "Teacher certificate not at NECTA": "Cheti cha ualimu hakipo NECTA",
 "Names differ from NECTA or NACTVET": "Majina yanatofautiana na NECTA au NACTVET",
@@ -6514,7 +6513,6 @@
 "Not found at NECTA": "Hawakupatikana NECTA",
 "Hide {0}": "Ficha {0}",
 "Show {0} ({1})": "Onyesha {0} ({1})",
-"The eligibility check looks for these again under the other teacher examinations and the year either side, then lists what is still missing under Admissions › Selected by other bodies.": "Uhakiki wa sifa unawatafuta tena chini ya mitihani mingine ya ualimu na mwaka kabla na baada, kisha unaorodhesha wanaokosekana bado chini ya Udahili › Waliochaguliwa na taasisi nyingine.",
 "The file again, each row with where its applicant stands after the eligibility check and what to correct; the cells concerned are coloured.": "Faili tena, kila mstari na hali ya mwombaji wake baada ya uhakiki wa sifa na cha kurekebisha; seli zinazohusika zimetiwa rangi.",
 "Those not yet eligible, from every file of the window: what to correct, with the cells concerned coloured": "Wasiostahili bado, kutoka kila faili la dirisha: cha kurekebisha, na seli zinazohusika zimetiwa rangi",
 "Not sent or refused": "Hazikutumwa au zimekataliwa",
@@ -6522,5 +6520,6 @@
 "Supplementary examinations go as supplementary (examination mark), special examinations as absent (coursework and examination) or incomplete (examination mark).": "Mitihani ya marudio inatumwa kama marudio (alama ya mtihani), mitihani maalum kama walioshindwa kuhudhuria (kazi za darasani na mtihani) au isiyokamilika (alama ya mtihani).",
 "Each student's coursework (CA) and examination (SE) mark per module goes as the semester results; repeated or carried-over modules as repeats. Students absent from a module wait for the special examination.": "Alama za kazi za darasani (CA) na mtihani (SE) za kila mwanafunzi kwa kila moduli zinatumwa kama matokeo ya muhula; moduli zinazorudiwa au zilizobebwa kama marudio. Wasiohudhuria moduli wanasubiri mtihani maalum.",
 " Students NACTVET does not list as candidates of the class are not sent. NACTVET answers at once.": " Wanafunzi ambao NACTVET haiwaorodheshi kama watahiniwa wa darasa hawatumwi. NACTVET inajibu papo hapo.",
-"Correct these students (their NACTVET registration number, or the missing marks) and send the results again. Absent students go with the special examinations, on the resit sheet.": "Rekebisha wanafunzi hawa (namba yao ya usajili ya NACTVET, au alama zinazokosekana) kisha tuma matokeo tena. Wasiohudhuria wanatumwa pamoja na mitihani maalum, kwenye karatasi ya marudio."
+"Correct these students (their NACTVET registration number, or the missing marks) and send the results again. Absent students go with the special examinations, on the resit sheet.": "Rekebisha wanafunzi hawa (namba yao ya usajili ya NACTVET, au alama zinazokosekana) kisha tuma matokeo tena. Wasiohudhuria wanatumwa pamoja na mitihani maalum, kwenye karatasi ya marudio.",
+"NECTA has nothing under these numbers and years as given. Correct them under Admissions › Selected by other bodies (What to fix lists them), then check again.": "NECTA haina chochote chini ya namba na miaka hii kama ilivyotolewa. Zirekebishe chini ya Udahili › Waliochaguliwa na taasisi nyingine (Cha kurekebisha kinaziorodhesha), kisha hakiki tena."
 }

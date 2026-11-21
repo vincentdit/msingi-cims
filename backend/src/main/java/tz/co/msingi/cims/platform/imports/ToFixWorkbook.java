@@ -34,18 +34,13 @@ public class ToFixWorkbook {
     record Group(String name, Predicate<String> matches, String fix, List<String> columns) {
     }
 
-    static final String CORRECTED = "Corrected by CIMS";
-
     /** In the order they are tried; the last catches the rest. The same groups as Selected by other bodies shows. */
     static final List<Group> GROUPS = List.of(
-            new Group(CORRECTED, t -> t.matches(".*found at NECTA as .*: corrected$"),
-                    "CIMS found the results under another number, year or examination and corrected the applicant. Nothing to do in CIMS;"
-                            + " correct your own records and tell the selecting body.", List.of("indexnumber", "examyear", "teacherexam", "teacherindexnumber", "teacherexamyear")),
             new Group("Form Four not at NECTA", t -> t.startsWith("NECTA has no Form Four"),
                     "Check the Form Four index number (S0101/0023 or P0101/0023) and the year against the certificate. Correct them on the"
                             + " applicant (Admissions, Selected by other bodies) and check again.", List.of("indexnumber", "examyear")),
-            new Group("Teacher certificate not at NECTA", t -> t.startsWith("NECTA has no teacher results") || t.matches("^NECTA has no .*(GATCE|GATSCEE|DSEE|DTE).*"),
-                    "Check the teacher certificate (GATCE, GATSCEE, DSEE or DTE), its index number and its year against the certificate,"
+            new Group("Teacher certificate not at NECTA", t -> t.matches("^NECTA has no .*(GATCE|GATSCEE|DSEE|DTE).*"),
+                    "Check the teacher examination (GATCE, GATSCEE, DSEE or DTE), its index number and its year against the certificate,"
                             + " then correct the qualification and check again.", List.of("teacherexam", "teacherindexnumber", "teacherexamyear")),
             new Group("Names differ from NECTA or NACTVET", t -> t.matches(".*not the applicant$"),
                     "The names in the file are not the names NECTA or NACTVET has for that number: confirm it is the same person. Usually the"
@@ -138,7 +133,7 @@ public class ToFixWorkbook {
         if ("WITHDRAWN".equals(a.status())) return "Withdrawn";
         if (a.state() == null) return "Not checked";
         return switch (a.state()) {
-            case "ELIGIBLE" -> a.reasons() != null && !a.reasons().isBlank() ? "Eligible (corrected)" : "Eligible";
+            case "ELIGIBLE" -> "Eligible";
             case "NOT_ELIGIBLE" -> "Not eligible";
             case "PENDING" -> "Being checked";
             default -> a.state();
@@ -178,11 +173,9 @@ public class ToFixWorkbook {
             CellStyle head = style(wb, IndexedColors.GREY_25_PERCENT, true, false);
             CellStyle wrap = style(wb, null, false, true);
             CellStyle red = style(wb, IndexedColors.ROSE, false, false);
-            CellStyle amber = style(wb, IndexedColors.LIGHT_YELLOW, false, false);
             CellStyle green = style(wb, IndexedColors.LIGHT_GREEN, false, false);
             CellStyle grey = style(wb, IndexedColors.GREY_25_PERCENT, false, false);
             CellStyle redWrap = style(wb, IndexedColors.ROSE, false, true);
-            CellStyle amberWrap = style(wb, IndexedColors.LIGHT_YELLOW, false, true);
 
             Sheet s = wb.createSheet("What to fix");
             List<String> header = new ArrayList<>(List.of("Row", "Status", "What to fix", "CIMS reference"));
@@ -208,24 +201,21 @@ public class ToFixWorkbook {
                 Cell sc = x.createCell(c++);
                 sc.setCellValue(st);
                 boolean bad = st.equals("Not eligible") || st.equals("Not found in CIMS");
-                boolean corrected = st.equals("Eligible (corrected)");
-                sc.setCellStyle(bad ? red : corrected ? amber : st.startsWith("Eligible") ? green : grey);
+                sc.setCellStyle(bad ? red : st.startsWith("Eligible") ? green : grey);
                 if (st.startsWith("Eligible")) eligible++;
                 else if (!st.equals("Withdrawn")) stillToFix++;
                 Cell fc = x.createCell(c++);
                 fc.setCellValue(toFix(l.app()));
-                fc.setCellStyle(bad ? redWrap : corrected ? amberWrap : wrap);
+                fc.setCellStyle(bad ? redWrap : wrap);
                 x.createCell(c++).setCellValue(l.app() == null ? "" : l.app().ref());
                 // which columns the reasons are about
                 Set<String> mark = new HashSet<>();
-                boolean onlyCorrected = true;
                 if (l.app() != null && l.app().reasons() != null) {
                     Set<String> seen = new HashSet<>();
                     for (String reason : l.app().reasons().split(" · ")) {
                         if (reason.isBlank()) continue;
                         Group g = group(reason);
                         if (seen.add(g.name())) counts.merge(g.name(), 1, Integer::sum);
-                        if (!g.name().equals(CORRECTED)) onlyCorrected = false;
                         mark.addAll(g.columns());
                     }
                 }
@@ -233,7 +223,7 @@ public class ToFixWorkbook {
                     Cell v = x.createCell(c++);
                     String val = l.row().get(k);
                     if (val != null) v.setCellValue(ProgrammeCodes.scrub(val));
-                    if (mark.contains(k)) v.setCellStyle(onlyCorrected ? amber : red);
+                    if (mark.contains(k)) v.setCellStyle(red);
                 }
             }
             s.setColumnWidth(0, 6 * 256);
@@ -279,7 +269,7 @@ public class ToFixWorkbook {
             Row note = g.createRow(gr);
             Cell nc = note.createCell(0);
             nc.setCellValue("Correct applicants in CIMS (Admissions, Selected by other bodies) and check them again; uploading this file again"
-                    + " would not replace them. Coloured cells are the ones the problem is about: red to correct, yellow corrected by CIMS.");
+                    + " would not replace them. Cells in red are the ones the problem is about.");
             nc.setCellStyle(wrap);
             g.addMergedRegion(new org.apache.poi.ss.util.CellRangeAddress(gr, gr, 0, 2));
             note.setHeightInPoints(48);

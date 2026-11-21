@@ -455,9 +455,9 @@ class ImportIT {
     }
 
 
-    /** b129: numbers NECTA did not have as given are looked for under the other teacher examinations and the year either side. */
+    /** b130: a number NECTA does not have is reported as given: CIMS never tries another year, letter or examination. */
     @Test
-    void theEligibilityCheckChasesNumbersNectaDidNotHave() throws Exception {
+    void theEligibilityCheckOnlyAsksForTheNumbersGiven() throws Exception {
         var person = necta.fetchResults(tz.co.msingi.cims.integration.necta.NectaClient.ExamType.CSEE, "S0101/0085", 2014).orElseThrow();
         String file = """
                 index_number,exam_year,first_name,surname,sex,date_of_birth,phone,programme,teacher_exam,teacher_index_number,teacher_exam_year
@@ -475,11 +475,14 @@ class ImportIT {
             Thread.sleep(100);
         }
         String reasons = list.get("rows").get(0).get("reasons").asString();
-        assertThat(reasons).contains("Form Four found at NECTA as S0101/0085 (2014), not S0101/0085 (2015): corrected");
-        assertThat(reasons).contains("Diploma in Teacher Education (DTE) found at NECTA as E0545/0083 (2018), not GATCE E0545/0083 (2018): corrected");
+        // b130: only the numbers and years given: never another year, letter or examination, so nothing is corrected
+        assertThat(reasons).contains("NECTA has no Form Four results for S0101/0085 (2015): correct the index number or year");
+        assertThat(reasons).contains("NECTA has no Grade IIIA teacher certificate (GATCE) results for E0545/0083 (2018)").doesNotContain("corrected");
+        assertThat(db(() -> jdbc.queryForObject("select count(*) from applicants where necta_index_number = 'S0101/0085' and necta_exam_year = 2015",
+                Integer.class))).isEqualTo(1);
         assertThat(db(() -> jdbc.queryForList("""
                 select q.type || ':' || q.verified from applicant_qualifications q join applicants a on a.id = q.applicant_id
-                where a.necta_index_number = 'S0101/0085' and a.necta_exam_year = 2014 order by q.type""", String.class))).containsExactly("CSEE:true", "DTE:true");
+                where a.necta_index_number = 'S0101/0085' order by q.type""", String.class))).containsExactly("GATCE:false");
         // b129: what to fix, for the uploader: the row, where it stands and the cells the corrections are about
         byte[] x = s.call(get("/api/imports/batches/" + b.get("id").asLong() + "/to-fix.xlsx"), officer, null).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsByteArray();
@@ -488,13 +491,13 @@ class ImportIT {
             var f = new org.apache.poi.ss.usermodel.DataFormatter();
             assertThat(f.formatCellValue(sheet.getRow(0).getCell(2))).isEqualTo("What to fix");
             assertThat(f.formatCellValue(sheet.getRow(1).getCell(0))).isEqualTo("2");
-            assertThat(f.formatCellValue(sheet.getRow(1).getCell(2))).contains("found at NECTA as S0101/0085 (2014)", "CIMS found the results");
+            assertThat(f.formatCellValue(sheet.getRow(1).getCell(2))).contains("NECTA has no Form Four results for S0101/0085 (2015)", "Check the Form Four index number");
             assertThat(f.formatCellValue(sheet.getRow(1).getCell(5))).isEqualTo("S0101/0085");
             assertThat(sheet.getRow(1).getCell(5).getCellStyle().getFillForegroundColor())
-                    .isIn(org.apache.poi.ss.usermodel.IndexedColors.LIGHT_YELLOW.getIndex(), org.apache.poi.ss.usermodel.IndexedColors.ROSE.getIndex());
+                    .isEqualTo(org.apache.poi.ss.usermodel.IndexedColors.ROSE.getIndex());
             var how = wb.getSheet("How to fix");
             boolean listed = false;
-            for (var r : how) listed |= "Corrected by CIMS".equals(f.formatCellValue(r.getCell(0)));
+            for (var r : how) listed |= "Form Four not at NECTA".equals(f.formatCellValue(r.getCell(0)));
             assertThat(listed).isTrue();
         }
         s.call(get("/api/imports/to-fix.xlsx?windowId=" + inst.windowId()), officer, null).andExpect(status().isOk());

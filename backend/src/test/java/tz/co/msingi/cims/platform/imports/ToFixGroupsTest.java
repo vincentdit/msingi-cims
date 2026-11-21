@@ -9,9 +9,8 @@ class ToFixGroupsTest {
 
     @Test
     void reasonsFallIntoTheirGroups() {
-        assertThat(ToFixWorkbook.group("Form Four found at NECTA as S0101/0085 (2014), not S0101/0085 (2015): corrected").name()).isEqualTo("Corrected by CIMS");
         assertThat(ToFixWorkbook.group("NECTA has no Form Four results for S0101/0000 (2015)").name()).isEqualTo("Form Four not at NECTA");
-        assertThat(ToFixWorkbook.group("NECTA has no teacher results for E0545/0001 under GATCE, GATSCEE, DSEE or DTE").name())
+        assertThat(ToFixWorkbook.group("NECTA has no Grade IIIA (GATCE) results for E0545/0001 (2018): correct the examination").name())
                 .isEqualTo("Teacher certificate not at NECTA");
         assertThat(ToFixWorkbook.group("NECTA could not be reached: try again").name()).isEqualTo("NECTA or NACTVET not reachable");
         assertThat(ToFixWorkbook.group("Needs four passes in O-level").name()).isEqualTo("Entry requirements not met");

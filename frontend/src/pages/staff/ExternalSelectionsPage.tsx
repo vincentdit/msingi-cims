@@ -38,16 +38,13 @@ const STATE: Record<State, { label: string; color: 'info' | 'success' | 'error' 
 const TYPE: Record<Qualification['type'], string> = { CSEE: 'Form Four', ACSEE: 'Form Six', NTA: 'NTA award', NVA: 'NVA award', OTHER: 'Other award',
   GATCE: 'Grade IIIA (GATCE)', GATSCEE: 'Grade A special course (GATSCEE)', DSEE: 'Diploma, secondary education (DSEE)', DTE: 'Diploma, teacher education (DTE)' };
 
-const CORRECTED = 'Corrected by CIMS';
-
 /** The kind of each reason a check gave (b129), in a few words the office can act on. */
 export function reasonGroups(reasons?: string | null): string[] {
   if (!reasons) return [];
   return reasons.split(' · ').map((x) => {
     const t = x.trim();
-    if (/found at NECTA as .*: corrected$/.test(t)) return CORRECTED;
     if (t.startsWith('NECTA has no Form Four')) return 'Form Four not at NECTA';
-    if (t.startsWith('NECTA has no teacher results') || /^NECTA has no .*(GATCE|GATSCEE|DSEE|DTE)/.test(t)) return 'Teacher certificate not at NECTA';
+    if (/^NECTA has no .*(GATCE|GATSCEE|DSEE|DTE)/.test(t)) return 'Teacher certificate not at NECTA';
     if (/not the applicant$/.test(t)) return 'Names differ from NECTA or NACTVET';
     if (/could not be reached/.test(t)) return 'NECTA or NACTVET not reachable: check again';
     if (t.startsWith('NACTVET has no NTA award')) return 'NTA award not at NACTVET';
@@ -153,7 +150,7 @@ export default function ExternalSelectionsPage() {
               <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.75 }}>Why, in the list below (choose one to see those applicants):</Typography>
               <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
                 {groups.map(([g, n]) => (
-                  <Chip key={g} size="small" clickable label={`${g} · ${n}`} color={reason === g ? (g === CORRECTED ? 'success' : 'warning') : 'default'}
+                  <Chip key={g} size="small" clickable label={`${g} · ${n}`} color={reason === g ? 'warning' : 'default'}
                     variant={reason === g ? 'filled' : 'outlined'} onClick={() => setReason(reason === g ? '' : g)} />
                 ))}
               </Stack>
