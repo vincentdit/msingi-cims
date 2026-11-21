@@ -230,21 +230,15 @@ public class NactvetResultsService {
      * examination marks per module, as semester results, repeats, supplementary, incomplete or absent ({@link #plan}). Students
      * NACTVET does not list as candidates of the class are not sent. NACTVET answers at once; its answer is kept with the submission.
      */
-    @Transactional
-    public SubmissionView submitOnline(Long sheetId) {
-        return submitOnline(sheetId, null);
+    /** A sheet made ready for NACTVET's exams service: the heading, the uploads and who NACTVET lists as candidates (b131). */
+    record Prepared(ResultSheet sheet, tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Heading heading, Plan plan,
+                    java.util.Optional<java.util.Set<String>> listed) {
     }
 
-    @Transactional
-    public SubmissionView submitOnline(Long sheetId, String intakeIn) {
-        access.require("send results to NACTVET", ExamAccess.EXAMS_OFFICE);
+    private Prepared prepare(Long sheetId, String intakeIn) {
         ResultSheet s = sheets.require(sheetId);
         if (!ResultSheetService.FINAL.contains(s.getStatus())) {
             throw new BusinessRuleException("NOT_CONFIRMED", "Only results confirmed by the Governing Board can be sent to NACTVET");
-        }
-        if (submissions.findBySheetIdOrderBySubmittedAtDesc(sheetId).stream()
-                .anyMatch(x -> "API".equals(x.getChannel()) && x.getStatus() != NactvetResultSubmission.Status.QUERIED)) {
-            throw new BusinessRuleException("ALREADY_SENT", "These results are already with NACTVET.");
         }
         var p = s.getProgramme();
         if (p.getAwardFamily() != tz.co.msingi.cims.academic.domain.Programme.AwardFamily.NTA) {
@@ -261,15 +255,70 @@ public class NactvetResultsService {
         int year = Integer.parseInt(tz.co.msingi.cims.academic.curriculum.NactvetCurriculumImporter.nactvetYear(s.getSemester().getAcademicYear()).substring(5));
         java.math.BigDecimal att = regulations.settings().getMinAttendancePercent();
         String attendance = (att == null ? java.math.BigDecimal.valueOf(75) : att).movePointLeft(2).stripTrailingZeros().toPlainString();
-
         var lines = sheets.uploadLines(s);
         Map<Long, String> regNos = students.findAllById(lines.stream().map(ResultSheetService.UploadLine::studentId).distinct().toList()).stream()
                 .collect(Collectors.toMap(Student::getId, st -> st.nactvetNumber() == null ? "" : st.nactvetNumber()));
         Plan plan = plan(s.getRound(), lines, regNos);
-        java.util.List<Map<String, String>> queries = new java.util.ArrayList<>(plan.left());
-        // who NACTVET expects: the others are not sent
         var listed = examsApi.candidates(pid, year, semester, level, intake);
         var heading = new tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Heading(pid, level, semester, year, intake, attendance, CurrentUser.name());
+        return new Prepared(s, heading, plan, listed);
+    }
+
+    /** One upload as it would go: how many students and module marks. */
+    public record UploadPreview(String kind, String label, int students, int marks) {
+    }
+
+    /**
+     * What Send to NACTVET would do, without sending (b131): the uploads with their students and marks, and the students that would
+     * be left out (no registration number, a missing mark, absent, not among NACTVET's candidates) to correct first.
+     */
+    public record Preview(String programmeId, String level, String semester, int academicYear, String intake, String attendance,
+                          boolean candidatesChecked, java.util.List<UploadPreview> uploads, java.util.List<Map<String, String>> leftOut, boolean alreadySent) {
+    }
+
+    @Transactional(readOnly = true)
+    public Preview preview(Long sheetId, String intakeIn) {
+        access.require("send results to NACTVET", ExamAccess.EXAMS_OFFICE);
+        Prepared pr = prepare(sheetId, intakeIn);
+        java.util.List<Map<String, String>> left = new java.util.ArrayList<>(pr.plan().left());
+        java.util.List<UploadPreview> ups = new java.util.ArrayList<>();
+        for (var e : pr.plan().uploads().entrySet()) {
+            var batch = e.getValue();
+            if (pr.listed().isPresent()) {
+                java.util.Set<String> ok = pr.listed().get();
+                batch.stream().filter(x -> !ok.contains(x.regNumber().toUpperCase(java.util.Locale.ROOT))).forEach(x -> left.add(Map.of("registrationNo",
+                        x.regNumber(), "reason", "Not among NACTVET's candidates for this class (" + e.getKey().label.toLowerCase(java.util.Locale.ROOT) + ")")));
+                batch = batch.stream().filter(x -> ok.contains(x.regNumber().toUpperCase(java.util.Locale.ROOT))).toList();
+            }
+            ups.add(new UploadPreview(e.getKey().name(), e.getKey().label, batch.size(), batch.stream().mapToInt(x -> x.results().size()).sum()));
+        }
+        var h = pr.heading();
+        boolean sent = submissions.findBySheetIdOrderBySubmittedAtDesc(sheetId).stream()
+                .anyMatch(x -> "API".equals(x.getChannel()) && x.getStatus() != NactvetResultSubmission.Status.QUERIED);
+        return new Preview(h.programmeId(), h.level(), h.semester(), h.academicYear(), h.intake(), h.attendance(), pr.listed().isPresent(), ups, left, sent);
+    }
+
+    @Transactional
+    public SubmissionView submitOnline(Long sheetId) {
+        return submitOnline(sheetId, null);
+    }
+
+    @Transactional
+    public SubmissionView submitOnline(Long sheetId, String intakeIn) {
+        access.require("send results to NACTVET", ExamAccess.EXAMS_OFFICE);
+        if (submissions.findBySheetIdOrderBySubmittedAtDesc(sheetId).stream()
+                .anyMatch(x -> "API".equals(x.getChannel()) && x.getStatus() != NactvetResultSubmission.Status.QUERIED)) {
+            throw new BusinessRuleException("ALREADY_SENT", "These results are already with NACTVET.");
+        }
+        Prepared pr = prepare(sheetId, intakeIn);
+        ResultSheet s = pr.sheet();
+        Plan plan = pr.plan();
+        var listed = pr.listed();
+        var heading = pr.heading();
+        int year = heading.academicYear();
+        String semester = heading.semester();
+        String intake = heading.intake();
+        java.util.List<Map<String, String>> queries = new java.util.ArrayList<>(plan.left());
         java.util.List<String> said = new java.util.ArrayList<>();
         boolean refused = false;
         int sent = 0;

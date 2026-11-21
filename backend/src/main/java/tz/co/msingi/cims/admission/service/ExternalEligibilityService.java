@@ -77,12 +77,14 @@ public class ExternalEligibilityService implements JobHandler {
     private final TenantRepository tenants;
     private final TransactionTemplate write;
     private final TransactionTemplate read;
+    private final SelectionsCheckedNotifier notifier;
 
     public ExternalEligibilityService(JdbcTemplate jdbc, ApplicationRepository applications, ApplicantRepository applicants,
                                       ApplicantQualificationRepository qualifications, NectaClient necta, NactvetAwardClient awards,
                                       EligibilityEngine engine, AuditService audit, @Lazy JobBus bus, SharedCache cache, JobLock jobLock,
-                                      TenantRepository tenants, PlatformTransactionManager txm) {
+                                      TenantRepository tenants, PlatformTransactionManager txm, SelectionsCheckedNotifier notifier) {
         this.jdbc = jdbc;
+        this.notifier = notifier;
         this.applications = applications;
         this.applicants = applicants;
         this.qualifications = qualifications;
@@ -116,7 +118,8 @@ public class ExternalEligibilityService implements JobHandler {
                          boolean editable) {
     }
 
-    public record NectaRequest(String type, String indexNumber, Integer year) {
+    /** {@code replaces}: the qualification the office is correcting (b131), taken off once NECTA has the right one. */
+    public record NectaRequest(String type, String indexNumber, Integer year, Long replaces) {
     }
 
     public record NtaRequest(String registrationNumber, Integer graduationYear) {
@@ -251,6 +254,12 @@ public class ExternalEligibilityService implements JobHandler {
             Application app = external(applicationId);
             requireSelected(app);
             Applicant a = app.getApplicant();
+            // b131: NECTA's candidate must be the applicant, as on the applicant portal
+            if (!sameNames(a, r)) {
+                throw new BusinessRuleException("NECTA_NAME_MISMATCH", "NECTA has " + r.candidateName() + " under " + idx.indexNumber() + " (" + idx.year()
+                        + "), not this applicant (" + String.join(" ", ApplicantProfileService.tokens(a.getFirstName(), a.getMiddleName(), a.getSurname()))
+                        + "). Check the number and the year against the certificate.");
+            }
             if (t == ApplicantQualification.Type.CSEE) {
                 // the Form Four index number is who the applicant is: another applicant must not have it
                 Integer other = jdbc.queryForObject("select count(*) from applicants where necta_index_number = ? and necta_exam_year = ? and id <> ?",
@@ -260,7 +269,8 @@ public class ExternalEligibilityService implements JobHandler {
                 }
             }
             List<ApplicantQualification> same = qualifications.findByApplicantIdOrderByIdAsc(a.getId()).stream()
-                    .filter(q -> q.getType() == t && (t == ApplicantQualification.Type.CSEE || q.getIndexNumber().equalsIgnoreCase(idx.indexNumber()))).toList();
+                    .filter(q -> (q.getType() == t && (t == ApplicantQualification.Type.CSEE || q.getIndexNumber().equalsIgnoreCase(idx.indexNumber())))
+                            || q.getId().equals(req.replaces())).toList();
             qualifications.deleteAll(same);
             qualifications.flush();
             qualifications.save(ApplicantProfileService.fromNecta(a, t, r));
@@ -270,7 +280,8 @@ public class ExternalEligibilityService implements JobHandler {
             }
             ApplicantProfileService.takeSchool(a, t, r);
             applicants.save(a);
-            audit.record("EXTERNAL_NECTA_RESULTS_SET", "Application", applicationId, Map.of("type", t.name(), "index", idx.indexNumber(), "year", idx.year()));
+            audit.record("EXTERNAL_NECTA_RESULTS_SET", "Application", applicationId, Map.of("type", t.name(), "index", idx.indexNumber(), "year", idx.year(),
+                    "replaced", req.replaces() == null ? "" : req.replaces()));
             return null;
         });
         return recheck(applicationId);
@@ -346,7 +357,15 @@ public class ExternalEligibilityService implements JobHandler {
             for (int guard = 0; guard < 20_000; guard++) {
                 List<Long> next = read.execute(x -> jdbc.queryForList("select id from applications where eligibility_check = 'PENDING' order by id limit ?",
                         Long.class, AT_ONCE));
-                if (next.isEmpty()) return;
+                if (next.isEmpty()) {
+                    // b131: the uploaders of files now fully checked are told
+                    try {
+                        notifier.notifyFinished();
+                    } catch (RuntimeException e) {
+                        log.warn("Uploaders not told of finished checks: {}", e.getMessage());
+                    }
+                    return;
+                }
                 List<java.util.concurrent.Callable<Void>> work = next.stream().<java.util.concurrent.Callable<Void>>map(id -> () -> {
                     TenantContext.runAs(tenant, () -> check(id, "CIMS"));
                     return null;

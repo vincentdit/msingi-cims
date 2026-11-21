@@ -42,6 +42,7 @@ public class LetterController {
     private static final String REVOKE = "hasAnyRole('INSTITUTION_ADMIN','DEPUTY_PRINCIPAL_ACADEMIC')";
 
     private final AdmissionLetterService service;
+    private final LetterBatchService batches;
     private final tz.co.msingi.cims.exams.TranscriptService transcripts;
     private final tz.co.msingi.cims.graduation.GraduationService graduations;
     private final tz.co.msingi.cims.registry.idcard.IdCardService idCards;
@@ -69,6 +70,28 @@ public class LetterController {
     @PreAuthorize(CONFIGURE)
     public JoiningInstructions setJoiningInstructions(@PathVariable Long windowId, @Valid @RequestBody JoiningInstructions req) {
         return service.setJoiningInstructions(windowId, req);
+    }
+
+    @Operation(summary = "b131: issue the letters in the background, with progress; external=true for applicants selected by other bodies only")
+    @PostMapping("/api/admission/windows/{windowId}/admission-letters/batch")
+    @PreAuthorize(OFFICE)
+    public ResponseEntity<Map<String, Object>> startLetters(@PathVariable Long windowId, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean external) {
+        return ResponseEntity.accepted().body(batches.start(windowId, external));
+    }
+
+    @GetMapping("/api/admission/windows/{windowId}/admission-letters/batch")
+    @PreAuthorize(OFFICE)
+    public Map<String, Object> lettersProgress(@PathVariable Long windowId, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean external) {
+        return batches.progress(windowId, external);
+    }
+
+    @Operation(summary = "b131: the window's valid admission letters as one PDF to print")
+    @GetMapping(value = "/api/admission/windows/{windowId}/admission-letters.pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    @PreAuthorize(OFFICE)
+    public ResponseEntity<byte[]> lettersPdf(@PathVariable Long windowId, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean external) {
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"admission-letters-" + windowId + (external ? "-external" : "") + ".pdf\"")
+                .body(batches.combined(windowId, external));
     }
 
     @Operation(summary = "Issue letters to accepted applicants who do not have one yet")

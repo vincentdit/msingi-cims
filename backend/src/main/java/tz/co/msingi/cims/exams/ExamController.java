@@ -450,6 +450,12 @@ public class ExamController {
         return nactvet.submit(id, req.reference(), req.note());
     }
 
+    @GetMapping("/api/exams/sheets/{id}/nactvet-api/preview")
+    @PreAuthorize(EXAMS_OFFICE)
+    public NactvetResultsService.Preview nactvetPreview(@PathVariable Long id, @RequestParam(required = false) String intake) {
+        return nactvet.preview(id, intake);
+    }
+
     @PostMapping("/api/exams/sheets/{id}/nactvet-api")
     @PreAuthorize(EXAMS_OFFICE)
     public SubmissionView nactvetSendOnline(@PathVariable Long id, @RequestParam(required = false) String intake) {

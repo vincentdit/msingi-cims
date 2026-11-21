@@ -12,6 +12,7 @@ import {
   Tooltip, Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
+import { LettersBatch } from './LettersBatch';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
@@ -283,13 +284,12 @@ export default function VerificationPage() {
 
       {tab === 'offers' && (
         <Stack spacing={2}>
-          {office && d.lettersPending > 0 && (d.joiningInstructionsSet
-            ? <Alert severity="info" action={<Button color="inherit" size="small" disabled={busy} onClick={() => issueLetters.mutate()}>Issue {d.lettersPending} letter(s)</Button>}>
-                {d.lettersPending} accepted applicant(s) do not have an admission letter yet.
-              </Alert>
-            : <Alert severity="warning" action={<Button color="inherit" size="small" component={StaffLink} to={`/staff/windows/${id}`}>Set up</Button>}>
-                {d.lettersPending} accepted applicant(s) are waiting for their admission letter. Set the joining instructions for this window first.
-              </Alert>)}
+          {office && d.joiningInstructionsSet && <LettersBatch windowId={id!} onDone={refresh} />}
+          {office && d.lettersPending > 0 && !d.joiningInstructionsSet && (
+            <Alert severity="warning" action={<Button color="inherit" size="small" component={StaffLink} to={`/staff/windows/${id}`}>Set up</Button>}>
+              {d.lettersPending} accepted applicant(s) are waiting for their admission letter. Set the joining instructions for this window first.
+            </Alert>
+          )}
           <Section empty={!offers.length} emptyText="No offers yet. Offers are issued automatically when NACTVET verifies an applicant.">
             <ApplicantTable rows={offers} columns={['ref', 'name', 'programme', 'verification', 'expires', 'status', 'letter']} actionInColumn="letter"
               action={(r) => r.letterNo ? (

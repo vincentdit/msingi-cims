@@ -134,9 +134,24 @@ class LetterIT {
 
         s.call(post("/api/admission/windows/" + s.inst.windowId() + "/admission-letters"), officer, null)
                 .andExpect(jsonPath("$.code").value("LETTER_NOT_CONFIGURED"));
+        s.call(post("/api/admission/windows/" + s.inst.windowId() + "/admission-letters/batch"), officer, null)
+                .andExpect(jsonPath("$.code").value("LETTER_NOT_CONFIGURED"));
         configure();
-        s.call(post("/api/admission/windows/" + s.inst.windowId() + "/admission-letters"), officer, null)
-                .andExpect(jsonPath("$.issued").value(1));
+        // b131: issued in the background, with progress
+        s.call(post("/api/admission/windows/" + s.inst.windowId() + "/admission-letters/batch"), officer, null).andExpect(status().isAccepted());
+        JsonNode p = null;
+        for (int i = 0; i < 200; i++) {
+            p = s.body(s.call(get("/api/admission/windows/" + s.inst.windowId() + "/admission-letters/batch"), officer, null));
+            if ("DONE".equals(p.get("state").asString()) || "FAILED".equals(p.get("state").asString())) break;
+            Thread.sleep(100);
+        }
+        assertThat(p.get("state").asString()).as(p.toString()).isEqualTo("DONE");
+        assertThat(p.get("issued").asInt()).isEqualTo(1);
+        assertThat(p.get("waiting").asInt()).isZero();
+        s.call(get("/api/admission/windows/" + s.inst.windowId() + "/admission-letters.pdf"), officer, null)
+                .andExpect(status().isOk()).andExpect(header().string("Content-Type", "application/pdf"));
+        s.call(get("/api/admission/windows/" + s.inst.windowId() + "/admission-letters.pdf?external=true"), officer, null)
+                .andExpect(jsonPath("$.code").value("NO_LETTERS"));
         s.call(post("/api/admission/windows/" + s.inst.windowId() + "/admission-letters"), officer, null)
                 .andExpect(jsonPath("$.code").value("NOTHING_TO_ISSUE"));
         assertThat(app(a).hasNonNull("letter")).isTrue();

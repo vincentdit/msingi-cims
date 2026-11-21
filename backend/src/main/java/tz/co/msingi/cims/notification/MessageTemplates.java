@@ -45,7 +45,7 @@ public final class MessageTemplates {
                 Map.entry("when", "is due on 15 Jan 2028"), Map.entry("document", "Birth certificate"), Map.entry("link", "https://apply.college.ac.tz/s/AbC123"), Map.entry("student", "Asha Juma Mwinyi"),
                 Map.entry("cardNo", "SN104526781"), Map.entry("validTo", "30 June 2028"), Map.entry("month", "November 2026"),
                 Map.entry("reqNo", "DEMO/PR/2026/00012"), Map.entry("closes", "30 Nov 2026"), Map.entry("caseNo", "DEMO/DC/2026/0004"),
-                Map.entry("days", "14"));
+                Map.entry("days", "14"), Map.entry("batchNo", "IMP-2026-0017"), Map.entry("eligible", "258"), Map.entry("toFix", "90"));
 
         add("OTP_CODE", "Verification code", "An applicant registers, signs in for the first time or resets a password", "Accounts",
                 List.of("code", "institution", "minutes"), Set.of("code"),
@@ -59,6 +59,10 @@ public final class MessageTemplates {
                 List.of("window", "amount", "controlNo", "deadline", "institution"), Set.of(),
                 "Your application to {institution} ({window}) is not complete: pay {amount} with payment number {controlNo} before {deadline}.",
                 "Maombi yako {institution} ({window}) hayajakamilika: lipa {amount} kwa namba ya malipo {controlNo} kabla ya {deadline}.", s);
+        add("SELECTIONS_CHECKED", "Selections file checked", "The eligibility check of the applicants in a selections file someone uploaded has finished (to that person)", "Admission",
+                List.of("batchNo", "eligible", "toFix", "institution"), Set.of("batchNo"),
+                "{institution}: the eligibility check of {batchNo} has finished: {eligible} eligible, {toFix} to fix. Open Data import in CIMS for What to fix.",
+                "{institution}: uhakiki wa sifa wa {batchNo} umekamilika: {eligible} wanastahili, {toFix} wa kurekebisha. Fungua Uingizaji wa data katika CIMS kwa Cha kurekebisha.", s);
         add("ADMISSION_WINDOW_CLOSED", "Admission window closed early", "The Admissions Office closes a window before its closing date", "Admission",
                 List.of("window", "reason", "institution"), Set.of("window"),
                 "{institution}: applications for {window} have closed. Your application was not submitted. {reason}",

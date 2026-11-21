@@ -18,6 +18,8 @@ interface Batch {
   id: number; batchNo: string; kind: Kind; fileName: string; status: 'VALIDATED' | 'APPLIED' | 'DISCARDED'; totalRows: number; errorRows: number;
   errors: { row: number; field: string; message: string }[]; notes: string[]; windowId?: number; externalBody?: string; checkEligibility?: boolean; uploadedByName: string;
   uploadedAt: string; decidedByName?: string; decidedAt?: string; signOffNote?: string; summary?: Record<string, unknown>; preview: Record<string, string>[];
+  /** b131: where the applicants of a signed-off selections file stand after the eligibility check */
+  standing?: { pending: number; eligible: number; notEligible: number; notChecked: number } | null;
 }
 
 const KINDS: { kind: Kind; label: string; roles: string[]; intro: string }[] = [
@@ -55,7 +57,8 @@ export default function ImportsPage() {
 function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
   const qc = useQueryClient();
   const { user } = useSession();
-  const list = useQuery({ queryKey: ['imports', k.kind], queryFn: () => api<Batch[]>(`/api/imports?kind=${k.kind}`, staff) });
+  const list = useQuery({ queryKey: ['imports', k.kind], queryFn: () => api<Batch[]>(`/api/imports?kind=${k.kind}`, staff),
+    refetchInterval: (x) => (x.state.data?.some((b) => b.standing?.pending) ? 10_000 : false) });
   const windows = useQuery({ queryKey: ['staff', 'windows'], enabled: k.kind === 'SELECTIONS', queryFn: () => api<AdmissionWindow[]>('/api/admission/windows', staff) });
   const bodies = useQuery({ queryKey: ['imports', 'bodies'], enabled: k.kind === 'SELECTIONS', queryFn: () => api<string[]>('/api/imports/external-bodies', staff) });
   const [windowId, setWindowId] = useState('');
@@ -205,6 +208,12 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
 }
 
 function StatusChip({ b }: { b: Batch }) {
+  const st = b.standing;
+  if (b.status === 'APPLIED' && st) {
+    // b131: the selections file's check, at a glance
+    if (st.pending) return <Chip size="small" color="info" label={`Applied · being checked (${st.pending})`} />;
+    if (st.notEligible) return <Chip size="small" color="error" label={`Applied · ${st.notEligible} to fix`} />;
+  }
   if (b.status === 'APPLIED') return <Chip size="small" color="success" label="Applied" />;
   if (b.status === 'DISCARDED') return <Chip size="small" label="Discarded" />;
   return b.errorRows ? <Chip size="small" color="error" label="Has problems" /> : <Chip size="small" color="warning" label="Waiting for sign-off" />;
@@ -302,7 +311,17 @@ function ToFix({ batch }: { batch: Batch }) {
   };
   return (
     <Box sx={{ mb: 1.5 }}>
-      <Alert severity="info" action={<Button color="inherit" size="small" startIcon={<DownloadIcon />} disabled={busy} onClick={get}>What to fix (Excel)</Button>}>
+      <Alert severity={batch.standing?.notEligible ? 'warning' : 'info'}
+        action={<Button color="inherit" size="small" startIcon={<DownloadIcon />} disabled={busy} onClick={get}>What to fix (Excel)</Button>}>
+        {batch.standing && (
+          <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+            {batch.standing.pending
+              ? `Eligibility check running: ${batch.standing.pending} still to check. You will be told by email or SMS when it finishes.`
+              : batch.standing.notChecked
+                ? `Eligibility check finished: ${batch.standing.eligible} eligible, ${batch.standing.notEligible} to fix, ${batch.standing.notChecked} not checked.`
+                : `Eligibility check finished: ${batch.standing.eligible} eligible, ${batch.standing.notEligible} to fix.`}
+          </Typography>
+        )}
         The file again, each row with where its applicant stands after the eligibility check and what to correct; the cells concerned are coloured.
       </Alert>
       <ErrorAlert error={error} />

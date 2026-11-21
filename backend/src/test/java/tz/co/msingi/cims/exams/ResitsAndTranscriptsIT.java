@@ -242,6 +242,12 @@ class ResitsAndTranscriptsIT {
         tz.co.msingi.cims.platform.tenancy.TenantContext.callAs(inst.info(), () -> tx.execute(x -> jdbc.update(
                 "update programmes set nactvet_programme_id = 'SIMPROGRAMMEID0000000000000000000000000' where id = (select programme_id from result_sheets where id = ?)",
                 mainSheet)));
+        // b131: what would go, before sending
+        JsonNode preview = s.body(s.call(get("/api/exams/sheets/" + mainSheet + "/nactvet-api/preview?intake=SEPT"), exams, null).andExpect(status().isOk()));
+        assertThat(preview.get("uploads").get(0).get("kind").asString()).isEqualTo("SEMESTER");
+        assertThat(preview.get("uploads").get(0).get("students").asInt()).isPositive();
+        assertThat(preview.get("semester").asString()).isEqualTo("ONE");
+        assertThat(preview.get("alreadySent").asBoolean()).isFalse();
         JsonNode online = s.body(s.call(post("/api/exams/sheets/" + mainSheet + "/nactvet-api?intake=SEPT"), exams, null).andExpect(status().isOk()));
         assertThat(online.get("channel").asString()).isEqualTo("API");
         assertThat(online.get("externalRef").asString()).startsWith("NTA examsnta").endsWith(" ONE SEPT");

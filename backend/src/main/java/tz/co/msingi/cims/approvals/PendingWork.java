@@ -77,11 +77,18 @@ public class PendingWork {
             if (any(roles, Role.EXAMINATIONS_OFFICER)) kinds.add("RESULTS");
             if (any(roles, Role.INSTITUTION_ADMIN, Role.BURSAR, Role.ACCOUNTANT)) kinds.add("BALANCES");
             if (any(roles, Role.INSTITUTION_ADMIN, Role.ADMISSIONS_OFFICER)) kinds.add("SELECTIONS");
-            if (kinds.isEmpty()) return null;
-            Integer n = jdbc.queryForObject("""
+            int n = kinds.isEmpty() ? 0 : jdbc.queryForObject("""
                     select count(*) from import_batches where status = 'VALIDATED' and error_rows = 0 and uploaded_by_id is distinct from ?
                       and kind = any(?)""", Integer.class, me, kinds.stream().distinct().toArray(String[]::new));
-            put(out, "imports", n, " file(s) to check and sign off");
+            // b131: my own signed-off selections files whose check left applicants to fix
+            int mine = jdbc.queryForObject("""
+                    select count(*) from import_batches b where b.kind = 'SELECTIONS' and b.status = 'APPLIED' and b.uploaded_by_id = ?
+                      and exists (select 1 from applications a where a.import_batch_id = b.id and a.eligibility_check = 'NOT_ELIGIBLE'
+                                  and a.status not in ('WITHDRAWN', 'NOT_SELECTED'))""", Integer.class, me);
+            if (n + mine > 0) {
+                out.put("imports", new Pending(n + mine, (n > 0 ? n + " file(s) to check and sign off" : "")
+                        + (mine > 0 ? (n > 0 ? "; " : "") + mine + " of your selections file(s) with applicants to fix" : "")));
+            }
             return null;
         });
         if (any(roles, Role.INSTITUTION_ADMIN, Role.ADMISSIONS_OFFICER, Role.REGISTRAR)) {

@@ -263,6 +263,16 @@ public class AdmissionLetterService {
 
     // ------------------------------------------------------------------ helpers
 
+    /** The window's joining instructions are set, so letters can be issued (b131: checked before a batch starts). */
+    public void requireConfigured(Long windowId) {
+        requireConfigured(windows.findById(windowId).orElseThrow(() -> new NotFoundException("Admission window", windowId)));
+    }
+
+    /** The letter as PDF, with the marks it was issued with (b131: for printing several together). */
+    public byte[] pdf(AdmissionLetter l) {
+        return AdmissionLetterRenderer.pdf(l.getContent(), marks(l));
+    }
+
     private void requireConfigured(AdmissionWindow w) {
         if (w.getJoiningInstructions() == null) {
             throw new BusinessRuleException("LETTER_NOT_CONFIGURED",

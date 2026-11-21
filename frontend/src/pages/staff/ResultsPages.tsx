@@ -23,6 +23,11 @@ import { StaffLink } from '../../components/StaffLink';
 import NactvetGpaDialog from './NactvetGpaDialog';
 import { pcode } from '../../components/programmeCodes';
 
+interface NactvetPreview {
+  programmeId: string; level: string; semester: string; academicYear: number; intake: string; attendance: string; candidatesChecked: boolean;
+  uploads: { kind: string; label: string; students: number; marks: number }[]; leftOut: { registrationNo: string; reason: string }[]; alreadySent: boolean;
+}
+
 const staff = { realm: 'staff' as const };
 export const DECISION_LABEL: Record<Decision, string> = {
   PASS: 'Pass', SUPPLEMENTARY: 'Supplementary', SPECIAL_EXAM: 'Special exam', INCOMPLETE: 'Incomplete', REPEAT: 'Repeat', DISCONTINUE: 'Discontinue',
@@ -320,6 +325,13 @@ function NactvetCard({ sheet, onChange }: { sheet: ResultSheet; onChange: (s: Re
     onSuccess: refresh,
   });
   const [sending, setSending] = useState<string | null>(null);
+  // b131: what Send would do, before sending
+  const preview = useQuery({
+    queryKey: ['exams', 'nactvet-preview', sheet.id, sending], enabled: !!sending,
+    queryFn: () => api<NactvetPreview>(`/api/exams/sheets/${sheet.id}/nactvet-api/preview?intake=${sending}`, staff),
+  });
+  const pv = preview.data;
+  const nothing = !!pv && pv.uploads.every((u) => u.students === 0);
   const online = useMutation({
     mutationFn: (intake: string) => api(`/api/exams/sheets/${sheet.id}/nactvet-api?intake=${intake}`, { ...staff, method: 'POST' }),
     onSuccess: () => { setSending(null); refresh(); },
@@ -393,11 +405,38 @@ function NactvetCard({ sheet, onChange }: { sheet: ResultSheet; onChange: (s: Re
             <MenuItem value="SEPT">September</MenuItem>
             <MenuItem value="MARCH">March</MenuItem>
           </TextField>
-          <Box sx={{ mt: 1.5 }}><ErrorAlert error={online.error} /></Box>
+          {preview.isLoading && <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Preparing what would be sent…</Typography>}
+          {pv && (
+            <Box sx={{ mt: 2 }}>
+              <Typography variant="body2" color="text.secondary">
+                {`NTA Level ${pv.level} · semester ${pv.semester} · ${pv.academicYear} · ${pv.intake === 'MARCH' ? 'March' : 'September'} intake · attendance ${pv.attendance}`}
+              </Typography>
+              <Table size="small" sx={{ mt: 1 }}>
+                <TableHead><TableRow><TableCell>Upload</TableCell><TableCell align="right">Students</TableCell><TableCell align="right">Module marks</TableCell></TableRow></TableHead>
+                <TableBody>
+                  {pv.uploads.map((u) => (
+                    <TableRow key={u.kind}><TableCell>{u.label}</TableCell><TableCell align="right">{u.students}</TableCell><TableCell align="right">{u.marks}</TableCell></TableRow>
+                  ))}
+                  {!pv.uploads.length && <TableRow><TableCell colSpan={3}>No marks on this sheet to send.</TableCell></TableRow>}
+                </TableBody>
+              </Table>
+              {!pv.candidatesChecked && <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>NACTVET&apos;s list of candidates could not be read: it is checked again when sending.</Typography>}
+              {pv.leftOut.length > 0 && (
+                <Alert severity="warning" sx={{ mt: 1.5 }}>
+                  <Typography variant="body2" fontWeight={600}>{`${pv.leftOut.length} would not be sent: correct them first, or send and correct later.`}</Typography>
+                  <Box component="ul" sx={{ m: 0, pl: 2, maxHeight: 180, overflow: 'auto' }}>
+                    {pv.leftOut.map((x, i) => <li key={i}><Typography variant="body2">{x.registrationNo}: {x.reason}</Typography></li>)}
+                  </Box>
+                </Alert>
+              )}
+              {pv.alreadySent && <Alert severity="info" sx={{ mt: 1.5 }}>These results are already with NACTVET.</Alert>}
+            </Box>
+          )}
+          <Box sx={{ mt: 1.5 }}><ErrorAlert error={preview.error ?? online.error} /></Box>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setSending(null)} disabled={online.isPending}>Cancel</Button>
-          <Button variant="contained" disabled={online.isPending} onClick={() => sending && online.mutate(sending)}>{online.isPending ? 'Sending…' : 'Send'}</Button>
+          <Button variant="contained" disabled={online.isPending || !pv || nothing || pv.alreadySent} onClick={() => sending && online.mutate(sending)}>{online.isPending ? 'Sending…' : 'Send'}</Button>
         </DialogActions>
       </Dialog>
       <Dialog open={!!queries} onClose={() => setQueries(null)} fullWidth maxWidth="sm">

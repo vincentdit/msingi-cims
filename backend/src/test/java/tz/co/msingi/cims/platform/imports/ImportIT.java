@@ -405,11 +405,13 @@ class ImportIT {
     /** b107: with the check, NECTA and NACTVET are read at sign-off and only eligible applicants go to NACTVET; the rest are corrected and checked again. */
     @Test
     void selectedApplicantsAreCheckedForEligibilityBeforeNactvetAndCorrectedWhenNot() throws Exception {
+        // b131: Juma carries NECTA's names, since the office's corrections must be the applicant's results
+        var juma0 = necta.fetchResults(tz.co.msingi.cims.integration.necta.NectaClient.ExamType.CSEE, "S0101/0002", 2025).orElseThrow();
         String file = """
                 index_number,exam_year,first_name,surname,sex,date_of_birth,phone,programme,nta_award_level,nta_registration_no,nta_award_year
                 S0101/0001,2025,Asha,Mwinyi,F,2008-05-20,0713111001,BTCIT,,,
-                S0101/0002,2025,Juma,Ali,M,2008-01-02,0713111002,BTCIT,4,NS4387/0000/2023,2023
-                """;
+                S0101/0002,2025,%s,%s,%s,2008-01-02,0713111002,BTCIT,4,NS4387/0000/2023,2023
+                """.formatted(juma0.firstName(), juma0.surname(), juma0.sex());
         JsonNode b = s.body(upload(officer, "SELECTIONS", "moh.csv", file.getBytes(StandardCharsets.UTF_8),
                 "windowId=" + inst.windowId() + "&externalBody=MINISTRY_OF_HEALTH&checkEligibility=true").andExpect(status().isCreated()));
         assertThat(b.get("errorRows").asInt()).as(b.get("errors").toString()).isZero();
@@ -501,5 +503,29 @@ class ImportIT {
             assertThat(listed).isTrue();
         }
         s.call(get("/api/imports/to-fix.xlsx?windowId=" + inst.windowId()), officer, null).andExpect(status().isOk());
+        // b131: the uploader is told once the file's check has finished, and Data import shows their file with applicants to fix
+        long batchId = b.get("id").asLong();
+        Object told = null;
+        for (int i = 0; i < 100 && told == null; i++) {
+            told = db(() -> jdbc.queryForObject("select check_notified_at from import_batches where id = ?", Object.class, batchId));
+            if (told == null) Thread.sleep(100);
+        }
+        assertThat(told).isNotNull();
+        JsonNode batch = s.body(s.call(get("/api/imports/batches/" + batchId), officer, null));
+        assertThat(batch.at("/standing/notEligible").asInt()).isEqualTo(1);
+        assertThat(batch.at("/standing/pending").asInt()).isZero();
+        JsonNode pending = s.body(s.call(get("/api/staff/pending"), officer, null));
+        assertThat(pending.at("/imports/hint").asString("")).contains("of your selections file(s) with applicants to fix");
+        // b131: the office corrects them from the reasons: the number and year NECTA has, read again; the typed-in GATCE is replaced
+        long appId = list.get("rows").get(0).get("applicationId").asLong();
+        Long gatce = db(() -> jdbc.queryForObject("select q.id from applicant_qualifications q join applicants a on a.id = q.applicant_id"
+                + " where a.necta_index_number = 'S0101/0085' and q.type = 'GATCE'", Long.class));
+        s.call(post("/api/admission/external-eligibility/" + appId + "/necta"), officer,
+                json.writeValueAsString(Map.of("type", "CSEE", "indexNumber", "S0101/0085", "year", 2014))).andExpect(status().isOk());
+        JsonNode fixed = s.body(s.call(post("/api/admission/external-eligibility/" + appId + "/necta"), officer,
+                json.writeValueAsString(Map.of("type", "DTE", "indexNumber", "E0545/0083", "year", 2018, "replaces", gatce))).andExpect(status().isOk()));
+        assertThat(fixed.at("/row/reasons").asString("")).doesNotContain("NECTA has no");
+        assertThat(db(() -> jdbc.queryForList("select q.type || ':' || q.verified from applicant_qualifications q join applicants a on a.id = q.applicant_id"
+                + " where a.necta_index_number = 'S0101/0085' and a.necta_exam_year = 2014 order by q.type", String.class))).containsExactly("CSEE:true", "DTE:true");
     }
 }

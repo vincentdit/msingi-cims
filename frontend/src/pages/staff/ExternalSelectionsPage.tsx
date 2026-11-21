@@ -20,6 +20,7 @@ import { NoPublishedWindow, windowItems } from './selectionWindows';
 import { TEACHER_EXAMS, isTeacher } from '../../components/teacherQualifications';
 import { NECTA_FIRST_YEAR, graduationYearError, indexError, maskIndex, maskRegistration, maskYear, registrationError, yearError } from '../../components/qualificationRules';
 import { useChecks } from '../../components/useChecks';
+import { LettersBatch } from './LettersBatch';
 
 const staff = { realm: 'staff' as const };
 const BASE = '/api/admission/external-eligibility';
@@ -53,6 +54,20 @@ export function reasonGroups(reasons?: string | null): string[] {
     if (t.startsWith('No Form Four index number')) return 'Form Four number missing';
     return 'Entry requirements not met';
   });
+}
+
+/** What a reason asks the office to correct at NECTA (b131): the examination, number and year NECTA did not have, or had under other names. */
+export interface FixTarget { type: string; indexNumber: string; year: string }
+
+export function fixTarget(reason: string): FixTarget | null {
+  const t = reason.trim();
+  let m = /^NECTA has no Form Four results for ([SP]\d{4}\/\d{4}) \((\d{4})\)/.exec(t);
+  if (m) return { type: 'CSEE', indexNumber: m[1], year: m[2] };
+  m = /^NECTA has no .*\((GATCE|GATSCEE|DSEE|DTE)\) results for ([A-Z]\d{4}\/\d{4}) \((\d{4})\)/.exec(t);
+  if (m) return { type: m[1], indexNumber: m[2], year: m[3] };
+  m = /\((GATCE|GATSCEE|DSEE|DTE)\) ([A-Z]\d{4}\/\d{4}) (?:\((\d{4})\) )?at NECTA is .*, not the applicant$/.exec(t);
+  if (m) return { type: m[1], indexNumber: m[2], year: m[3] ?? '' };
+  return null;
 }
 
 /**
@@ -90,6 +105,8 @@ export default function ExternalSelectionsPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['staff', 'external-eligibility'] }),
   });
   const [open, setOpen] = useState<number | null>(null);
+  const [fix, setFix] = useState<FixTarget | null>(null);
+  const openRow = (id: number, f: FixTarget | null = null) => { setFix(f); setOpen(id); };
   const c = list.data?.counts;
   // b129: the reasons grouped, so the office sees what to fix most and works through one kind at a time
   const [reason, setReason] = useState('');
@@ -160,6 +177,11 @@ export default function ExternalSelectionsPage() {
         </CardContent>
       </Card>
 
+      {office && windowId && (
+        <Box sx={{ mb: 2.5 }}>
+          <LettersBatch windowId={windowId} external quiet ready={!!windows.data?.find((w) => String(w.id) === windowId)?.joiningInstructions} />
+        </Box>
+      )}
       <Card>
         {list.isLoading ? <Loading /> : (
           <TableContainer>
@@ -184,8 +206,18 @@ export default function ExternalSelectionsPage() {
                       {r.externalRef && <Typography variant="caption" color="text.secondary" display="block">{r.externalRef}</Typography>}
                     </TableCell>
                     <TableCell>{r.state ? <Chip size="small" color={STATE[r.state].color} label={STATE[r.state].label} /> : <Chip size="small" variant="outlined" label="Not checked" />}</TableCell>
-                    <TableCell><Typography variant="body2" color={r.state === 'NOT_ELIGIBLE' ? 'error.main' : 'text.secondary'}>{r.reasons ?? ''}</Typography></TableCell>
-                    <TableCell align="right"><Button size="small" onClick={() => setOpen(r.applicationId)}>{r.state === 'NOT_ELIGIBLE' && office ? 'Correct' : 'Open'}</Button></TableCell>
+                    <TableCell>
+                      {(r.reasons ?? '').split(' · ').filter((x) => x.trim()).map((x, i) => {
+                        const f = office && r.state === 'NOT_ELIGIBLE' && r.status === 'SELECTED' ? fixTarget(x) : null;
+                        return (
+                          <Typography key={i} variant="body2" color={r.state === 'NOT_ELIGIBLE' ? 'error.main' : 'text.secondary'}>
+                            {x}
+                            {f && <Button size="small" sx={{ ml: 0.5, py: 0, minWidth: 0 }} onClick={() => openRow(r.applicationId, f)}>Fix</Button>}
+                          </Typography>
+                        );
+                      })}
+                    </TableCell>
+                    <TableCell align="right"><Button size="small" onClick={() => openRow(r.applicationId)}>{r.state === 'NOT_ELIGIBLE' && office ? 'Correct' : 'Open'}</Button></TableCell>
                   </TableRow>
                 ))}
                 {!list.data?.rows.length && (
@@ -200,25 +232,38 @@ export default function ExternalSelectionsPage() {
           </TableContainer>
         )}
       </Card>
-      <ApplicantDialog id={open} onClose={() => setOpen(null)} canEdit={office} />
+      <ApplicantDialog id={open} fix={fix} onClose={() => setOpen(null)} canEdit={office}
+        next={(() => {
+          // b131: the next applicant still to fix in the list as shown
+          const todo = rows.filter((r) => r.state === 'NOT_ELIGIBLE' && r.status === 'SELECTED');
+          const i = todo.findIndex((r) => r.applicationId === open);
+          const n = todo[i + 1] ?? (i < 0 ? todo[0] : undefined);
+          return n ? () => openRow(n.applicationId, (n.reasons ?? '').split(' · ').map(fixTarget).find((f) => f) ?? null) : undefined;
+        })()} />
     </Container>
   );
 }
 
 /** One applicant: why they are (not) eligible, their qualifications, and the corrections the office can make. */
-function ApplicantDialog({ id, onClose, canEdit }: { id: number | null; onClose: () => void; canEdit: boolean }) {
+function ApplicantDialog({ id, fix, onClose, canEdit, next }: { id: number | null; fix: FixTarget | null; onClose: () => void; canEdit: boolean; next?: () => void }) {
   const qc = useQueryClient();
   const d = useQuery({ queryKey: ['staff', 'external-eligibility', 'detail', id], enabled: id != null, queryFn: () => api<Detail>(`${BASE}/${id}`, staff) });
   const done = (n: Detail) => { qc.setQueryData(['staff', 'external-eligibility', 'detail', id], n); qc.invalidateQueries({ queryKey: ['staff', 'external-eligibility'] }); };
   const [necta, setNecta] = useState({ type: 'CSEE', indexNumber: '', year: '' });
   const [nta, setNta] = useState({ registrationNumber: '', graduationYear: '' });
-  useEffect(() => { setNecta({ type: 'CSEE', indexNumber: '', year: '' }); setNta({ registrationNumber: '', graduationYear: '' }); }, [id]);
+  useEffect(() => {
+    setNecta(fix ? { ...fix } : { type: 'CSEE', indexNumber: '', year: '' });
+    setNta({ registrationNumber: '', graduationYear: '' });
+  }, [id, fix]);
+  // b131: the qualification being corrected is replaced by what NECTA has under the right number
+  const replaces = fix && fix.type !== 'CSEE'
+    ? d.data?.qualifications.find((qq) => qq.type === fix.type && qq.indexNumber.toUpperCase() === fix.indexNumber.toUpperCase())?.id : undefined;
   // b124: the same checks as the applicant portal, before NECTA or NACTVET is asked
   const nectaChecks = useChecks({ index: indexError(necta.type, necta.indexNumber), year: yearError(necta.year, NECTA_FIRST_YEAR) });
   const ntaReg = nta.registrationNumber.replace(/\/+$/, '');
   const ntaChecks = useChecks({ reg: registrationError(ntaReg), year: graduationYearError(nta.graduationYear, ntaReg) });
   const fetchNecta = useMutation({
-    mutationFn: () => api<Detail>(`${BASE}/${id}/necta`, { ...staff, method: 'POST', body: { ...necta, year: Number(necta.year) } }), onSuccess: done,
+    mutationFn: () => api<Detail>(`${BASE}/${id}/necta`, { ...staff, method: 'POST', body: { ...necta, year: Number(necta.year), replaces } }), onSuccess: done,
   });
   const lookupNta = useMutation({
     mutationFn: () => api<Detail>(`${BASE}/${id}/nta-award`, { ...staff, method: 'POST', body: { registrationNumber: ntaReg, graduationYear: Number(nta.graduationYear) } }), onSuccess: done,
@@ -250,6 +295,9 @@ function ApplicantDialog({ id, onClose, canEdit }: { id: number | null; onClose:
               </Typography>
             </Stack>
             {x.row.reasons && <Alert severity={x.row.state === 'NOT_ELIGIBLE' ? 'error' : 'info'}>{x.row.reasons}</Alert>}
+            {x.row.state === 'ELIGIBLE' && (fetchNecta.isSuccess || lookupNta.isSuccess || recheck.isSuccess || accept.isSuccess || remove.isSuccess) && (
+              <Alert severity="success">Checked again: eligible now.</Alert>
+            )}
             {!x.editable && <Alert severity="info">This applicant has gone on to NACTVET verification: the qualifications are no longer changed here.</Alert>}
             {x.eligibility && !x.eligibility.eligible && x.eligibility.pathways.length > 0 && (
               <Box>
@@ -297,7 +345,8 @@ function ApplicantDialog({ id, onClose, canEdit }: { id: number | null; onClose:
             {edit && (
               <>
                 <Divider />
-                <Typography variant="subtitle2">Results from NECTA</Typography>
+                <Typography variant="subtitle2" id="necta-fix">Results from NECTA</Typography>
+                {fix && <Alert severity="warning">{`NECTA has nothing for ${fix.indexNumber}${fix.year ? ` (${fix.year})` : ''} under this applicant's names. Correct the examination, the number or the year from the certificate, then read it from NECTA: the applicant is checked again at once.`}</Alert>}
                 <Typography variant="caption" color="text.secondary">Under the right index number and year. Form Four replaces the Form Four results CIMS has. Teachers: choose Grade IIIA or the diploma, with the college's number (E0545/0045).</Typography>
                 <Grid container spacing={1.5}>
                   <Grid size={{ xs: 12, sm: 3 }}>
@@ -306,7 +355,7 @@ function ApplicantDialog({ id, onClose, canEdit }: { id: number | null; onClose:
                       {TEACHER_EXAMS.map((e) => <MenuItem key={e.value} value={e.value}>{e.short} ({e.value})</MenuItem>)}
                     </TextField>
                   </Grid>
-                  <Grid size={{ xs: 7, sm: 4 }}><TextField fullWidth size="small" label="Index number" placeholder={isTeacher(necta.type) ? 'E0545/0045' : 'S0101/0023'} value={necta.indexNumber}
+                  <Grid size={{ xs: 7, sm: 4 }}><TextField fullWidth size="small" label="Index number" placeholder={isTeacher(necta.type) ? 'E0545/0045' : 'S0101/0023'} value={necta.indexNumber} autoFocus={!!fix}
                     onChange={(e) => { const m = maskIndex(e.target.value); setNecta({ ...necta, indexNumber: m.index, year: m.year ?? necta.year }); }}
                     slotProps={{ htmlInput: { maxLength: 10, spellCheck: false } }} {...nectaChecks.props('index')} /></Grid>
                   <Grid size={{ xs: 5, sm: 2 }}><TextField fullWidth size="small" label="Year" value={necta.year} onChange={(e) => setNecta({ ...necta, year: maskYear(e.target.value) })}
@@ -331,6 +380,7 @@ function ApplicantDialog({ id, onClose, canEdit }: { id: number | null; onClose:
       </DialogContent>
       <DialogActions>
         {edit && <Button startIcon={<FactCheckIcon />} disabled={busy} onClick={() => recheck.mutate()}>Check again</Button>}
+        {next && <Button disabled={busy} onClick={next}>Next to fix</Button>}
         <Button onClick={onClose}>Close</Button>
       </DialogActions>
     </Dialog>

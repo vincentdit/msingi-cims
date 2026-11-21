@@ -84,7 +84,22 @@ public class ImportService {
     public record BatchView(Long id, String batchNo, String kind, String fileName, String status, int totalRows, int errorRows,
                             List<Problem> errors, List<String> notes, Long windowId, String externalBody, String uploadedByName,
                             OffsetDateTime uploadedAt, String decidedByName, OffsetDateTime decidedAt, String signOffNote,
-                            Map<String, Object> summary, List<Map<String, String>> preview, boolean checkEligibility) {
+                            Map<String, Object> summary, List<Map<String, String>> preview, boolean checkEligibility, Standing standing) {
+    }
+
+    /** Where the applicants of a signed-off selections file stand after the eligibility check (b131). */
+    public record Standing(int pending, int eligible, int notEligible, int notChecked) {
+        public boolean finished() {
+            return pending == 0;
+        }
+    }
+
+    Standing standing(Long batchId) {
+        return jdbc.queryForObject("""
+                select count(*) filter (where eligibility_check = 'PENDING'), count(*) filter (where eligibility_check = 'ELIGIBLE'),
+                       count(*) filter (where eligibility_check = 'NOT_ELIGIBLE' and status not in ('WITHDRAWN', 'NOT_SELECTED')),
+                       count(*) filter (where eligibility_check is null and status not in ('WITHDRAWN', 'NOT_SELECTED'))
+                from applications where import_batch_id = ?""", (rs, i) -> new Standing(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4)), batchId);
     }
 
     /** What a check of the file produced. */
@@ -283,7 +298,8 @@ public class ImportService {
                     (Long) rs.getObject(10), rs.getString(11), rs.getString(12), rs.getObject(13, OffsetDateTime.class), rs.getString(14),
                     rs.getObject(15, OffsetDateTime.class), rs.getString(16),
                     rs.getString(17) == null ? null : parse(rs.getString(17), new TypeReference<Map<String, Object>>() {}),
-                    rows.subList(0, Math.min(rows.size(), 20)), rs.getBoolean(19));
+                    rows.subList(0, Math.min(rows.size(), 20)), rs.getBoolean(19),
+                    "SELECTIONS".equals(rs.getString(3)) && "APPLIED".equals(rs.getString(5)) ? standing(rs.getLong(1)) : null);
         }, id);
         if (r.isEmpty()) throw new NotFoundException("Import", id);
         return r.get(0);
