@@ -516,6 +516,37 @@ public class ResultSheetService {
         return lines(reg, firstAttempts(List.of(reg)), resitByResult);
     }
 
+    // ------------------------------------------------------------------ NACTVET upload (b129)
+
+    /**
+     * One module of one student as NACTVET's exams service takes it: the coursework and examination marks (each out of its weight),
+     * how the module was taken (first time, repeat, carry-over), the resit when there is one, and the outcome of the first sitting.
+     */
+    public record UploadLine(Long studentId, String moduleCode, ModuleRegistration.Attempt attempt, Resit.Kind resit, BigDecimal ca, BigDecimal se,
+                             Remark first, Remark remark) {
+    }
+
+    /** Every module of every student on the sheet, for NACTVET's exams service. */
+    List<UploadLine> uploadLines(ResultSheet s) {
+        List<SemesterRegistration> regs = registrations.classOf(s.getSemester().getId(), s.getProgramme().getId(), s.getYearOfStudy(), APPROVED);
+        Map<Long, SemesterRegistration> regByStudent = regs.stream().collect(Collectors.toMap(r -> r.getStudent().getId(), Function.identity()));
+        Map<Long, ModuleResult> results = firstAttempts(regs);
+        Map<Long, Resit> resitByResult = s.getRound() == Round.RESIT
+                ? classResits(s.getSemester().getId(), regs).stream().collect(Collectors.toMap(r -> r.getModuleResult().getId(), Function.identity()))
+                : Map.of();
+        List<UploadLine> out = new ArrayList<>();
+        for (SemesterResult r : s.getResults()) {
+            SemesterRegistration reg = regByStudent.get(r.getStudentId());
+            if (reg == null) continue;
+            for (Line l : lines(reg, results, resitByResult)) {
+                out.add(new UploadLine(r.getStudentId(), l.registration().getModule().getCode(), l.registration().getAttempt(),
+                        l.resit() == null ? null : l.resit().getKind(), l.outcome().caTotal(), l.outcome().seTotal(),
+                        l.first() == null ? null : l.first().getRemark(), l.outcome().remark()));
+            }
+        }
+        return out;
+    }
+
     // ------------------------------------------------------------------ view
 
     SheetView view(ResultSheet s) {

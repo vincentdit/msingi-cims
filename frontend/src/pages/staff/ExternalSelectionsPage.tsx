@@ -1,4 +1,5 @@
 import CheckCircleIcon from '@mui/icons-material/CheckCircleOutline';
+import DownloadIcon from '@mui/icons-material/Download';
 import CancelIcon from '@mui/icons-material/HighlightOff';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import FactCheckIcon from '@mui/icons-material/FactCheck';
@@ -10,7 +11,7 @@ import {
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { api, formatDateTime } from '../../api/client';
+import { api, download, formatDateTime } from '../../api/client';
 import type { AdmissionWindow, EligibilityResult, Qualification } from '../../api/types';
 import { ROLES } from '../../auth/access';
 import { useSession } from '../../auth/session';
@@ -37,6 +38,26 @@ const STATE: Record<State, { label: string; color: 'info' | 'success' | 'error' 
 const TYPE: Record<Qualification['type'], string> = { CSEE: 'Form Four', ACSEE: 'Form Six', NTA: 'NTA award', NVA: 'NVA award', OTHER: 'Other award',
   GATCE: 'Grade IIIA (GATCE)', GATSCEE: 'Grade A special course (GATSCEE)', DSEE: 'Diploma, secondary education (DSEE)', DTE: 'Diploma, teacher education (DTE)' };
 
+const CORRECTED = 'Corrected by CIMS';
+
+/** The kind of each reason a check gave (b129), in a few words the office can act on. */
+export function reasonGroups(reasons?: string | null): string[] {
+  if (!reasons) return [];
+  return reasons.split(' · ').map((x) => {
+    const t = x.trim();
+    if (/found at NECTA as .*: corrected$/.test(t)) return CORRECTED;
+    if (t.startsWith('NECTA has no Form Four')) return 'Form Four not at NECTA';
+    if (t.startsWith('NECTA has no teacher results') || /^NECTA has no .*(GATCE|GATSCEE|DSEE|DTE)/.test(t)) return 'Teacher certificate not at NECTA';
+    if (/not the applicant$/.test(t)) return 'Names differ from NECTA or NACTVET';
+    if (/could not be reached/.test(t)) return 'NECTA or NACTVET not reachable: check again';
+    if (t.startsWith('NACTVET has no NTA award')) return 'NTA award not at NACTVET';
+    if (t.startsWith('Not at your entry level')) return 'Wrong level for the programme';
+    if (/no year/.test(t)) return 'Year missing';
+    if (t.startsWith('No Form Four index number')) return 'Form Four number missing';
+    return 'Entry requirements not met';
+  });
+}
+
 /**
  * Applicants selected by another body (TAMISEMI, the Ministry of Health, a sponsor…): their eligibility is checked against NECTA,
  * NACTVET and the programme's entry requirements before NACTVET verification; only eligible ones are sent. Those not eligible are
@@ -55,6 +76,7 @@ export default function ExternalSelectionsPage() {
     }
   }, [windows.data, windowId]);
   const [state, setState] = useState('');
+  const [fixError, setFixError] = useState<unknown>(null);
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
   useEffect(() => { const t = setTimeout(() => setSearch(q.trim()), 300); return () => clearTimeout(t); }, [q]);
@@ -72,6 +94,12 @@ export default function ExternalSelectionsPage() {
   });
   const [open, setOpen] = useState<number | null>(null);
   const c = list.data?.counts;
+  // b129: the reasons grouped, so the office sees what to fix most and works through one kind at a time
+  const [reason, setReason] = useState('');
+  const counted = new Map<string, number>();
+  for (const r of list.data?.rows ?? []) for (const g of new Set(reasonGroups(r.reasons))) counted.set(g, (counted.get(g) ?? 0) + 1);
+  const groups = [...counted.entries()].sort((a, b) => b[1] - a[1]);
+  const rows = (list.data?.rows ?? []).filter((r) => !reason || reasonGroups(r.reasons).includes(reason));
   const chip = (label: string, value: string, n: number | undefined, color: 'default' | 'info' | 'success' | 'error' | 'warning') => (
     <Chip clickable label={`${label} · ${(n ?? 0).toLocaleString()}`} color={state === value ? color : 'default'} variant={state === value ? 'filled' : 'outlined'}
       onClick={() => setState(state === value ? '' : value)} />
@@ -81,7 +109,7 @@ export default function ExternalSelectionsPage() {
     <Container maxWidth="lg" disableGutters>
       <PageTitle title="Selected by other bodies"
         subtitle="Applicants selected by TAMISEMI, the Ministry of Health or a sponsor. Before they go to NACTVET, CIMS reads their results from NECTA and their earlier awards from NACTVET and tests them against the programme's entry requirements: only eligible ones are sent to NACTVET. Correct the qualifications of those not eligible and check them again." />
-      <ErrorAlert error={windows.error ?? list.error ?? checkAll.error} />
+      <ErrorAlert error={windows.error ?? list.error ?? checkAll.error ?? fixError} />
       {windows.data && <NoPublishedWindow windows={windows.data} />}
       <Card sx={{ mb: 2.5 }}>
         <CardContent>
@@ -104,6 +132,14 @@ export default function ExternalSelectionsPage() {
                   </span>
                 </Tooltip>
               )}
+              <Tooltip title="Those not yet eligible, from every file of the window: what to correct, with the cells concerned coloured">
+                <span>
+                  <Button sx={{ ml: 1 }} startIcon={<DownloadIcon />} disabled={!windowId || !(c && (c.notChecked + c.notEligible))}
+                    onClick={() => { setFixError(null); download(`/api/imports/to-fix.xlsx?windowId=${windowId}`, 'staff', `what-to-fix-window-${windowId}.xlsx`).catch(setFixError); }}>
+                    What to fix
+                  </Button>
+                </span>
+              </Tooltip>
             </Grid>
           </Grid>
           <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 2 }}>
@@ -112,6 +148,17 @@ export default function ExternalSelectionsPage() {
             {chip('Eligible', 'ELIGIBLE', c?.eligible, 'success')}
             {chip('Not checked', 'NOT_CHECKED', c?.notChecked, 'warning')}
           </Stack>
+          {!!groups.length && (
+            <Box sx={{ mt: 2 }}>
+              <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.75 }}>Why, in the list below (choose one to see those applicants):</Typography>
+              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                {groups.map(([g, n]) => (
+                  <Chip key={g} size="small" clickable label={`${g} · ${n}`} color={reason === g ? (g === CORRECTED ? 'success' : 'warning') : 'default'}
+                    variant={reason === g ? 'filled' : 'outlined'} onClick={() => setReason(reason === g ? '' : g)} />
+                ))}
+              </Stack>
+            </Box>
+          )}
           {!!c?.pending && <LinearProgress sx={{ mt: 2, borderRadius: 2 }} />}
         </CardContent>
       </Card>
@@ -127,7 +174,7 @@ export default function ExternalSelectionsPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {list.data?.rows.map((r) => (
+                {rows.map((r) => (
                   <TableRow key={r.applicationId} hover>
                     <TableCell>
                       <Typography variant="body2" fontWeight={600}>{r.applicantName}</Typography>

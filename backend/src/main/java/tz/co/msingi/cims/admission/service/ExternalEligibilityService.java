@@ -419,7 +419,27 @@ public class ExternalEligibilityService implements JobHandler {
                                 return null;
                             });
                         } else {
-                            notes.add("NECTA has no Form Four results for " + index + " (" + year + "): correct the index number or year");
+                            // b129: the year one either side, or S and P swapped - kept only when NECTA's candidate is the applicant
+                            Optional<Found> f = chase(read.execute(x -> applicants.findById(applicantId).orElseThrow()), NectaClient.ExamType.CSEE, index, year.intValue());
+                            if (f.isPresent()) {
+                                Found ok = f.get();
+                                write.execute(x -> {
+                                    Applicant a = applicants.findById(applicantId).orElseThrow();
+                                    boolean free = jdbc.queryForObject("select count(*) from applicants where necta_index_number = ? and necta_exam_year = ? and id <> ?",
+                                            Integer.class, ok.index(), ok.year(), applicantId) == 0;
+                                    if (free) {
+                                        a.setNectaIndexNumber(ok.index());
+                                        a.setNectaExamYear((short) ok.year());
+                                    }
+                                    qualifications.save(ApplicantProfileService.fromNecta(a, ApplicantQualification.Type.CSEE, ok.result()));
+                                    ApplicantProfileService.takeSchool(a, ApplicantQualification.Type.CSEE, ok.result());
+                                    return null;
+                                });
+                                notes.add("Form Four found at NECTA as " + ok.index() + " (" + ok.year() + "), not " + index + " (" + year + "): corrected");
+                            } else {
+                                notes.add("NECTA has no Form Four results for " + index + " (" + year + "), nor in " + (year.intValue() - 1) + " or "
+                                        + (year.intValue() + 1) + ": correct the index number or year");
+                            }
                         }
                     } catch (RuntimeException e) {
                         notes.add("NECTA could not be reached for the Form Four results: check again later");
@@ -437,8 +457,23 @@ public class ExternalEligibilityService implements JobHandler {
                 try {
                     Optional<NectaClient.NectaResult> r = necta.fetchResults(exam, q.getIndexNumber(), q.getExamYear());
                     if (r.isEmpty()) {
-                        notes.add("NECTA has no " + exam.label() + " results for " + q.getIndexNumber() + " (" + q.getExamYear()
-                                + "): correct the index number, year or examination with Results from NECTA");
+                        // b129: the other teacher examinations that year, then the same one the year either side
+                        Optional<Found> f = chase(read.execute(x -> applicants.findById(applicantId).orElseThrow()), exam, q.getIndexNumber(), q.getExamYear());
+                        if (f.isPresent()) {
+                            Found ok = f.get();
+                            write.execute(x -> {
+                                Applicant a = applicants.findById(applicantId).orElseThrow();
+                                qualifications.deleteById(q.getId());
+                                qualifications.flush();
+                                qualifications.save(ApplicantProfileService.fromNecta(a, ApplicantQualification.Type.valueOf(ok.exam().name()), ok.result()));
+                                return null;
+                            });
+                            notes.add(ok.exam().label() + " found at NECTA as " + ok.index() + " (" + ok.year() + "), not " + exam.name() + " " + q.getIndexNumber()
+                                    + " (" + q.getExamYear() + "): corrected");
+                            continue;
+                        }
+                        notes.add("NECTA has no teacher results for " + q.getIndexNumber() + " (" + q.getExamYear() + ") under GATCE, GATSCEE, DSEE or DTE, nor in "
+                                + (q.getExamYear() - 1) + " or " + (q.getExamYear() + 1) + ": correct the index number or year with Results from NECTA");
                         continue;
                     }
                     write.execute(x -> {
@@ -533,6 +568,39 @@ public class ExternalEligibilityService implements JobHandler {
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /** What NECTA had under another examination, year or letter (b129). */
+    record Found(NectaClient.ExamType exam, String index, int year, NectaClient.NectaResult result) {
+    }
+
+    /**
+     * Looks for a number NECTA did not have as given (b129), in the places a typing mistake puts it: a teacher number under the other
+     * teacher examinations that year, then under the same one the year before and after; a Form Four number the year before and after,
+     * then with S and P swapped. Kept only when NECTA's candidate carries the applicant's names. Never fails: NECTA not answering is
+     * the same as not found.
+     */
+    Optional<Found> chase(Applicant a, NectaClient.ExamType exam, String index, int year) {
+        List<Found> tries = new ArrayList<>();
+        if (exam.teacher()) {
+            for (NectaClient.ExamType other : NectaClient.ExamType.teacherExams()) if (other != exam) tries.add(new Found(other, index, year, null));
+            tries.add(new Found(exam, index, year - 1, null));
+            tries.add(new Found(exam, index, year + 1, null));
+        } else {
+            tries.add(new Found(exam, index, year - 1, null));
+            tries.add(new Found(exam, index, year + 1, null));
+            if (index.startsWith("S") || index.startsWith("P")) tries.add(new Found(exam, (index.startsWith("S") ? "P" : "S") + index.substring(1), year, null));
+        }
+        for (Found t : tries) {
+            if (t.year() < NectaIndex.FIRST_YEAR || t.year() > java.time.Year.now().getValue()) continue;
+            try {
+                Optional<NectaClient.NectaResult> r = necta.fetchResults(t.exam(), t.index(), t.year());
+                if (r.isPresent() && sameNames(a, r.get())) return Optional.of(new Found(t.exam(), t.index(), t.year(), r.get()));
+            } catch (RuntimeException e) {
+                // as not found
+            }
+        }
+        return Optional.empty();
+    }
 
     /** NECTA's candidate is the applicant: the first name and one more name are the same (b122, as for applicants). */
     static boolean sameNames(Applicant a, NectaClient.NectaResult r) {

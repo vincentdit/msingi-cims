@@ -24,6 +24,9 @@ import java.util.Map;
 public class ImportController {
 
     private final ImportService service;
+    private final ToFixWorkbook toFix;
+
+    private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     public record Decision(String note) {
     }
@@ -92,6 +95,23 @@ public class ImportController {
                 .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"selected-applicants" + (programmeId == null ? "" : "-programme-" + programmeId) + ".xlsx\"")
                 .body(service.selectionTemplate(windowId, programmeId));
+    }
+
+    @Operation(summary = "What to fix (b129): a signed-off selections file, every row with where its applicant stands and what to correct")
+    @GetMapping(value = "/batches/{id}/to-fix.xlsx", produces = XLSX)
+    public ResponseEntity<byte[]> toFix(@PathVariable Long id) {
+        return xlsx("what-to-fix-" + id + ".xlsx", toFix.forBatch(id));
+    }
+
+    @Operation(summary = "What to fix (b129): the window's applicants selected by other bodies not yet eligible, from all its files")
+    @GetMapping(value = "/to-fix.xlsx", produces = XLSX)
+    public ResponseEntity<byte[]> toFixWindow(@RequestParam Long windowId) {
+        return xlsx("what-to-fix-window-" + windowId + ".xlsx", toFix.forWindow(windowId));
+    }
+
+    private static ResponseEntity<byte[]> xlsx(String name, byte[] body) {
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(XLSX))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + name + "\"").body(body);
     }
 
     private static ResponseEntity<byte[]> csv(String name, String body) {

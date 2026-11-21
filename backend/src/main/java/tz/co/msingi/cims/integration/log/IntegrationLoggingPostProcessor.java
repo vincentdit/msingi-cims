@@ -48,6 +48,8 @@ public class IntegrationLoggingPostProcessor implements BeanPostProcessor {
         if (tz.co.msingi.cims.integration.nactvet.NactvetStudentClient.class.isAssignableFrom(type))
             return wrap(bean, tz.co.msingi.cims.integration.nactvet.NactvetStudentClient.class, ExternalSystem.NACTVET_STUDENTS);
         if (GepgGateway.class.isAssignableFrom(type)) return wrap(bean, GepgGateway.class, ExternalSystem.GEPG);
+        if (tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.class.isAssignableFrom(type))
+            return wrap(bean, tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.class, ExternalSystem.NACTVET_SUBMISSION);
         if (tz.co.msingi.cims.integration.nactvet.NactvetSubmissionClient.class.isAssignableFrom(type))
             return wrap(bean, tz.co.msingi.cims.integration.nactvet.NactvetSubmissionClient.class, ExternalSystem.NACTVET_SUBMISSION);
         if (tz.co.msingi.cims.integration.heslb.HeslbClient.class.isAssignableFrom(type))
@@ -92,6 +94,7 @@ public class IntegrationLoggingPostProcessor implements BeanPostProcessor {
 
     /** A call that returned but was refused by the other side. */
     private static String failure(Object result) {
+        if (result instanceof tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Answer a && !a.accepted()) return a.code() + " " + a.message();
         if (result instanceof SmsGateway.Result r && !r.accepted()) return r.error() == null ? "Not accepted by the SMS gateway" : r.error();
         if (result instanceof GepgGateway.ControlNumberResponse r && !r.issued() && r.errorMessage() != null) return r.errorMessage();
         if (result instanceof tz.co.msingi.cims.integration.muse.MuseClient.PostResult r && !"POSTED".equals(r.status())) return r.status() + ": " + r.message();
@@ -149,7 +152,9 @@ public class IntegrationLoggingPostProcessor implements BeanPostProcessor {
                 };
                 case GEPG -> args.length >= 1 && args[0] instanceof GepgGateway.BillRequest b ? "bill " + b.billId() : null;
                 case COLLECTION -> null;
-                case NACTVET_SUBMISSION -> args.length >= 1 ? String.valueOf(args[0] instanceof String s ? s : op) : null;
+                case NACTVET_SUBMISSION -> args.length >= 3 && args[0] instanceof tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Upload u
+                        && args[2] instanceof Collection<?> c ? u.path + " · " + c.size() + " student(s)"
+                        : args.length >= 1 ? String.valueOf(args[0] instanceof String s ? s : op) : null;
                 case HESLB -> args.length >= 2 ? args[0] + " " + args[1] + (args.length >= 3 && args[2] instanceof String k ? " " + k : "") : null;
                 case NIDA -> args.length >= 1 && args[0] instanceof String nin ? "NIN …" + (nin.replaceAll("\\D", "").length() >= 4
                         ? nin.replaceAll("\\D", "").substring(nin.replaceAll("\\D", "").length() - 4) : "") : null;

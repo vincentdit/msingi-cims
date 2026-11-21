@@ -237,18 +237,23 @@ class ResitsAndTranscriptsIT {
         s.call(put("/api/exams/nactvet-submissions/" + sub.get("id").asLong()), exams, "{\"status\":\"ACCEPTED\"}").andExpect(jsonPath("$.status").value("ACCEPTED"));
         assertThat(s.body(s.call(get("/api/exams/sheets/" + mainSheet), exams, null)).at("/nactvetSubmissions/0/status").asString()).isEqualTo("ACCEPTED");
 
-        // the same results through NACTVET's results service (simulated NACTVET decides at once)
-        JsonNode online = s.body(s.call(post("/api/exams/sheets/" + mainSheet + "/nactvet-api"), exams, null).andExpect(status().isOk()));
+        // the same results through NACTVET's exams service (b129: examsnta, CA and SE per module; simulated NACTVET answers at once)
+        s.call(post("/api/exams/sheets/" + mainSheet + "/nactvet-api"), exams, null).andExpect(jsonPath("$.code").value("NACTVET_ID_MISSING"));
+        tz.co.msingi.cims.platform.tenancy.TenantContext.callAs(inst.info(), () -> tx.execute(x -> jdbc.update(
+                "update programmes set nactvet_programme_id = 'SIMPROGRAMMEID0000000000000000000000000' where id = (select programme_id from result_sheets where id = ?)",
+                mainSheet)));
+        JsonNode online = s.body(s.call(post("/api/exams/sheets/" + mainSheet + "/nactvet-api?intake=SEPT"), exams, null).andExpect(status().isOk()));
         assertThat(online.get("channel").asString()).isEqualTo("API");
-        assertThat(online.get("externalRef").asString()).startsWith("SIM-RES-");
+        assertThat(online.get("externalRef").asString()).startsWith("NTA examsnta").endsWith(" ONE SEPT");
         assertThat(online.get("status").asString()).isEqualTo("ACCEPTED");
         assertThat(online.get("responseByName").asString()).isEqualTo("NACTVET");
+        assertThat(online.get("note").asString()).contains("Semester results (", "): accepted");
         s.call(post("/api/exams/sheets/" + mainSheet + "/nactvet-api"), exams, null).andExpect(jsonPath("$.code").value("ALREADY_SENT"));
         s.call(post("/api/exams/nactvet-submissions/" + online.get("id").asLong() + "/refresh"), exams, null).andExpect(jsonPath("$.status").value("ACCEPTED"));
         s.call(post("/api/exams/nactvet-submissions/" + sub.get("id").asLong() + "/refresh"), exams, null).andExpect(jsonPath("$.code").value("NOT_API"));
         String log = tz.co.msingi.cims.platform.tenancy.TenantContext.callAs(inst.info(), () -> tx.execute(x -> jdbc.queryForObject(
                 "select string_agg(operation, ',') from integration_calls where system = 'NACTVET_SUBMISSION'", String.class)));
-        assertThat(log).contains("submitResults", "resultStatus");
+        assertThat(log).contains("upload");
     }
 
     @Test

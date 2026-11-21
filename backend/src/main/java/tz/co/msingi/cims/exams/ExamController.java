@@ -452,8 +452,8 @@ public class ExamController {
 
     @PostMapping("/api/exams/sheets/{id}/nactvet-api")
     @PreAuthorize(EXAMS_OFFICE)
-    public SubmissionView nactvetSendOnline(@PathVariable Long id) {
-        return nactvet.submitOnline(id);
+    public SubmissionView nactvetSendOnline(@PathVariable Long id, @RequestParam(required = false) String intake) {
+        return nactvet.submitOnline(id, intake);
     }
 
     @PostMapping("/api/exams/nactvet-submissions/{id}/refresh")

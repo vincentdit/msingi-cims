@@ -50,6 +50,9 @@ public class NactvetResultsService {
     private final AuditService audit;
     private final tz.co.msingi.cims.integration.nactvet.NactvetSubmissionClient api;
     private final tz.co.msingi.cims.integration.settings.IntegrationSettingsService settings;
+    private final tz.co.msingi.cims.integration.nactvet.NactvetExamsClient examsApi;
+    private final tz.co.msingi.cims.academic.curriculum.NactvetCurriculumImporter curricula;
+    private final RegulationService regulations;
     private static final tools.jackson.databind.ObjectMapper JSON = new tools.jackson.databind.ObjectMapper();
 
     public record File(String filename, byte[] content) {
@@ -167,12 +170,73 @@ public class NactvetResultsService {
         return view(x);
     }
 
+    /** One upload to NACTVET, or the students left out of it and why (b129). */
+    public record Plan(Map<tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Upload, java.util.List<tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Student>> uploads,
+                       java.util.List<Map<String, String>> left) {
+    }
+
     /**
-     * Sends a confirmed result sheet to NACTVET's results service (FR-EXM-11, by API): every student with their verification
-     * number, module grades, GPA and remark. NACTVET's outcome is fetched with {@link #refreshOnline}; simulated NACTVET decides at once.
+     * Which of NACTVET's uploads each module of the sheet goes with (b129), as NACTVET's exams service sorts them: on the semester
+     * sheet, modules taken the first time go with the semester results (CA and SE) and repeated or carried-over modules as repeats
+     * (CA and SE); a module the student was absent from, or has no examination mark in, waits for the special examination. On the
+     * resit sheet, supplementary examinations go as supplementary (SE), a special examination after an absence as absent (CA and SE)
+     * and one after incomplete coursework as incomplete (SE). Marks are each out of their weight, as NACTVET gives them back.
+     */
+    static Plan plan(ResultSheet.Round round, java.util.List<ResultSheetService.UploadLine> lines, Map<Long, String> regNos) {
+        var U = tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Upload.class;
+        Map<tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Upload, Map<String, java.util.List<tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Mark>>> by =
+                new java.util.EnumMap<>(U);
+        java.util.List<Map<String, String>> left = new java.util.ArrayList<>();
+        for (ResultSheetService.UploadLine l : lines) {
+            String reg = regNos.get(l.studentId());
+            if (reg == null || reg.isBlank()) {
+                left.add(Map.of("registrationNo", "student " + l.studentId(), "reason", "No registration number: not sent"));
+                continue;
+            }
+            tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Upload kind;
+            if (round == ResultSheet.Round.MAIN) {
+                if (l.attempt() == tz.co.msingi.cims.registry.semester.ModuleRegistration.Attempt.REPEAT
+                        || l.attempt() == tz.co.msingi.cims.registry.semester.ModuleRegistration.Attempt.CARRY_OVER) {
+                    kind = tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Upload.REPEAT;
+                } else if (l.remark() == ModuleResult.Remark.ABSENT) {
+                    left.add(Map.of("registrationNo", reg, "reason", l.moduleCode() + ": absent; goes with the special examination (resit sheet)"));
+                    continue;
+                } else {
+                    kind = tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Upload.SEMESTER;
+                }
+            } else {
+                if (l.resit() == null) continue; // sent with the semester results
+                kind = l.resit() == Resit.Kind.SUPPLEMENTARY ? tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Upload.SUPPLEMENTARY
+                        : l.first() == ModuleResult.Remark.INCOMPLETE ? tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Upload.INCOMPLETE
+                        : tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Upload.ABSENT;
+            }
+            if (l.se() == null || (kind.withCa && l.ca() == null)) {
+                left.add(Map.of("registrationNo", reg, "reason", l.moduleCode() + ": no " + (l.se() == null ? "examination (SE)" : "coursework (CA)")
+                        + " mark; not sent"));
+                continue;
+            }
+            by.computeIfAbsent(kind, k -> new java.util.LinkedHashMap<>()).computeIfAbsent(reg, k -> new java.util.ArrayList<>())
+                    .add(new tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Mark(l.moduleCode(), kind.withCa ? l.ca() : null, l.se()));
+        }
+        Map<tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Upload, java.util.List<tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Student>> uploads =
+                new java.util.EnumMap<>(U);
+        by.forEach((k, v) -> uploads.put(k, v.entrySet().stream()
+                .map(e -> new tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Student(e.getKey(), e.getValue())).toList()));
+        return new Plan(uploads, left);
+    }
+
+    /**
+     * Sends a confirmed result sheet of an NTA programme to NACTVET's exams service (FR-EXM-11, b129): each student's coursework and
+     * examination marks per module, as semester results, repeats, supplementary, incomplete or absent ({@link #plan}). Students
+     * NACTVET does not list as candidates of the class are not sent. NACTVET answers at once; its answer is kept with the submission.
      */
     @Transactional
     public SubmissionView submitOnline(Long sheetId) {
+        return submitOnline(sheetId, null);
+    }
+
+    @Transactional
+    public SubmissionView submitOnline(Long sheetId, String intakeIn) {
         access.require("send results to NACTVET", ExamAccess.EXAMS_OFFICE);
         ResultSheet s = sheets.require(sheetId);
         if (!ResultSheetService.FINAL.contains(s.getStatus())) {
@@ -180,36 +244,84 @@ public class NactvetResultsService {
         }
         if (submissions.findBySheetIdOrderBySubmittedAtDesc(sheetId).stream()
                 .anyMatch(x -> "API".equals(x.getChannel()) && x.getStatus() != NactvetResultSubmission.Status.QUERIED)) {
-            throw new BusinessRuleException("ALREADY_SENT", "These results are already with NACTVET. Check NACTVET's answer instead.");
+            throw new BusinessRuleException("ALREADY_SENT", "These results are already with NACTVET.");
         }
-        if (s.getProgramme().getNactvetCode() == null) {
-            throw new BusinessRuleException("NO_NACTVET_CODE", "Programme " + s.getProgramme().getCode() + " has no NACTVET programme code (Academic structure).");
+        var p = s.getProgramme();
+        if (p.getAwardFamily() != tz.co.msingi.cims.academic.domain.Programme.AwardFamily.NTA) {
+            throw new BusinessRuleException("NOT_NTA", "NACTVET's exams service takes NTA programmes only: send the results file instead.");
         }
-        SheetView v = sheets.view(s);
-        Map<Long, Student> people = students.findAllById(v.rows().stream().map(SheetRow::studentId).toList()).stream()
-                .collect(Collectors.toMap(Student::getId, Function.identity()));
-        java.util.List<tz.co.msingi.cims.integration.nactvet.NactvetSubmissionClient.ResultRow> rows = v.rows().stream().map(sr -> {
-            Student st = people.get(sr.studentId());
-            return new tz.co.msingi.cims.integration.nactvet.NactvetSubmissionClient.ResultRow(st.nactvetNumber(), st.getNactvetVerificationNo(),
-                    v.modules().stream().map(m -> {
-                        var c = sr.cells().get(m.code());
-                        String g = c == null ? null : c.grade() != null ? c.grade() : "ABSENT".equals(c.remark()) ? "ABS" : "I";
-                        return new tz.co.msingi.cims.integration.nactvet.NactvetSubmissionClient.ModuleGrade(m.code(), g);
-                    }).toList(), sr.gpa(), ResultSheetService.decisionText(SemesterResult.Decision.valueOf(sr.decision())));
-        }).toList();
-        String ref = api.submitResults(settings.institutionCode(), new tz.co.msingi.cims.integration.nactvet.NactvetSubmissionClient.Results(
-                s.getProgramme().getNactvetCode(), s.getSemester().getAcademicYear().getCode(), s.getSemester().getName(), s.getYearOfStudy(),
-                s.getRound().name(), rows));
+        String pid = curricula.nactvetIdOf(p).orElseThrow(() -> new BusinessRuleException("NACTVET_ID_MISSING",
+                "This programme has no NACTVET programme ID: give it under Curricula → Get from NACTVET."));
+        String semester = s.getSemester().getSemesterNo() == 1 ? "ONE" : s.getSemester().getSemesterNo() == 2 ? "TWO" : null;
+        if (semester == null) throw new BusinessRuleException("SEMESTER_NOT_AT_NACTVET", "NACTVET has semesters ONE and TWO only");
+        String intake = intakeIn == null || intakeIn.isBlank() ? "SEPT" : intakeIn.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!intake.equals("SEPT") && !intake.equals("MARCH")) throw new BusinessRuleException("INTAKE_INVALID", "The intake is SEPT or MARCH");
+        java.util.List<String> levels = tz.co.msingi.cims.academic.curriculum.NactvetCurriculumImporter.levels(p);
+        String level = levels.get(Math.max(0, Math.min(levels.size(), s.getYearOfStudy()) - 1)).replace("NTA", "");
+        int year = Integer.parseInt(tz.co.msingi.cims.academic.curriculum.NactvetCurriculumImporter.nactvetYear(s.getSemester().getAcademicYear()).substring(5));
+        java.math.BigDecimal att = regulations.settings().getMinAttendancePercent();
+        String attendance = (att == null ? java.math.BigDecimal.valueOf(75) : att).movePointLeft(2).stripTrailingZeros().toPlainString();
+
+        var lines = sheets.uploadLines(s);
+        Map<Long, String> regNos = students.findAllById(lines.stream().map(ResultSheetService.UploadLine::studentId).distinct().toList()).stream()
+                .collect(Collectors.toMap(Student::getId, st -> st.nactvetNumber() == null ? "" : st.nactvetNumber()));
+        Plan plan = plan(s.getRound(), lines, regNos);
+        java.util.List<Map<String, String>> queries = new java.util.ArrayList<>(plan.left());
+        // who NACTVET expects: the others are not sent
+        var listed = examsApi.candidates(pid, year, semester, level, intake);
+        var heading = new tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Heading(pid, level, semester, year, intake, attendance, CurrentUser.name());
+        java.util.List<String> said = new java.util.ArrayList<>();
+        boolean refused = false;
+        int sent = 0;
+        java.util.Set<String> studentsSent = new java.util.HashSet<>();
+        for (var e : plan.uploads().entrySet()) {
+            var batch = e.getValue();
+            if (listed.isPresent()) {
+                java.util.Set<String> ok = listed.get();
+                batch.stream().filter(x -> !ok.contains(x.regNumber().toUpperCase(java.util.Locale.ROOT))).forEach(x -> queries.add(Map.of("registrationNo",
+                        x.regNumber(), "reason", "Not among NACTVET's candidates for this class (" + e.getKey().label.toLowerCase(java.util.Locale.ROOT) + "): not sent")));
+                batch = batch.stream().filter(x -> ok.contains(x.regNumber().toUpperCase(java.util.Locale.ROOT))).toList();
+            }
+            if (batch.isEmpty()) continue;
+            var answer = examsApi.upload(e.getKey(), heading, batch);
+            said.add(e.getKey().label + " (" + batch.size() + "): " + (answer.accepted() ? "accepted" : "refused") + (answer.message() == null
+                    || answer.message().isBlank() ? "" : ", " + answer.message()));
+            if (answer.accepted()) {
+                sent += batch.size();
+                batch.forEach(x -> studentsSent.add(x.regNumber()));
+            } else {
+                refused = true;
+                batch.forEach(x -> queries.add(Map.of("registrationNo", x.regNumber(), "reason", e.getKey().label + " refused by NACTVET: "
+                        + answer.code() + " " + answer.message())));
+            }
+        }
+        if (said.isEmpty()) {
+            throw new BusinessRuleException("NOTHING_TO_SEND", queries.isEmpty() ? "No marks on this sheet to send to NACTVET."
+                    : "Nothing could be sent: " + queries.get(0).get("registrationNo") + " " + queries.get(0).get("reason")
+                    + (queries.size() > 1 ? " (and " + (queries.size() - 1) + " more)" : ""));
+        }
         NactvetResultSubmission x = new NactvetResultSubmission();
         x.setSheet(s);
         x.setChannel("API");
+        String ref = "NTA " + String.join("+", plan.uploads().keySet().stream().map(k -> k.path).toList()) + " " + year + " " + semester + " " + intake;
         x.setExternalRef(ref);
         x.setReference(ref);
-        x.setStudents(rows.size());
+        x.setStudents(studentsSent.size());
         x.setSubmittedByName(CurrentUser.name());
+        x.setStatus(refused ? NactvetResultSubmission.Status.QUERIED : NactvetResultSubmission.Status.ACCEPTED);
+        x.setResponseByName("NACTVET");
+        x.setResponseAt(OffsetDateTime.now());
+        String note = String.join("; ", said) + (plan.left().isEmpty() && queries.isEmpty() ? "" : ". " + queries.size() + " not sent or refused: see the list");
+        x.setNote(note.length() > 1000 ? note.substring(0, 997) + "…" : note);
+        try {
+            x.setQueries(queries.isEmpty() ? null : JSON.writeValueAsString(queries));
+        } catch (tools.jackson.core.JacksonException ex) {
+            throw new IllegalStateException(ex);
+        }
         submissions.save(x);
-        audit.record("NACTVET_RESULTS_SENT", "ResultSheet", s.getId(), Map.of("batch", ref, "students", rows.size()));
-        return refresh(x);
+        audit.record("NACTVET_RESULTS_SENT", "ResultSheet", s.getId(), Map.of("uploads", ref, "students", studentsSent.size(), "marks", sent,
+                "refused", refused, "notSent", queries.size()));
+        return view(x);
     }
 
     /** Fetches NACTVET's answer on results sent by API: accepted, or queried with the students concerned. */
@@ -218,6 +330,8 @@ public class NactvetResultsService {
         access.require("check NACTVET's answer", ExamAccess.EXAMS_OFFICE);
         NactvetResultSubmission x = submissions.findById(submissionId).orElseThrow(() -> new NotFoundException("Submission", submissionId));
         if (!"API".equals(x.getChannel())) throw new BusinessRuleException("NOT_API", "This submission was a file; record NACTVET's answer by hand.");
+        // b129: NACTVET's exams service answers at once; its answer is already kept
+        if (x.getExternalRef() != null && x.getExternalRef().startsWith("NTA ")) return view(x);
         return refresh(x);
     }
 

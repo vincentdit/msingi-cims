@@ -207,6 +207,14 @@ cims:
       results-status-path: /nacteapi/index.php/api-out-service/resultsubmissionstatus
       authorization: ${cims.nactvet.verification.authorization}
       api-code: ${cims.nactvet.verification.api-code}
+    exams:
+      # b129: NTA semester results to NACTVET's exams service (api/examsnta, addsupp, addrepeat, addincomplete, addabsent), as the 2022
+      # "API - Examination NTA" document gives it. Simulated until switched on: CIMS_NACTVET_EXAMS_MODE=live. The key is the
+      # institution's NACTVET authorization unless NACTVET issues a separate one (CIMS_NACTVET_EXAMS_KEY).
+      mode: ${CIMS_NACTVET_EXAMS_MODE:simulated}
+      base-url: ${CIMS_NACTVET_EXAMS_URL:${cims.nactvet.awards.base-url}}
+      path: /nacteapi/index.php/api
+      key: ${CIMS_NACTVET_EXAMS_KEY:${cims.nactvet.awards.authorization}}
   # HESLB (FR-INT-05), NIDA (FR-INT-06), MUSE (FR-INT-07) and TAMISEMI (FR-INT-08): simulated (in CIMS) or live (JSON over HTTPS
   # with an API key). The paths are placeholders until each body issues its interface document; gov-mocks answers them.
   # b104: the supporting services in the compose file. Each is off unless switched on; CIMS works without any of them (the

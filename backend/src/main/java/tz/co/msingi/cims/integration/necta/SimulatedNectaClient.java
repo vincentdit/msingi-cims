@@ -40,6 +40,9 @@ public class SimulatedNectaClient implements NectaClient {
         if (idx.endsWith("/0000")) {
             return Optional.empty();
         }
+        // b129, for typing mistakes: a number ending 0083 is only a DTE candidate; one ending 0085 sat only in even years
+        if (idx.endsWith("/0083") && exam != ExamType.DTE) return Optional.empty();
+        if (idx.endsWith("/0085") && year % 2 != 0) return Optional.empty();
         List<SubjectGrade> subjects = new ArrayList<>();
         if (exam.teacher()) return teacher(exam, idx, year);
         if (idx.endsWith("/0001")) {

@@ -319,7 +319,11 @@ function NactvetCard({ sheet, onChange }: { sheet: ResultSheet; onChange: (s: Re
     mutationFn: (x: { id: number; status: 'ACCEPTED' | 'QUERIED'; note?: string }) => api(`/api/exams/nactvet-submissions/${x.id}`, { ...staff, method: 'PUT', body: { status: x.status, note: x.note } }),
     onSuccess: refresh,
   });
-  const online = useMutation({ mutationFn: () => api(`/api/exams/sheets/${sheet.id}/nactvet-api`, { ...staff, method: 'POST' }), onSuccess: refresh });
+  const [sending, setSending] = useState<string | null>(null);
+  const online = useMutation({
+    mutationFn: (intake: string) => api(`/api/exams/sheets/${sheet.id}/nactvet-api?intake=${intake}`, { ...staff, method: 'POST' }),
+    onSuccess: () => { setSending(null); refresh(); },
+  });
   const check = useMutation({ mutationFn: (id: number) => api(`/api/exams/nactvet-submissions/${id}/refresh`, { ...staff, method: 'POST' }), onSuccess: refresh });
   const [queries, setQueries] = useState<NactvetResultSubmission | null>(null);
   const label = (x: NactvetResultSubmission) => ({ SUBMITTED: 'Sent, awaiting NACTVET', ACCEPTED: 'Accepted by NACTVET', QUERIED: 'Queried by NACTVET' }[x.status]);
@@ -329,17 +333,17 @@ function NactvetCard({ sheet, onChange }: { sheet: ResultSheet; onChange: (s: Re
         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={1} alignItems={{ sm: 'center' }}>
           <Box>
             <Typography variant="h6">NACTVET results submission</Typography>
-            <Typography variant="body2" color="text.secondary">Send the results to NACTVET's results service, or download the file, upload it on the NACTVET portal and record the submission and NACTVET's response here.</Typography>
+            <Typography variant="body2" color="text.secondary">Send the marks to NACTVET's examinations service, or download the file, upload it on the NACTVET portal and record the submission and NACTVET's response here.</Typography>
           </Box>
           {can && (
             <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
               <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/exams/sheets/${sheet.id}/nactvet-file`, 'staff', `NACTVET results ${pcode(sheet.programmeCode)} Y${sheet.yearOfStudy}.xlsx`)}>Results file</Button>
               <Button variant="outlined" onClick={() => setForm({ reference: '', note: '' })}>Record submission</Button>
-              <Button variant="contained" disabled={online.isPending} onClick={() => online.mutate()}>Send to NACTVET</Button>
+              <Button variant="contained" onClick={() => { online.reset(); setSending('SEPT'); }}>Send to NACTVET</Button>
             </Stack>
           )}
         </Stack>
-        <ErrorAlert error={submit.error ?? respond.error ?? online.error ?? check.error} />
+        <ErrorAlert error={submit.error ?? respond.error ?? (sending ? null : online.error) ?? check.error} />
         {sheet.nactvetSubmissions.length > 0 && (
           <Table size="small" sx={{ mt: 1.5 }}>
             <TableHead><TableRow><TableCell>Sent</TableCell><TableCell>Reference</TableCell><TableCell>Status</TableCell><TableCell>Note</TableCell>{can && <TableCell />}</TableRow></TableHead>
@@ -376,12 +380,32 @@ function NactvetCard({ sheet, onChange }: { sheet: ResultSheet; onChange: (s: Re
           <DialogActions><Button onClick={() => setForm(null)}>Cancel</Button><Button variant="contained" onClick={() => submit.mutate()} disabled={submit.isPending}>Save</Button></DialogActions>
         </Dialog>
       )}
+      <Dialog open={!!sending} onClose={() => !online.isPending && setSending(null)} fullWidth maxWidth="sm">
+        <DialogTitle>Send to NACTVET</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" sx={{ mb: 2 }}>
+            {sheet.round === 'RESIT'
+              ? 'Supplementary examinations go as supplementary (examination mark), special examinations as absent (coursework and examination) or incomplete (examination mark).'
+              : 'Each student\'s coursework (CA) and examination (SE) mark per module goes as the semester results; repeated or carried-over modules as repeats. Students absent from a module wait for the special examination.'}
+            {' '}Students NACTVET does not list as candidates of the class are not sent. NACTVET answers at once.
+          </Typography>
+          <TextField select fullWidth label="Intake" value={sending ?? 'SEPT'} onChange={(e) => setSending(e.target.value)}>
+            <MenuItem value="SEPT">September</MenuItem>
+            <MenuItem value="MARCH">March</MenuItem>
+          </TextField>
+          <Box sx={{ mt: 1.5 }}><ErrorAlert error={online.error} /></Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setSending(null)} disabled={online.isPending}>Cancel</Button>
+          <Button variant="contained" disabled={online.isPending} onClick={() => sending && online.mutate(sending)}>{online.isPending ? 'Sending…' : 'Send'}</Button>
+        </DialogActions>
+      </Dialog>
       <Dialog open={!!queries} onClose={() => setQueries(null)} fullWidth maxWidth="sm">
-        <DialogTitle>NACTVET's queries</DialogTitle>
+        <DialogTitle>Not sent or refused</DialogTitle>
         <DialogContent><Table size="small"><TableBody>{queries?.queries.map((q) => (
-          <TableRow key={q.registrationNo}><TableCell>{q.registrationNo}</TableCell><TableCell>{q.reason}</TableCell></TableRow>
+          <TableRow key={`${q.registrationNo}-${q.reason}`}><TableCell>{q.registrationNo}</TableCell><TableCell>{q.reason}</TableCell></TableRow>
         ))}</TableBody></Table>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Correct these students (e.g. their NACTVET verification number) and send the results again.</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Correct these students (their NACTVET registration number, or the missing marks) and send the results again. Absent students go with the special examinations, on the resit sheet.</Typography>
         </DialogContent>
         <DialogActions><Button onClick={() => setQueries(null)}>Close</Button></DialogActions>
       </Dialog>

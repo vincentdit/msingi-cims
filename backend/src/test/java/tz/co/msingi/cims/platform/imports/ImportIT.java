@@ -38,6 +38,7 @@ class ImportIT {
     @Autowired TestData data;
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate tx;
+    @Autowired tz.co.msingi.cims.integration.necta.NectaClient necta;
 
     AdmissionScenario s;
     TestData.Institution inst;
@@ -453,4 +454,49 @@ class ImportIT {
         s.call(post("/api/admission/external-eligibility/" + ashaApp + "/check"), officer, null).andExpect(jsonPath("$.code").value("ALREADY_SENT"));
     }
 
+
+    /** b129: numbers NECTA did not have as given are looked for under the other teacher examinations and the year either side. */
+    @Test
+    void theEligibilityCheckChasesNumbersNectaDidNotHave() throws Exception {
+        var person = necta.fetchResults(tz.co.msingi.cims.integration.necta.NectaClient.ExamType.CSEE, "S0101/0085", 2014).orElseThrow();
+        String file = """
+                index_number,exam_year,first_name,surname,sex,date_of_birth,phone,programme,teacher_exam,teacher_index_number,teacher_exam_year
+                S0101/0085,2015,%s,%s,%s,14/03/1999,0713999085,BTCIT,GATCE,E0545/0083,2018
+                """.formatted(person.firstName(), person.surname(), person.sex());
+        JsonNode b = s.body(upload(officer, "SELECTIONS", "chase.csv", file.getBytes(StandardCharsets.UTF_8),
+                "windowId=" + inst.windowId() + "&externalBody=MINISTRY_OF_HEALTH&checkEligibility=true").andExpect(status().isCreated()));
+        assertThat(b.get("errorRows").asInt()).as(b.get("errors").toString()).isZero();
+        JsonNode applied = s.body(s.call(post("/api/imports/batches/" + b.get("id").asLong() + "/apply"), admin, null).andExpect(status().isOk()));
+        assertThat(applied.at("/summary/notFoundAtNecta").toString()).contains("S0101/0085/2015", "E0545/0083/2018 (GATCE)");
+        JsonNode list = null;
+        for (int i = 0; i < 300; i++) {
+            list = s.body(s.call(get("/api/admission/external-eligibility?windowId=" + inst.windowId()), officer, null));
+            if (list.at("/counts/pending").asLong() == 0) break;
+            Thread.sleep(100);
+        }
+        String reasons = list.get("rows").get(0).get("reasons").asString();
+        assertThat(reasons).contains("Form Four found at NECTA as S0101/0085 (2014), not S0101/0085 (2015): corrected");
+        assertThat(reasons).contains("Diploma in Teacher Education (DTE) found at NECTA as E0545/0083 (2018), not GATCE E0545/0083 (2018): corrected");
+        assertThat(db(() -> jdbc.queryForList("""
+                select q.type || ':' || q.verified from applicant_qualifications q join applicants a on a.id = q.applicant_id
+                where a.necta_index_number = 'S0101/0085' and a.necta_exam_year = 2014 order by q.type""", String.class))).containsExactly("CSEE:true", "DTE:true");
+        // b129: what to fix, for the uploader: the row, where it stands and the cells the corrections are about
+        byte[] x = s.call(get("/api/imports/batches/" + b.get("id").asLong() + "/to-fix.xlsx"), officer, null).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        try (var wb = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(x))) {
+            var sheet = wb.getSheet("What to fix");
+            var f = new org.apache.poi.ss.usermodel.DataFormatter();
+            assertThat(f.formatCellValue(sheet.getRow(0).getCell(2))).isEqualTo("What to fix");
+            assertThat(f.formatCellValue(sheet.getRow(1).getCell(0))).isEqualTo("2");
+            assertThat(f.formatCellValue(sheet.getRow(1).getCell(2))).contains("found at NECTA as S0101/0085 (2014)", "CIMS found the results");
+            assertThat(f.formatCellValue(sheet.getRow(1).getCell(5))).isEqualTo("S0101/0085");
+            assertThat(sheet.getRow(1).getCell(5).getCellStyle().getFillForegroundColor())
+                    .isIn(org.apache.poi.ss.usermodel.IndexedColors.LIGHT_YELLOW.getIndex(), org.apache.poi.ss.usermodel.IndexedColors.ROSE.getIndex());
+            var how = wb.getSheet("How to fix");
+            boolean listed = false;
+            for (var r : how) listed |= "Corrected by CIMS".equals(f.formatCellValue(r.getCell(0)));
+            assertThat(listed).isTrue();
+        }
+        s.call(get("/api/imports/to-fix.xlsx?windowId=" + inst.windowId()), officer, null).andExpect(status().isOk());
+    }
 }

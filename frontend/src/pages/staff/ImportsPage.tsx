@@ -245,7 +245,8 @@ function BatchDialog({ batch, me, onClose }: { batch: Batch; me?: string; onClos
           {batch.decidedByName ? ` · ${batch.status === 'APPLIED' ? 'signed off' : 'discarded'} by ${batch.decidedByName}, ${formatDateTime(batch.decidedAt)}` : ''}
         </Typography>
         {batch.signOffNote && <Alert severity="info" sx={{ mb: 1.5 }}>{batch.signOffNote}</Alert>}
-        {batch.summary && <Alert severity="success" sx={{ mb: 1.5 }}>{Object.entries(batch.summary).map(([k, v]) => `${k.replace(/([A-Z])/g, ' $1').toLowerCase()}: ${Array.isArray(v) ? (v.length ? v.join(', ') : 'none') : v}`).join(' · ')}</Alert>}
+        {batch.summary && <Summary summary={batch.summary} batchNo={batch.batchNo} />}
+        {batch.kind === 'SELECTIONS' && batch.status === 'APPLIED' && <ToFix batch={batch} />}
         {batch.notes.map((n) => <Alert key={n} severity="info" sx={{ mb: 1 }}>{n}</Alert>)}
         {batch.errors.length > 0 && (
           <Box sx={{ mb: 2 }}>
@@ -288,6 +289,27 @@ function BatchDialog({ batch, me, onClose }: { batch: Batch; me?: string; onClos
   );
 }
 
+/**
+ * What to fix (b129), for the person who uploaded the file: every row with where its applicant stands after the eligibility check and,
+ * in words, what to correct; the cells concerned are coloured.
+ */
+function ToFix({ batch }: { batch: Batch }) {
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const get = () => {
+    setBusy(true); setError(null);
+    download(`/api/imports/batches/${batch.id}/to-fix.xlsx`, 'staff', `what-to-fix-${batch.batchNo}.xlsx`).catch(setError).finally(() => setBusy(false));
+  };
+  return (
+    <Box sx={{ mb: 1.5 }}>
+      <Alert severity="info" action={<Button color="inherit" size="small" startIcon={<DownloadIcon />} disabled={busy} onClick={get}>What to fix (Excel)</Button>}>
+        The file again, each row with where its applicant stands after the eligibility check and what to correct; the cells concerned are coloured.
+      </Alert>
+      <ErrorAlert error={error} />
+    </Box>
+  );
+}
+
 interface Progress { state: 'NONE' | 'RUNNING' | 'DONE' | 'FAILED'; percent: number; stage: string; done: number; total: number; detail?: string; message?: string }
 
 /** Where signing the file off has got to (b126): the percentage, the stage, the row being worked on; the reason when it stopped. */
@@ -310,6 +332,79 @@ function SignOffProgress({ p }: { p: Progress }) {
           All or nothing: if any row fails, nothing is applied. You can close this window; signing off carries on.
         </Typography>
       )}
+    </Box>
+  );
+}
+
+const SUMMARY_LABELS: Record<string, string> = {
+  window: 'Admission window', selectedBy: 'Selected by', applications: 'Applications', newApplicants: 'New applicants',
+  teacherQualifications: 'Teacher qualifications', earlierAwardsToCheck: 'Earlier awards to check', eligibilityCheck: 'Eligibility check',
+  notFoundAtNecta: 'Not found at NECTA', students: 'Students', accounts: 'Accounts', results: 'Results', balances: 'Balances',
+};
+const label = (k: string) => {
+  if (SUMMARY_LABELS[k]) return SUMMARY_LABELS[k];
+  const words = k.replace(/([A-Z])/g, ' $1').toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+/**
+ * What signing off did (b129): the figures as tiles, the words as a line, and each list (numbers NECTA did not have, say) as a table
+ * to open, with a CSV of it.
+ */
+function Summary({ summary, batchNo }: { summary: Record<string, unknown>; batchNo: string }) {
+  const [openList, setOpenList] = useState<string | null>(null);
+  const entries = Object.entries(summary);
+  const numbers = entries.filter(([, v]) => typeof v === 'number');
+  const words = entries.filter(([, v]) => typeof v === 'string');
+  const lists = entries.filter(([, v]) => Array.isArray(v)) as [string, unknown[]][];
+  const csv = (k: string, items: unknown[]) => {
+    const blob = new Blob([`${label(k)}\n${items.map((x) => `"${String(x).replace(/"/g, '""')}"`).join('\n')}\n`], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${batchNo}-${k}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  return (
+    <Box sx={{ mb: 1.5, p: 2, borderRadius: 2, border: 1, borderColor: 'success.light', bgcolor: 'action.hover' }}>
+      <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mb: words.length ? 1.5 : 0 }}>
+        {numbers.map(([k, v]) => (
+          <Box key={k} sx={{ px: 1.5, py: 1, borderRadius: 1.5, bgcolor: 'background.paper', minWidth: 120 }}>
+            <Typography variant="h6" sx={{ lineHeight: 1.2, fontVariantNumeric: 'tabular-nums' }}>{String(v)}</Typography>
+            <Typography variant="caption" color="text.secondary">{label(k)}</Typography>
+          </Box>
+        ))}
+        {lists.map(([k, v]) => (
+          <Box key={k} sx={{ px: 1.5, py: 1, borderRadius: 1.5, bgcolor: 'background.paper', minWidth: 120, border: v.length ? 1 : 0, borderColor: 'warning.light' }}>
+            <Typography variant="h6" sx={{ lineHeight: 1.2, fontVariantNumeric: 'tabular-nums', color: v.length ? 'warning.dark' : undefined }}>{v.length}</Typography>
+            <Typography variant="caption" color="text.secondary">{label(k)}</Typography>
+          </Box>
+        ))}
+      </Stack>
+      {!!words.length && (
+        <Typography variant="body2" color="text.secondary">{words.map(([k, v]) => `${label(k)}: ${String(v)}`).join(' · ')}</Typography>
+      )}
+      {lists.filter(([, v]) => v.length).map(([k, v]) => (
+        <Box key={k} sx={{ mt: 1.5 }}>
+          <Stack direction="row" spacing={1} alignItems="center">
+            <Button size="small" onClick={() => setOpenList(openList === k ? null : k)}>{openList === k ? `Hide ${label(k).toLowerCase()}` : `Show ${label(k).toLowerCase()} (${v.length})`}</Button>
+            <Button size="small" startIcon={<DownloadIcon />} onClick={() => csv(k, v)}>CSV</Button>
+          </Stack>
+          {openList === k && (
+            <TableContainer sx={{ maxHeight: 240, mt: 0.5, bgcolor: 'background.paper', borderRadius: 1 }}>
+              <Table size="small" stickyHeader>
+                <TableHead><TableRow><TableCell>#</TableCell><TableCell>{label(k)}</TableCell></TableRow></TableHead>
+                <TableBody>{v.map((x, i) => <TableRow key={i}><TableCell>{i + 1}</TableCell><TableCell>{String(x)}</TableCell></TableRow>)}</TableBody>
+              </Table>
+            </TableContainer>
+          )}
+          {k === 'notFoundAtNecta' && (
+            <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+              The eligibility check looks for these again under the other teacher examinations and the year either side, then lists what is still missing under Admissions › Selected by other bodies.
+            </Typography>
+          )}
+        </Box>
+      ))}
     </Box>
   );
 }
