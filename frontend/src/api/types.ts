@@ -2157,7 +2157,7 @@ export interface HostelRepair {
 
 export interface HostelWindow {
   id: number; academicYearId: number; academicYear: string; name: string; opensOn: string; closesOn: string; occupancyStarts?: string;
-  occupancyEnds?: string; paymentDays: number; firstYearsFirst: boolean; specialNeedsFirst: boolean; paidFeesFirst: boolean; open: boolean;
+  occupancyEnds?: string; paymentDays: number; firstYearsFirst: boolean; specialNeedsFirst: boolean; paidFeesFirst: boolean; under20First?: boolean; open: boolean;
   applications: number; allocated: number; waitlisted: number; checkedIn: number;
 }
 

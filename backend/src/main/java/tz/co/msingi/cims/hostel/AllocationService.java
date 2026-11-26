@@ -114,6 +114,7 @@ public class AllocationService {
         w.setFirstYearsFirst(req.firstYearsFirst() == null || req.firstYearsFirst());
         w.setSpecialNeedsFirst(req.specialNeedsFirst() == null || req.specialNeedsFirst());
         w.setPaidFeesFirst(req.paidFeesFirst() == null || req.paidFeesFirst());
+        w.setUnder20First(req.under20First() == null || req.under20First());
         windows.saveAndFlush(w);
         audit.record(id == null ? "HOSTEL_WINDOW_CREATED" : "HOSTEL_WINDOW_UPDATED", "HostelWindow", w.getId(), Map.of("name", w.getName(),
                 "opens", w.getOpensOn().toString(), "closes", w.getClosesOn().toString()));
@@ -460,10 +461,18 @@ public class AllocationService {
 
     static int priority(HostelWindow w, HostelApplication a, Student s, boolean feesCleared) {
         int p = 0;
-        if (w.isSpecialNeedsFirst() && a.isSpecialNeeds()) p += 4;
+        if (w.isSpecialNeedsFirst() && a.isSpecialNeeds()) p += 8;
+        if (w.isUnder20First() && under20(w, s)) p += 4;
         if (w.isFirstYearsFirst() && s.getYearOfStudy() == 1) p += 2;
         if (w.isPaidFeesFirst() && feesCleared) p += 1;
         return p;
+    }
+
+    /** Under 20 on the day occupancy starts (or the window opens), as NACTVET's standards put it (b132). */
+    static boolean under20(HostelWindow w, Student s) {
+        if (s == null || s.getDateOfBirth() == null) return false;
+        java.time.LocalDate on = w.getOccupancyStarts() != null ? w.getOccupancyStarts() : w.getOpensOn();
+        return on != null && s.getDateOfBirth().plusYears(20).isAfter(on);
     }
 
     /** The best free bed for an applicant: right gender; preferred hostels in order; preferred room type; accessible rooms for special needs. */
@@ -508,7 +517,7 @@ public class AllocationService {
                 isOpen(w), (int) apps.stream().filter(a -> a.getStatus() != HostelApplication.Status.CANCELLED).count(),
                 (int) als.stream().filter(x -> x.getStatus() == HostelAllocation.Status.ALLOCATED).count(),
                 (int) apps.stream().filter(a -> a.getStatus() == HostelApplication.Status.WAITLISTED).count(),
-                (int) als.stream().filter(x -> x.getStatus() == HostelAllocation.Status.CHECKED_IN).count());
+                (int) als.stream().filter(x -> x.getStatus() == HostelAllocation.Status.CHECKED_IN).count(), w.isUnder20First());
     }
 
     private ApplicationView applicationView(HostelApplication a, Student s, HostelAllocation al, boolean cleared) {

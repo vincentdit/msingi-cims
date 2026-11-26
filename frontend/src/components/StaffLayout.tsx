@@ -62,6 +62,7 @@ import OrganisationIcon from '@mui/icons-material/AccountTree';
 import PayrollIcon from '@mui/icons-material/AccountBalanceWalletOutlined';
 import PayslipIcon from '@mui/icons-material/ReceiptLongOutlined';
 import QualityIcon from '@mui/icons-material/ThumbsUpDownOutlined';
+import StandardsIcon from '@mui/icons-material/RuleOutlined';
 import WelfareIcon from '@mui/icons-material/VolunteerActivismOutlined';
 import ProcurementIcon from '@mui/icons-material/ShoppingCartOutlined';
 import IdleSignOut from './IdleSignOut';
@@ -149,6 +150,7 @@ const GROUPS: { title?: string; items: Item[] }[] = [
     { page: 'marks', to: '/staff/marks', label: 'Marks', icon: <MarksIcon /> },
     { page: 'competence', to: '/staff/competence', label: 'Competence (NVA)', icon: <CompetenceIcon /> },
     { page: 'quality', to: '/staff/quality', label: 'Quality assurance', icon: <QualityIcon /> },
+    { page: 'standards', to: '/staff/standards', label: 'NACTVET standards', icon: <StandardsIcon /> },
   ] },
   { title: 'Examinations', items: [
     { page: 'examsOffice', to: '/staff/exams-office', label: 'Examinations office', icon: <OfficeIcon /> },

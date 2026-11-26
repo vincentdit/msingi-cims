@@ -43,6 +43,10 @@ public class HostelWindow extends BaseEntity {
     @Column(nullable = false)
     private boolean paidFeesFirst = true;
 
+    /** b132: NACTVET TVET Standards 2025, Std 4 Part III (g): accommodation goes first to students under 20. */
+    @Column(name = "under20_first", nullable = false)
+    private boolean under20First = true;
+
     @Column(nullable = false, updatable = false)
     private String createdByName;
 }

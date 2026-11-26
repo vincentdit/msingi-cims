@@ -99,7 +99,7 @@ function AllocationTab({ warden }: { warden: boolean }) {
       {w && (
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
           {w.academicYear} · applications {formatDate(w.opensOn)} – {formatDate(w.closesOn)} · {`pay within ${w.paymentDays} days`} ·
-          priority: {([w.specialNeedsFirst && 'special needs', w.firstYearsFirst && 'first years', w.paidFeesFirst && 'fees paid'].filter(Boolean) as string[]).map((x) => tr(x)).join(', ') || tr('none')}, then who applied first
+          priority: {([w.specialNeedsFirst && 'special needs', w.under20First && 'under 20', w.firstYearsFirst && 'first years', w.paidFeesFirst && 'fees paid'].filter(Boolean) as string[]).map((x) => tr(x)).join(', ') || tr('none')}, then who applied first
         </Typography>
       )}
       {notice && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setNotice(null)}>{notice}</Alert>}
@@ -569,6 +569,7 @@ function WindowForm({ w, onClose, onDone }: { w: HostelWindow | null; onClose: (
     academicYearId: w?.academicYearId ?? 0, name: w?.name ?? '', opensOn: w?.opensOn ?? '', closesOn: w?.closesOn ?? '', occupancyStarts: w?.occupancyStarts ?? '',
     occupancyEnds: w?.occupancyEnds ?? '', paymentDays: w?.paymentDays ?? 14, firstYearsFirst: w?.firstYearsFirst ?? true, specialNeedsFirst: w?.specialNeedsFirst ?? true,
     paidFeesFirst: w?.paidFeesFirst ?? true,
+    under20First: w?.under20First ?? true,
   });
   useEffect(() => { if (!f.academicYearId && years.data?.length) setF((x) => ({ ...x, academicYearId: years.data![0].id })); }, [years.data, f.academicYearId]);
   const m = useMutation({
@@ -596,6 +597,7 @@ function WindowForm({ w, onClose, onDone }: { w: HostelWindow | null; onClose: (
           <Grid size={{ xs: 12 }}>
             <Typography variant="subtitle2">Priority when allocating</Typography>
             <FormControlLabel control={<Switch checked={f.specialNeedsFirst} onChange={(e) => setF({ ...f, specialNeedsFirst: e.target.checked })} />} label="Special needs first" />
+            <FormControlLabel control={<Switch checked={f.under20First} onChange={(e) => setF({ ...f, under20First: e.target.checked })} />} label="Students under 20 next (NACTVET standards)" />
             <FormControlLabel control={<Switch checked={f.firstYearsFirst} onChange={(e) => setF({ ...f, firstYearsFirst: e.target.checked })} />} label="First years first" />
             <FormControlLabel control={<Switch checked={f.paidFeesFirst} onChange={(e) => setF({ ...f, paidFeesFirst: e.target.checked })} />} label="Students meeting the hostel fees gate first" />
           </Grid>

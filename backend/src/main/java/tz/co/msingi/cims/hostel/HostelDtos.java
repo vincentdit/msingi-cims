@@ -62,13 +62,13 @@ public final class HostelDtos {
     public record WindowRequest(@NotNull Long academicYearId, @NotBlank @Size(max = 120) String name, @NotNull LocalDate opensOn,
                                 @NotNull LocalDate closesOn, LocalDate occupancyStarts, LocalDate occupancyEnds,
                                 @NotNull @Min(1) @Max(90) Integer paymentDays, Boolean firstYearsFirst, Boolean specialNeedsFirst,
-                                Boolean paidFeesFirst) {
+                                Boolean paidFeesFirst, Boolean under20First) {
     }
 
     public record WindowView(Long id, Long academicYearId, String academicYear, String name, LocalDate opensOn, LocalDate closesOn,
                              LocalDate occupancyStarts, LocalDate occupancyEnds, int paymentDays, boolean firstYearsFirst,
                              boolean specialNeedsFirst, boolean paidFeesFirst, boolean open, int applications, int allocated, int waitlisted,
-                             int checkedIn) {
+                             int checkedIn, boolean under20First) {
     }
 
     public record ApplyRequest(@NotNull Long windowId, Long preference1Id, Long preference2Id, Long preference3Id, HostelRoom.RoomType roomType,

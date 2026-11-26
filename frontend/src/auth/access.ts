@@ -37,7 +37,7 @@ export type PageKey =
   | 'calendar' | 'curricula' | 'myTeaching' | 'timetable' | 'examTimetable' | 'teaching' | 'competence' | 'marks' | 'eligibility' | 'results' | 'amendments' | 'regulations'
   | 'examsOffice' | 'nactvetMarks' | 'appeals' | 'clearance' | 'hostels' | 'ipt' | 'financeOverview' | 'sponsors' | 'waivers' | 'finance' | 'notices' | 'messages' | 'users' | 'audit' | 'institution' | 'security' | 'letters' | 'imports' | 'alumni' | 'integrations' | 'helpdesk' | 'help' | 'subscription'
   | 'almanac' | 'organisation' | 'nactvetReturns' | 'nactvetVerified' | 'externalSelections' | 'verifications' | 'library' | 'hr' | 'leave' | 'assets'
-  | 'payroll' | 'payslips' | 'quality' | 'welfare' | 'procurement';
+  | 'payroll' | 'payslips' | 'quality' | 'standards' | 'welfare' | 'procurement';
 
 export const PAGE_ROLES: Record<PageKey, readonly string[]> = {
   // the roles the dashboard has figures for (admissions, registry or finance); others start from their own board
@@ -109,6 +109,8 @@ export const PAGE_ROLES: Record<PageKey, readonly string[]> = {
   payslips: Object.values(R),
   // students' evaluation of modules: the QA office and management; Heads for their department; lecturers for their own modules
   quality: [R.ADMIN, R.QA, R.ACADEMIC, R.MANAGEMENT, R.AUDITOR, R.HOD, R.LECTURER],
+  // b132: NACTVET's Standards for TVET (2025): quality assurance, with HR, IPT and the examinations office for their parts
+  standards: [R.ADMIN, R.QA, R.ACADEMIC, R.MANAGEMENT, R.AUDITOR, R.HOD, R.HR, R.IPT, R.EXAMS],
   // every member of staff can report an incident or refer a student; the Dean of Students handles them
   welfare: Object.values(R),
   // every member of staff can ask to buy; procurement, finance and stores do the rest
@@ -126,7 +128,7 @@ const PATH_PAGE: Record<string, PageKey> = {
   institution: 'institution', security: 'security', letters: 'letters', imports: 'imports', alumni: 'alumni', 'results-trends': 'results', integrations: 'integrations', helpdesk: 'helpdesk', help: 'help', 'msingi-subscription': 'subscription',
   almanac: 'almanac', organisation: 'organisation', 'nactvet-returns': 'nactvetReturns', 'nactvet-verified': 'nactvetVerified', 'external-selections': 'externalSelections', verifications: 'verifications',
   library: 'library', hr: 'hr', leave: 'leave', assets: 'assets',
-  payroll: 'payroll', payslips: 'payslips', quality: 'quality', welfare: 'welfare', procurement: 'procurement',
+  payroll: 'payroll', payslips: 'payslips', quality: 'quality', standards: 'standards', welfare: 'welfare', procurement: 'procurement',
 };
 
 export function pageOf(pathname: string): PageKey | undefined {
