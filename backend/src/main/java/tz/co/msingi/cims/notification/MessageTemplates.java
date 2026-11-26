@@ -45,7 +45,7 @@ public final class MessageTemplates {
                 Map.entry("when", "is due on 15 Jan 2028"), Map.entry("document", "Birth certificate"), Map.entry("link", "https://apply.college.ac.tz/s/AbC123"), Map.entry("student", "Asha Juma Mwinyi"),
                 Map.entry("cardNo", "SN104526781"), Map.entry("validTo", "30 June 2028"), Map.entry("month", "November 2026"),
                 Map.entry("reqNo", "DEMO/PR/2026/00012"), Map.entry("closes", "30 Nov 2026"), Map.entry("caseNo", "DEMO/DC/2026/0004"),
-                Map.entry("days", "14"), Map.entry("batchNo", "IMP-2026-0017"), Map.entry("eligible", "258"), Map.entry("toFix", "90"));
+                Map.entry("days", "14"), Map.entry("licence", "NACTVET/TR/0042"), Map.entry("name", "Neema Kweka"), Map.entry("batchNo", "IMP-2026-0017"), Map.entry("eligible", "258"), Map.entry("toFix", "90"));
 
         add("OTP_CODE", "Verification code", "An applicant registers, signs in for the first time or resets a password", "Accounts",
                 List.of("code", "institution", "minutes"), Set.of("code"),
@@ -175,6 +175,10 @@ public final class MessageTemplates {
                 List.of("institution", "leave", "from", "to", "note"), Set.of("leave", "from"),
                 "{institution}: your {leave} request from {from} to {to} was not approved. {note}",
                 "{institution}: ombi lako la {leave} kuanzia {from} hadi {to} halijaidhinishwa. {note}", s);
+        add("TRAINER_LICENCE_EXPIRING", "Trainer licence expiring", "A trainer's NACTVET licence is about to expire (to the trainer)", "Staff",
+                List.of("institution", "name", "licence", "date"), Set.of("licence", "date"),
+                "{institution}: your NACTVET trainer licence {licence} expires on {date}. Renew it with NACTVET and give HR the new expiry date.",
+                "{institution}: leseni yako ya mkufunzi ya NACTVET {licence} inaisha tarehe {date}. Ihuishe NACTVET na umpe HR tarehe mpya ya kuisha.", s);
         add("PAYSLIP_READY", "Payslip ready", "Salaries for the month are recorded as paid", "Staff",
                 List.of("institution", "month"), Set.of("month"),
                 "{institution}: your payslip for {month} is ready. Open CIMS, My payslips.",

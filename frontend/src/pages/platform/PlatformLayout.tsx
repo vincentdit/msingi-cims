@@ -12,7 +12,7 @@ import ReceiptIcon from '@mui/icons-material/ReceiptLongOutlined';
 import SmsIcon from '@mui/icons-material/SmsOutlined';
 import InsightsIcon from '@mui/icons-material/InsightsOutlined';
 import {
-  AppBar, Badge, Box, Divider, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Toolbar, Typography, useMediaQuery, useTheme,
+  Alert, AppBar, Badge, Box, Divider, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Toolbar, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
 import { useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -44,6 +44,9 @@ export default function PlatformLayout() {
   const [open, setOpen] = useState(false);
   const { me, signOut } = usePlatformSession();
   // support tickets waiting for Msingi (not yet assigned, or assigned to this person)
+  // b133: the server's disk, so it is freed before it fills (as on 26 November 2026)
+  const disk = useQuery({ queryKey: ['platform', 'server', 'disk'], enabled: !!me && !me.mustChangePassword, refetchInterval: 300_000,
+    queryFn: () => api<{ totalGb: number; freeGb: number; usedPercent: number; warning: boolean }>('/api/platform/server/disk', platform) });
   const counts = useQuery({ queryKey: ['platform', 'support', 'counts'], enabled: !!me && !me.mustChangePassword, refetchInterval: 60_000,
     queryFn: () => api<{ mine: number; unassigned: number }>('/api/platform/support/counts', platform) }).data;
   const waiting = (counts?.mine ?? 0) + (counts?.unassigned ?? 0);
@@ -109,6 +112,11 @@ export default function PlatformLayout() {
         {drawer}
       </Drawer>
       <Box component="main" sx={{ flexGrow: 1, p: { xs: 2, md: 4 }, mt: { xs: 8, md: 0 }, minWidth: 0 }}>
+        {disk.data?.warning && (
+          <Alert severity={disk.data.usedPercent >= 90 ? 'error' : 'warning'} sx={{ mb: 2 }}>
+            {`The server's disk is ${disk.data.usedPercent}% full (${disk.data.freeGb} GB free of ${disk.data.totalGb} GB). Free space before it fills: run free-space.sh on the server.`}
+          </Alert>
+        )}
         <Outlet />
       </Box>
     </Box>

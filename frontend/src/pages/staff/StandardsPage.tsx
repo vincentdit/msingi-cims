@@ -84,6 +84,7 @@ export default function StandardsPage() {
       <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" sx={{ mb: 2.5 }}>
         <Tab label="Overview" /><Tab label="Admission capacity" /><Tab label="Ratios" /><Tab label="Trainers" />
         <Tab label="External examiners" /><Tab label="Industrial attachment" /><Tab label="QA fee and settings" />
+        <Tab label="Self-assessment" /><Tab label="Annual returns" />
       </Tabs>
       {tab === 0 && <Overview go={setTab} />}
       {tab === 1 && <CapacityTab />}
@@ -92,6 +93,8 @@ export default function StandardsPage() {
       {tab === 4 && <ExaminersTab />}
       {tab === 5 && <AttachmentTab />}
       {tab === 6 && <SettingsTab />}
+      {tab === 7 && <AssessmentTab />}
+      {tab === 8 && <ReturnsTab />}
     </Box>
   );
 }
@@ -754,5 +757,253 @@ function SettingsTab() {
         </CardContent>
       </Card>
     </Stack>
+  );
+}
+
+// ------------------------------------------------------------------ b133: the self-assessment (phase 3)
+
+interface AItem {
+  id: number; criterion: number; code: string; statement: string; reference: string | null; auto: boolean; state: 'MET' | 'PARTLY' | 'NOT_MET' | 'NA' | null;
+  detail: string | null; responsible: string | null; fileName: string | null; updatedByName: string | null;
+}
+interface AAction { id: number; criterion: number; itemCode: string | null; action: string; owner: string; dueOn: string; status: 'OPEN' | 'DONE'; doneOn: string | null; note: string | null; overdue: boolean }
+interface ACriterion { no: number; name: string; percent: number | null; met: number; partly: number; notMet: number; open: number; below: boolean; actions: number; actionNeeded: boolean }
+interface AssessmentData {
+  id: number; title: string; status: 'OPEN' | 'CLOSED'; createdByName: string; createdAt: string; refreshedAt: string | null; closedByName: string | null;
+  closedAt: string | null; overall: number | null; criteria: ACriterion[]; items: AItem[]; actions: AAction[];
+}
+interface RoundRow { id: number; title: string; status: string; createdAt: string; closedAt: string | null; overall: number | null; below: number }
+
+const STATES: { v: AItem['state']; l: string; c: 'success' | 'warning' | 'error' | 'default' }[] = [
+  { v: 'MET', l: 'Met', c: 'success' }, { v: 'PARTLY', l: 'Partly met', c: 'warning' }, { v: 'NOT_MET', l: 'Not met', c: 'error' }, { v: 'NA', l: 'Not applicable', c: 'default' },
+];
+const stateOf = (v: AItem['state']) => STATES.find((x) => x.v === v);
+
+function AssessmentTab() {
+  const allowed = useRoles();
+  const edit = allowed(QA);
+  const qc = useQueryClient();
+  const rounds = useQuery({ queryKey: ['standards', 'rounds'], queryFn: () => api<RoundRow[]>('/api/standards/assessments', staff) });
+  const [id, setId] = useState<number | null>(null);
+  const current = id ?? rounds.data?.[0]?.id ?? null;
+  const a = useQuery({ queryKey: ['standards', 'assessment', current], enabled: !!current,
+    queryFn: () => api<AssessmentData>(`/api/standards/assessments/${current}`, staff) });
+  const set = (x: AssessmentData) => { qc.setQueryData(['standards', 'assessment', x.id], x); qc.invalidateQueries({ queryKey: ['standards', 'rounds'] }); };
+  const start = useMutation({ mutationFn: () => api<AssessmentData>('/api/standards/assessments', { ...staff, method: 'POST', body: {} }),
+    onSuccess: (x) => { set(x); setId(x.id); } });
+  const refresh = useMutation({ mutationFn: () => api<AssessmentData>(`/api/standards/assessments/${current}/refresh`, { ...staff, method: 'POST' }), onSuccess: set });
+  const close = useMutation({ mutationFn: () => api<AssessmentData>(`/api/standards/assessments/${current}/close`, { ...staff, method: 'POST' }), onSuccess: set });
+  const [crit, setCrit] = useState(1);
+  const [item, setItem] = useState<AItem | null>(null);
+  const [action, setAction] = useState<{ criterion: number; a?: AAction } | null>(null);
+  if (rounds.isLoading) return <Loading />;
+  const d = a.data;
+  const open = d?.status === 'OPEN';
+  return (
+    <Box>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }} sx={{ mb: 2 }}>
+        {!!rounds.data?.length && (
+          <TextField select size="small" label="Round" value={current ?? ''} onChange={(e) => setId(Number(e.target.value))} sx={{ minWidth: 280 }}>
+            {rounds.data.map((r) => <MenuItem key={r.id} value={r.id}>{`${r.title}${r.status === 'OPEN' ? ' (open)' : ''}${r.overall != null ? ` · ${r.overall}%` : ''}`}</MenuItem>)}
+          </TextField>
+        )}
+        <Box sx={{ flexGrow: 1 }} />
+        {edit && open && <Button disabled={refresh.isPending} onClick={() => refresh.mutate()}>Measure again</Button>}
+        {edit && open && <Button variant="contained" disabled={close.isPending} onClick={() => close.mutate()}>Close the round</Button>}
+        {edit && !rounds.data?.some((r) => r.status === 'OPEN') && (
+          <Button variant="contained" startIcon={<AddIcon />} disabled={start.isPending} onClick={() => start.mutate()}>Start a self-assessment</Button>
+        )}
+      </Stack>
+      <ErrorAlert error={rounds.error ?? a.error ?? start.error ?? refresh.error ?? close.error} />
+      {!rounds.data?.length && (
+        <Alert severity="info">
+          A self-assessment checks the college against NACTVET's 8 audit criteria before NACTVET does. CIMS measures what its records show (licences,
+          ratios, MoUs, results sent, verification); the QA office assesses the rest with evidence. A criterion below 75% needs an action plan, due within a month.
+        </Alert>
+      )}
+      {d && (
+        <>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+            {`Started by ${d.createdByName} on ${formatDate(d.createdAt)}${d.refreshedAt ? `; measured ${formatDate(d.refreshedAt)}` : ''}${d.closedAt ? `; closed by ${d.closedByName} on ${formatDate(d.closedAt)}` : ''}.`}
+            {d.overall != null && ` Overall ${d.overall}%.`}
+          </Typography>
+          <Grid container spacing={1.5} sx={{ mb: 2 }}>
+            {d.criteria.map((c) => (
+              <Grid key={c.no} size={{ xs: 6, sm: 3 }}>
+                <Card variant="outlined" sx={{ cursor: 'pointer', borderColor: crit === c.no ? 'primary.main' : undefined, borderWidth: crit === c.no ? 2 : 1 }} onClick={() => setCrit(c.no)}>
+                  <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+                    <Typography variant="caption" color="text.secondary">{`${c.no}. ${c.name}`}</Typography>
+                    <Typography variant="h6" fontWeight={700} color={c.percent == null ? 'text.secondary' : c.below ? 'error.main' : 'success.main'}>
+                      {c.percent == null ? '-' : `${c.percent}%`}
+                    </Typography>
+                    <Typography variant="caption" color={c.actionNeeded ? 'error.main' : 'text.secondary'}>
+                      {c.actionNeeded ? 'Below 75%: action plan needed' : c.open ? `${c.open} to assess` : c.actions ? `${c.actions} action(s)` : 'Assessed'}
+                    </Typography>
+                  </CardContent>
+                </Card>
+              </Grid>
+            ))}
+          </Grid>
+          <Card>
+            <TableContainer>
+              <Table size="small">
+                <TableHead><TableRow><TableCell>Item</TableCell><TableCell>Assessment</TableCell><TableCell>Evidence</TableCell><TableCell /></TableRow></TableHead>
+                <TableBody>
+                  {d.items.filter((i) => i.criterion === crit).map((i) => {
+                    const s = stateOf(i.state);
+                    return (
+                      <TableRow key={i.id}>
+                        <TableCell sx={{ maxWidth: 420 }}>
+                          <Typography variant="body2">{`${i.code} ${i.statement}`}</Typography>
+                          <Typography variant="caption" color="text.secondary">{i.reference}{i.auto ? ' · measured by CIMS' : ''}</Typography>
+                        </TableCell>
+                        <TableCell>{s ? <Chip size="small" color={s.c} label={s.l} /> : <Chip size="small" variant="outlined" label="To assess" />}</TableCell>
+                        <TableCell sx={{ maxWidth: 320 }}>
+                          <Typography variant="body2">{i.detail ?? ''}</Typography>
+                          {i.responsible && <Typography variant="caption" color="text.secondary">{`Person responsible: ${i.responsible}`}</Typography>}
+                          {i.fileName && <Box><Button size="small" startIcon={<DownloadIcon />} onClick={() => download(`/api/standards/assessment-items/${i.id}/evidence`, 'staff', i.fileName!)}>{i.fileName}</Button></Box>}
+                        </TableCell>
+                        <TableCell align="right">{edit && open && <Button size="small" onClick={() => setItem(i)}>{i.auto ? 'Evidence' : 'Assess'}</Button>}</TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Card>
+          <Card sx={{ mt: 2 }}>
+            <CardContent sx={{ pb: 0 }}>
+              <Stack direction="row" justifyContent="space-between" alignItems="center">
+                <Typography variant="subtitle1" fontWeight={600}>{`Action plan: ${d.criteria.find((c) => c.no === crit)?.name ?? ''}`}</Typography>
+                {edit && open && <Button size="small" startIcon={<AddIcon />} onClick={() => setAction({ criterion: crit })}>Add action</Button>}
+              </Stack>
+            </CardContent>
+            <TableContainer>
+              <Table size="small">
+                <TableHead><TableRow><TableCell>Action</TableCell><TableCell>Owner</TableCell><TableCell>Due on</TableCell><TableCell>Status</TableCell><TableCell /></TableRow></TableHead>
+                <TableBody>
+                  {d.actions.filter((x) => x.criterion === crit).map((x) => (
+                    <TableRow key={x.id}>
+                      <TableCell>{x.action}{x.note ? <Typography variant="caption" display="block" color="text.secondary">{x.note}</Typography> : null}</TableCell>
+                      <TableCell>{x.owner}</TableCell>
+                      <TableCell><Typography variant="body2" color={x.overdue ? 'error.main' : undefined}>{formatDate(x.dueOn)}</Typography></TableCell>
+                      <TableCell><Chip size="small" color={x.status === 'DONE' ? 'success' : x.overdue ? 'error' : 'default'} label={x.status === 'DONE' ? `Done ${formatDate(x.doneOn ?? '')}` : x.overdue ? 'Overdue' : 'Not done yet'} /></TableCell>
+                      <TableCell align="right">{edit && <Button size="small" onClick={() => setAction({ criterion: crit, a: x })}>Update</Button>}</TableCell>
+                    </TableRow>
+                  ))}
+                  {!d.actions.some((x) => x.criterion === crit) && <TableRow><TableCell colSpan={5}>No actions for this criterion.</TableCell></TableRow>}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Card>
+        </>
+      )}
+      {item && <ItemDialog i={item} onClose={() => setItem(null)} onSaved={(x) => { set(x); setItem(null); }} />}
+      {action && current && <ActionDialog assessmentId={current} criterion={action.criterion} a={action.a} onClose={() => setAction(null)} onSaved={(x) => { set(x); setAction(null); }} />}
+    </Box>
+  );
+}
+
+function ItemDialog({ i, onClose, onSaved }: { i: AItem; onClose: () => void; onSaved: (a: AssessmentData) => void }) {
+  const [f, setF] = useState({ state: i.state ?? '', detail: i.detail ?? '', responsible: i.responsible ?? '' });
+  const [file, setFile] = useState<File | null>(null);
+  const save = useMutation({
+    mutationFn: async () => {
+      let r = await api<AssessmentData>(`/api/standards/assessment-items/${i.id}`, { ...staff, method: 'PUT',
+        body: { state: i.auto ? i.state : (f.state || null), detail: f.detail, responsible: f.responsible } });
+      if (file) {
+        const form = new FormData();
+        form.append('file', file);
+        r = await uploadForm<AssessmentData>(`/api/standards/assessment-items/${i.id}/evidence`, 'staff', form, 'POST');
+      }
+      return r;
+    },
+    onSuccess: onSaved,
+  });
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle>{`${i.code} ${i.statement}`}</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} sx={{ mt: 0.5 }}>
+          {i.auto
+            ? <Alert severity="info">{`Measured by CIMS: ${i.detail ?? ''}. Correct the records it reads, then measure again.`}</Alert>
+            : (
+              <TextField select size="small" label="Assessment" value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })}>
+                {STATES.map((x) => <MenuItem key={x.v} value={x.v ?? ''}>{x.l}</MenuItem>)}
+              </TextField>
+            )}
+          {!i.auto && <TextField size="small" multiline minRows={2} label="Evidence (what was seen, where it is kept)" value={f.detail} onChange={(e) => setF({ ...f, detail: e.target.value })} />}
+          <TextField size="small" label="Person responsible" value={f.responsible} onChange={(e) => setF({ ...f, responsible: e.target.value })} />
+          <Button component="label" variant="outlined" startIcon={<DownloadIcon sx={{ transform: 'rotate(180deg)' }} />}>
+            {file ? file.name : i.fileName ? `Replace ${i.fileName}` : 'Attach evidence'}
+            <input type="file" style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          </Button>
+          <ErrorAlert error={save.error} />
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="contained" disabled={save.isPending} onClick={() => save.mutate()}>Save</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function ActionDialog({ assessmentId, criterion, a, onClose, onSaved }: { assessmentId: number; criterion: number; a?: AAction; onClose: () => void; onSaved: (x: AssessmentData) => void }) {
+  const month = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+  const [f, setF] = useState({ action: a?.action ?? '', owner: a?.owner ?? '', dueOn: a?.dueOn ?? month, done: a?.status === 'DONE', note: a?.note ?? '' });
+  const save = useMutation({
+    mutationFn: () => a
+      ? api<AssessmentData>(`/api/standards/actions/${a.id}`, { ...staff, method: 'PUT', body: { action: f.action, owner: f.owner, dueOn: f.dueOn, status: f.done ? 'DONE' : 'OPEN', note: f.note } })
+      : api<AssessmentData>(`/api/standards/assessments/${assessmentId}/actions`, { ...staff, method: 'POST', body: { criterion, action: f.action, owner: f.owner, dueOn: f.dueOn, note: f.note } }),
+    onSuccess: onSaved,
+  });
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle>{a ? 'Update the action' : 'Add an action'}</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} sx={{ mt: 0.5 }}>
+          <TextField size="small" multiline minRows={2} label="Action" value={f.action} onChange={(e) => setF({ ...f, action: e.target.value })} />
+          <TextField size="small" label="Owner" value={f.owner} onChange={(e) => setF({ ...f, owner: e.target.value })} />
+          <TextField size="small" type="date" label="Due on" slotProps={{ inputLabel: { shrink: true } }} value={f.dueOn} onChange={(e) => setF({ ...f, dueOn: e.target.value })}
+            helperText="NACTVET expects the plan within one month of the assessment" />
+          <TextField size="small" label="Note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
+          {a && <FormControlLabel control={<Switch checked={f.done} onChange={(e) => setF({ ...f, done: e.target.checked })} />} label="Done" />}
+          <ErrorAlert error={save.error} />
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="contained" disabled={save.isPending} onClick={() => save.mutate()}>Save</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+// ------------------------------------------------------------------ b133: annual returns (section 1.2.7)
+
+function ReturnsTab() {
+  const years = useQuery({ queryKey: ['standards', 'return-years'], queryFn: () => api<{ id: number; code: string; current: boolean }[]>('/api/standards/annual-returns/years', staff) });
+  const [year, setYear] = useState<number | ''>('');
+  const y = year || years.data?.find((x) => x.current)?.id || years.data?.[0]?.id;
+  const code = years.data?.find((x) => x.id === y)?.code ?? '';
+  const get = useMutation({ mutationFn: () => download(`/api/standards/annual-returns.xlsx?academicYearId=${y}`, 'staff', `nactvet-annual-returns-${code.replace('/', '-')}.xlsx`) });
+  return (
+    <Card>
+      <CardContent>
+        <Typography variant="subtitle1" fontWeight={600}>Annual returns to NACTVET</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
+          One workbook for the year, a sheet for each item NACTVET's standards list: admissions, staff, programmes and enrolment, industry links,
+          graduation and employment, infrastructure, examination results and quality assurance. Attach the year's timetable separately.
+        </Typography>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+          <TextField select size="small" label="Academic year" value={y ?? ''} onChange={(e) => setYear(Number(e.target.value))} sx={{ minWidth: 200 }}>
+            {(years.data ?? []).map((x) => <MenuItem key={x.id} value={x.id}>{x.code}</MenuItem>)}
+          </TextField>
+          <Button variant="contained" startIcon={<DownloadIcon />} disabled={!y || get.isPending} onClick={() => get.mutate()}>Download the workbook</Button>
+        </Stack>
+        <Box sx={{ mt: 1.5 }}><ErrorAlert error={years.error ?? get.error} /></Box>
+      </CardContent>
+    </Card>
   );
 }

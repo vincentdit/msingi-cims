@@ -35,6 +35,7 @@ class StandardsIT {
     @Autowired TestData data;
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate tx;
+    @Autowired StandardsReminders reminders;
 
     AdmissionScenario s;
     TestData.Institution inst;
@@ -120,5 +121,62 @@ class StandardsIT {
         JsonNode sum = s.body(s.call(get("/api/standards/summary"), qa, null).andExpect(status().isOk()));
         assertThat(sum.get("trainersCompliant").asInt()).isEqualTo(1);
         assertThat(sum.get("examinersWithProblems").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void selfAssessmentAnnualReturnsAndReminders() throws Exception {
+        // b133: a round: CIMS measures its items at once; the office assesses the rest
+        JsonNode a = s.body(s.call(post("/api/standards/assessments"), qa, "{\"title\":\"Self-assessment 2026\"}").andExpect(status().isOk()));
+        long id = a.get("id").asLong();
+        s.call(post("/api/standards/assessments"), qa, "{}").andExpect(jsonPath("$.code").value("ASSESSMENT_OPEN"));
+        assertThat(a.get("items").size()).isEqualTo(StandardsChecklist.ITEMS.size());
+        JsonNode licence = null;
+        for (JsonNode i : a.get("items")) if ("3.1".equals(i.get("code").asString())) licence = i;
+        assertThat(licence.get("auto").asBoolean()).isTrue();
+        assertThat(licence.get("state").asString()).isEqualTo("NOT_MET");
+        s.call(put("/api/standards/assessment-items/" + licence.get("id").asLong()), qa, "{\"state\":\"MET\"}")
+                .andExpect(jsonPath("$.code").value("MEASURED_BY_CIMS"));
+        s.call(post("/api/standards/assessments/" + id + "/close"), qa, null).andExpect(jsonPath("$.code").value("ITEMS_OPEN"));
+        // every item the office answers: met, except criterion 8 not met
+        for (JsonNode i : a.get("items")) {
+            if (i.get("auto").asBoolean()) continue;
+            String state = i.get("criterion").asInt() == 8 ? "NOT_MET" : "MET";
+            s.call(put("/api/standards/assessment-items/" + i.get("id").asLong()), qa, "{\"state\":\"" + state + "\",\"detail\":\"Seen\"}")
+                    .andExpect(status().isOk());
+        }
+        a = s.body(s.call(post("/api/standards/assessments/" + id + "/refresh"), qa, null));
+        JsonNode c8 = a.get("criteria").get(7);
+        assertThat(c8.get("percent").asInt()).isZero();
+        assertThat(c8.get("actionNeeded").asBoolean()).isTrue();
+        s.call(post("/api/standards/assessments/" + id + "/close"), qa, null).andExpect(jsonPath("$.code").value("ACTION_PLAN_MISSING"));
+        for (JsonNode c : a.get("criteria")) {
+            if (!c.get("below").asBoolean()) continue;
+            s.call(post("/api/standards/assessments/" + id + "/actions"), qa, "{\"criterion\":" + c.get("no").asInt()
+                    + ",\"action\":\"Close the gap\",\"owner\":\"Principal\"}").andExpect(status().isOk());
+        }
+        a = s.body(s.call(post("/api/standards/assessments/" + id + "/close"), qa, null).andExpect(status().isOk()));
+        assertThat(a.get("status").asString()).isEqualTo("CLOSED");
+        assertThat(a.get("actions").get(0).get("dueOn").asString()).isEqualTo(LocalDate.now().plusMonths(1).toString());
+        s.call(get("/api/standards/assessments"), lecturer, null).andExpect(status().isForbidden());
+        JsonNode rounds = s.body(s.call(get("/api/standards/assessments"), hr, null).andExpect(status().isOk()));
+        assertThat(rounds.get(0).get("below").asInt()).isPositive();
+
+        // the annual returns workbook
+        byte[] x = s.call(get("/api/standards/annual-returns.xlsx"), qa, null).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        try (var wb = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(x))) {
+            assertThat(wb.getNumberOfSheets()).isEqualTo(9);
+            assertThat(wb.getSheet("8 Quality").getRow(2).getCell(0).getStringCellValue()).contains("Self-assessment 2026");
+        }
+
+        // reminders: a licence running out reaches HR and QA once
+        db(() -> jdbc.update("""
+                insert into staff_members (tenant_id, staff_no, full_name, gender, category, employment, highest_qualification, nactvet_licence_no,
+                    licence_expires_on, phone) values (cims_current_tenant(), 'TR-2', 'Asha Mrisho', 'F', 'ACADEMIC', 'PERMANENT', 'BACHELOR', 'TR/77', ?, '0713000077')""",
+                LocalDate.now().plusDays(20)));
+        int first = db(() -> reminders.daily());
+        int again = db(() -> reminders.daily());
+        assertThat(first).isEqualTo(1);
+        assertThat(again).isZero();
+        assertThat(db(() -> jdbc.queryForList("select subject from standards_reminders", String.class))).singleElement().asString().startsWith("LICENCE:");
     }
 }

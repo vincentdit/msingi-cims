@@ -13,6 +13,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 /** NACTVET Standards for TVET (2025), phases 1 and 2 (b132). */
 @Tag(name = "NACTVET standards")
@@ -30,6 +31,8 @@ public class StandardsController {
     static final String ATTACHMENT = "hasAnyRole('INSTITUTION_ADMIN','QUALITY_ASSURANCE_OFFICER','IPT_COORDINATOR')";
 
     private final StandardsService service;
+    private final StandardsAssessmentService assessments;
+    private final AnnualReturnsService returns;
 
     @Operation(summary = "Where the institution stands on the standards CIMS measures")
     @GetMapping("/summary")
@@ -164,6 +167,95 @@ public class StandardsController {
     @PreAuthorize(ATTACHMENT)
     public StandardsService.Attachment saveInsurance(@PathVariable Long id, @RequestBody StandardsService.InsuranceRequest r) {
         return service.saveInsurance(id, r);
+    }
+
+    // ------------------------------------------------------------------ b133: the self-assessment (phase 3)
+
+    @Operation(summary = "Self-assessment rounds, newest first, with their overall score")
+    @GetMapping("/assessments")
+    @PreAuthorize(READ)
+    public List<StandardsAssessmentService.Round> rounds() {
+        return assessments.rounds();
+    }
+
+    public record StartRequest(String title) {
+    }
+
+    @Operation(summary = "Start a self-assessment: the checklist by NACTVET's 8 audit criteria, CIMS's items measured at once")
+    @PostMapping("/assessments")
+    @PreAuthorize(QA)
+    public StandardsAssessmentService.Assessment start(@RequestBody(required = false) StartRequest r) {
+        return assessments.start(r == null ? null : r.title());
+    }
+
+    @GetMapping("/assessments/{id}")
+    @PreAuthorize(READ)
+    public StandardsAssessmentService.Assessment assessment(@PathVariable Long id) {
+        return assessments.get(id);
+    }
+
+    @Operation(summary = "Measure CIMS's items again from today's records")
+    @PostMapping("/assessments/{id}/refresh")
+    @PreAuthorize(QA)
+    public StandardsAssessmentService.Assessment refresh(@PathVariable Long id) {
+        return assessments.refresh(id);
+    }
+
+    @Operation(summary = "Close the round: every item assessed, every criterion below 75% with an action plan")
+    @PostMapping("/assessments/{id}/close")
+    @PreAuthorize(QA)
+    public StandardsAssessmentService.Assessment close(@PathVariable Long id) {
+        return assessments.close(id);
+    }
+
+    @PutMapping("/assessment-items/{id}")
+    @PreAuthorize(QA)
+    public StandardsAssessmentService.Assessment saveItem(@PathVariable Long id, @RequestBody StandardsAssessmentService.ItemRequest r) {
+        return assessments.saveItem(id, r);
+    }
+
+    @PostMapping(value = "/assessment-items/{id}/evidence", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize(QA)
+    public StandardsAssessmentService.Assessment evidence(@PathVariable Long id, @RequestParam MultipartFile file) {
+        return assessments.attach(id, file);
+    }
+
+    @GetMapping("/assessment-items/{id}/evidence")
+    @PreAuthorize(READ)
+    public ResponseEntity<byte[]> evidenceFile(@PathVariable Long id) {
+        var f = assessments.evidence(id);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(f.contentType() == null ? "application/octet-stream" : f.contentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + (f.fileName() == null ? "evidence" : f.fileName().replace("\"", "")) + "\"")
+                .body(f.data());
+    }
+
+    @PostMapping("/assessments/{id}/actions")
+    @PreAuthorize(QA)
+    public StandardsAssessmentService.Assessment addAction(@PathVariable Long id, @RequestBody StandardsAssessmentService.ActionRequest r) {
+        return assessments.addAction(id, r);
+    }
+
+    @PutMapping("/actions/{id}")
+    @PreAuthorize(QA)
+    public StandardsAssessmentService.Assessment saveAction(@PathVariable Long id, @RequestBody StandardsAssessmentService.ActionRequest r) {
+        return assessments.saveAction(id, r);
+    }
+
+    // ------------------------------------------------------------------ b133: annual returns (section 1.2.7)
+
+    @Operation(summary = "The annual returns NACTVET asks for (section 1.2.7), as one workbook from CIMS's records")
+    @GetMapping(value = "/annual-returns.xlsx", produces = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    @PreAuthorize(READ)
+    public ResponseEntity<byte[]> annualReturns(@RequestParam(required = false) Long academicYearId) {
+        var r = returns.workbook(academicYearId);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + r.fileName() + "\"").body(r.data());
+    }
+
+    @GetMapping("/annual-returns/years")
+    @PreAuthorize(READ)
+    public List<Map<String, Object>> years() {
+        return returns.years();
     }
 
     @Operation(summary = "Section 1.2.13: NACTVET's quality assurance fee for the academic year")

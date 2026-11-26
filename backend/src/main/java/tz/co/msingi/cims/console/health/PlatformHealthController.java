@@ -30,6 +30,18 @@ public class PlatformHealthController {
     private final IntegrationLogQuery query;
     private final PlatformAuditService audit;
 
+    /** The server's disk as the backend sees it (its container shares the server's disk), b133. Warn above 80 %, as cims-watch does. */
+    public record Disk(long totalGb, long freeGb, int usedPercent, boolean warning) {
+    }
+
+    @GetMapping("/server/disk")
+    public Disk disk() {
+        java.io.File root = new java.io.File("/");
+        long total = root.getTotalSpace(), free = root.getUsableSpace();
+        int used = total == 0 ? 0 : (int) Math.round(100.0 * (total - free) / total);
+        return new Disk(total >> 30, free >> 30, used, used >= 80);
+    }
+
     @GetMapping("/integrations/health")
     @Transactional(readOnly = true)
     public List<SystemHealth> health(@RequestParam(defaultValue = "24") int hours, @RequestParam(required = false) Long tenantId) {
