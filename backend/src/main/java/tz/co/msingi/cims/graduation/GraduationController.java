@@ -185,6 +185,12 @@ public class GraduationController {
         return graduation.nactvet(id, req.status(), req.reference(), req.note());
     }
 
+    @PutMapping("/api/graduations/{id}/avn")
+    @PreAuthorize(REGISTRY)
+    public GraduationDtos.AvnResult avn(@PathVariable Long id, @RequestBody GraduationDtos.AvnRequest req) {
+        return graduation.recordAvns(id, req);
+    }
+
     @PostMapping("/api/graduations/{id}/certificates")
     @PreAuthorize(REGISTRY)
     public IssueResult issueCertificates(@PathVariable Long id) {

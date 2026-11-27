@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { api, download, formatDate, formatTzs, uploadForm } from '../../api/client';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles } from './MarksPages';
+import { EvidenceTab, GovernanceTab, QaCommitteeTab } from './StandardsRegisters';
 
 /**
  * NACTVET's Standards for TVET in Tanzania (2025), phases 1 and 2 (b132): admission capacity by Appendix 3, trainer and technician
@@ -85,6 +86,7 @@ export default function StandardsPage() {
         <Tab label="Overview" /><Tab label="Admission capacity" /><Tab label="Ratios" /><Tab label="Trainers" />
         <Tab label="External examiners" /><Tab label="Industrial attachment" /><Tab label="QA fee and settings" />
         <Tab label="Self-assessment" /><Tab label="Annual returns" />
+        <Tab label="Governance" /><Tab label="QA committee" /><Tab label="Employers and curricula" />
       </Tabs>
       {tab === 0 && <Overview go={setTab} />}
       {tab === 1 && <CapacityTab />}
@@ -95,6 +97,9 @@ export default function StandardsPage() {
       {tab === 6 && <SettingsTab />}
       {tab === 7 && <AssessmentTab />}
       {tab === 8 && <ReturnsTab />}
+      {tab === 9 && <GovernanceTab />}
+      {tab === 10 && <QaCommitteeTab />}
+      {tab === 11 && <EvidenceTab />}
     </Box>
   );
 }

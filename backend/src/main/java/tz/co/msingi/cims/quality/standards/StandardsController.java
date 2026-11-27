@@ -29,10 +29,14 @@ public class StandardsController {
     static final String TRAINERS = "hasAnyRole('INSTITUTION_ADMIN','QUALITY_ASSURANCE_OFFICER','HR_OFFICER')";
     static final String EXAMINERS = "hasAnyRole('INSTITUTION_ADMIN','QUALITY_ASSURANCE_OFFICER','EXAMINATIONS_OFFICER','DEPUTY_PRINCIPAL_ACADEMIC')";
     static final String ATTACHMENT = "hasAnyRole('INSTITUTION_ADMIN','QUALITY_ASSURANCE_OFFICER','IPT_COORDINATOR')";
+    /** The registers check their own writers (QA office; IPT coordinator too for employer feedback). */
+    static final String REGISTER_WRITE = "hasAnyRole('INSTITUTION_ADMIN','QUALITY_ASSURANCE_OFFICER','IPT_COORDINATOR')";
 
     private final StandardsService service;
     private final StandardsAssessmentService assessments;
     private final AnnualReturnsService returns;
+    private final StandardsEvidenceService evidence;
+    private final StandardsRegisters registers;
 
     @Operation(summary = "Where the institution stands on the standards CIMS measures")
     @GetMapping("/summary")
@@ -263,5 +267,94 @@ public class StandardsController {
     @PreAuthorize(READ)
     public StandardsService.QaFee qaFee(@RequestParam(required = false) Long academicYearId) {
         return service.qaFee(academicYearId);
+    }
+
+    // ------------------------------------------------------------------ b134: governance, the QA committee, evidence
+
+    @Operation(summary = "The further figures the standards give: curriculum shares, digital library, results upload, Board, plans, Std 6")
+    @GetMapping("/thresholds")
+    @PreAuthorize(READ)
+    public StandardsService.Thresholds thresholds() {
+        return service.thresholds();
+    }
+
+    @PutMapping("/thresholds")
+    @PreAuthorize(QA)
+    public StandardsService.Thresholds saveThresholds(@RequestBody StandardsService.Thresholds r) {
+        return service.saveThresholds(r);
+    }
+
+    @Operation(summary = "Std 1: the Board, the required committees and the approved documents, against the standards")
+    @GetMapping("/governance")
+    @PreAuthorize(READ)
+    public StandardsEvidenceService.Governance governance() {
+        return evidence.governance();
+    }
+
+    @Operation(summary = "The quality assurance committee's workspace at a glance")
+    @GetMapping("/qa")
+    @PreAuthorize(READ)
+    public StandardsEvidenceService.Qa qa() {
+        return evidence.qa();
+    }
+
+    @Operation(summary = "Std 3 Part I: practical and soft-skills shares of each programme's curriculum, from module hours")
+    @GetMapping("/curriculum-hours")
+    @PreAuthorize(READ)
+    public List<StandardsEvidenceService.CurriculumHours> curriculumHours() {
+        return evidence.curriculumHours();
+    }
+
+    @PutMapping("/curriculum-hours/{programmeId}/hospitality")
+    @PreAuthorize(CAPACITY)
+    public List<StandardsEvidenceService.CurriculumHours> hospitality(@PathVariable Long programmeId, @RequestBody Map<String, Boolean> body) {
+        return evidence.saveHospitality(programmeId, Boolean.TRUE.equals(body.get("hospitality")));
+    }
+
+    @Operation(summary = "Std 6: the vocational centre category the records meet")
+    @GetMapping("/vtc")
+    @PreAuthorize(READ)
+    public StandardsEvidenceService.Vtc vtc() {
+        return evidence.vtc();
+    }
+
+    @Operation(summary = "A register: board-members, committees, committee-members, meetings, documents, work-plan, audits, audit-actions, employer-feedback")
+    @GetMapping("/registers/{register}")
+    @PreAuthorize(READ)
+    public List<Map<String, Object>> register(@PathVariable String register, @RequestParam(required = false) String parent) {
+        return registers.list(register, parent);
+    }
+
+    @PostMapping("/registers/{register}")
+    @PreAuthorize(REGISTER_WRITE)
+    public List<Map<String, Object>> addToRegister(@PathVariable String register, @RequestBody Map<String, Object> body) {
+        return registers.create(register, body);
+    }
+
+    @PutMapping("/registers/{register}/{id}")
+    @PreAuthorize(REGISTER_WRITE)
+    public List<Map<String, Object>> changeInRegister(@PathVariable String register, @PathVariable Long id, @RequestBody Map<String, Object> body) {
+        return registers.update(register, id, body);
+    }
+
+    @DeleteMapping("/registers/{register}/{id}")
+    @PreAuthorize(REGISTER_WRITE)
+    public List<Map<String, Object>> removeFromRegister(@PathVariable String register, @PathVariable Long id) {
+        return registers.delete(register, id);
+    }
+
+    @PostMapping(value = "/registers/{register}/{id}/file", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize(REGISTER_WRITE)
+    public List<Map<String, Object>> attachToRegister(@PathVariable String register, @PathVariable Long id, @RequestParam MultipartFile file) {
+        return registers.attach(register, id, file);
+    }
+
+    @GetMapping("/registers/{register}/{id}/file")
+    @PreAuthorize(READ)
+    public ResponseEntity<byte[]> registerFile(@PathVariable String register, @PathVariable Long id) {
+        var f = registers.file(register, id);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(f.contentType() == null ? "application/octet-stream" : f.contentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + (f.fileName() == null ? "file" : f.fileName().replace("\"", "")) + "\"")
+                .body(f.data());
     }
 }

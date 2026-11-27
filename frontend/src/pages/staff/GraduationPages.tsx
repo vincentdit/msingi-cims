@@ -92,7 +92,7 @@ export function GraduationPage() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['staff', 'graduation', id], queryFn: () => api<GraduationDetail>(`/api/graduations/${id}`, staff) });
   const [result, setResult] = useState<GraduandGenerateResult | null>(null);
-  const [dialog, setDialog] = useState<'edit' | 'approve' | 'return' | 'nactvet' | 'reprint' | 'replace' | 'revoke' | 'records' | null>(null);
+  const [dialog, setDialog] = useState<'edit' | 'approve' | 'return' | 'nactvet' | 'reprint' | 'replace' | 'revoke' | 'records' | 'avn' | null>(null);
   const [certOf, setCertOf] = useState<Graduand | null>(null);
   const isAdmin = useRoles()(['INSTITUTION_ADMIN']);
   const [reprintOf, setReprintOf] = useState<Graduand | null>(null);
@@ -159,6 +159,7 @@ export function GraduationPage() {
             {g.can.nactvet && <>
               <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/graduations/${g.id}/nactvet-file`, 'staff', `nactvet-graduands-${g.id}.xlsx`)}>NACTVET graduand file</Button>
               <Button onClick={() => setDialog('nactvet')}>Record NACTVET submission</Button>
+              <Button onClick={() => setDialog('avn')}>Award Verification Numbers</Button>
             </>}
           </Stack>
           {g.generatedAt && g.status === 'DRAFT' && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>List generated {formatDateTime(g.generatedAt)} by {g.generatedByName}.</Typography>}
@@ -205,6 +206,7 @@ export function GraduationPage() {
                     <TableCell>
                       <Typography variant="body2">{x.awardName}</Typography>
                       <Typography variant="caption" color="text.secondary">{x.classification ?? '—'}</Typography>
+                      {x.nactvetAvn && <Typography variant="caption" component="div" color="text.secondary">{`AVN ${x.nactvetAvn}`}</Typography>}
                     </TableCell>
                     <TableCell align="right">{x.cgpa ?? '—'}</TableCell>
                     <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{x.completedSemester}</TableCell>
@@ -242,6 +244,7 @@ export function GraduationPage() {
             </Table>
           </TableContainer>
 
+          {dialog === 'avn' && <AvnDialog graduationId={g.id} onClose={() => setDialog(null)} onDone={(m) => { setDialog(null); setNotice(m); refresh(); }} />}
           {dialog === 'edit' && <GraduationDialog existing={g} onClose={() => setDialog(null)} onDone={() => { setDialog(null); refresh(); }} />}
           {dialog === 'approve' && <TextDialog title="Record the Governing Board's approval" label="Board minute reference" max={100} confirm="Approve graduands"
             help="Every graduand becomes a graduate and is told by SMS." onClose={() => setDialog(null)}
@@ -346,6 +349,36 @@ function NactvetDialog({ g, onClose, onDone }: { g: GraduationDetail; onClose: (
         </Stack>
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={m.isPending} onClick={() => m.mutate()}>Save</Button></DialogActions>
+    </Dialog>
+  );
+}
+
+/** b134, Std 3: the Award Verification Numbers NACTVET gives graduates, pasted from NACTVET's list. */
+function AvnDialog({ graduationId, onClose, onDone }: { graduationId: number; onClose: () => void; onDone: (message: string) => void }) {
+  const [text, setText] = useState('');
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
+    const parts = l.split(/[\t,;]+|\s{2,}|\s+(?=\S+$)/).map((x) => x.trim()).filter(Boolean);
+    return { registrationNo: parts[0] ?? '', avn: parts[parts.length - 1] ?? '' };
+  }).filter((x) => x.registrationNo && x.avn && x.registrationNo !== x.avn);
+  const save = useMutation({
+    mutationFn: () => api<{ recorded: number; unchanged: number; notFound: string[] }>(`/api/graduations/${graduationId}/avn`, { ...staff, method: 'PUT', body: { numbers: lines } }),
+    onSuccess: (r) => onDone(`${r.recorded} AVN(s) recorded, ${r.unchanged} unchanged${r.notFound.length ? `; not on this list: ${r.notFound.join(', ')}` : ''}.`),
+  });
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle>Award Verification Numbers</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          Paste NACTVET's list: one graduand a line, the registration number then the AVN (separated by a comma or a tab).
+        </Typography>
+        <TextField fullWidth multiline minRows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder={'NS0001/0001/2023, AVN/2026/0001'} />
+        <Typography variant="caption" color="text.secondary">{`${lines.length} line(s) read`}</Typography>
+        <ErrorAlert error={save.error} />
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="contained" disabled={save.isPending || !lines.length} onClick={() => save.mutate()}>Save</Button>
+      </DialogActions>
     </Dialog>
   );
 }

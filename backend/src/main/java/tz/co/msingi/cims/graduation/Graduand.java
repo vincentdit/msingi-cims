@@ -61,4 +61,7 @@ public class Graduand extends BaseEntity {
 
     /** The Principal record that signs the certificate (null on certificates issued before the Principal was recorded). */
     private Long signatoryId;
+
+    /** b134, Std 3: the Award Verification Number NACTVET gives the graduate. */
+    private String nactvetAvn;
 }

@@ -21,7 +21,8 @@ import java.util.*;
 /**
  * Reminders before what NACTVET's standards require runs out (b133): trainer licences (to HR and the QA office, and an SMS to the
  * trainer), MoUs with placement organisations (to the IPT coordinator and the QA office) and external examiners' terms (to the QA
- * and examinations offices). Each expiry is reminded once when it comes within its warning period, and once more when it has passed;
+ * and examinations offices); since b134 also governance documents due for review, Board members' terms, asset insurance and
+ * maintenance (to the stores office) and overdue internal-audit actions. Each expiry is reminded once when it comes within its warning period, and once more when it has passed;
  * the offices get one email a day listing everything new.
  */
 @Slf4j
@@ -29,7 +30,7 @@ import java.util.*;
 @RequiredArgsConstructor
 public class StandardsReminders {
 
-    static final int MOU_DAYS = 90, EXAMINER_DAYS = 90;
+    static final int MOU_DAYS = 90, EXAMINER_DAYS = 90, DOCUMENT_DAYS = 60, BOARD_DAYS = 90, INSURANCE_DAYS = 30, MAINTENANCE_DAYS = 7;
 
     private final JobLock jobLock;
     private final TenantRepository tenants;
@@ -92,6 +93,44 @@ public class StandardsReminders {
                     + term + (past ? " ended on " : " ends on ") + on + (term >= st.examinerMaxTerms() ? "; a new examiner is needed" : "; renew or appoint"),
                     Set.of("QUALITY_ASSURANCE_OFFICER", "EXAMINATIONS_OFFICER"), null, null));
         }
+        // b134: approved documents due for review, Board terms, asset insurance and maintenance, overdue audit actions
+        for (Map<String, Object> r : jdbc.queryForList("""
+                select id, title, kind, review_due_on as due from governance_documents d where review_due_on is not null and review_due_on <= ?
+                  and not exists (select 1 from governance_documents n where n.kind = d.kind and n.kind <> 'OTHER' and n.approved_on > d.approved_on)""",
+                today.plusDays(DOCUMENT_DAYS))) {
+            LocalDate on = ((java.sql.Date) r.get("due")).toLocalDate();
+            boolean past = on.isBefore(today);
+            due.add(new Due((past ? "DOC-PAST:" : "DOC:") + r.get("id"), on, r.get("title") + (past ? ": review was due on " : ": review due on ") + on,
+                    Set.of("QUALITY_ASSURANCE_OFFICER", "INSTITUTION_ADMIN"), null, null));
+        }
+        for (Map<String, Object> r : jdbc.queryForList("""
+                select id, full_name, term_no, term_ends_on as due from board_members where active and term_ends_on <= ?""", today.plusDays(BOARD_DAYS))) {
+            LocalDate on = ((java.sql.Date) r.get("due")).toLocalDate();
+            boolean past = on.isBefore(today);
+            int term = ((Number) r.get("term_no")).intValue();
+            due.add(new Due((past ? "BOARD-PAST:" : "BOARD:") + r.get("id"), on, r.get("full_name") + ": Board term " + term + (past ? " ended on " : " ends on ") + on
+                    + (term >= standards.thresholds().boardMaxTerms() ? "; a new member is needed" : "; renew or appoint"), Set.of("INSTITUTION_ADMIN"), null, null));
+        }
+        for (Map<String, Object> r : jdbc.queryForList("""
+                select id, tag_no, name, insurance_expires_on as due from assets where status <> 'DISPOSED' and insured and insurance_expires_on <= ?""",
+                today.plusDays(INSURANCE_DAYS))) {
+            LocalDate on = ((java.sql.Date) r.get("due")).toLocalDate();
+            boolean past = on.isBefore(today);
+            due.add(new Due((past ? "INSURE-PAST:" : "INSURE:") + r.get("id"), on, r.get("tag_no") + " " + r.get("name") + (past ? ": insurance expired on " : ": insurance expires on ") + on,
+                    Set.of("STORES_OFFICER"), null, null));
+        }
+        for (Map<String, Object> r : jdbc.queryForList("""
+                select id, tag_no, name, next_maintenance_on as due from assets where status <> 'DISPOSED' and next_maintenance_on <= ?""",
+                today.plusDays(MAINTENANCE_DAYS))) {
+            LocalDate on = ((java.sql.Date) r.get("due")).toLocalDate();
+            due.add(new Due("MAINT:" + r.get("id"), on, r.get("tag_no") + " " + r.get("name") + ": maintenance due on " + on, Set.of("STORES_OFFICER"), null, null));
+        }
+        for (Map<String, Object> r : jdbc.queryForList("""
+                select a.id, a.action, a.responsible, a.due_on as due from qa_audit_actions a where a.status = 'OPEN' and a.due_on < ?""", today)) {
+            LocalDate on = ((java.sql.Date) r.get("due")).toLocalDate();
+            due.add(new Due("QA-ACTION:" + r.get("id"), on, "Audit action overdue since " + on + ": " + r.get("action")
+                    + (r.get("responsible") == null ? "" : " (" + r.get("responsible") + ")"), Set.of("QUALITY_ASSURANCE_OFFICER"), null, null));
+        }
         // only what has not been reminded for that date yet
         List<Due> fresh = due.stream().filter(d -> jdbc.update("""
                 insert into standards_reminders (tenant_id, subject, due_on) values (?, ?, ?) on conflict do nothing""",
@@ -107,7 +146,7 @@ public class StandardsReminders {
             lines.forEach(x -> { if (!l.contains(x)) l.add(x); });
         }));
         byEmail.forEach((to, lines) -> email.queue(to, names.get(to), EmailMessage.Kind.EVENT, "STANDARDS_REMINDER",
-                "NACTVET standards: " + lines.size() + " to renew", "These need renewing to stay within NACTVET's standards:\n\n- "
+                "NACTVET standards: " + lines.size() + " to see to", "These need seeing to, to stay within NACTVET's standards:\n\n- "
                         + String.join("\n- ", lines) + "\n\nSee Teaching › NACTVET standards in CIMS.\n\n— CIMS (please do not reply to this email)", null));
         for (Due d : fresh) {
             if (d.phone() != null && d.subject().startsWith("LICENCE:")) messaging.event("TRAINER_LICENCE_EXPIRING", d.phone(), d.sms());

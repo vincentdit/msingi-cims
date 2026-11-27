@@ -1,7 +1,7 @@
 import AddIcon from '@mui/icons-material/Add';
 import UploadIcon from '@mui/icons-material/UploadFile';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, Tab, Table, TableBody,
+  Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, Switch, Tab, Table, TableBody,
   TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
@@ -14,7 +14,7 @@ import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 const staff = { realm: 'staff' as const };
 
 interface Settings { studentLoanDays: number; staffLoanDays: number; studentMaxLoans: number; staffMaxLoans: number; maxRenewals: number; finePerDay: number; maxFine: number }
-interface Item { id: number; title: string; authors?: string; isbn?: string; publisher?: string; year?: number; edition?: string; subject?: string; callNumber?: string; kind: string; copies: number; available: number }
+interface Item { id: number; title: string; authors?: string; isbn?: string; publisher?: string; year?: number; edition?: string; subject?: string; callNumber?: string; kind: string; copies: number; available: number; digital: boolean; url?: string }
 interface Copy { id: number; barcode: string; campus?: string; status: string; price?: number; acquiredOn?: string; note?: string; borrower?: string; dueOn?: string }
 interface Loan {
   id: number; copyId: number; barcode: string; title: string; callNumber?: string; borrowerType: 'STUDENT' | 'STAFF'; borrowerId: number; borrowerName: string;
@@ -286,7 +286,7 @@ function ItemDialog({ id, canWrite, onClose }: { id: number | null; canWrite: bo
     mutationFn: ({ c, s }: { c: Copy; s: string }) => api(`/api/library/copies/${c.id}/status`, { ...staff, method: 'PUT', body: { status: s } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['staff', 'library'] }),
   });
-  const set = (k: keyof Item, v: string) => setForm({ ...(f ?? {}), [k]: k === 'year' ? (v === '' ? undefined : Number(v)) : v });
+  const set = (k: keyof Item, v: string | boolean) => setForm({ ...(f ?? {}), [k]: k === 'year' ? (v === '' ? undefined : Number(v)) : v });
   const editing = canWrite && (form !== null);
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="md">
@@ -305,10 +305,15 @@ function ItemDialog({ id, canWrite, onClose }: { id: number | null; canWrite: bo
             <Grid size={{ xs: 6, sm: 4 }}><TextField fullWidth label="Edition" value={f.edition ?? ''} onChange={(e) => set('edition', e.target.value)} /></Grid>
             <Grid size={{ xs: 12, sm: 4 }}><TextField fullWidth label="Call number" value={f.callNumber ?? ''} onChange={(e) => set('callNumber', e.target.value)} /></Grid>
             <Grid size={{ xs: 12, sm: 4 }}><TextField fullWidth label="Subject" value={f.subject ?? ''} onChange={(e) => set('subject', e.target.value)} /></Grid>
+            <Grid size={{ xs: 12, sm: 4 }}>
+              <FormControlLabel control={<Switch checked={!!f.digital} onChange={(e) => set('digital', e.target.checked)} />} label="Digital (e-book, e-journal, online)" />
+            </Grid>
+            {f.digital && <Grid size={{ xs: 12, sm: 8 }}><TextField fullWidth label="Link" placeholder="https://" value={f.url ?? ''} onChange={(e) => set('url', e.target.value)} /></Grid>}
           </Grid>
         ) : (
           <Box>
-            <Typography variant="body2" color="text.secondary">{[f.authors, f.publisher, f.year, f.edition, f.isbn && `ISBN ${f.isbn}`, f.callNumber, KINDS.find(([v]) => v === f.kind)?.[1]].filter(Boolean).join(' · ')}</Typography>
+            <Typography variant="body2" color="text.secondary">{[f.authors, f.publisher, f.year, f.edition, f.isbn && `ISBN ${f.isbn}`, f.callNumber, KINDS.find(([v]) => v === f.kind)?.[1], f.digital && 'Digital'].filter(Boolean).join(' · ')}</Typography>
+            {f.url && <Typography variant="body2" sx={{ mt: 0.5 }}><a href={f.url} target="_blank" rel="noreferrer">{f.url}</a></Typography>}
             {canWrite && <Button size="small" sx={{ mt: 1, px: 0 }} onClick={() => setForm(f)}>Edit the details</Button>}
           </Box>
         ))}

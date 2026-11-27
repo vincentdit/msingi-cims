@@ -17,7 +17,9 @@ interface Asset {
   id: number; tagNo: string; name: string; category: string; description?: string; serialNo?: string; campusId?: number; campus?: string; venueId?: number; venue?: string;
   location?: string; departmentId?: number; department?: string; custodianName?: string; acquiredOn?: string; cost?: number; usefulLifeYears?: number; bookValue?: number;
   funding?: string; supplier?: string; condition: string; status: string; disposedOn?: string; disposalNote?: string; lastVerifiedAt?: string;
+  maintenanceEveryMonths?: number; nextMaintenanceOn?: string; insured: boolean; insuranceRef?: string; insuranceExpiresOn?: string;
 }
+type AssetAction = 'move' | 'condition' | 'dispose' | 'care' | 'maintained';
 interface AssetDetail { asset: Asset; history: { kind: string; details: string; byName: string; at: string }[] }
 interface Overview { assets: number; cost: number; bookValue: number; poorOrWorse: number; underRepair: number; lost: number; notVerifiedThisYear: number }
 interface Verification { id: number; name: string; campus?: string; startedByName: string; startedAt: string; closedByName?: string; closedAt?: string; total: number; found: number; missing: number; unchecked: number }
@@ -122,7 +124,7 @@ function AssetDialog({ id, canWrite, onClose }: { id: number | null; canWrite: b
   const [assetId, setAssetId] = useState(id);
   const q = useQuery({ queryKey: ['staff', 'assets', 'one', assetId], enabled: assetId !== null, queryFn: () => api<AssetDetail>(`/api/assets/${assetId}`, staff) });
   const [form, setForm] = useState<Partial<Asset> | null>(id === null ? { category: 'FURNITURE', condition: 'GOOD' } : null);
-  const [action, setAction] = useState<'move' | 'condition' | 'dispose' | null>(null);
+  const [action, setAction] = useState<AssetAction | null>(null);
   const a = q.data?.asset;
   const save = useMutation({
     mutationFn: () => api<AssetDetail>(assetId === null ? '/api/assets' : `/api/assets/${assetId}`, { ...staff, method: assetId === null ? 'POST' : 'PUT', body: form }),
@@ -170,6 +172,8 @@ function AssetDialog({ id, canWrite, onClose }: { id: number | null; canWrite: b
                 ['Looked after by', a.custodianName], ['Condition', `${CONDITION[a.condition]} · ${STATUS[a.status]}`], ['Acquired', a.acquiredOn && formatDate(a.acquiredOn)],
                 ['Cost', a.cost != null ? formatTzs(a.cost) : null], ['Book value', a.bookValue != null ? `${formatTzs(a.bookValue)}${a.usefulLifeYears ? ` (life ${a.usefulLifeYears} years)` : ''}` : null],
                 ['Paid for by', a.funding && FUNDING[a.funding]], ['Supplier', a.supplier], ['Last verified', a.lastVerifiedAt && formatDate(a.lastVerifiedAt)],
+                ['Maintenance', a.maintenanceEveryMonths ? `Every ${a.maintenanceEveryMonths} month(s)${a.nextMaintenanceOn ? `, next due ${formatDate(a.nextMaintenanceOn)}` : ''}` : null],
+                ['Insurance', a.insured ? `${a.insuranceRef ?? 'Insured'}${a.insuranceExpiresOn ? `, until ${formatDate(a.insuranceExpiresOn)}` : ''}` : 'Not insured'],
                 ['Disposed of', a.disposedOn && `${formatDate(a.disposedOn)}: ${a.disposalNote}`]].map(([l, v]) => (
                 <Grid key={l as string} size={{ xs: 12, sm: 6, md: 4 }}><Typography variant="caption" color="text.secondary">{l}</Typography><Typography variant="body2">{v || '—'}</Typography></Grid>
               ))}
@@ -179,6 +183,8 @@ function AssetDialog({ id, canWrite, onClose }: { id: number | null; canWrite: b
               <Stack direction="row" spacing={1} sx={{ mt: 2 }} flexWrap="wrap" useFlexGap>
                 <Button size="small" variant="outlined" onClick={() => setAction('move')}>Move or hand over</Button>
                 <Button size="small" variant="outlined" onClick={() => setAction('condition')}>Condition or status</Button>
+                <Button size="small" variant="outlined" onClick={() => setAction('care')}>Maintenance and insurance</Button>
+                {a.maintenanceEveryMonths && <Button size="small" variant="outlined" onClick={() => setAction('maintained')}>Record maintenance done</Button>}
                 <Button size="small" onClick={() => setForm(a)}>Edit details</Button>
                 <Button size="small" color="error" onClick={() => setAction('dispose')}>Dispose of</Button>
               </Stack>
@@ -202,12 +208,22 @@ function AssetDialog({ id, canWrite, onClose }: { id: number | null; canWrite: b
   );
 }
 
-function AssetActionDialog({ asset, action, onClose, onDone }: { asset: Asset; action: 'move' | 'condition' | 'dispose'; onClose: () => void; onDone: () => void }) {
+const TITLE: Record<AssetAction, string> = { move: 'Move or hand over', condition: 'Condition or status', dispose: 'Dispose of the asset',
+  care: 'Maintenance and insurance', maintained: 'Record maintenance done' };
+
+function AssetActionDialog({ asset, action, onClose, onDone }: { asset: Asset; action: AssetAction; onClose: () => void; onDone: () => void }) {
   const { departments, campuses, venues } = useOptions();
   const [f, setF] = useState<Record<string, string | number | undefined>>(action === 'move'
     ? { campusId: asset.campusId, venueId: asset.venueId, location: asset.location, departmentId: asset.departmentId, custodianName: asset.custodianName }
-    : action === 'condition' ? { condition: asset.condition, status: asset.status === 'DISPOSED' ? 'IN_USE' : asset.status } : { disposedOn: new Date().toISOString().slice(0, 10) });
-  const go = useMutation({ mutationFn: () => api(`/api/assets/${asset.id}/${action}`, { ...staff, method: 'POST', body: f }), onSuccess: onDone });
+    : action === 'condition' ? { condition: asset.condition, status: asset.status === 'DISPOSED' ? 'IN_USE' : asset.status }
+    : action === 'care' ? { maintenanceEveryMonths: asset.maintenanceEveryMonths, nextMaintenanceOn: asset.nextMaintenanceOn, insured: asset.insured ? 'yes' : 'no',
+      insuranceRef: asset.insuranceRef, insuranceExpiresOn: asset.insuranceExpiresOn }
+    : action === 'maintained' ? { on: new Date().toISOString().slice(0, 10) } : { disposedOn: new Date().toISOString().slice(0, 10) });
+  const go = useMutation({
+    mutationFn: () => api(`/api/assets/${asset.id}/${action}`, { ...staff, method: action === 'care' ? 'PUT' : 'POST',
+      body: action === 'care' ? { ...f, insured: f.insured === 'yes', nextMaintenanceOn: f.nextMaintenanceOn || null, insuranceExpiresOn: f.insuranceExpiresOn || null } : f }),
+    onSuccess: onDone,
+  });
   const sel = (k: string, label: string, opts: [string | number, string][], blank = true) => (
     <TextField select fullWidth label={label} value={f[k] ?? ''} onChange={(e) => setF({ ...f, [k]: e.target.value === '' ? undefined : (typeof opts[0]?.[0] === 'number' ? Number(e.target.value) : e.target.value) })}>
       {blank && <MenuItem value="">—</MenuItem>}{opts.map(([v, l]) => <MenuItem key={v} value={v}>{l}</MenuItem>)}
@@ -215,7 +231,7 @@ function AssetActionDialog({ asset, action, onClose, onDone }: { asset: Asset; a
   );
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{action === 'move' ? 'Move or hand over' : action === 'condition' ? 'Condition or status' : 'Dispose of the asset'}</DialogTitle>
+      <DialogTitle>{TITLE[action]}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
           {action === 'move' && (
@@ -239,7 +255,28 @@ function AssetActionDialog({ asset, action, onClose, onDone }: { asset: Asset; a
               <Alert severity="warning">Disposed assets leave the register; record the approval (Board of Survey, auction, write-off) below.</Alert>
             </>
           )}
-          <TextField label={action === 'dispose' ? 'How and with whose approval' : 'Note (optional)'} value={f.note ?? ''} onChange={(e) => setF({ ...f, note: e.target.value })} multiline minRows={2} />
+          {action === 'care' && (
+            <>
+              <TextField type="number" label="Maintained every (months)" value={f.maintenanceEveryMonths ?? ''}
+                onChange={(e) => setF({ ...f, maintenanceEveryMonths: e.target.value === '' ? undefined : Number(e.target.value) })} />
+              <TextField type="date" label="Next maintenance due" value={f.nextMaintenanceOn ?? ''} onChange={(e) => setF({ ...f, nextMaintenanceOn: e.target.value })}
+                slotProps={{ inputLabel: { shrink: true } }} helperText="Empty: a schedule's length from today" />
+              {sel('insured', 'Insured', [['yes', 'Yes'], ['no', 'No']], false)}
+              {f.insured === 'yes' && (
+                <>
+                  <TextField label="Policy number" value={f.insuranceRef ?? ''} onChange={(e) => setF({ ...f, insuranceRef: e.target.value })} />
+                  <TextField type="date" label="Insured until" value={f.insuranceExpiresOn ?? ''} onChange={(e) => setF({ ...f, insuranceExpiresOn: e.target.value })}
+                    slotProps={{ inputLabel: { shrink: true } }} />
+                </>
+              )}
+            </>
+          )}
+          {action === 'maintained' && (
+            <TextField type="date" label="Maintained on" value={f.on ?? ''} onChange={(e) => setF({ ...f, on: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
+          )}
+          {action !== 'care' && (
+            <TextField label={action === 'dispose' ? 'How and with whose approval' : 'Note (optional)'} value={f.note ?? ''} onChange={(e) => setF({ ...f, note: e.target.value })} multiline minRows={2} />
+          )}
           <ErrorAlert error={go.error} />
         </Stack>
       </DialogContent>

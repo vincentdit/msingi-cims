@@ -25,8 +25,9 @@ interface Survey {
   id: number; title: string; intro?: string; graduation?: string; programme?: string; status: 'DRAFT' | 'OPEN' | 'CLOSED'; closesOn?: string; cohort: number;
   invited: number; responded: number; questions: { code: string; text: string; type: string; options: string[] }[];
   distributions: Record<string, Record<string, number>>; employmentRate?: number; createdByName: string; openedAt?: string;
-  reminded: number; remindAfterDays: number;
+  reminded: number; remindAfterDays: number; followUp?: 'SIX_MONTHS' | 'ONE_YEAR' | 'THREE_YEARS';
 }
+const FOLLOW_UP: Record<string, string> = { SIX_MONTHS: 'Six months after graduation', ONE_YEAR: 'One year after graduation', THREE_YEARS: 'Three years after graduation' };
 
 /** Alumni contacts and graduate tracer surveys (BR-31 / FR-GRD-05). */
 export default function AlumniPage() {
@@ -134,14 +135,14 @@ function SurveysTab() {
   const list = useQuery({ queryKey: ['tracer-surveys'], queryFn: () => api<Survey[]>('/api/tracer-surveys', staff) });
   const programmes = useQuery({ queryKey: ['staff', 'programmes'], queryFn: () => api<Programme[]>('/api/academic/programmes', staff) });
   const graduations = useQuery({ queryKey: ['staff', 'graduations'], queryFn: () => api<{ id: number; name: string }[]>('/api/graduations', staff) });
-  const [form, setForm] = useState<{ title: string; intro: string; programmeId: string; graduationId: string; closesOn: string; remindAfterDays: number } | null>(null);
+  const [form, setForm] = useState<{ title: string; intro: string; programmeId: string; graduationId: string; closesOn: string; remindAfterDays: number; followUp: string } | null>(null);
   const [reminded, setReminded] = useState<number | null>(null);
   const [open, setOpen] = useState<Survey | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['tracer-surveys'] });
   const create = useMutation({
     mutationFn: () => api<Survey>('/api/tracer-surveys', { ...staff, method: 'POST', body: { title: form!.title, intro: form!.intro || null,
       programmeId: form!.programmeId ? Number(form!.programmeId) : null, graduationId: form!.graduationId ? Number(form!.graduationId) : null, closesOn: form!.closesOn || null,
-      remindAfterDays: form!.remindAfterDays } }),
+      remindAfterDays: form!.remindAfterDays, followUp: form!.followUp || null } }),
     onSuccess: (s) => { refresh(); setForm(null); setOpen(s); },
   });
   const act = useMutation({ mutationFn: ({ id, what }: { id: number; what: 'open' | 'close' }) => api<Survey>(`/api/tracer-surveys/${id}/${what}`, { ...staff, method: 'POST' }),
@@ -151,14 +152,14 @@ function SurveysTab() {
   const report = useMutation({ mutationFn: (s: Survey) => download(`/api/tracer-surveys/${s.id}/report`, 'staff', `tracer-survey-${s.id}.xlsx`) });
   return (
     <Stack spacing={2}>
-      {canEdit && <Box><Button variant="contained" startIcon={<AddIcon />} onClick={() => setForm({ title: `Tracer study ${new Date().getFullYear()}`, intro: '', programmeId: '', graduationId: '', closesOn: '', remindAfterDays: 7 })}>New survey</Button></Box>}
+      {canEdit && <Box><Button variant="contained" startIcon={<AddIcon />} onClick={() => setForm({ title: `Tracer study ${new Date().getFullYear()}`, intro: '', programmeId: '', graduationId: '', closesOn: '', remindAfterDays: 7, followUp: '' })}>New survey</Button></Box>}
       <ErrorAlert error={list.error ?? act.error} />
       {(list.data ?? []).map((s) => (
         <Card key={s.id} sx={{ cursor: 'pointer' }} onClick={() => setOpen(s)}><CardContent>
           <Stack direction="row" justifyContent="space-between" alignItems="center">
             <Box>
               <Typography variant="h6">{s.title}</Typography>
-              <Typography variant="body2" color="text.secondary">{[s.programme ?? 'All programmes', s.graduation].filter(Boolean).join(' · ')} · {s.cohort} graduates</Typography>
+              <Typography variant="body2" color="text.secondary">{[s.programme ?? 'All programmes', s.graduation, s.followUp && FOLLOW_UP[s.followUp]].filter(Boolean).join(' · ')} · {s.cohort} graduates</Typography>
             </Box>
             <Stack alignItems="flex-end">
               <Chip size="small" color={s.status === 'OPEN' ? 'success' : 'default'} label={s.status === 'OPEN' ? 'Open' : s.status === 'DRAFT' ? 'Draft' : 'Closed'} />
@@ -179,6 +180,10 @@ function SurveysTab() {
             </TextField>
             <TextField select label="Graduation" value={form.graduationId} onChange={(e) => setForm({ ...form, graduationId: e.target.value })}>
               <MenuItem value="">All graduates</MenuItem>{(graduations.data ?? []).map((g) => <MenuItem key={g.id} value={g.id}>{g.name}</MenuItem>)}
+            </TextField>
+            <TextField select label="NACTVET follow-up" value={form.followUp} onChange={(e) => setForm({ ...form, followUp: e.target.value })}
+              helperText="NACTVET's standards ask for tracer studies six months, one year and three years after each graduation">
+              <MenuItem value="">Not one of the three</MenuItem>{Object.entries(FOLLOW_UP).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
             </TextField>
             <Stack direction="row" spacing={2}>
               <TextField type="date" label="Closes on (optional)" value={form.closesOn} onChange={(e) => setForm({ ...form, closesOn: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} sx={{ flex: 1 }} />

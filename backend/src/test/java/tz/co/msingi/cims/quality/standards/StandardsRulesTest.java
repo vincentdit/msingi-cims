@@ -48,4 +48,33 @@ class StandardsRulesTest {
         assertThat(StandardsService.mou(LocalDate.of(2025, 1, 1), LocalDate.of(2030, 1, 1), today, 5).state()).isEqualTo("OK");
         assertThat(StandardsService.mou(LocalDate.of(2020, 1, 1), LocalDate.of(2025, 1, 1), today, 5).state()).isEqualTo("MISSING");
     }
+
+    @Test
+    void vocationalCentreCategoriesFollowStdSix() {
+        // b134: a multi-sector centre with 8 occupations, 4 above level II and a Board of 7 meets A
+        var a = StandardsEvidenceService.categories(8, 4, 3, 7, false);
+        assertThat(a).extracting(StandardsEvidenceService.CategoryCheck::met).containsExactly(true, true, true, true);
+        // a sector-specific centre needs only 4 occupations for A
+        assertThat(StandardsEvidenceService.categories(4, 4, 3, 7, true).get(0).met()).isTrue();
+        assertThat(StandardsEvidenceService.categories(4, 4, 3, 7, false).get(0).met()).isFalse();
+        // one occupation up to level I with a Board of 3: D only
+        var d = StandardsEvidenceService.categories(1, 0, 1, 3, false);
+        assertThat(d).extracting(StandardsEvidenceService.CategoryCheck::met).containsExactly(false, false, false, true);
+        assertThat(d.get(2).reasons()).containsExactly("Training up to level 2 needed");
+    }
+
+    @Test
+    void registersFlagWhatIsOutOfLine() {
+        var th = StandardsService.DEFAULT_THRESHOLDS;
+        LocalDate today = LocalDate.of(2026, 11, 27);
+        var member = new java.util.HashMap<String, Object>(java.util.Map.of("active", true, "termNo", 3, "termEndsOn", LocalDate.of(2026, 1, 31)));
+        assertThat(StandardsRegisters.problems("board-members", member, today, th))
+                .containsExactly("Term ended on 2026-01-31", "Term 3: the standards allow 2");
+        member.put("active", false);
+        assertThat(StandardsRegisters.problems("board-members", member, today, th)).isEmpty();
+        var item = new java.util.HashMap<String, Object>(java.util.Map.of("status", "PLANNED", "dueOn", LocalDate.of(2026, 11, 1)));
+        assertThat(StandardsRegisters.problems("work-plan", item, today, th)).containsExactly("Overdue since 2026-11-01");
+        item.put("status", "DONE");
+        assertThat(StandardsRegisters.problems("work-plan", item, today, th)).isEmpty();
+    }
 }

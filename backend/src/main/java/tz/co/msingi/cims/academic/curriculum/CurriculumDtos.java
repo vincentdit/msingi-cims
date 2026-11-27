@@ -82,11 +82,12 @@ public final class CurriculumDtos {
     public record ModuleRequest(@NotBlank @Pattern(regexp = "[A-Za-z0-9 _/-]{2,20}") String code, @NotBlank @Size(max = 200) String title,
                                 @NotNull @DecimalMin(value = "0.5") @DecimalMax("60") BigDecimal credits, @Min(1) @Max(8) Short ntaLevel,
                                 @NotNull Module.AssessmentType assessmentType, Long departmentId, @Size(max = 1000) String description,
-                                boolean active) {
+                                boolean active, @Min(0) @Max(5000) Short theoryHours, @Min(0) @Max(5000) Short practicalHours, Boolean softSkills) {
     }
 
     public record ModuleView(Long id, String code, String title, BigDecimal credits, Short ntaLevel, String assessmentType, Long departmentId,
-                             String departmentName, String description, boolean active, long usedInCurricula, ModuleAssessment assessment) {
+                             String departmentName, String description, boolean active, long usedInCurricula, ModuleAssessment assessment,
+                             Short theoryHours, Short practicalHours, boolean softSkills) {
     }
 
     /** The module's own CA/SE weights and pass marks out of 100 (from NACTVET's curriculum); absent when the regulations apply. */

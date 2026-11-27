@@ -665,7 +665,10 @@ function NewCurriculumDialog({ programmes, onClose, onCreated }: { programmes: P
   );
 }
 
-type ModuleForm = { id?: number; code: string; title: string; credits: string; ntaLevel: string; assessmentType: 'GRADED' | 'COMPETENCE'; departmentId: string; description: string; active: boolean };
+type ModuleForm = {
+  id?: number; code: string; title: string; credits: string; ntaLevel: string; assessmentType: 'GRADED' | 'COMPETENCE'; departmentId: string; description: string; active: boolean;
+  theoryHours: string; practicalHours: string; softSkills: boolean;
+};
 
 function ModuleCatalogue() {
   const qc = useQueryClient();
@@ -680,6 +683,7 @@ function ModuleCatalogue() {
         <TextField fullWidth={false} size="small" label="Search code or title" value={q} onChange={(e) => setQ(e.target.value)} sx={{ minWidth: 280 }} />
         {can(PREPARERS) && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setForm({
           code: '', title: '', credits: '10', ntaLevel: '4', assessmentType: 'GRADED', departmentId: '', description: '', active: true,
+          theoryHours: '', practicalHours: '', softSkills: false,
         })}>New module</Button>}
       </Stack>
       <ErrorAlert error={list.error} />
@@ -695,7 +699,9 @@ function ModuleCatalogue() {
               {shown.map((m) => (
                 <TableRow key={m.id} hover sx={{ cursor: can(PREPARERS) ? 'pointer' : undefined, opacity: m.active ? 1 : 0.55 }}
                   onClick={() => can(PREPARERS) && setForm({ ...m, credits: String(m.credits), ntaLevel: m.ntaLevel ? String(m.ntaLevel) : '',
-                    departmentId: m.departmentId ? String(m.departmentId) : '', description: m.description ?? '' })}>
+                    departmentId: m.departmentId ? String(m.departmentId) : '', description: m.description ?? '',
+                    theoryHours: m.theoryHours == null ? '' : String(m.theoryHours), practicalHours: m.practicalHours == null ? '' : String(m.practicalHours),
+                    softSkills: !!m.softSkills })}>
                   <TableCell sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{m.code}</TableCell>
                   <TableCell>{m.title}{!m.active && <Chip size="small" label="Inactive" sx={{ ml: 1 }} />}</TableCell>
                   <TableCell align="right">{num(m.credits)}</TableCell>
@@ -732,7 +738,8 @@ function ModuleDialog({ form: initial, onClose, onSaved }: { form: ModuleForm; o
     mutationFn: () => api<CourseModule>(f.id ? `/api/academic/modules/${f.id}` : '/api/academic/modules', {
       ...staff, method: f.id ? 'PUT' : 'POST',
       body: { ...f, credits: Number(f.credits), ntaLevel: f.ntaLevel ? Number(f.ntaLevel) : null, departmentId: f.departmentId ? Number(f.departmentId) : null,
-        description: f.description || null },
+        description: f.description || null, theoryHours: f.theoryHours === '' ? null : Number(f.theoryHours),
+        practicalHours: f.practicalHours === '' ? null : Number(f.practicalHours) },
     }),
     onSuccess: onSaved,
   });
@@ -752,6 +759,10 @@ function ModuleDialog({ form: initial, onClose, onSaved }: { form: ModuleForm; o
             <Grid size={12}><TextField select fullWidth label="Department" value={f.departmentId} onChange={(e) => setF({ ...f, departmentId: e.target.value })}>
               <MenuItem value="">—</MenuItem>{departments.data?.map((d) => <MenuItem key={d.id} value={String(d.id)}>{d.name}</MenuItem>)}</TextField></Grid>
             <Grid size={12}><TextField fullWidth multiline minRows={2} label="Description" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Grid>
+            <Grid size={4}><TextField fullWidth type="number" label="Theory hours" value={f.theoryHours} onChange={(e) => setF({ ...f, theoryHours: e.target.value })} slotProps={{ htmlInput: { min: 0 } }} /></Grid>
+            <Grid size={4}><TextField fullWidth type="number" label="Practical hours" value={f.practicalHours} onChange={(e) => setF({ ...f, practicalHours: e.target.value })} slotProps={{ htmlInput: { min: 0 } }} /></Grid>
+            <Grid size={4}><FormControlLabel control={<Switch checked={f.softSkills} onChange={(e) => setF({ ...f, softSkills: e.target.checked })} />} label="Soft skills" /></Grid>
+            <Grid size={12}><Typography variant="caption" color="text.secondary">NACTVET's standards ask for at least 75% practical training and 20% soft skills (communication, critical thinking, entrepreneurship); NACTVET standards › Employers and curricula shows each programme's shares.</Typography></Grid>
             {f.id && <Grid size={12}><FormControlLabel control={<Switch checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />} label="Active (can be added to curricula)" /></Grid>}
           </Grid>
           {!!initial.id && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Code, credits and assessment cannot change once the module is in an approved curriculum: create a new module instead.</Typography>}

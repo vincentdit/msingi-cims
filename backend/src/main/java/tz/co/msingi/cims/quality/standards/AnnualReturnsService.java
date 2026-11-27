@@ -70,7 +70,7 @@ public class AnnualReturnsService {
                     {"5 Graduation", "Graduation and employment rates", "Graduations of the year, alumni employment"},
                     {"6 Infrastructure", "Infrastructure developments", "Assets acquired in the year; capacity figures"},
                     {"7 Examinations", "Examination results", "Result sheets of the year and their submission to NACTVET"},
-                    {"8 Quality", "Other reports", "The latest self-assessment, the QA fee"}};
+                    {"8 Quality", "Other reports", "The latest self-assessment, the QA fee, Board meetings, internal audits, approved documents"}};
             for (String[] m : map) row(cover, st.plain, r++, m);
             widths(cover, 22, 48, 70);
 
@@ -221,6 +221,24 @@ public class AnnualReturnsService {
             var fee = standards.qaFee(yid);
             row(s8, st.plain, r, "NACTVET quality assurance fee", fee.trainees() + " trainee(s)",
                     fee.perTrainee() == null ? "rate not set" : fee.perTrainee().toPlainString() + " each", fee.total() == null ? "" : fee.total().toPlainString());
+            // b134: governance and the QA committee's work in the year
+            r += 2;
+            row(s8, st.head, r++, "Governance and quality assurance in the year", "Count", "", "");
+            row(s8, st.plain, r++, "Board meetings", n(jdbc.queryForMap("select count(*) as n from governance_meetings where committee_id is null and held_on between ? and ?",
+                    from, to), "n"));
+            row(s8, st.plain, r++, "Committee meetings", n(jdbc.queryForMap("select count(*) as n from governance_meetings where committee_id is not null and held_on between ? and ?",
+                    from, to), "n"));
+            row(s8, st.plain, r++, "Internal quality audits", n(jdbc.queryForMap("select count(*) as n from qa_audits where audited_on between ? and ?", from, to), "n"));
+            row(s8, st.plain, r++, "Corrective and preventive actions done", n(jdbc.queryForMap(
+                    "select count(*) as n from qa_audit_actions where status = 'DONE' and done_on between ? and ?", from, to), "n"));
+            row(s8, st.plain, r++, "Employer feedback received", n(jdbc.queryForMap("select count(*) as n from employer_feedback where received_on between ? and ?",
+                    from, to), "n"));
+            r++;
+            row(s8, st.head, r++, "Approved document", "Approved on", "Review due", "");
+            for (Map<String, Object> d : jdbc.queryForList("""
+                    select distinct on (kind) kind, title, approved_on, review_due_on from governance_documents order by kind, approved_on desc""")) {
+                row(s8, st.plain, r++, d.get("title"), String.valueOf(d.get("approved_on")), d.get("review_due_on") == null ? "" : String.valueOf(d.get("review_due_on")), "");
+            }
             widths(s8, 44, 18, 16, 16);
 
             wb.write(out);

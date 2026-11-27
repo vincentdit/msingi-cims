@@ -65,14 +65,14 @@ public class LibraryService {
     }
 
     public record ItemRequest(String title, String authors, String isbn, String publisher, Integer year, String edition, String subject, String callNumber,
-                              String kind) {
+                              String kind, Boolean digital, String url) {
     }
 
     public record CopyRequest(String barcode, Long campusId, BigDecimal price, LocalDate acquiredOn, String note) {
     }
 
     public record ItemSummary(Long id, String title, String authors, String isbn, String publisher, Integer year, String edition, String subject,
-                              String callNumber, String kind, int copies, int available) {
+                              String callNumber, String kind, int copies, int available, boolean digital, String url) {
     }
 
     public record CopyView(Long id, String barcode, String campus, Long campusId, String status, BigDecimal price, LocalDate acquiredOn, String note,
@@ -166,18 +166,22 @@ public class LibraryService {
         if (!KINDS.contains(kind)) throw new BusinessRuleException("KIND_INVALID", "Choose what kind of item it is");
         String isbn = isbn(r.isbn());
         if (r.year() != null && (r.year() < 1500 || r.year() > LocalDate.now(clock).getYear() + 1)) throw new BusinessRuleException("YEAR_INVALID", "Check the year");
-        Object[] v = {title, cut(r.authors(), 300), isbn, cut(r.publisher(), 150), r.year(), cut(r.edition(), 40), cut(r.subject(), 150), cut(r.callNumber(), 40), kind};
+        Object[] v = {title, cut(r.authors(), 300), isbn, cut(r.publisher(), 150), r.year(), cut(r.edition(), 40), cut(r.subject(), 150), cut(r.callNumber(), 40), kind,
+                Boolean.TRUE.equals(r.digital()), cut(r.url(), 500)};
+        if (r.url() != null && !r.url().isBlank() && !r.url().trim().matches("(?i)https?://\\S+")) {
+            throw new BusinessRuleException("URL_INVALID", "The link starts with http:// or https://");
+        }
         if (id == null) {
             id = jdbc.queryForObject("""
-                    insert into library_items (tenant_id, title, authors, isbn, publisher, year, edition, subject, call_number, kind)
-                    values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id""", Long.class, v);
+                    insert into library_items (tenant_id, title, authors, isbn, publisher, year, edition, subject, call_number, kind, digital, url)
+                    values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id""", Long.class, v);
             audit.record("LIBRARY_TITLE_ADDED", "LibraryItem", id, Map.of("title", title));
         } else {
             Object[] w = java.util.Arrays.copyOf(v, v.length + 1);
             w[v.length] = id;
             if (jdbc.update("""
                     update library_items set title = ?, authors = ?, isbn = ?, publisher = ?, year = ?, edition = ?, subject = ?, call_number = ?, kind = ?,
-                      updated_at = now() where id = ?""", w) == 0) throw new NotFoundException("Title not found");
+                      digital = ?, url = ?, updated_at = now() where id = ?""", w) == 0) throw new NotFoundException("Title not found");
             audit.record("LIBRARY_TITLE_CHANGED", "LibraryItem", id, Map.of("title", title));
         }
         return item(id);
@@ -521,7 +525,7 @@ public class LibraryService {
     // ------------------------------------------------------------------ helpers
 
     private static final String ITEM = """
-            select i.id, i.title, i.authors, i.isbn, i.publisher, i.year, i.edition, i.subject, i.call_number, i.kind,
+            select i.id, i.title, i.authors, i.isbn, i.publisher, i.year, i.edition, i.subject, i.call_number, i.kind, i.digital, i.url,
               (select count(*) from library_copies c where c.item_id = i.id and c.status <> 'WITHDRAWN') as copies,
               (select count(*) from library_copies c where c.item_id = i.id and c.status = 'AVAILABLE') as available
             from library_items i""";
@@ -538,7 +542,7 @@ public class LibraryService {
     private ItemSummary item(ResultSet rs) throws SQLException {
         return new ItemSummary(rs.getLong("id"), rs.getString("title"), rs.getString("authors"), rs.getString("isbn"), rs.getString("publisher"),
                 (Integer) rs.getObject("year"), rs.getString("edition"), rs.getString("subject"), rs.getString("call_number"), rs.getString("kind"),
-                rs.getInt("copies"), rs.getInt("available"));
+                rs.getInt("copies"), rs.getInt("available"), rs.getBoolean("digital"), rs.getString("url"));
     }
 
     private LoanView loan(ResultSet rs) throws SQLException {

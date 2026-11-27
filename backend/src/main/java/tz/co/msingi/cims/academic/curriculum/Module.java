@@ -54,6 +54,11 @@ public class Module extends BaseEntity {
     private BigDecimal seWrittenWeight;
     private BigDecimal sePracticalWeight;
 
+    /** b134, Std 3 Part I: hours of theory and of hands-on practice, and whether the module teaches soft skills. */
+    private Short theoryHours;
+    private Short practicalHours;
+    private boolean softSkills;
+
     public boolean hasOwnWeights() {
         return caWeight != null && seWeight != null;
     }

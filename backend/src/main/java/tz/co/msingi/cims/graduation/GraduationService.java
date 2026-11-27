@@ -301,6 +301,35 @@ public class GraduationService {
         return view(g);
     }
 
+    /** b134, Std 3: records the Award Verification Numbers NACTVET gave the graduands of an approved list. */
+    @Transactional
+    public GraduationDtos.AvnResult recordAvns(Long id, GraduationDtos.AvnRequest req) {
+        access.require("record Award Verification Numbers", REGISTRY);
+        Graduation g = require(id);
+        if (g.getStatus() != Graduation.Status.APPROVED) throw new BusinessRuleException("NOT_APPROVED", "The Governing Board has not approved this list yet");
+        if (req == null || req.numbers() == null || req.numbers().isEmpty()) throw new BusinessRuleException("AVN_MISSING", "Give the registration numbers and their AVNs");
+        int recorded = 0, unchanged = 0;
+        List<String> notFound = new ArrayList<>();
+        for (GraduationDtos.AvnLine l : req.numbers()) {
+            String reg = l.registrationNo() == null ? "" : l.registrationNo().trim();
+            String avn = l.avn() == null ? "" : l.avn().trim();
+            if (reg.isEmpty() && avn.isEmpty()) continue;
+            if (avn.length() > 40 || !avn.matches("[A-Za-z0-9/._-]+")) throw new BusinessRuleException("AVN_INVALID", "Check the AVN for " + reg);
+            List<Long> ids = jdbc.queryForList("""
+                    select d.id from graduands d join students s on s.id = d.student_id where d.graduation_id = ? and lower(s.registration_no) = lower(?)""",
+                    Long.class, g.getId(), reg);
+            if (ids.isEmpty()) {
+                notFound.add(reg);
+                continue;
+            }
+            int n = jdbc.update("update graduands set nactvet_avn = ?, updated_at = now() where id = ? and coalesce(nactvet_avn, '') <> ?", avn, ids.get(0), avn);
+            if (n > 0) recorded++;
+            else unchanged++;
+        }
+        audit.record("NACTVET_AVNS_RECORDED", "Graduation", g.getId(), Map.of("recorded", recorded, "notFound", notFound.size()));
+        return new GraduationDtos.AvnResult(recorded, unchanged, notFound);
+    }
+
     // ------------------------------------------------------------------ certificates (FR-GRD-03)
 
     /** Gives every graduand of an approved list a certificate number and verification code (once). */
@@ -507,7 +536,7 @@ public class GraduationService {
             return new GraduandView(gr.getId(), s.getId(), s.getRegistrationNo(), s.fullName(), s.getSex(), s.getProgramme().getCode(), s.getProgramme().getName(),
                     gr.getAwardName(), gr.getClassification(), gr.getCgpa(), gr.getCreditsEarned(), gr.getCompletedSemester(), gr.getCertificateNo(),
                     gr.getVerificationCode(), gr.getCertificateIssuedAt(), gr.getPrintCount(), gr.getLastPrintedAt(), gr.getCertificateStatus(),
-                    gr.getReplacementCount(), gr.getVerificationCode() == null ? 0 : verified.getOrDefault(gr.getVerificationCode(), 0L));
+                    gr.getReplacementCount(), gr.getVerificationCode() == null ? 0 : verified.getOrDefault(gr.getVerificationCode(), 0L), gr.getNactvetAvn());
         }).sorted(Comparator.comparing(GraduandView::programmeCode).thenComparing(GraduandView::registrationNo)).toList();
     }
 

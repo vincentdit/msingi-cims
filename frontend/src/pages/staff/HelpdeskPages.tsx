@@ -578,7 +578,7 @@ function CategoriesTab({ admin }: { admin: boolean }) {
     mutationFn: (c: Partial<Category>) => api(c.id ? `/api/helpdesk/categories/${c.id}` : '/api/helpdesk/categories', { ...staff, method: c.id ? 'PUT' : 'POST',
       body: { name: c.name, description: c.description ?? null, officeRole: c.officeRole, forApplicants: !!c.forApplicants, forStudents: !!c.forStudents,
         forStaff: !!c.forStaff, forGuests: !!c.forGuests, responseHours: Number(c.responseHours), resolutionHours: Number(c.resolutionHours), active: c.active !== false,
-        sortOrder: Number(c.sortOrder ?? 100) } }),
+        sortOrder: Number(c.sortOrder ?? 100), genderRelated: !!c.genderRelated } }),
     onSuccess: () => { setEditing(null); qc.invalidateQueries({ queryKey: ['helpdesk', 'categories'] }); },
   });
   return (
@@ -642,6 +642,8 @@ function CategoriesTab({ admin }: { admin: boolean }) {
                 <TextField type="number" label="Order in the list" value={editing.sortOrder ?? 100} onChange={(e) => setEditing({ ...editing, sortOrder: Number(e.target.value) })} sx={{ maxWidth: 180 }} />
                 <FormControlLabel control={<Switch checked={editing.active !== false} onChange={(e) => setEditing({ ...editing, active: e.target.checked })} />} label="In use" />
               </Stack>
+              <FormControlLabel control={<Switch checked={!!editing.genderRelated} onChange={(e) => setEditing({ ...editing, genderRelated: e.target.checked })} />}
+                label="Gender desk (gender-related complaints, as NACTVET's standards ask)" />
               <ErrorAlert error={save.error} />
             </Stack>
           </DialogContent>

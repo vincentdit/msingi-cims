@@ -118,6 +118,9 @@ public class CurriculumService {
                 : departments.findById(req.departmentId()).orElseThrow(() -> new NotFoundException("Department", req.departmentId())));
         m.setDescription(req.description() == null || req.description().isBlank() ? null : req.description().trim());
         m.setActive(req.active());
+        m.setTheoryHours(req.theoryHours());
+        m.setPracticalHours(req.practicalHours());
+        m.setSoftSkills(Boolean.TRUE.equals(req.softSkills()));
     }
 
     private ModuleView view(Module m) {
@@ -125,7 +128,7 @@ public class CurriculumService {
                 m.getDepartment() == null ? null : m.getDepartment().getId(), m.getDepartment() == null ? null : m.getDepartment().getName(),
                 m.getDescription(), m.isActive(), m.getId() == null ? 0 : curriculumModules.countByModuleId(m.getId()),
                 m.hasOwnWeights() ? new CurriculumDtos.ModuleAssessment(m.getCaWeight(), m.getSeWeight(), m.getCaPassMark(), m.getSePassMark(),
-                        m.getSeWrittenWeight(), m.getSePracticalWeight()) : null);
+                        m.getSeWrittenWeight(), m.getSePracticalWeight()) : null, m.getTheoryHours(), m.getPracticalHours(), m.isSoftSkills());
     }
 
     // ------------------------------------------------------------------ curricula

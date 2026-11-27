@@ -50,13 +50,14 @@ public class AlumniService {
     }
 
     public record SurveyRequest(@NotBlank @Size(max = 200) String title, @Size(max = 1000) String intro, Long graduationId, Long programmeId, LocalDate closesOn,
-                                @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(60) Integer remindAfterDays) {
+                                @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(60) Integer remindAfterDays,
+                                String followUp) {
     }
 
     public record SurveyView(Long id, String title, String intro, Long graduationId, String graduation, Long programmeId, String programme,
                              String status, LocalDate closesOn, int cohort, int invited, int responded, List<Question> questions,
                              Map<String, Map<String, Long>> distributions, Double employmentRate, String createdByName, OffsetDateTime openedAt,
-                             int reminded, int remindAfterDays) {
+                             int reminded, int remindAfterDays, String followUp) {
     }
 
     public record PublicSurvey(String institution, String title, String intro, String graduateName, String programme, List<Question> questions,
@@ -144,11 +145,21 @@ public class AlumniService {
 
     @Transactional
     public SurveyView create(SurveyRequest r) {
+        // b134, Std 3 Part II: which of the three follow-ups (six months, one year, three years after graduation) the survey is
+        String followUp = blank(r.followUp());
+        if (followUp != null) {
+            followUp = followUp.toUpperCase(java.util.Locale.ROOT);
+            if (!List.of("SIX_MONTHS", "ONE_YEAR", "THREE_YEARS").contains(followUp)) {
+                throw new BusinessRuleException("FOLLOW_UP_INVALID", "The follow-up is six months, one year or three years after graduation");
+            }
+            if (r.graduationId() == null) throw new BusinessRuleException("FOLLOW_UP_NEEDS_GRADUATION", "A follow-up survey is for one graduation: choose it");
+        }
         Long id = jdbc.queryForObject("""
-                insert into tracer_surveys (tenant_id, title, intro, graduation_id, programme_id, questions, closes_on, created_by_name, remind_after_days)
-                values (cims_current_tenant(), ?, ?, ?, ?, ?::jsonb, ?, ?, ?) returning id""", Long.class,
+                insert into tracer_surveys (tenant_id, title, intro, graduation_id, programme_id, questions, closes_on, created_by_name, remind_after_days,
+                  follow_up)
+                values (cims_current_tenant(), ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?) returning id""", Long.class,
                 r.title().trim(), blank(r.intro()), r.graduationId(), r.programmeId(), json(STANDARD), r.closesOn(), CurrentUser.name(),
-                r.remindAfterDays() == null ? 7 : r.remindAfterDays());
+                r.remindAfterDays() == null ? 7 : r.remindAfterDays(), followUp);
         audit.record("TRACER_SURVEY_CREATED", "TracerSurvey", id, Map.of("title", r.title()));
         return survey(id);
     }
@@ -257,7 +268,7 @@ public class AlumniService {
                 cohort(s).size(), invited == null ? 0 : invited, answers.size(), questions, dist,
                 answers.isEmpty() ? null : Math.round(working * 1000.0 / answers.size()) / 10.0, (String) s.get("created_by_name"),
                 s.get("opened_at") == null ? null : ((java.sql.Timestamp) s.get("opened_at")).toInstant().atOffset(java.time.ZoneOffset.UTC),
-                reminded == null ? 0 : reminded, ((Number) s.get("remind_after_days")).intValue());
+                reminded == null ? 0 : reminded, ((Number) s.get("remind_after_days")).intValue(), (String) s.get("follow_up"));
     }
 
     public record Download(String filename, byte[] content) {
@@ -450,7 +461,7 @@ public class AlumniService {
     }
 
     private Map<String, Object> row(Long id) {
-        List<Map<String, Object>> r = jdbc.queryForList("select id, title, intro, graduation_id, programme_id, questions::text as questions, status, closes_on, created_by_name, opened_at, remind_after_days from tracer_surveys where id = ?", id);
+        List<Map<String, Object>> r = jdbc.queryForList("select id, title, intro, graduation_id, programme_id, questions::text as questions, status, closes_on, created_by_name, opened_at, remind_after_days, follow_up from tracer_surveys where id = ?", id);
         if (r.isEmpty()) throw new NotFoundException("Survey", id);
         return r.get(0);
     }

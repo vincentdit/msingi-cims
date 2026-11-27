@@ -20,6 +20,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -39,7 +40,7 @@ class StandardsIT {
 
     AdmissionScenario s;
     TestData.Institution inst;
-    String qa, hr, lecturer;
+    String qa, hr, lecturer, stores;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -48,10 +49,12 @@ class StandardsIT {
         data.staff(inst.tenant(), "qa", Role.QUALITY_ASSURANCE_OFFICER);
         data.staff(inst.tenant(), "hr", Role.HR_OFFICER);
         data.staff(inst.tenant(), "lecturer", Role.LECTURER);
+        data.staff(inst.tenant(), "stores", Role.STORES_OFFICER);
         s = new AdmissionScenario(mvc, json, tenant, inst);
         qa = s.staffToken("qa");
         hr = s.staffToken("hr");
         lecturer = s.staffToken("lecturer");
+        stores = s.staffToken("stores");
     }
 
     private <T> T db(Supplier<T> work) {
@@ -178,5 +181,140 @@ class StandardsIT {
         assertThat(first).isEqualTo(1);
         assertThat(again).isZero();
         assertThat(db(() -> jdbc.queryForList("select subject from standards_reminders", String.class))).singleElement().asString().startsWith("LICENCE:");
+    }
+
+    private static JsonNode find(JsonNode rows, String key, String value) {
+        for (JsonNode r : rows) if (value.equals(r.get(key).asString())) return r;
+        return null;
+    }
+
+    @Test
+    void governanceQaCommitteeAndEvidenceFeedTheSelfAssessment() throws Exception {
+        LocalDate today = LocalDate.now();
+        // b134: the Board; only the QA office writes, others may read
+        String member = "{\"fullName\":\"Dr. Neema Kweka\",\"role\":\"CHAIR\",\"representing\":\"OWNER\",\"appointedOn\":\"" + today.minusYears(1) + "\"}";
+        s.call(post("/api/standards/registers/board-members"), lecturer, member).andExpect(status().isForbidden());
+        s.call(post("/api/standards/registers/board-members"), hr, member).andExpect(status().isForbidden());
+        JsonNode board = s.body(s.call(post("/api/standards/registers/board-members"), qa, member).andExpect(status().isOk()));
+        assertThat(board.get(0).get("termEndsOn").asString()).isEqualTo(today.minusYears(1).plusYears(3).minusDays(1).toString());
+        assertThat(board.get(0).get("problems").size()).isZero();
+        s.call(post("/api/standards/registers/board-members"), qa, "{\"fullName\":\"\"}").andExpect(jsonPath("$.code").value("FIELD_MISSING"));
+        s.call(post("/api/standards/registers/board-members"), qa, "{\"fullName\":\"X\",\"role\":\"KING\",\"appointedOn\":\"2025-01-01\"}")
+                .andExpect(jsonPath("$.code").value("FIELD_INVALID"));
+        s.call(get("/api/standards/registers/nonsense"), qa, null).andExpect(status().isNotFound());
+        // a member past two terms is flagged
+        board = s.body(s.call(post("/api/standards/registers/board-members"), qa, "{\"fullName\":\"Mr. Juma Ally\",\"termNo\":3,\"appointedOn\":\""
+                + today.minusYears(2) + "\"}").andExpect(status().isOk()));
+        JsonNode juma = find(board, "fullName", "Mr. Juma Ally");
+        assertThat(juma.get("problems").get(0).asString()).contains("the standards allow 2");
+        s.call(put("/api/standards/registers/board-members/" + juma.get("id").asLong()), qa, "{\"active\":false}").andExpect(status().isOk());
+        for (int m : new int[]{2, 8}) {
+            s.call(post("/api/standards/registers/meetings"), qa, "{\"heldOn\":\"" + today.minusMonths(m) + "\",\"minuteRef\":\"GB/" + m + "\"}")
+                    .andExpect(status().isOk());
+        }
+        JsonNode boardMeetings = s.body(s.call(get("/api/standards/registers/meetings?parent=BOARD"), hr, null).andExpect(status().isOk()));
+        assertThat(boardMeetings.size()).isEqualTo(2);
+
+        // the QA committee, chaired by the Principal; each required committee once
+        JsonNode cs = s.body(s.call(post("/api/standards/registers/committees"), qa, "{\"kind\":\"QUALITY_ASSURANCE\"}").andExpect(status().isOk()));
+        long qac = cs.get(0).get("id").asLong();
+        assertThat(cs.get(0).get("name").asString()).isEqualTo("Quality Assurance Committee");
+        s.call(post("/api/standards/registers/committees"), qa, "{\"kind\":\"QUALITY_ASSURANCE\"}").andExpect(jsonPath("$.code").value("REGISTER_CONFLICT"));
+        s.call(post("/api/standards/registers/committee-members"), qa, "{\"committeeId\":" + qac
+                + ",\"fullName\":\"Eng. Asha Said\",\"role\":\"CHAIR\",\"principal\":true,\"position\":\"Principal\"}").andExpect(status().isOk());
+        JsonNode qaMembers = s.body(s.call(post("/api/standards/registers/committee-members"), qa, "{\"committeeId\":" + qac
+                + ",\"fullName\":\"Ms. Rehema Mushi\",\"role\":\"SECRETARY\"}").andExpect(status().isOk()));
+        assertThat(qaMembers.size()).isEqualTo(2);
+        // approved documents, this year's work plan, an internal audit with its corrective action
+        s.call(post("/api/standards/registers/documents"), qa, "{\"kind\":\"STRATEGIC_PLAN\",\"title\":\"Strategic plan 2024-2029\",\"approvedOn\":\""
+                + today.minusYears(2) + "\"}").andExpect(status().isOk());
+        JsonNode docs = s.body(s.call(post("/api/standards/registers/documents"), qa, "{\"kind\":\"QA_POLICY\",\"title\":\"QA policy\",\"approvedOn\":\""
+                + today.minusYears(1) + "\",\"reviewDueOn\":\"" + today.plusDays(10) + "\"}").andExpect(status().isOk()));
+        long policy = find(docs, "kind", "QA_POLICY").get("id").asLong();
+        assertThat(find(docs, "kind", "QA_POLICY").get("problems").get(0).asString()).isEqualTo("No copy attached");
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "qa-policy.pdf", "application/pdf", new byte[]{1, 2, 3});
+        docs = s.body(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/standards/registers/documents/" + policy + "/file")
+                .file(file).header("Authorization", "Bearer " + qa).header("X-Tenant", inst.tenant().getCode())).andExpect(status().isOk()));
+        assertThat(find(docs, "kind", "QA_POLICY").get("fileName").asString()).isEqualTo("qa-policy.pdf");
+        s.call(post("/api/standards/registers/work-plan"), qa, "{\"planYear\":" + today.getYear() + ",\"activity\":\"Internal audit of the examinations office\",\"dueOn\":\""
+                + today.plusMonths(1) + "\"}").andExpect(status().isOk());
+        JsonNode audits = s.body(s.call(post("/api/standards/registers/audits"), qa, "{\"auditedOn\":\"" + today.minusDays(5)
+                + "\",\"scope\":\"Examinations office\",\"findings\":\"Moderation forms missing\"}").andExpect(status().isOk()));
+        long auditId = audits.get(0).get("id").asLong();
+        assertThat(audits.get(0).get("problems").get(0).asString()).contains("No corrective");
+        JsonNode actions = s.body(s.call(post("/api/standards/registers/audit-actions"), qa, "{\"auditId\":" + auditId
+                + ",\"finding\":\"Moderation forms missing\",\"action\":\"File the forms for every module\",\"dueOn\":\"" + today.minusDays(1) + "\"}")
+                .andExpect(status().isOk()));
+        assertThat(actions.get(0).get("problems").get(0).asString()).startsWith("Overdue since");
+        s.call(post("/api/standards/registers/audit-actions"), qa, "{\"auditId\":999999,\"finding\":\"x\",\"action\":\"y\"}").andExpect(status().isNotFound());
+        JsonNode q = s.body(s.call(get("/api/standards/qa"), hr, null).andExpect(status().isOk()));
+        assertThat(q.get("chairIsPrincipal").asBoolean()).isTrue();
+        assertThat(q.get("members").asInt()).isEqualTo(2);
+        assertThat(q.get("overdueActions").asInt()).isEqualTo(1);
+        JsonNode g = s.body(s.call(get("/api/standards/governance"), qa, null).andExpect(status().isOk()));
+        assertThat(g.get("boardMeetings").asInt()).isEqualTo(2);
+        assertThat(g.get("boardMembers").asInt()).isEqualTo(1);
+        assertThat(find(g.get("committees"), "kind", "QUALITY_ASSURANCE").get("state").asString()).isEqualTo("WARNING");   // no terms of reference yet
+        assertThat(find(g.get("committees"), "kind", "AUDIT").get("state").asString()).isEqualTo("MISSING");
+
+        // employers' feedback; the IPT coordinator may record it too
+        s.call(post("/api/standards/registers/employer-feedback"), qa, "{\"receivedOn\":\"" + today.minusDays(3) + "\"}")
+                .andExpect(jsonPath("$.code").value("FIELD_MISSING"));
+        s.call(post("/api/standards/registers/employer-feedback"), qa, "{\"employerName\":\"Tanga Cement\",\"receivedOn\":\"" + today.minusDays(3)
+                + "\",\"channel\":\"IPT_VISIT\",\"rating\":4,\"comments\":\"Good workshop skills\"}").andExpect(status().isOk());
+        s.call(post("/api/standards/registers/employer-feedback"), qa, "{\"employerName\":\"X\",\"receivedOn\":\"2026-01-01\",\"rating\":9}")
+                .andExpect(jsonPath("$.code").value("FIELD_INVALID"));
+
+        // the further figures, and Std 6
+        JsonNode th = s.body(s.call(get("/api/standards/thresholds"), qa, null).andExpect(status().isOk()));
+        assertThat(th.get("practicalMinPct").asInt()).isEqualTo(75);
+        s.call(put("/api/standards/thresholds"), qa, "{\"practicalMinPct\":75,\"softSkillsMinPct\":20,\"hospitalitySoftSkillsPct\":40,\"digitalLibraryPct\":60,"
+                + "\"resultsUploadDays\":30,\"boardMinMeetings\":2,\"boardTermYears\":3,\"boardMaxTerms\":2,\"strategicPlanYears\":5,\"meFrameworkYears\":3,"
+                + "\"vtcCategory\":\"Z\"}").andExpect(jsonPath("$.code").value("INVALID_SETTING"));
+        JsonNode vtc = s.body(s.call(get("/api/standards/vtc"), qa, null).andExpect(status().isOk()));
+        assertThat(vtc.get("categories").size()).isEqualTo(4);
+
+        // module hours: the curriculum check and the hospitality share
+        long pid = inst.programmeId();
+        JsonNode hours = s.body(s.call(put("/api/standards/curriculum-hours/" + pid + "/hospitality"), qa, "{\"hospitality\":true}").andExpect(status().isOk()));
+        JsonNode prog = find(hours, "programmeId", String.valueOf(pid));
+        assertThat(prog.get("hospitality").asBoolean()).isTrue();
+        assertThat(prog.get("softSkillsTarget").asInt()).isEqualTo(40);
+
+        // an asset's maintenance schedule and insurance
+        JsonNode asset = s.body(s.call(post("/api/assets"), stores, "{\"name\":\"Lathe machine\",\"category\":\"WORKSHOP\"}").andExpect(status().isOk()));
+        long assetId = asset.get("asset").get("id").asLong();
+        asset = s.body(s.call(put("/api/assets/" + assetId + "/care"), stores, "{\"maintenanceEveryMonths\":6,\"insured\":true,\"insuranceRef\":\"POL-9\",\"insuranceExpiresOn\":\""
+                + today.plusDays(10) + "\"}").andExpect(status().isOk()));
+        assertThat(asset.get("asset").get("nextMaintenanceOn").asString()).isEqualTo(today.plusMonths(6).toString());
+        asset = s.body(s.call(post("/api/assets/" + assetId + "/maintained"), stores, "{\"note\":\"Oiled and aligned\"}").andExpect(status().isOk()));
+        assertThat(asset.get("history").get(0).get("kind").asString()).isEqualTo("MAINTAINED");
+
+        // the self-assessment reads all of it
+        JsonNode a = s.body(s.call(post("/api/standards/assessments"), qa, "{}").andExpect(status().isOk()));
+        assertThat(a.get("items").size()).isEqualTo(StandardsChecklist.ITEMS.size());
+        assertThat(find(a.get("items"), "code", "1.1").get("state").asString()).isEqualTo("MET");
+        assertThat(find(a.get("items"), "code", "1.2").get("state").asString()).isEqualTo("MET");
+        assertThat(find(a.get("items"), "code", "1.3").get("state").asString()).isEqualTo("NOT_MET");
+        JsonNode qaItem = find(a.get("items"), "code", "1.4");
+        assertThat(qaItem.get("state").asString()).isEqualTo("MET");
+        assertThat(find(a.get("items"), "code", "2.1").get("state").asString()).isEqualTo("MET");
+        assertThat(find(a.get("items"), "code", "7.5").get("state").asString()).isEqualTo("MET");
+        assertThat(find(a.get("items"), "code", "1.6").get("auto").asBoolean()).isTrue();
+        // an open round takes up items it lacks when refreshed
+        long aid = a.get("id").asLong();
+        db(() -> jdbc.update("delete from standards_assessment_items where assessment_id = ? and code = '5.5'", aid));
+        a = s.body(s.call(post("/api/standards/assessments/" + aid + "/refresh"), qa, null).andExpect(status().isOk()));
+        assertThat(find(a.get("items"), "code", "5.5")).isNotNull();
+
+        // reminders: the policy's review, the insurance and the overdue audit action
+        db(() -> reminders.daily());
+        assertThat(db(() -> jdbc.queryForList("select subject from standards_reminders order by subject", String.class)))
+                .anyMatch(x -> x.startsWith("DOC:")).anyMatch(x -> x.startsWith("INSURE:")).anyMatch(x -> x.startsWith("QA-ACTION:"));
+
+        // removing a record
+        JsonNode left = s.body(s.call(delete("/api/standards/registers/work-plan/" + s.body(s.call(get("/api/standards/registers/work-plan"), qa, null)).get(0)
+                .get("id").asLong()), qa, null).andExpect(status().isOk()));
+        assertThat(left.size()).isZero();
     }
 }

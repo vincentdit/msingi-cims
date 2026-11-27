@@ -5,7 +5,8 @@ import java.util.List;
 /**
  * The self-assessment checklist (b133): the performance descriptors of NACTVET's Standards for TVET in Tanzania (2025), grouped by
  * the 8 audit criteria of section 1.2.11. Items with an {@code auto} key are measured by CIMS from its own records; the others take
- * the office's judgement and evidence.
+ * the office's judgement and evidence. b134 measures the governance, QA, curriculum and employer items too, and adds 1.6, 3.9, 5.5
+ * and 7.5; an open self-assessment takes up the new items when it is refreshed.
  */
 public final class StandardsChecklist {
 
@@ -29,11 +30,12 @@ public final class StandardsChecklist {
             new Criterion(8, "Financial sustainability"));
 
     public static final List<Item> ITEMS = List.of(
-            new Item(1, "1.1", "A strategic plan less than five years old, with vision, mission and core values, approved by the Governing Board", "Std 1, Part I", null),
-            new Item(1, "1.2", "The Governing Board meets at least twice a year; members serve three-year terms, renewable once", "Std 1, Part II", null),
-            new Item(1, "1.3", "An approved organisational structure with job descriptions, and the required committees in place", "Std 1, Part II", null),
-            new Item(1, "1.4", "A quality assurance committee chaired by the Principal, a quality assurance policy and an annual internal quality assurance work plan", "Section 1.2.7; Std 1, Part III", null),
-            new Item(1, "1.5", "A monitoring and evaluation framework revised at least every three years", "Std 1, Part III", null),
+            new Item(1, "1.1", "A strategic plan less than five years old, with vision, mission and core values, approved by the Governing Board", "Std 1, Part I", "STRATEGIC_PLAN"),
+            new Item(1, "1.2", "The Governing Board meets at least twice a year; members serve three-year terms, renewable once", "Std 1, Part II", "BOARD"),
+            new Item(1, "1.3", "An approved organisational structure with job descriptions, and the required committees in place", "Std 1, Part II", "COMMITTEES"),
+            new Item(1, "1.4", "A quality assurance committee chaired by the Principal, a quality assurance policy and an annual internal quality assurance work plan", "Section 1.2.7; Std 1, Part III", "QA_SYSTEM"),
+            new Item(1, "1.5", "A monitoring and evaluation framework revised at least every three years", "Std 1, Part III", "ME_FRAMEWORK"),
+            new Item(1, "1.6", "For a vocational centre: the Board, the occupations and the levels offered meet the centre's category (A to D)", "Std 6, Parts I-II", "VTC_CATEGORY"),
             new Item(2, "2.1", "A digital inventory of assets with maintenance schedules", "Std 5", "ASSETS"),
             new Item(2, "2.2", "Admission capacity worked out for every programme from rooms, trainers, equipment and placements", "Appendix 3", "CAPACITY"),
             new Item(2, "2.3", "Classrooms, workshops and laboratories of the required size, equipped for the programmes offered", "Std 5, Parts II-IV", null),
@@ -46,16 +48,18 @@ public final class StandardsChecklist {
             new Item(3, "3.5", "Trainers spend a month a year in industrial attachment", "Std 2, Part I", "ATTACHMENT"),
             new Item(3, "3.6", "Trainee-to-trainer ratios within 1:20 (practical) and 1:45 (others)", "Std 2 (c)", "TRAINER_RATIO"),
             new Item(3, "3.7", "Trainee-to-technician ratios within 1:10 (practical) and 1:20 (others)", "Std 2 (d)", "TECHNICIAN_RATIO"),
-            new Item(3, "3.8", "An approved HR policy and scheme of service; staff appraised every year", "Std 2, Part II", null),
+            new Item(3, "3.8", "An approved HR policy and scheme of service", "Std 2, Part II", "HR_POLICY"),
+            new Item(3, "3.9", "Staff appraised every year", "Std 2, Part II", null),
             new Item(4, "4.1", "Every programme offered is registered with NACTVET", "Std 3, Part I", "NACTVET_PROGRAMMES"),
             new Item(4, "4.2", "Attendance of trainees monitored", "Std 3, Part I", "ATTENDANCE"),
             new Item(4, "4.3", "Trainees evaluate teaching every year and the results are acted on", "Section 1.2.7", "EVALUATION"),
-            new Item(4, "4.4", "At least 75% practical training and 20% soft skills in the curricula delivered", "Std 3, Part I", null),
+            new Item(4, "4.4", "At least 75% practical training and 20% soft skills (40% in hospitality) in the curricula delivered", "Std 3, Part I", "CURRICULUM_HOURS"),
             new Item(4, "4.5", "At least 5% of delivery digitised (e-learning materials and platforms)", "Std 3, Part I", null),
             new Item(5, "5.1", "Examination results confirmed by the Governing Board and uploaded to NACTVET", "Std 3, Part III", "RESULTS_SENT"),
             new Item(5, "5.2", "External examiners approved by NACTVET, within their terms, with yearly reports", "Std 3, Part III (c)", "EXAMINERS"),
             new Item(5, "5.3", "Tracer studies of graduates at six months, one year and three years", "Std 3, Part II", "TRACER"),
-            new Item(5, "5.4", "Curricula reviewed after two cycles with employers and other stakeholders", "Std 3, Part I", null),
+            new Item(5, "5.4", "Curricula reviewed after two cycles with employers and other stakeholders", "Std 3, Part I", "CURRICULUM_REVIEW"),
+            new Item(5, "5.5", "Every graduate has a NACTVET Award Verification Number", "Std 3, Part III", "AVN"),
             new Item(6, "6.1", "Every enrolled trainee verified by NACTVET", "Std 4, Part I", "VERIFIED"),
             new Item(6, "6.2", "An online help desk and a register of complaints, answered", "Std 4, Part III", "HELPDESK"),
             new Item(6, "6.3", "Accommodation offered first to trainees under 20", "Std 4, Part III (g)", "UNDER20"),
@@ -65,7 +69,8 @@ public final class StandardsChecklist {
             new Item(7, "7.2", "Attachment places guaranteed for every trainee placed", "Std 3, Part II", "PLACES"),
             new Item(7, "7.3", "Every trainee on attachment insured (workplace compensation)", "Std 3, Part II", "INSURANCE"),
             new Item(7, "7.4", "Applied research, innovation and links with industry and the community", "Std 1; Std 3", null),
-            new Item(8, "8.1", "An approved budget and audited financial statements every year", "Std 1, Part IV", null),
+            new Item(7, "7.5", "Employers give feedback on trainees and graduates every year", "Section 1.2.7", "EMPLOYER_FEEDBACK"),
+            new Item(8, "8.1", "An approved budget and audited financial statements every year", "Std 1, Part IV", "FINANCE_DOCS"),
             new Item(8, "8.2", "Sources of income beyond trainees' fees", "Std 1, Part IV", null),
             new Item(8, "8.3", "The NACTVET quality assurance fee paid for the year", "Section 1.2.13", null));
 }

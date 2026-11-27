@@ -30,6 +30,7 @@ public class StandardsAssessmentService {
 
     private final JdbcTemplate jdbc;
     private final StandardsService standards;
+    private final StandardsEvidenceService evidence;
     private final AuditService audit;
 
     public record Measured(String state, String detail) {
@@ -295,6 +296,7 @@ public class StandardsAssessmentService {
     // ------------------------------------------------------------------ what CIMS measures
 
     void refreshItems(Long id) {
+        syncItems(id);
         Map<String, Measured> m = measure();
         jdbc.queryForList("select id, auto_key from standards_assessment_items where assessment_id = ? and auto_key is not null", id).forEach(r -> {
             Measured x = m.getOrDefault((String) r.get("auto_key"), new Measured(null, "Not measured"));
@@ -302,6 +304,24 @@ public class StandardsAssessmentService {
                     x.state(), x.detail(), r.get("id"));
         });
         jdbc.update("update standards_assessments set refreshed_at = now() where id = ?", id);
+    }
+
+    /** An open round takes up checklist items added (or newly measured) since it started; the office's answers stay. */
+    private void syncItems(Long id) {
+        Map<String, Map<String, Object>> have = new HashMap<>();
+        jdbc.queryForList("select id, code, auto_key, statement from standards_assessment_items where assessment_id = ?", id)
+                .forEach(r -> have.put((String) r.get("code"), r));
+        for (StandardsChecklist.Item it : StandardsChecklist.ITEMS) {
+            Map<String, Object> h = have.get(it.code());
+            if (h == null) {
+                jdbc.update("""
+                        insert into standards_assessment_items (tenant_id, assessment_id, criterion, code, statement, reference, auto_key)
+                        values (?, ?, ?, ?, ?, ?, ?)""", TenantContext.require().id(), id, it.criterion(), it.code(), it.statement(), it.reference(), it.auto());
+            } else if (!Objects.equals(h.get("auto_key"), it.auto()) || !Objects.equals(h.get("statement"), it.statement())) {
+                jdbc.update("update standards_assessment_items set auto_key = ?, statement = ?, reference = ? where id = ?",
+                        it.auto(), it.statement(), it.reference(), h.get("id"));
+            }
+        }
     }
 
     /** A share to a state: all → met, at least half → partly met, less → not met; nothing to count → not met (or n/a). */
@@ -313,13 +333,27 @@ public class StandardsAssessmentService {
 
     Map<String, Measured> measure() {
         Map<String, Measured> m = new HashMap<>();
-        int assets = count("select count(*) from assets");
-        m.put("ASSETS", assets > 0 ? new Measured("MET", assets + " asset(s) in the digital inventory") : new Measured("NOT_MET", "No assets recorded"));
+        int assets = count("select count(*) from assets where status <> 'DISPOSED'");
+        int scheduled = count("select count(*) from assets where status <> 'DISPOSED' and maintenance_every_months is not null");
+        int overdue = count("select count(*) from assets where status <> 'DISPOSED' and next_maintenance_on < current_date");
+        if (assets == 0) m.put("ASSETS", new Measured("NOT_MET", "No assets recorded"));
+        else {
+            Measured a = share(scheduled, assets, "asset(s) in the digital inventory with a maintenance schedule");
+            m.put("ASSETS", new Measured(overdue > 0 && "MET".equals(a.state()) ? "PARTLY" : a.state(),
+                    a.detail() + (overdue > 0 ? "; " + overdue + " overdue for maintenance" : "")));
+        }
         var cap = standards.capacity(null);
         m.put("CAPACITY", share((int) cap.stream().filter(c -> c.limits().stream().allMatch(l -> l.value() != null)).count(), cap.size(),
                 "programme(s) with all four capacity figures"));
         int books = count("select count(*) from library_items");
-        m.put("LIBRARY", books > 0 ? new Measured("MET", books + " item(s) in the library system") : new Measured("NOT_MET", "No library items recorded"));
+        int digital = count("select count(*) from library_items where digital");
+        int target = standards.thresholds().digitalLibraryPct();
+        if (books == 0) m.put("LIBRARY", new Measured("NOT_MET", "No library items recorded"));
+        else {
+            int pct = Math.round(digital * 100f / books);
+            m.put("LIBRARY", new Measured(pct >= target ? "MET" : digital > 0 ? "PARTLY" : "NOT_MET",
+                    books + " item(s) in the library system; " + pct + "% digital (at least " + target + "%)"));
+        }
         var ts = standards.trainers(null);
         m.put("LICENCE", share((int) ts.stream().filter(t -> "OK".equals(t.licence().state())).count(), ts.size(), "trainer(s) with a valid licence"));
         m.put("QUALIFICATION", share((int) ts.stream().filter(t -> "OK".equals(t.qualification().state())).count(), ts.size(),
@@ -347,20 +381,67 @@ public class StandardsAssessmentService {
         int sent = count("""
                 select count(*) from result_sheets s where s.status in ('CONFIRMED', 'PUBLISHED') and s.confirmed_at > now() - interval '12 months'
                   and exists (select 1 from nactvet_result_submissions n where n.result_sheet_id = s.id and n.status in ('SUBMITTED', 'ACCEPTED'))""");
-        m.put("RESULTS_SENT", finalSheets == 0 ? new Measured("NA", "No results confirmed in the last 12 months")
-                : share(sent, finalSheets, "confirmed result sheet(s) sent to NACTVET"));
+        int days = standards.thresholds().resultsUploadDays();
+        int onTime = count("""
+                select count(*) from result_sheets s where s.status in ('CONFIRMED', 'PUBLISHED') and s.confirmed_at > now() - interval '12 months'
+                  and exists (select 1 from nactvet_result_submissions n where n.result_sheet_id = s.id and n.status in ('SUBMITTED', 'ACCEPTED')
+                              and n.submitted_at <= s.confirmed_at + make_interval(days => %d))""".formatted(days));
+        Double avgDays = jdbc.queryForObject("""
+                select avg(extract(epoch from (n.submitted_at - s.confirmed_at)) / 86400) from result_sheets s
+                join lateral (select min(submitted_at) as submitted_at from nactvet_result_submissions n where n.result_sheet_id = s.id
+                              and n.status in ('SUBMITTED', 'ACCEPTED')) n on n.submitted_at is not null
+                where s.status in ('CONFIRMED', 'PUBLISHED') and s.confirmed_at > now() - interval '12 months'""", Double.class);
+        if (finalSheets == 0) m.put("RESULTS_SENT", new Measured("NA", "No results confirmed in the last 12 months"));
+        else {
+            Measured rs = share(onTime, finalSheets, "confirmed result sheet(s) sent to NACTVET within " + days + " days");
+            m.put("RESULTS_SENT", new Measured(rs.state(), rs.detail() + "; " + sent + " sent in all"
+                    + (avgDays == null ? "" : "; " + Math.round(avgDays) + " day(s) on average from confirmation")));
+        }
         var ex = standards.examiners().stream().filter(StandardsService.Examiner::active).toList();
         m.put("EXAMINERS", ex.isEmpty() ? new Measured("NOT_MET", "No external examiner recorded")
                 : share((int) ex.stream().filter(e -> e.problems().isEmpty()).count(), ex.size(), "external examiner(s) with nothing outstanding"));
-        int tracer = count("select count(*) from tracer_surveys where created_at > now() - interval '12 months'");
-        m.put("TRACER", tracer > 0 ? new Measured("MET", tracer + " tracer survey(s) in the last 12 months")
-                : new Measured("NOT_MET", "No tracer survey in the last 12 months"));
+        // tracer follow-ups due for graduations of the last four years: six months, one year and three years after the ceremony
+        int due = 0, done = 0;
+        List<String> late = new ArrayList<>();
+        for (Map<String, Object> g : jdbc.queryForList("""
+                select id, name, ceremony_date from graduations where ceremony_date is not null and ceremony_date <= current_date - interval '6 months'
+                  and ceremony_date > current_date - interval '4 years' order by ceremony_date""")) {
+            LocalDate on = StandardsEvidenceService.date(g.get("ceremony_date"));
+            for (String[] f : new String[][]{{"SIX_MONTHS", "6", "six months"}, {"ONE_YEAR", "12", "one year"}, {"THREE_YEARS", "36", "three years"}}) {
+                if (on.plusMonths(Integer.parseInt(f[1])).isAfter(LocalDate.now())) continue;
+                due++;
+                Integer n = jdbc.queryForObject("select count(*) from tracer_surveys where graduation_id = ? and follow_up = ?", Integer.class, g.get("id"), f[0]);
+                if (n != null && n > 0) done++;
+                else if (late.size() < 3) late.add(g.get("name") + " at " + f[2]);
+            }
+        }
+        if (due > 0) {
+            Measured t = share(done, due, "tracer follow-up(s) done");
+            m.put("TRACER", new Measured(t.state(), t.detail() + (late.isEmpty() ? "" : "; not yet: " + String.join(", ", late))));
+        } else {
+            int tracer = count("select count(*) from tracer_surveys where created_at > now() - interval '12 months'");
+            m.put("TRACER", tracer > 0 ? new Measured("MET", tracer + " tracer survey(s) in the last 12 months")
+                    : new Measured("NA", "No graduation six months old or more"));
+        }
+        // the Award Verification Number of each graduate of the last three years
+        int graduates = count("""
+                select count(*) from graduands d join graduations g on g.id = d.graduation_id
+                where g.status = 'APPROVED' and coalesce(g.ceremony_date, g.approved_at::date) > current_date - interval '3 years'""");
+        int avn = count("""
+                select count(*) from graduands d join graduations g on g.id = d.graduation_id
+                where g.status = 'APPROVED' and coalesce(g.ceremony_date, g.approved_at::date) > current_date - interval '3 years'
+                  and coalesce(d.nactvet_avn, '') <> ''""");
+        m.put("AVN", graduates == 0 ? new Measured("NA", "No approved graduation in the last three years")
+                : share(avn, graduates, "graduate(s) of the last three years with an Award Verification Number"));
         m.put("VERIFIED", share(count("select count(*) from students where status = 'ACTIVE' and coalesce(nactvet_verification_no, '') <> ''"),
                 count("select count(*) from students where status = 'ACTIVE'"), "active student(s) with a NACTVET verification number"));
         int tickets = count("select count(*) from helpdesk_tickets where created_at > now() - interval '12 months'");
         int answered = count("select count(*) from helpdesk_tickets where created_at > now() - interval '12 months' and status in ('RESOLVED', 'CLOSED')");
-        m.put("HELPDESK", tickets == 0 ? new Measured("MET", "Help desk available in CIMS; no requests in the last 12 months")
-                : share(answered, tickets, "help desk request(s) resolved in the last 12 months"));
+        Measured hd = tickets == 0 ? new Measured("MET", "Help desk available in CIMS; no requests in the last 12 months")
+                : share(answered, tickets, "help desk request(s) resolved in the last 12 months");
+        boolean gender = count("select count(*) from helpdesk_categories where active and gender_related") > 0;
+        m.put("HELPDESK", gender ? new Measured(hd.state(), hd.detail() + "; a gender desk category is open")
+                : new Measured("MET".equals(hd.state()) ? "PARTLY" : hd.state(), hd.detail() + "; no help desk category is marked as the gender desk"));
         int windows = count("select count(*) from hostel_windows");
         m.put("UNDER20", windows == 0 ? new Measured("NA", "No hostel windows")
                 : count("select count(*) from hostel_windows where under20_first") > 0 ? new Measured("MET", "Hostel allocation gives students under 20 priority")
@@ -373,6 +454,7 @@ public class StandardsAssessmentService {
                 : new Measured("NOT_MET", at.guaranteedPlaces() + " guaranteed place(s) for " + at.studentsInPeriod() + " student(s)"));
         m.put("INSURANCE", at.period() == null ? new Measured("NA", "No attachment period yet")
                 : share(at.insured(), at.placements().size(), "placement(s) insured"));
+        m.putAll(evidence.measure());
         return m;
     }
 

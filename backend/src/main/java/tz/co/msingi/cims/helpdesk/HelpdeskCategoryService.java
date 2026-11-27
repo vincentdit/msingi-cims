@@ -37,12 +37,13 @@ public class HelpdeskCategoryService {
 
     public record CategoryRequest(@NotBlank @Size(max = 100) String name, @Size(max = 300) String description, @NotBlank String officeRole,
                                   boolean forApplicants, boolean forStudents, boolean forStaff, boolean forGuests,
-                                  @Min(1) @Max(720) int responseHours, @Min(1) @Max(2160) int resolutionHours, boolean active, int sortOrder) {
+                                  @Min(1) @Max(720) int responseHours, @Min(1) @Max(2160) int resolutionHours, boolean active, int sortOrder,
+                                  boolean genderRelated) {
     }
 
     public record CategoryView(Long id, String name, String description, String officeRole, boolean forApplicants, boolean forStudents,
                                boolean forStaff, boolean forGuests, int responseHours, int resolutionHours, boolean active, int sortOrder,
-                               long openTickets) {
+                               long openTickets, boolean genderRelated) {
     }
 
     /** The categories offered to one kind of requester (APPLICANT, STUDENT, STAFF or GUEST), active ones only. */
@@ -76,10 +77,10 @@ public class HelpdeskCategoryService {
         validate(r, null);
         Long id = jdbc.queryForObject("""
                 insert into helpdesk_categories (tenant_id, name, description, office_role, for_applicants, for_students, for_staff, for_guests,
-                  response_hours, resolution_hours, active, sort_order)
-                values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id""", Long.class,
+                  response_hours, resolution_hours, active, sort_order, gender_related)
+                values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id""", Long.class,
                 r.name().trim(), blank(r.description()), r.officeRole(), r.forApplicants(), r.forStudents(), r.forStaff(), r.forGuests(),
-                r.responseHours(), r.resolutionHours(), r.active(), r.sortOrder());
+                r.responseHours(), r.resolutionHours(), r.active(), r.sortOrder(), r.genderRelated());
         audit.record("HELPDESK_CATEGORY_ADDED", "HelpdeskCategory", id, Map.of("name", r.name().trim(), "office", r.officeRole()));
         return get(id);
     }
@@ -90,9 +91,9 @@ public class HelpdeskCategoryService {
         validate(r, id);
         jdbc.update("""
                 update helpdesk_categories set name = ?, description = ?, office_role = ?, for_applicants = ?, for_students = ?, for_staff = ?,
-                  for_guests = ?, response_hours = ?, resolution_hours = ?, active = ?, sort_order = ?, updated_at = now() where id = ?""",
+                  for_guests = ?, response_hours = ?, resolution_hours = ?, active = ?, sort_order = ?, gender_related = ?, updated_at = now() where id = ?""",
                 r.name().trim(), blank(r.description()), r.officeRole(), r.forApplicants(), r.forStudents(), r.forStaff(), r.forGuests(),
-                r.responseHours(), r.resolutionHours(), r.active(), r.sortOrder(), id);
+                r.responseHours(), r.resolutionHours(), r.active(), r.sortOrder(), r.genderRelated(), id);
         if (!before.officeRole().equals(r.officeRole())) {
             // open tickets follow their category to the new office; one assigned to someone outside it waits for the new office
             jdbc.update("update helpdesk_tickets set office_role = ?, updated_at = now() where category_id = ? and status not in ('RESOLVED', 'CLOSED')",
@@ -189,12 +190,12 @@ public class HelpdeskCategoryService {
     private static final String SELECT = """
             select c.id, c.name, c.description, c.office_role, c.for_applicants, c.for_students, c.for_staff, c.for_guests, c.response_hours,
                    c.resolution_hours, c.active, c.sort_order,
-                   (select count(*) from helpdesk_tickets t where t.category_id = c.id and t.status not in ('RESOLVED', 'CLOSED'))
+                   (select count(*) from helpdesk_tickets t where t.category_id = c.id and t.status not in ('RESOLVED', 'CLOSED')), c.gender_related
             from helpdesk_categories c""";
 
     private static final RowMapper<CategoryView> MAPPER = (rs, i) -> new CategoryView(rs.getLong(1), rs.getString(2), rs.getString(3),
             rs.getString(4), rs.getBoolean(5), rs.getBoolean(6), rs.getBoolean(7), rs.getBoolean(8), rs.getInt(9), rs.getInt(10),
-            rs.getBoolean(11), rs.getInt(12), rs.getLong(13));
+            rs.getBoolean(11), rs.getInt(12), rs.getLong(13), rs.getBoolean(14));
 
     private static String blank(String s) {
         return s == null || s.isBlank() ? null : s.trim();

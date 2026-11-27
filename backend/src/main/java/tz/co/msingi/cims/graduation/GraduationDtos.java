@@ -90,7 +90,18 @@ public final class GraduationDtos {
     public record GraduandView(Long id, Long studentId, String registrationNo, String studentName, String sex, String programmeCode,
                                String programmeName, String awardName, String classification, BigDecimal cgpa, BigDecimal creditsEarned,
                                String completedSemester, String certificateNo, String verificationCode, OffsetDateTime certificateIssuedAt,
-                               int printCount, OffsetDateTime lastPrintedAt, String certificateStatus, int replacementCount, long verifications) {
+                               int printCount, OffsetDateTime lastPrintedAt, String certificateStatus, int replacementCount, long verifications,
+                               String nactvetAvn) {
+    }
+
+    /** b134: Award Verification Numbers as NACTVET lists them, by registration number. */
+    public record AvnRequest(java.util.List<AvnLine> numbers) {
+    }
+
+    public record AvnLine(String registrationNo, String avn) {
+    }
+
+    public record AvnResult(int recorded, int unchanged, java.util.List<String> notFound) {
     }
 
     /** An earlier certificate of a graduand (replaced or revoked), and the checks of every one of the graduand's codes. */

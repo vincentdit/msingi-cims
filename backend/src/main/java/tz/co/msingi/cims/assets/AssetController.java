@@ -88,6 +88,18 @@ public class AssetController {
         return assets.setCondition(id, r);
     }
 
+    @PutMapping("/api/assets/{id}/care")
+    @PreAuthorize(WRITE)
+    public AssetService.AssetDetail care(@PathVariable Long id, @RequestBody AssetService.CareRequest r) {
+        return assets.care(id, r);
+    }
+
+    @PostMapping("/api/assets/{id}/maintained")
+    @PreAuthorize(WRITE)
+    public AssetService.AssetDetail maintained(@PathVariable Long id, @RequestBody AssetService.MaintainedRequest r) {
+        return assets.maintained(id, r);
+    }
+
     @PostMapping("/api/assets/{id}/dispose")
     @PreAuthorize(WRITE)
     public AssetService.AssetDetail dispose(@PathVariable Long id, @RequestBody AssetService.DisposeRequest r) {

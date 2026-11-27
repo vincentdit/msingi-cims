@@ -1051,6 +1051,7 @@ export interface CourseModule {
   usedInCurricula: number;
   /** The module's own CA/SE weights and pass marks from NACTVET's curriculum; absent when the examination regulations apply. */
   assessment?: { caWeight: number; seWeight: number; caPassMark?: number; sePassMark?: number; writtenWeight?: number; practicalWeight?: number } | null;
+  theoryHours?: number | null; practicalHours?: number | null; softSkills?: boolean;
 }
 
 export interface CurriculumModuleSlot {
@@ -2080,6 +2081,7 @@ export interface Graduand {
   certificateStatus: 'VALID' | 'REVOKED';
   replacementCount: number;
   verifications: number;
+  nactvetAvn?: string;
 }
 
 /** A graduand's certificate, current or earlier (replaced or revoked), and how often its code was checked. */

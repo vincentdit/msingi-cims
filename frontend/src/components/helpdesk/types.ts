@@ -21,6 +21,7 @@ export interface TicketView {
 export interface Category {
   id: number; name: string; description?: string; officeRole: string; forApplicants: boolean; forStudents: boolean; forStaff: boolean;
   forGuests: boolean; responseHours: number; resolutionHours: number; active: boolean; sortOrder: number; openTickets: number;
+  genderRelated?: boolean;
 }
 export interface Article {
   id: number; categoryId?: number; categoryName?: string; title: string; body: string; forApplicants: boolean; forStudents: boolean;

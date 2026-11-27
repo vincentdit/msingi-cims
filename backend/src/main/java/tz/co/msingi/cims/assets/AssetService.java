@@ -56,7 +56,15 @@ public class AssetService {
     public record AssetView(Long id, String tagNo, String name, String category, String description, String serialNo, Long campusId, String campus,
                             Long venueId, String venue, String location, Long departmentId, String department, String custodianName, LocalDate acquiredOn,
                             BigDecimal cost, Integer usefulLifeYears, BigDecimal bookValue, String funding, String supplier, String condition, String status,
-                            LocalDate disposedOn, String disposalNote, OffsetDateTime lastVerifiedAt) {
+                            LocalDate disposedOn, String disposalNote, OffsetDateTime lastVerifiedAt, Integer maintenanceEveryMonths,
+                            LocalDate nextMaintenanceOn, boolean insured, String insuranceRef, LocalDate insuranceExpiresOn) {
+    }
+
+    /** b134, Std 5: the maintenance schedule and the insurance of an asset. */
+    public record CareRequest(Integer maintenanceEveryMonths, LocalDate nextMaintenanceOn, Boolean insured, String insuranceRef, LocalDate insuranceExpiresOn) {
+    }
+
+    public record MaintainedRequest(LocalDate on, String note) {
     }
 
     public record Event(String kind, String details, String byName, OffsetDateTime at) {
@@ -173,6 +181,41 @@ public class AssetService {
                 cut(r.description(), 500), cut(r.serialNo(), 80), r.acquiredOn(), r.cost(), r.usefulLifeYears(),
                 r.funding() == null || r.funding().isBlank() ? null : oneOf(r.funding(), FUNDING, "the source of funds"), cut(r.supplier(), 150), id);
         audit.record("ASSET_CHANGED", "Asset", id, Map.of("tag", a.tagNo()));
+        return get(id);
+    }
+
+    /** Std 5: how often the asset is maintained, when next, and its insurance. */
+    @Transactional
+    public AssetDetail care(Long id, CareRequest r) {
+        AssetView a = get(id).asset();
+        if ("DISPOSED".equals(a.status())) throw new BusinessRuleException("ASSET_DISPOSED", "The asset has been disposed of");
+        Integer every = r.maintenanceEveryMonths();
+        if (every != null && (every < 1 || every > 120)) throw new BusinessRuleException("MAINTENANCE_INVALID", "Maintenance is every 1 to 120 months");
+        LocalDate next = r.nextMaintenanceOn() != null ? r.nextMaintenanceOn() : every == null ? null : LocalDate.now(TZ).plusMonths(every);
+        boolean insured = Boolean.TRUE.equals(r.insured());
+        jdbc.update("""
+                update assets set maintenance_every_months = ?, next_maintenance_on = ?, insured = ?, insurance_ref = ?, insurance_expires_on = ?,
+                  updated_at = now() where id = ?""", every, next, insured, insured ? cut(r.insuranceRef(), 80) : null, insured ? r.insuranceExpiresOn() : null, id);
+        if (insured != a.insured() || !Objects.equals(cut(r.insuranceRef(), 80), a.insuranceRef())) {
+            event(id, "INSURED", insured ? "Insured" + (r.insuranceRef() == null || r.insuranceRef().isBlank() ? "" : ", " + r.insuranceRef().trim())
+                    + (r.insuranceExpiresOn() == null ? "" : ", until " + r.insuranceExpiresOn()) : "Insurance removed");
+        }
+        audit.record("ASSET_CARE_SET", "Asset", id, Map.of("tag", a.tagNo(), "everyMonths", String.valueOf(every), "insured", insured));
+        return get(id);
+    }
+
+    /** Records maintenance done; the next one falls due a schedule's length later. */
+    @Transactional
+    public AssetDetail maintained(Long id, MaintainedRequest r) {
+        AssetView a = get(id).asset();
+        if ("DISPOSED".equals(a.status())) throw new BusinessRuleException("ASSET_DISPOSED", "The asset has been disposed of");
+        LocalDate on = r.on() == null ? LocalDate.now(TZ) : r.on();
+        if (on.isAfter(LocalDate.now(TZ))) throw new BusinessRuleException("DATE_IN_FUTURE", "Maintenance cannot be recorded for a future date");
+        LocalDate next = a.maintenanceEveryMonths() == null ? null : on.plusMonths(a.maintenanceEveryMonths());
+        jdbc.update("update assets set next_maintenance_on = ?, updated_at = now() where id = ?", next, id);
+        event(id, "MAINTAINED", "Maintained on " + on + (r.note() == null || r.note().isBlank() ? "" : ": " + r.note().trim())
+                + (next == null ? "" : "; next due " + next));
+        audit.record("ASSET_MAINTAINED", "Asset", id, Map.of("tag", a.tagNo(), "on", on.toString()));
         return get(id);
     }
 
@@ -387,7 +430,10 @@ public class AssetService {
                 rs.getString("serial_no"), (Long) rs.getObject("campus_id"), rs.getString("campus"), (Long) rs.getObject("venue_id"), rs.getString("venue"),
                 rs.getString("location"), (Long) rs.getObject("department_id"), rs.getString("department"), rs.getString("custodian_name"), acquired, cost, life,
                 bookValue(cost, life, acquired, rs.getString("category")), rs.getString("funding"), rs.getString("supplier"), rs.getString("condition"),
-                rs.getString("status"), rs.getObject("disposed_on", LocalDate.class), rs.getString("disposal_note"), odt(rs.getTimestamp("last_verified_at")));
+                rs.getString("status"), rs.getObject("disposed_on", LocalDate.class), rs.getString("disposal_note"), odt(rs.getTimestamp("last_verified_at")),
+                (Integer) (rs.getObject("maintenance_every_months") == null ? null : ((Number) rs.getObject("maintenance_every_months")).intValue()),
+                rs.getObject("next_maintenance_on", LocalDate.class), rs.getBoolean("insured"), rs.getString("insurance_ref"),
+                rs.getObject("insurance_expires_on", LocalDate.class));
     }
 
     /** Straight-line: cost × (1 − whole months used ÷ months of useful life); land keeps its cost; unknown life or date, no figure. */
