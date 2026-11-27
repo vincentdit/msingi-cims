@@ -34,6 +34,7 @@ public class HrController {
 
     private final StaffService staff;
     private final LeaveService leave;
+    private final StaffAttendanceService attendance;
 
     public record LeftRequest(LocalDate leftOn, String reason) {
     }
@@ -242,5 +243,31 @@ public class HrController {
     @PreAuthorize(WRITE)
     public List<LeaveService.Balance> adjust(@PathVariable Long id, @RequestBody AdjustRequest r) {
         return leave.adjust(id, r.leaveTypeId(), r.year(), r.days(), r.reason());
+    }
+
+    // ------------------------------------------------------------------ b136: staff attendance from the biometric devices
+
+    @GetMapping("/api/hr/attendance/day")
+    @PreAuthorize(READ)
+    public StaffAttendanceService.Day attendanceDay(@RequestParam(required = false) LocalDate date) {
+        return attendance.day(date);
+    }
+
+    @GetMapping("/api/hr/attendance")
+    @PreAuthorize(READ)
+    public StaffAttendanceService.Summary attendanceSummary(@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to) {
+        return attendance.summary(from, to);
+    }
+
+    @GetMapping("/api/hr/attendance/settings")
+    @PreAuthorize(READ)
+    public StaffAttendanceService.Settings attendanceSettings() {
+        return attendance.settings();
+    }
+
+    @PutMapping("/api/hr/attendance/settings")
+    @PreAuthorize(WRITE)
+    public StaffAttendanceService.Settings saveAttendanceSettings(@RequestBody StaffAttendanceService.Settings s) {
+        return attendance.save(s);
     }
 }

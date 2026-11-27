@@ -28,7 +28,7 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
 
     /** Paths that do not belong to a single institution. */
     private static final List<String> TENANTLESS_PREFIXES = List.of(
-            "/actuator", "/v3/api-docs", "/swagger-ui", "/api/integrations/gepg", "/api/integrations/collections", "/api/integrations/msingi-billing", "/api/integrations/msingi-collections", "/api/integrations/sms", "/error");
+            "/actuator", "/v3/api-docs", "/swagger-ui", "/api/integrations/gepg", "/api/integrations/collections", "/api/integrations/msingi-billing", "/api/integrations/msingi-collections", "/api/integrations/sms", "/iclock/", "/error");
 
     private final TenantLookupService lookup;
     /** The only hosts the Msingi platform console answers on (e.g. app.cims.ac.tz); empty: any host (tests, development). */

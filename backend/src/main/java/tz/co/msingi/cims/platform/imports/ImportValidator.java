@@ -32,7 +32,10 @@ class ImportValidator {
             Kind.RESULTS, List.of("registration_no", "academic_year", "semester", "year_of_study", "module_code", "module_title", "credits",
                     "marks", "grade", "points", "gpa", "cgpa", "decision"),
             Kind.BALANCES, List.of("registration_no", "amount", "as_at", "description"),
-            Kind.SELECTIONS, SelectionTemplate.COLUMNS.stream().map(SelectionTemplate::csvName).toList());
+            Kind.SELECTIONS, SelectionTemplate.COLUMNS.stream().map(SelectionTemplate::csvName).toList(),
+            // b136: graduates from before CIMS (their students and results are imported first)
+            Kind.GRADUATES, List.of("registration_no", "graduation_year", "ceremony_date", "award_name", "classification", "cgpa", "completed_semester",
+                    "certificate_no", "avn"));
 
     static final Map<Kind, List<String>> EXAMPLES = Map.of(
             Kind.STUDENTS, List.of("DEMO/NTA4/24/0001", "Asha", "Juma", "Mwinyi", "F", "2005-03-14", "0712345678", "", "Tanzanian",
@@ -41,7 +44,9 @@ class ImportValidator {
             Kind.DETAILS, List.of("DEMO/NTA4/24/0001", "NS0387/0024/2021", "S0101/0023", "2021", "", "", "", "", "", "", "", "", "", ""),
             Kind.RESULTS, List.of("DEMO/NTA4/24/0001", "2024/2025", "1", "1", "ITU 04101", "Computer Applications", "12", "68", "B", "3", "3.4", "3.4", "PASS"),
             Kind.BALANCES, List.of("DEMO/NTA4/24/0001", "350000", "2026-06-30", "Fees balance from the old system"),
-            Kind.SELECTIONS, SelectionTemplate.COLUMNS.stream().map(SelectionTemplate.Col::example).toList());
+            Kind.SELECTIONS, SelectionTemplate.COLUMNS.stream().map(SelectionTemplate.Col::example).toList(),
+            Kind.GRADUATES, List.of("DEMO/NTA6/21/0001", "2024", "2024-11-23", "Ordinary Diploma in Information Technology", "Upper Second Class", "3.8",
+                    "2023/2024 Semester 2", "CERT/2024/0001", "AVN0001234"));
 
     private static final Pattern YEAR = Pattern.compile("^(\\d{4})(?:\\s*[/-]\\s*(\\d{2}|\\d{4}))?$");
     private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
@@ -79,6 +84,7 @@ class ImportValidator {
                 case BALANCES -> balance(c, line, r, clean);
                 case SELECTIONS -> selection(c, line, r, clean, windowId);
                 case DETAILS -> details(c, line, r, clean);
+                case GRADUATES -> graduate(c, line, r, clean);
             }
             out.add(clean);
         }
@@ -244,6 +250,40 @@ class ImportValidator {
                 c.err(line, "semester", "Results of this semester were already imported for the student");
             }
         }
+    }
+
+    // ---------------------------------------------------------------- graduates from before CIMS (b136)
+
+    private void graduate(Ctx c, int line, Map<String, String> r, Map<String, String> out) {
+        String reg = lookup(c, line, r, "registrationno", "registration_no", "select count(*) from students where upper(registration_no) = upper(?)",
+                "No student with this registration number: import the student first");
+        if (reg != null) {
+            if (!c.seen.add("grad:" + reg.toUpperCase())) c.err(line, "registration_no", "Appears twice in the file");
+            else if (count("select count(*) from graduands g join students s on s.id = g.student_id where upper(s.registration_no) = upper(?)", reg) > 0) {
+                c.err(line, "registration_no", "Already on a graduation list in CIMS");
+            }
+        }
+        out.put("registrationNo", reg);
+        Integer year = integer(c, line, r, "graduationyear", "graduation_year", 1960, LocalDate.now().getYear(), true);
+        out.put("graduationYear", year == null ? null : year.toString());
+        LocalDate ceremony = date(c, line, r, "ceremonydate", "ceremony_date", false);
+        if (ceremony != null && year != null && ceremony.getYear() != year) c.err(line, "ceremony_date", "Not in the graduation year");
+        if (ceremony != null && ceremony.isAfter(LocalDate.now())) c.err(line, "ceremony_date", "In the future");
+        out.put("ceremonyDate", ceremony == null ? null : ceremony.toString());
+        out.put("awardName", text(c, line, r, "awardname", "award_name", 200, true));
+        out.put("classification", text(c, line, r, "classification", "classification", 60, false));
+        out.put("cgpa", number(c, line, r, "cgpa", "cgpa", BigDecimal.ZERO, BigDecimal.valueOf(5), false));
+        String sem = text(c, line, r, "completedsemester", "completed_semester", 60, false);
+        out.put("completedSemester", sem != null ? sem : year == null ? null : String.valueOf(year));
+        String cert = text(c, line, r, "certificateno", "certificate_no", 40, false);
+        if (cert != null) {
+            if (!c.seen.add("cert:" + cert.toUpperCase())) c.err(line, "certificate_no", "Appears twice in the file");
+            else if (count("select count(*) from graduands where upper(certificate_no) = upper(?)", cert) > 0) c.err(line, "certificate_no", "Already in CIMS");
+        }
+        out.put("certificateNo", cert);
+        String avn = text(c, line, r, "avn", "avn", 40, false);
+        if (avn != null && !avn.matches("[A-Za-z0-9/._-]+")) c.err(line, "avn", "Not an Award Verification Number");
+        out.put("avn", avn);
     }
 
     /** The semester figures (year of study, GPA, decision) must agree on every row of the same semester. */

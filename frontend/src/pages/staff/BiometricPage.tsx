@@ -23,15 +23,16 @@ const MANAGE = ['INSTITUTION_ADMIN', 'DEPUTY_PRINCIPAL_ACADEMIC', 'REGISTRAR'];
 interface Device { id: number; name: string; serialNo?: string; venueId?: number; venue?: string; keyHint: string; active: boolean; lastSeenAt?: string; punchesToday: number }
 interface PunchView { id: number; device?: string; personRef: string; punchedAt: string; source: string; student?: string; registrationNo?: string; module?: string; outcome: string }
 interface Summary { today: number; week: number; matchedWeek: number; noPerson: number; noSession: number; linkedPeople: number; recent: PunchView[] }
-interface Intake { received: number; duplicates: number; present: number; late: number; kept: number; noPerson: number; noSession: number; errors: string[] }
+interface Intake { received: number; duplicates: number; present: number; late: number; kept: number; noPerson: number; noSession: number; errors: string[]; staff: number }
 interface Venue { id: number; name: string }
 
 const OUTCOME: Record<string, [string, 'success' | 'warning' | 'default' | 'error']> = {
   PRESENT: ['Present', 'success'], LATE: ['Late', 'warning'], KEPT: ['Already marked', 'default'], NO_PERSON: ['Unknown person', 'error'], NO_SESSION: ['No class at that time', 'warning'],
+  STAFF: ['Staff', 'default'],
 };
 const when = (s: string) => new Date(s).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const intakeText = (r: Intake) => `${r.received} punch(es) received, ${r.duplicates} already had; ${r.present} present, ${r.late} late, ${r.kept} already marked; `
-  + `${r.noPerson} unknown person(s), ${r.noSession} with no class at that time.`;
+  + `${r.noPerson} unknown person(s), ${r.noSession} with no class at that time; ${r.staff} from staff.`;
 
 export default function BiometricPage() {
   const allowed = useRoles();
@@ -83,7 +84,7 @@ export default function BiometricPage() {
             <Box>
               <Typography variant="subtitle1" fontWeight={600}>Devices</Typography>
               <Typography variant="body2" color="text.secondary">
-                A device posts its punches to this college's address at /api/integrations/biometric/punches with its key in the X-Device-Key header.
+                Devices that push over ADMS (most fingerprint and face terminals): set the device's cloud server to this college's address (or the CIMS server), port 80 or 443, and register its serial number here. Others post to /api/integrations/biometric/punches with their key in the X-Device-Key header.
               </Typography>
             </Box>
             {manage && <Button startIcon={<AddIcon />} variant="contained" sx={{ flexShrink: 0, alignSelf: 'flex-start' }} onClick={() => setDevice('new')}>Add device</Button>}
@@ -119,7 +120,7 @@ export default function BiometricPage() {
           <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" spacing={1} sx={{ mb: 1.5 }}>
             <Box>
               <Typography variant="subtitle1" fontWeight={600}>Punches</Typography>
-              <Typography variant="body2" color="text.secondary">{s ? `${s.linkedPeople} student(s) enrolled on the devices under a number other than their registration number.` : ''}</Typography>
+              <Typography variant="body2" color="text.secondary">{s ? `${s.linkedPeople} person(s) enrolled on the devices under a number other than their registration or staff number.` : ''}</Typography>
             </Box>
             <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }} useFlexGap>
               <TextField select size="small" label="Show" value={outcome} onChange={(e) => setOutcome(e.target.value)} sx={{ minWidth: 180 }}>
@@ -222,7 +223,7 @@ function PeopleDialog({ onClose, onDone }: { onClose: () => void; onDone: (m: st
       <DialogTitle>Device numbers</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          Only for students enrolled on the devices under a number other than their registration number: one a line, the number on the device then the registration number.
+          Only for people enrolled on the devices under a number other than their registration or staff number: one a line, the number on the device then the student's registration number or the staff number.
         </Typography>
         <TextField fullWidth multiline minRows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="1024, NS0001/0001/2026" />
         <ErrorAlert error={save.error} />

@@ -78,6 +78,7 @@ public class BiometricService {
                 insert into biometric_devices (tenant_id, name, serial_no, venue_id, key_hash, key_hint, active, created_by_name)
                 values (?, ?, ?, ?, ?, ?, true, ?) returning id""", Long.class, TenantContext.require().id(), name, blank(r.serialNo(), 60), r.venueId(),
                 sha256(key), key.substring(key.length() - 4), CurrentUser.name());
+        serial(id, blank(r.serialNo(), 60));
         audit.record("BIOMETRIC_DEVICE_ADDED", "BiometricDevice", id, Map.of("name", name));
         return new DeviceKey(device(id), key);
     }
@@ -88,6 +89,7 @@ public class BiometricService {
         venue(r.venueId());
         jdbc.update("update biometric_devices set name = ?, serial_no = ?, venue_id = ?, active = ?, updated_at = now() where id = ?",
                 required(r.name(), "Give the device a name", 100), blank(r.serialNo(), 60), r.venueId(), !Boolean.FALSE.equals(r.active()), id);
+        serial(id, blank(r.serialNo(), 60));
         audit.record("BIOMETRIC_DEVICE_CHANGED", "BiometricDevice", id, Map.of("active", !Boolean.FALSE.equals(r.active())));
         return device(id);
     }
@@ -99,6 +101,22 @@ public class BiometricService {
         jdbc.update("update biometric_devices set key_hash = ?, key_hint = ?, updated_at = now() where id = ?", sha256(key), key.substring(key.length() - 4), id);
         audit.record("BIOMETRIC_DEVICE_KEY", "BiometricDevice", id, Map.of());
         return new DeviceKey(device(id), key);
+    }
+
+    /** b136: the serial number an ADMS device names itself by, registered across institutions (one institution per device). */
+    private void serial(Long deviceId, String serialNo) {
+        Long tenant = TenantContext.require().id();
+        if (serialNo != null) {
+            List<Map<String, Object>> taken = jdbc.queryForList("select tenant_id, device_id from biometric_serials where upper(serial_no) = upper(?)", serialNo);
+            if (!taken.isEmpty() && !(tenant.equals(((Number) taken.get(0).get("tenant_id")).longValue())
+                    && deviceId.equals(((Number) taken.get(0).get("device_id")).longValue()))) {
+                throw new BusinessRuleException("SERIAL_TAKEN", "A device with this serial number is already registered");
+            }
+        }
+        jdbc.update("delete from biometric_serials where tenant_id = ? and device_id = ?", tenant, deviceId);
+        if (serialNo != null) {
+            jdbc.update("insert into biometric_serials (serial_no, tenant_id, device_id) values (?, ?, ?)", serialNo.toUpperCase(Locale.ROOT), tenant, deviceId);
+        }
     }
 
     private Device device(Long id) {
@@ -125,15 +143,20 @@ public class BiometricService {
             if (f.length < 2) continue;
             String ref = f[0].trim(), reg = f[1].trim();
             if (!REF.matcher(ref).matches() || reg.isEmpty() || isHeader(ref)) continue;
+            // b136: the second column is a student's registration number or a member of staff's staff number
             List<Long> s = jdbc.queryForList("select id from students where lower(registration_no) = lower(?)", Long.class, reg);
-            if (s.isEmpty()) {
+            List<Long> st = s.isEmpty() ? jdbc.queryForList("select id from staff_members where lower(staff_no) = lower(?)", Long.class, reg) : List.of();
+            if (s.isEmpty() && st.isEmpty()) {
                 if (notFound.size() < 50) notFound.add(reg);
                 continue;
             }
+            Long student = s.isEmpty() ? null : s.get(0), staff = st.isEmpty() ? null : st.get(0);
             int n = jdbc.update("""
-                    insert into biometric_people (tenant_id, person_ref, student_id) values (?, ?, ?)
-                    on conflict (tenant_id, person_ref) do update set student_id = excluded.student_id where biometric_people.student_id <> excluded.student_id""",
-                    TenantContext.require().id(), ref, s.get(0));
+                    insert into biometric_people (tenant_id, person_ref, student_id, staff_member_id) values (?, ?, ?, ?)
+                    on conflict (tenant_id, person_ref) do update set student_id = excluded.student_id, staff_member_id = excluded.staff_member_id
+                    where biometric_people.student_id is distinct from excluded.student_id
+                       or biometric_people.staff_member_id is distinct from excluded.staff_member_id""",
+                    TenantContext.require().id(), ref, student, staff);
             if (n > 0) linked++;
             else changed++;
         }
@@ -149,7 +172,7 @@ public class BiometricService {
     public record PushRequest(List<Punch> punches) {
     }
 
-    public record IntakeResult(int received, int duplicates, int present, int late, int kept, int noPerson, int noSession, List<String> errors) {
+    public record IntakeResult(int received, int duplicates, int present, int late, int kept, int noPerson, int noSession, List<String> errors, int staff) {
     }
 
     /** Punches a device posts with its key (the college's own address resolves the institution). */
@@ -213,14 +236,28 @@ public class BiometricService {
             outcomes.merge(match(id, ref, at), 1, Integer::sum);
         }
         return new IntakeResult(received, duplicates, outcomes.getOrDefault("PRESENT", 0), outcomes.getOrDefault("LATE", 0), outcomes.getOrDefault("KEPT", 0),
-                outcomes.getOrDefault("NO_PERSON", 0), outcomes.getOrDefault("NO_SESSION", 0), errors);
+                outcomes.getOrDefault("NO_PERSON", 0), outcomes.getOrDefault("NO_SESSION", 0), errors,
+                outcomes.getOrDefault("STAFF", 0));
     }
 
     /** Matches one punch to the student and a session that day, and marks the register. */
     String match(Long punchId, String ref, OffsetDateTime at) {
-        Long student = jdbc.query("select student_id from biometric_people where person_ref = ?", (rs, i) -> rs.getLong(1), ref).stream().findFirst()
-                .orElseGet(() -> jdbc.query("select id from students where lower(registration_no) = lower(?)", (rs, i) -> rs.getLong(1), ref)
-                        .stream().findFirst().orElse(null));
+        List<Map<String, Object>> linked = jdbc.queryForList("select student_id, staff_member_id from biometric_people where person_ref = ?", ref);
+        Long student = null, staff = null;
+        if (!linked.isEmpty()) {
+            student = linked.get(0).get("student_id") == null ? null : ((Number) linked.get(0).get("student_id")).longValue();
+            staff = linked.get(0).get("staff_member_id") == null ? null : ((Number) linked.get(0).get("staff_member_id")).longValue();
+        } else {
+            student = jdbc.query("select id from students where lower(registration_no) = lower(?)", (rs, i) -> rs.getLong(1), ref).stream().findFirst().orElse(null);
+            if (student == null) {
+                staff = jdbc.query("select id from staff_members where lower(staff_no) = lower(?)", (rs, i) -> rs.getLong(1), ref).stream().findFirst().orElse(null);
+            }
+        }
+        if (staff != null) {
+            staffDay(staff, at);
+            jdbc.update("update biometric_punches set staff_member_id = ?, outcome = 'STAFF' where id = ?", staff, punchId);
+            return "STAFF";
+        }
         if (student == null) return outcome(punchId, null, null, "NO_PERSON");
         LocalDateTime local = at.atZoneSameInstant(ZONE).toLocalDateTime();
         // session times are stored as UTC times of day (hibernate.jdbc.time_zone: UTC); the date as the college's date
@@ -251,6 +288,23 @@ public class BiometricService {
         return outcome(punchId, student, session, n > 0 ? status : "KEPT");
     }
 
+    /** b136: a member of staff's day: the first punch is the arrival (late after the start of the day and its margin), the last the departure. */
+    private void staffDay(Long staff, OffsetDateTime at) {
+        LocalDateTime local = at.atZoneSameInstant(ZONE).toLocalDateTime();
+        Map<String, Object> st = jdbc.queryForList("select day_starts, late_after_minutes from staff_attendance_settings").stream().findFirst()
+                .orElse(Map.of("day_starts", java.sql.Time.valueOf(LocalTime.of(7, 30)), "late_after_minutes", 15));
+        LocalTime starts = ((java.sql.Time) st.get("day_starts")).toLocalTime();
+        boolean late = local.toLocalTime().isAfter(starts.plusMinutes(((Number) st.get("late_after_minutes")).intValue()));
+        jdbc.update("""
+                insert into staff_attendance_days (tenant_id, staff_member_id, day, first_in, last_out, punches, late) values (?, ?, ?, ?, null, 1, ?)
+                on conflict (tenant_id, staff_member_id, day) do update set
+                  first_in = least(staff_attendance_days.first_in, excluded.first_in),
+                  last_out = greatest(coalesce(staff_attendance_days.last_out, staff_attendance_days.first_in), excluded.first_in),
+                  punches = staff_attendance_days.punches + 1,
+                  late = case when excluded.first_in < staff_attendance_days.first_in then excluded.late else staff_attendance_days.late end""",
+                TenantContext.require().id(), staff, local.toLocalDate(), at, late);
+    }
+
     private String outcome(Long punchId, Long student, Long session, String outcome) {
         jdbc.update("update biometric_punches set student_id = ?, session_id = ?, outcome = ? where id = ?", student, session, outcome, punchId);
         return outcome;
@@ -269,7 +323,8 @@ public class BiometricService {
         }
         audit.record("BIOMETRIC_REMATCHED", "BiometricPunches", null, Map.of("tried", open.size()));
         return new IntakeResult(open.size(), 0, outcomes.getOrDefault("PRESENT", 0), outcomes.getOrDefault("LATE", 0), outcomes.getOrDefault("KEPT", 0),
-                outcomes.getOrDefault("NO_PERSON", 0), outcomes.getOrDefault("NO_SESSION", 0), List.of());
+                outcomes.getOrDefault("NO_PERSON", 0), outcomes.getOrDefault("NO_SESSION", 0), List.of(),
+                outcomes.getOrDefault("STAFF", 0));
     }
 
     public record PunchView(Long id, String device, String personRef, OffsetDateTime punchedAt, String source, String student, String registrationNo,
@@ -284,19 +339,48 @@ public class BiometricService {
         String filter = outcome == null || outcome.isBlank() ? "" : " where p.outcome = ?";
         Object[] args = filter.isEmpty() ? new Object[0] : new Object[]{outcome.toUpperCase(Locale.ROOT)};
         List<PunchView> recent = jdbc.query("""
-                select p.id, d.name, p.person_ref, p.punched_at, p.source, trim(concat_ws(' ', s.first_name, s.middle_name, s.surname)), s.registration_no,
+                select p.id, d.name, p.person_ref, p.punched_at, p.source,
+                       coalesce(trim(concat_ws(' ', s.first_name, s.middle_name, s.surname)), sm.full_name), coalesce(s.registration_no, sm.staff_no),
                        (select m.code || ' ' || m.title from class_sessions cs join module_offerings o on o.id = cs.offering_id join modules m on m.id = o.module_id
                         where cs.id = p.session_id) as module, p.outcome
-                from biometric_punches p left join biometric_devices d on d.id = p.device_id left join students s on s.id = p.student_id""" + filter
+                from biometric_punches p left join biometric_devices d on d.id = p.device_id left join students s on s.id = p.student_id
+                left join staff_members sm on sm.id = p.staff_member_id""" + filter
                         + " order by p.punched_at desc limit 200",
                 (rs, i) -> new PunchView(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getObject(4, OffsetDateTime.class), rs.getString(5),
                         rs.getString(6), rs.getString(7), rs.getString(8), rs.getString(9)), args);
         return new Summary(count("select count(*) from biometric_punches where punched_at >= current_date"),
                 count("select count(*) from biometric_punches where punched_at > now() - interval '7 days'"),
-                count("select count(*) from biometric_punches where punched_at > now() - interval '7 days' and outcome in ('PRESENT', 'LATE', 'KEPT')"),
+                count("select count(*) from biometric_punches where punched_at > now() - interval '7 days' and outcome in ('PRESENT', 'LATE', 'KEPT', 'STAFF')"),
                 count("select count(*) from biometric_punches where outcome = 'NO_PERSON' and punched_at > now() - interval '14 days'"),
                 count("select count(*) from biometric_punches where outcome = 'NO_SESSION' and punched_at > now() - interval '14 days'"),
                 count("select count(*) from biometric_people"), recent);
+    }
+
+    // ------------------------------------------------------------------ ADMS ("iclock"): devices that push over their own protocol
+
+    /** The options a device asks for when it starts: send attendance logs as they happen, in the college's time zone (UTC+3). */
+    static String admsOptions(String serial) {
+        return String.join("\r\n", "GET OPTION FROM: " + serial, "ATTLOGStamp=None", "OPERLOGStamp=9999", "ATTPHOTOStamp=None", "ErrorDelay=60", "Delay=30",
+                "TransTimes=00:00;14:05", "TransInterval=1", "TransFlag=TransData AttLog", "TimeZone=3", "Realtime=1", "Encrypt=None") + "\r\n";
+    }
+
+    /** A device's ADMS request, inside its institution. Attendance logs (table ATTLOG) are taken in; other tables are acknowledged. */
+    @Transactional
+    public String adms(String serial, String table, String body) {
+        List<Map<String, Object>> d = jdbc.queryForList("select id, active from biometric_devices where upper(serial_no) = upper(?)", serial);
+        if (d.isEmpty() || !Boolean.TRUE.equals(d.get(0).get("active"))) return null;
+        Long deviceId = ((Number) d.get(0).get("id")).longValue();
+        jdbc.update("update biometric_devices set last_seen_at = now() where id = ?", deviceId);
+        if (table == null) return admsOptions(serial);
+        if (!"ATTLOG".equalsIgnoreCase(table)) return "OK";
+        List<String[]> lines = new ArrayList<>();
+        for (String line : (body == null ? "" : body).split("\\r?\\n")) {
+            String[] f = line.strip().split("\t");
+            if (f.length >= 2 && !f[0].isBlank()) lines.add(new String[]{f[0].trim(), f[1].trim()});
+        }
+        if (lines.isEmpty()) return "OK: 0";
+        intake(lines, deviceId, "DEVICE", "device " + serial);
+        return "OK: " + lines.size();
     }
 
     // ------------------------------------------------------------------ helpers

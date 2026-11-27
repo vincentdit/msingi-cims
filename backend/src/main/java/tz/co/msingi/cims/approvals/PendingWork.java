@@ -73,7 +73,7 @@ public class PendingWork {
         // files of Data import someone else made, for those who may sign them off
         safe("imports", () -> {
             List<String> kinds = new java.util.ArrayList<>();
-            if (any(roles, Role.INSTITUTION_ADMIN, Role.REGISTRAR)) kinds.addAll(List.of("STUDENTS", "DETAILS", "RESULTS"));
+            if (any(roles, Role.INSTITUTION_ADMIN, Role.REGISTRAR)) kinds.addAll(List.of("STUDENTS", "DETAILS", "RESULTS", "GRADUATES"));
             if (any(roles, Role.EXAMINATIONS_OFFICER)) kinds.add("RESULTS");
             if (any(roles, Role.INSTITUTION_ADMIN, Role.BURSAR, Role.ACCOUNTANT)) kinds.add("BALANCES");
             if (any(roles, Role.INSTITUTION_ADMIN, Role.ADMISSIONS_OFFICER)) kinds.add("SELECTIONS");

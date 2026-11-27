@@ -60,6 +60,7 @@ import PayrollPage, { MyPayslipsPage, PayrollRunPage } from '../pages/staff/Payr
 import QualityPage, { QualityRoundPage } from '../pages/staff/QualityPages';
 import StandardsPage from '../pages/staff/StandardsPage';
 import BiometricPage from '../pages/staff/BiometricPage';
+import StaffAttendancePage from '../pages/staff/StaffAttendancePage';
 import WelfarePage, { DisciplineCasePage } from '../pages/staff/WelfarePages';
 import ProcurementPage, { PurchaseOrderPage, RequisitionPage } from '../pages/staff/ProcurementPages';
 import AssetsPage from '../pages/staff/AssetsPage';
@@ -153,6 +154,7 @@ export default function StaffApp() {
         <Route path="quality" element={<QualityPage />} />
         <Route path="standards" element={<StandardsPage />} />
         <Route path="biometric" element={<BiometricPage />} />
+        <Route path="staff-attendance" element={<StaffAttendancePage />} />
         <Route path="quality/rounds/:id" element={<QualityRoundPage />} />
         <Route path="welfare" element={<WelfarePage />} />
         <Route path="welfare/cases/:id" element={<DisciplineCasePage />} />

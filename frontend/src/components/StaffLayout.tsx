@@ -1,3 +1,4 @@
+import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import FingerprintIcon from '@mui/icons-material/Fingerprint';
 import SubscriptionIcon from '@mui/icons-material/ReceiptLongOutlined';
 import SupportAgentIcon from '@mui/icons-material/SupportAgent';
@@ -183,6 +184,7 @@ const GROUPS: { title?: string; items: Item[] }[] = [
   ] },
   { title: 'Staff and property', items: [
     { page: 'hr', to: '/staff/hr', label: 'Human resources', icon: <HrIcon /> },
+    { page: 'staffAttendance', to: '/staff/staff-attendance', label: 'Staff attendance', icon: <AccessTimeIcon /> },
     { page: 'payroll', to: '/staff/payroll', label: 'Payroll', icon: <PayrollIcon /> },
     { page: 'procurement', to: '/staff/procurement', label: 'Procurement', icon: <ProcurementIcon /> },
     { page: 'assets', to: '/staff/assets', label: 'Assets and stores', icon: <AssetsIcon /> },

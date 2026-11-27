@@ -132,6 +132,27 @@ class ImportIT {
         s.call(get("/api/registry/students/" + studentId + "/earlier-results"), registrar, null)
                 .andExpect(jsonPath("$[0].gpa").value(3.4)).andExpect(jsonPath("$[0].modules.length()").value(2));
 
+        // b136: past graduates, after their student records: an approved list per year, the student graduated, AVN kept
+        String grads = "registration_no,graduation_year,ceremony_date,award_name,classification,cgpa,completed_semester,certificate_no,avn\n"
+                + "OLD/19/0002,2021,2021-11-20,Technician Certificate in IT,Pass,2.9,,CERT/21/9,AVN-21-9\n"
+                + "NOBODY/1,2021,,Technician Certificate in IT,,,,,\n"
+                + "OLD/19/0002,2030,,X,,,,,\n";
+        JsonNode g1 = s.body(upload(registrar, "GRADUATES", "graduates.csv", grads.getBytes(StandardCharsets.UTF_8), null).andExpect(status().isCreated()));
+        assertThat(g1.get("errors").toString()).contains("import the student first", "Appears twice in the file");
+        s.call(post("/api/imports/batches/" + g1.get("id").asLong() + "/discard"), registrar, null).andExpect(status().isOk());
+        String good = "registration_no,graduation_year,ceremony_date,award_name,classification,cgpa,completed_semester,certificate_no,avn\n"
+                + "OLD/19/0002,2021,2021-11-20,Technician Certificate in IT,Pass,2.9,,CERT/21/9,AVN-21-9\n";
+        JsonNode g2 = s.body(upload(registrar, "GRADUATES", "graduates.csv", good.getBytes(StandardCharsets.UTF_8), null).andExpect(status().isCreated()));
+        assertThat(g2.get("errorRows").asInt()).isZero();
+        s.call(post("/api/imports/batches/" + g2.get("id").asLong() + "/apply"), admin, null).andExpect(jsonPath("$.summary.graduates").value(1))
+                .andExpect(jsonPath("$.summary.lists").value(1));
+        assertThat(db(() -> jdbc.queryForObject("""
+                select g.name || '|' || g.status || '|' || d.nactvet_avn || '|' || s.status from graduands d join graduations g on g.id = d.graduation_id
+                join students s on s.id = d.student_id where s.registration_no = 'OLD/19/0002'""", String.class)))
+                .isEqualTo("Past graduates 2021 (20 November 2021)|APPROVED|AVN-21-9|GRADUATED");
+        JsonNode g3 = s.body(upload(registrar, "GRADUATES", "graduates.csv", good.getBytes(StandardCharsets.UTF_8), null));
+        assertThat(g3.get("errors").toString()).contains("Already on a graduation list in CIMS");
+
         // opening balances: owed and in credit, by the Bursar's office, signed off by another member of it
         String balances = "registration_no,amount,as_at,description\nOLD/19/0001,350000,2026-06-30,\nOLD/19/0002,-20000,2026-06-30,Overpaid in 2025/2026\n";
         JsonNode bal = s.body(upload(accountant, "BALANCES", "balances.csv", balances.getBytes(StandardCharsets.UTF_8), null).andExpect(status().isCreated()));

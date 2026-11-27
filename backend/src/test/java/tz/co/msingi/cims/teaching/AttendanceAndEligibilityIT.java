@@ -497,6 +497,61 @@ class AttendanceAndEligibilityIT {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"punches\":[]}")).andExpect(result -> assertThat(result.getResponse().getStatus()).isIn(401, 403));
     }
 
+    @Test
+    void devicesPushOverAdmsAndStaffAttendanceIsKept() throws Exception {
+        // b136: a device registered by its serial number pushes over ADMS, with no college address or key; staff punches make their day
+        Setup c = classWithOfferings();
+        long m1 = c.offerings.get("ITU 04101");
+        Map<String, Long> reg = new HashMap<>();
+        s.body(s.call(get("/api/teaching/offerings/" + m1 + "/register"), lecturer, null))
+                .forEach(x -> reg.put(x.get("registrationNo").asString(), x.get("moduleRegistrationId").asLong()));
+        LocalDate day = TODAY.minusDays(1);
+        s.call(post("/api/teaching/offerings/" + m1 + "/sessions"), lecturer, session(UUID.randomUUID(), day, "08:00", reg, c, new String[]{"ABSENT", "ABSENT", "ABSENT"}))
+                .andExpect(status().isOk());
+        String sn = "ZK" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        mvc.perform(get("/iclock/cdata").param("SN", sn)).andExpect(status().isForbidden());
+        s.call(post("/api/biometric/devices"), admin, "{\"name\":\"Main gate\",\"serialNo\":\"" + sn.toLowerCase() + "\"}").andExpect(status().isOk());
+        s.call(post("/api/biometric/devices"), admin, "{\"name\":\"Copy\",\"serialNo\":\"" + sn + "\"}").andExpect(jsonPath("$.code").value("SERIAL_TAKEN"));
+        String options = mvc.perform(get("/iclock/cdata").param("SN", sn).param("options", "all")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(options).startsWith("GET OPTION FROM: " + sn).contains("TransFlag=TransData AttLog", "TimeZone=3");
+
+        Long staffId = tenantWork.call(inst.tenant(), () -> jdbc.queryForObject("""
+                insert into staff_members (tenant_id, staff_no, full_name, gender, category, employment) values (cims_current_tenant(), 'ST-77', 'Neema Kweka', 'F',
+                'ACADEMIC', 'PERMANENT') returning id""", Long.class));
+        String log = c.a + "\t" + day + " 07:58:00\t0\t1\t0\t0\n"
+                + "ST-77\t" + day + " 07:20:00\t0\t1\t0\t0\n"
+                + "ST-77\t" + day + " 16:05:00\t1\t1\t0\t0\n";
+        String ok = mvc.perform(post("/iclock/cdata").param("SN", sn).param("table", "ATTLOG").param("Stamp", "9999").contentType(MediaType.TEXT_PLAIN).content(log))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(ok).isEqualTo("OK: 3");
+        assertThat(mvc.perform(post("/iclock/cdata").param("SN", sn).param("table", "OPERLOG").contentType(MediaType.TEXT_PLAIN).content("OPLOG 4\t0"))
+                .andReturn().getResponse().getContentAsString()).isEqualTo("OK");
+        assertThat(mvc.perform(get("/iclock/getrequest").param("SN", sn)).andReturn().getResponse().getContentAsString()).isEqualTo("OK");
+
+        String a = tenantWork.read(inst.tenant(), () -> jdbc.queryForObject("""
+                select r.status || '/' || r.source from attendance_records r join students s on s.id = r.student_id where s.registration_no = ? order by r.id desc limit 1""",
+                String.class, c.a));
+        assertThat(a).isEqualTo("PRESENT/BIOMETRIC");
+        JsonNode d = s.body(s.call(get("/api/hr/attendance/day?date=" + day), admin, null).andExpect(status().isOk()));
+        JsonNode neema = null;
+        for (JsonNode l : d.get("lines")) if (l.get("staffId").asLong() == staffId) neema = l;
+        assertThat(neema).isNotNull();
+        assertThat(neema.get("state").asString()).isEqualTo("PRESENT");
+        assertThat(neema.get("hours").asDouble()).isEqualTo(8.8);
+        s.call(get("/api/hr/attendance/day"), lecturer, null).andExpect(status().isForbidden());
+        // the working day starts at 07:00 with no margin: 07:20 would now be late for a new day's first punch
+        s.call(put("/api/hr/attendance/settings"), admin, "{\"dayStarts\":\"16:00\",\"dayEnds\":\"07:00\",\"lateAfterMinutes\":0,\"workDays\":\"12345\"}")
+                .andExpect(jsonPath("$.code").value("INVALID_HOURS"));
+        s.call(put("/api/hr/attendance/settings"), admin, "{\"dayStarts\":\"07:00\",\"dayEnds\":\"16:00\",\"lateAfterMinutes\":0,\"workDays\":\"1234567\"}")
+                .andExpect(jsonPath("$.workDays").value("1234567"));
+        JsonNode sum = s.body(s.call(get("/api/hr/attendance?from=" + day + "&to=" + day), admin, null).andExpect(status().isOk()));
+        JsonNode line = null;
+        for (JsonNode l : sum.get("lines")) if (l.get("staffId").asLong() == staffId) line = l;
+        assertThat(line.get("present").asInt()).isEqualTo(1);
+        assertThat(line.get("absent").asInt()).isZero();
+        assertThat(line.get("averageHours").asDouble()).isEqualTo(8.8);
+    }
+
     /** Three registered students in three first-semester modules, offerings set up and allocated to one lecturer. */
     private Setup classWithOfferings() throws Exception {
         long m1 = module("ITU 04101"), m2 = module("ITU 04102"), m3 = module("ITU 04103"), m4 = module("ITU 04201");

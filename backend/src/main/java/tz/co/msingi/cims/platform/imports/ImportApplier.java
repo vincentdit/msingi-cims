@@ -46,6 +46,7 @@ class ImportApplier {
             case BALANCES -> balances(rows);
             case SELECTIONS -> selections(batchId, rows, windowId, body);
             case DETAILS -> details(rows);
+            case GRADUATES -> graduates(rows);
         };
     }
 
@@ -190,6 +191,37 @@ class ImportApplier {
         }
         long students = rows.stream().map(r -> r.get("registrationNo").toUpperCase()).distinct().count();
         return Map.of("students", students, "semesters", semesters.size(), "modules", rows.size());
+    }
+
+    // ---------------------------------------------------------------- graduates from before CIMS (b136)
+
+    /**
+     * Each graduation year (and ceremony date) becomes an approved graduation list "Past graduates <year>", its graduands with their
+     * award, classification, CGPA, certificate number and AVN; the students become graduated. Tracer studies, the AVN check and
+     * the alumni list then cover them like graduates of CIMS's own lists. No certificate is printed for them.
+     */
+    private Map<String, Object> graduates(List<Map<String, String>> rows) {
+        Map<String, Long> lists = new LinkedHashMap<>();
+        String by = "Data migration (" + CurrentUser.name() + ")";
+        for (Map<String, String> r : rows) {
+            String key = r.get("graduationYear") + "|" + (r.get("ceremonyDate") == null ? "" : r.get("ceremonyDate"));
+            Long list = lists.computeIfAbsent(key, k -> {
+                String name = "Past graduates " + r.get("graduationYear") + (r.get("ceremonyDate") == null ? "" : " (" + DATE.format(LocalDate.parse(r.get("ceremonyDate"))) + ")");
+                List<Long> have = jdbc.queryForList("select id from graduations where name = ?", Long.class, name);
+                if (!have.isEmpty()) return have.get(0);
+                return jdbc.queryForObject("""
+                        insert into graduations (tenant_id, name, ceremony_date, status, approved_by_name, approved_at, board_minute_ref, created_by_name)
+                        values (cims_current_tenant(), ?, ?, 'APPROVED', ?, now(), 'From the old records', ?) returning id""", Long.class,
+                        name, r.get("ceremonyDate") == null ? null : LocalDate.parse(r.get("ceremonyDate")), by, by);
+            });
+            Map<String, Object> s = jdbc.queryForMap("select id, programme_id from students where upper(registration_no) = upper(?)", r.get("registrationNo"));
+            jdbc.update("""
+                    insert into graduands (tenant_id, graduation_id, student_id, programme_id, award_name, classification, cgpa, completed_semester, certificate_no, nactvet_avn)
+                    values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, ?, ?)""", list, s.get("id"), s.get("programme_id"), r.get("awardName"), r.get("classification"),
+                    ImportService.decimal(r.get("cgpa")), r.get("completedSemester"), r.get("certificateNo"), r.get("avn"));
+            jdbc.update("update students set status = 'GRADUATED', updated_at = now() where id = ?", s.get("id"));
+        }
+        return Map.of("graduates", rows.size(), "lists", lists.size());
     }
 
     // ---------------------------------------------------------------- balances

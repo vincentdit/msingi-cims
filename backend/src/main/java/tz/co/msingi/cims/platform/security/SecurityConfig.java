@@ -57,6 +57,7 @@ public class SecurityConfig {
             "/api/integrations/sms/**",
             "/api/integrations/nhif/**",
             "/api/integrations/biometric/**",
+            "/iclock/**",
             "/actuator/health/**",
             "/v3/api-docs/**",
             "/swagger-ui/**",

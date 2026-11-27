@@ -13,7 +13,7 @@ import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 
 const staff = { realm: 'staff' as const };
-type Kind = 'STUDENTS' | 'RESULTS' | 'BALANCES' | 'SELECTIONS' | 'DETAILS';
+type Kind = 'STUDENTS' | 'RESULTS' | 'BALANCES' | 'SELECTIONS' | 'DETAILS' | 'GRADUATES';
 interface Batch {
   id: number; batchNo: string; kind: Kind; fileName: string; status: 'VALIDATED' | 'APPLIED' | 'DISCARDED'; totalRows: number; errorRows: number;
   errors: { row: number; field: string; message: string }[]; notes: string[]; windowId?: number; externalBody?: string; checkEligibility?: boolean; uploadedByName: string;
@@ -29,6 +29,8 @@ const KINDS: { kind: Kind; label: string; roles: string[]; intro: string }[] = [
     intro: 'Fills in details of students already in CIMS, by registration number: NACTVET registration number, Form Four index number and year (NACTVET, HESLB and NHIF need them), AVN, phone, address and next of kin. An empty cell leaves the detail as it is.' },
   { kind: 'RESULTS', label: 'Earlier results', roles: ['INSTITUTION_ADMIN', 'REGISTRAR', 'EXAMINATIONS_OFFICER'],
     intro: 'Results from before CIMS, one row per module, with the semester GPA and decision repeated on each row of the semester. Shown with the student\'s record and on the student portal.' },
+  { kind: 'GRADUATES', label: 'Past graduates', roles: ['INSTITUTION_ADMIN', 'REGISTRAR'],
+    intro: 'Graduates from before CIMS, one row per graduate, after their student records (and results) are imported: graduation year and ceremony date, award, classification, CGPA, certificate number and AVN. Each year becomes an approved list "Past graduates <year>", so tracer studies, alumni and the AVN check cover them; no certificate is printed.' },
   { kind: 'BALANCES', label: 'Opening balances', roles: ['INSTITUTION_ADMIN', 'BURSAR', 'ACCOUNTANT'],
     intro: 'What each student owed (positive) or had paid in excess (negative) when the institution moved to CIMS. A balance owed becomes an invoice; a credit is used against the next invoice.' },
   { kind: 'SELECTIONS', label: 'External selections', roles: ['INSTITUTION_ADMIN', 'ADMISSIONS_OFFICER'],
