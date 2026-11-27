@@ -1662,7 +1662,7 @@ export interface RegisterLine {
   programmeCode: string;
   status?: AttendanceStatus | null;
   note?: string | null;
-  source?: 'REGISTER' | 'SELF';
+  source?: 'REGISTER' | 'SELF' | 'BIOMETRIC';
   checkedInAt?: string;
   sharedDevice?: boolean;
 }

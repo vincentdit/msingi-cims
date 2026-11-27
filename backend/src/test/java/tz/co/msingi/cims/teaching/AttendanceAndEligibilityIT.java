@@ -5,6 +5,7 @@ import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import tz.co.msingi.cims.exams.RegulationDefaults;
 import tz.co.msingi.cims.platform.security.Role;
@@ -423,6 +424,77 @@ class AttendanceAndEligibilityIT {
         assertThat(xlsx.getHeader("Content-Disposition")).contains("class-list-ITU-04101");
         s.call(get("/api/teaching/offerings/" + m1 + "/class-list"), lecturer2, null).andExpect(status().isForbidden());
         s.call(get("/api/teaching/offerings/" + m1 + "/class-list"), otherHod, null).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void biometricPunchesMarkTheRegister() throws Exception {
+        // b135: a device posts punches with its key; exports are imported; unmatched punches are kept and tried again
+        Setup c = classWithOfferings();
+        long m1 = c.offerings.get("ITU 04101");
+        Map<String, Long> reg = new HashMap<>();
+        s.body(s.call(get("/api/teaching/offerings/" + m1 + "/register"), lecturer, null))
+                .forEach(x -> reg.put(x.get("registrationNo").asString(), x.get("moduleRegistrationId").asLong()));
+        LocalDate day = TODAY.minusDays(2);
+        long session = s.body(s.call(post("/api/teaching/offerings/" + m1 + "/sessions"), lecturer,
+                session(UUID.randomUUID(), day, "08:00", reg, c, new String[]{"ABSENT", "ABSENT", "ABSENT"})).andExpect(status().isOk())).get("id").asLong();
+
+        s.call(post("/api/biometric/devices"), lecturer, "{\"name\":\"Gate\"}").andExpect(status().isForbidden());
+        s.call(post("/api/biometric/devices"), admin, "{\"name\":\"\"}").andExpect(jsonPath("$.code").value("FIELD_MISSING"));
+        JsonNode dev = s.body(s.call(post("/api/biometric/devices"), admin, "{\"name\":\"Workshop entrance\",\"serialNo\":\"ZK-1\"}").andExpect(status().isOk()));
+        String key = dev.get("key").asString();
+        long deviceId = dev.get("device").get("id").asLong();
+        assertThat(key).startsWith("bio_");
+        assertThat(dev.get("device").get("keyHint").asString()).isEqualTo(key.substring(key.length() - 4));
+
+        String punches = "{\"punches\":[{\"personRef\":\"" + c.a + "\",\"at\":\"" + day + " 07:55:00\"},{\"personRef\":\"" + c.b + "\",\"at\":\"" + day
+                + " 08:30:00\"},{\"personRef\":\"999\",\"at\":\"" + day + " 08:01:00\"},{\"personRef\":\"" + c.c + "\",\"at\":\"" + day
+                + " 13:00:00\"},{\"personRef\":\"x y\",\"at\":\"yesterday\"}]}";
+        mvc.perform(post("/api/integrations/biometric/punches").header("X-Tenant", inst.tenant().getCode()).header("X-Device-Key", "bio_wrong")
+                .contentType(MediaType.APPLICATION_JSON).content(punches)).andExpect(result -> assertThat(result.getResponse().getStatus()).isIn(401, 403));
+        JsonNode r = s.body(mvc.perform(post("/api/integrations/biometric/punches").header("X-Tenant", inst.tenant().getCode()).header("X-Device-Key", key)
+                .contentType(MediaType.APPLICATION_JSON).content(punches)).andExpect(status().isOk()));
+        assertThat(r.get("received").asInt()).isEqualTo(4);
+        assertThat(r.get("present").asInt()).isEqualTo(1);
+        assertThat(r.get("late").asInt()).isEqualTo(1);
+        assertThat(r.get("noPerson").asInt()).isEqualTo(1);
+        assertThat(r.get("noSession").asInt()).isEqualTo(1);
+        assertThat(r.get("errors").size()).isEqualTo(1);
+        // sent again: nothing twice
+        r = s.body(mvc.perform(post("/api/integrations/biometric/punches").header("X-Tenant", inst.tenant().getCode()).header("X-Device-Key", key)
+                .contentType(MediaType.APPLICATION_JSON).content(punches)).andExpect(status().isOk()));
+        assertThat(r.get("duplicates").asInt()).isEqualTo(4);
+        Map<String, String[]> rows = new HashMap<>();
+        tenantWork.read(inst.tenant(), () -> jdbc.query("""
+                select s.registration_no, r.status, r.source from attendance_records r join students s on s.id = r.student_id where r.session_id = ?""",
+                (rs, i) -> rows.put(rs.getString(1), new String[]{rs.getString(2), rs.getString(3)}), session));
+        assertThat(rows.get(c.a)).containsExactly("PRESENT", "BIOMETRIC");
+        assertThat(rows.get(c.b)).containsExactly("LATE", "BIOMETRIC");
+        assertThat(rows.get(c.c)[0]).isEqualTo("ABSENT");
+
+        // c is enrolled on the devices as 77: link, then import the device's log (tab-separated, as ZKTeco-type devices export it)
+        JsonNode linked = s.body(s.call(post("/api/biometric/people"), admin, json.writeValueAsString(Map.of("text", "Device ID,Registration no\n77," + c.c
+                + "\n78,NOBODY/1"))).andExpect(status().isOk()));
+        assertThat(linked.get("linked").asInt()).isEqualTo(1);
+        assertThat(linked.get("notFound").get(0).asString()).isEqualTo("NOBODY/1");
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "attlog.dat", "text/plain",
+                ("77\t" + day + " 08:10:00\t1\t0\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        r = s.body(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/biometric/import").file(file)
+                .param("deviceId", String.valueOf(deviceId)).header("Authorization", "Bearer " + admin).header("X-Tenant", inst.tenant().getCode()))
+                .andExpect(status().isOk()));
+        assertThat(r.get("present").asInt()).isEqualTo(1);
+        // the 13:00 punch still has no session; 999 is still nobody
+        r = s.body(s.call(post("/api/biometric/rematch"), admin, null).andExpect(status().isOk()));
+        assertThat(r.get("received").asInt()).isEqualTo(2);
+        assertThat(r.get("noSession").asInt()).isEqualTo(1);
+        JsonNode sum = s.body(s.call(get("/api/biometric"), hod, null).andExpect(status().isOk()));
+        assertThat(sum.get("linkedPeople").asInt()).isEqualTo(1);
+        assertThat(sum.get("recent").size()).isEqualTo(5);
+        assertThat(s.body(s.call(get("/api/biometric/devices"), hod, null)).get(0).get("lastSeenAt").isNull()).isFalse();
+        // a new key replaces the old one
+        String key2 = s.body(s.call(post("/api/biometric/devices/" + deviceId + "/key"), admin, null).andExpect(status().isOk())).get("key").asString();
+        assertThat(key2).isNotEqualTo(key);
+        mvc.perform(post("/api/integrations/biometric/punches").header("X-Tenant", inst.tenant().getCode()).header("X-Device-Key", key)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"punches\":[]}")).andExpect(result -> assertThat(result.getResponse().getStatus()).isIn(401, 403));
     }
 
     /** Three registered students in three first-semester modules, offerings set up and allocated to one lecturer. */

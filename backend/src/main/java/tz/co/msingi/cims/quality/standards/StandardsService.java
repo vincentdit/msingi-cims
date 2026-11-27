@@ -57,18 +57,21 @@ public class StandardsService {
     /** The further figures the standards give (b134): curriculum shares, the library, results upload, the Board, plans, Std 6. */
     public record Thresholds(int practicalMinPct, int softSkillsMinPct, int hospitalitySoftSkillsPct, int digitalLibraryPct, int resultsUploadDays,
                              int boardMinMeetings, int boardTermYears, int boardMaxTerms, int strategicPlanYears, int meFrameworkYears,
-                             String vtcCategory, boolean vtcSectorSpecific) {
+                             String vtcCategory, boolean vtcSectorSpecific, Integer digitalDeliveryPct, Integer trainerMaxHours, Integer mentorMaxPerDay,
+                             Integer librarySeatsPct, Integer librarySeats) {
     }
 
-    static final Thresholds DEFAULT_THRESHOLDS = new Thresholds(75, 20, 40, 60, 30, 2, 3, 2, 5, 3, null, false);
+    static final Thresholds DEFAULT_THRESHOLDS = new Thresholds(75, 20, 40, 60, 30, 2, 3, 2, 5, 3, null, false, 5, 40, 5, 10, null);
 
     @Transactional(readOnly = true)
     public Thresholds thresholds() {
         return jdbc.query("""
                 select practical_min_pct, soft_skills_min_pct, hospitality_soft_skills_pct, digital_library_pct, results_upload_days, board_min_meetings,
-                       board_term_years, board_max_terms, strategic_plan_years, me_framework_years, vtc_category, vtc_sector_specific from standards_settings""",
+                       board_term_years, board_max_terms, strategic_plan_years, me_framework_years, vtc_category, vtc_sector_specific,
+                       digital_delivery_pct, trainer_max_hours, mentor_max_per_day, library_seats_pct, library_seats from standards_settings""",
                 (rs, i) -> new Thresholds(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getInt(5), rs.getInt(6), rs.getInt(7), rs.getInt(8),
-                        rs.getInt(9), rs.getInt(10), rs.getString(11), rs.getBoolean(12))).stream().findFirst().orElse(DEFAULT_THRESHOLDS);
+                        rs.getInt(9), rs.getInt(10), rs.getString(11), rs.getBoolean(12), rs.getInt(13), rs.getInt(14), rs.getInt(15), rs.getInt(16),
+                        (Integer) rs.getObject(17))).stream().findFirst().orElse(DEFAULT_THRESHOLDS);
     }
 
     @Transactional
@@ -79,15 +82,27 @@ public class StandardsService {
         for (int v : new int[]{r.resultsUploadDays(), r.boardMinMeetings(), r.boardTermYears(), r.boardMaxTerms(), r.strategicPlanYears(), r.meFrameworkYears()}) {
             if (v <= 0 || v > 500) throw new BusinessRuleException("INVALID_SETTING", "Each number of days, meetings, terms and years is between 1 and 500");
         }
+        // b135: figures not sent keep their value
+        Thresholds now = thresholds();
+        int digital = r.digitalDeliveryPct() == null ? now.digitalDeliveryPct() : r.digitalDeliveryPct();
+        int hours = r.trainerMaxHours() == null ? now.trainerMaxHours() : r.trainerMaxHours();
+        int mentor = r.mentorMaxPerDay() == null ? now.mentorMaxPerDay() : r.mentorMaxPerDay();
+        int seatsPct = r.librarySeatsPct() == null ? now.librarySeatsPct() : r.librarySeatsPct();
+        if (digital < 0 || digital > 100 || seatsPct < 0 || seatsPct > 100) throw new BusinessRuleException("INVALID_SETTING", "Each share is between 0 and 100 %");
+        if (hours < 1 || hours > 80) throw new BusinessRuleException("INVALID_SETTING", "A trainer's hours a week are between 1 and 80");
+        if (mentor < 1 || mentor > 50) throw new BusinessRuleException("INVALID_SETTING", "A mentor's trainees a day are between 1 and 50");
+        if (r.librarySeats() != null && r.librarySeats() < 0) throw new BusinessRuleException("INVALID_SETTING", "Library seats cannot be negative");
         String cat = r.vtcCategory() == null || r.vtcCategory().isBlank() ? null : r.vtcCategory().trim().toUpperCase(Locale.ROOT);
         if (cat != null && !List.of("A", "B", "C", "D").contains(cat)) throw new BusinessRuleException("INVALID_SETTING", "The category is A, B, C or D");
         jdbc.update("insert into standards_settings (tenant_id) values (?) on conflict (tenant_id) do nothing", TenantContext.require().id());
         jdbc.update("""
                 update standards_settings set practical_min_pct = ?, soft_skills_min_pct = ?, hospitality_soft_skills_pct = ?, digital_library_pct = ?,
                     results_upload_days = ?, board_min_meetings = ?, board_term_years = ?, board_max_terms = ?, strategic_plan_years = ?,
-                    me_framework_years = ?, vtc_category = ?, vtc_sector_specific = ?, updated_by_name = ?, updated_at = now()""",
+                    me_framework_years = ?, vtc_category = ?, vtc_sector_specific = ?, digital_delivery_pct = ?, trainer_max_hours = ?,
+                    mentor_max_per_day = ?, library_seats_pct = ?, library_seats = ?, updated_by_name = ?, updated_at = now()""",
                 r.practicalMinPct(), r.softSkillsMinPct(), r.hospitalitySoftSkillsPct(), r.digitalLibraryPct(), r.resultsUploadDays(), r.boardMinMeetings(),
-                r.boardTermYears(), r.boardMaxTerms(), r.strategicPlanYears(), r.meFrameworkYears(), cat, r.vtcSectorSpecific(), CurrentUser.name());
+                r.boardTermYears(), r.boardMaxTerms(), r.strategicPlanYears(), r.meFrameworkYears(), cat, r.vtcSectorSpecific(), digital, hours, mentor,
+                seatsPct, r.librarySeats(), CurrentUser.name());
         audit.record("STANDARDS_THRESHOLDS_SAVED", "StandardsSettings", TenantContext.require().id(), Map.of("practicalMinPct", r.practicalMinPct(),
                 "vtcCategory", String.valueOf(cat)));
         return thresholds();

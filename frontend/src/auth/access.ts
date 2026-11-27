@@ -37,7 +37,7 @@ export type PageKey =
   | 'calendar' | 'curricula' | 'myTeaching' | 'timetable' | 'examTimetable' | 'teaching' | 'competence' | 'marks' | 'eligibility' | 'results' | 'amendments' | 'regulations'
   | 'examsOffice' | 'nactvetMarks' | 'appeals' | 'clearance' | 'hostels' | 'ipt' | 'financeOverview' | 'sponsors' | 'waivers' | 'finance' | 'notices' | 'messages' | 'users' | 'audit' | 'institution' | 'security' | 'letters' | 'imports' | 'alumni' | 'integrations' | 'helpdesk' | 'help' | 'subscription'
   | 'almanac' | 'organisation' | 'nactvetReturns' | 'nactvetVerified' | 'externalSelections' | 'verifications' | 'library' | 'hr' | 'leave' | 'assets'
-  | 'payroll' | 'payslips' | 'quality' | 'standards' | 'welfare' | 'procurement';
+  | 'payroll' | 'payslips' | 'quality' | 'standards' | 'welfare' | 'procurement' | 'biometric';
 
 export const PAGE_ROLES: Record<PageKey, readonly string[]> = {
   // the roles the dashboard has figures for (admissions, registry or finance); others start from their own board
@@ -111,6 +111,8 @@ export const PAGE_ROLES: Record<PageKey, readonly string[]> = {
   quality: [R.ADMIN, R.QA, R.ACADEMIC, R.MANAGEMENT, R.AUDITOR, R.HOD, R.LECTURER],
   // b132: NACTVET's Standards for TVET (2025): quality assurance, with HR, IPT and the examinations office for their parts
   standards: [R.ADMIN, R.QA, R.ACADEMIC, R.MANAGEMENT, R.AUDITOR, R.HOD, R.HR, R.IPT, R.EXAMS],
+  // b135: fingerprint and face devices for class attendance (NACTVET Std 3): the academic office and the Registrar; Heads and QA read
+  biometric: [R.ADMIN, R.ACADEMIC, R.REGISTRAR, R.HOD, R.QA],
   // every member of staff can report an incident or refer a student; the Dean of Students handles them
   welfare: Object.values(R),
   // every member of staff can ask to buy; procurement, finance and stores do the rest
@@ -129,6 +131,7 @@ const PATH_PAGE: Record<string, PageKey> = {
   almanac: 'almanac', organisation: 'organisation', 'nactvet-returns': 'nactvetReturns', 'nactvet-verified': 'nactvetVerified', 'external-selections': 'externalSelections', verifications: 'verifications',
   library: 'library', hr: 'hr', leave: 'leave', assets: 'assets',
   payroll: 'payroll', payslips: 'payslips', quality: 'quality', standards: 'standards', welfare: 'welfare', procurement: 'procurement',
+  biometric: 'biometric',
 };
 
 export function pageOf(pathname: string): PageKey | undefined {

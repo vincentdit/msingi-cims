@@ -11,6 +11,7 @@ import SupportAgentIcon from '@mui/icons-material/SupportAgent';
 import ReceiptIcon from '@mui/icons-material/ReceiptLongOutlined';
 import SmsIcon from '@mui/icons-material/SmsOutlined';
 import InsightsIcon from '@mui/icons-material/InsightsOutlined';
+import RuleIcon from '@mui/icons-material/RuleOutlined';
 import {
   Alert, AppBar, Badge, Box, Divider, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Toolbar, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
@@ -30,6 +31,7 @@ const NAV = [
   { to: '/platform/nactvet', label: 'NACTVET catalogue', icon: <AccountBalanceIcon /> },
   { to: '/platform/billing', label: 'Billing', icon: <ReceiptIcon /> },
   { to: '/platform/usage', label: 'Usage', icon: <InsightsIcon /> },
+  { to: '/platform/standards', label: 'NACTVET standards', icon: <RuleIcon /> },
   { to: '/platform/sms', label: 'SMS', icon: <SmsIcon /> },
   { to: '/platform/support', label: 'Support', icon: <SupportAgentIcon /> },
   { to: '/platform/integrations', label: 'Integration health', icon: <MonitorHeartIcon /> },

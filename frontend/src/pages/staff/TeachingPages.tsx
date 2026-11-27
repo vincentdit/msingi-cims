@@ -556,7 +556,7 @@ function SessionDialog({ offeringId, code, sessionId, canRecord, onClose, onSave
                     <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>{l.name}</Typography>
                     <Typography variant="caption" color="text.secondary">
                       {l.registrationNo} · {pcode(l.programmeCode)}
-                      {l.checkedInAt && <> · checked in {new Date(l.checkedInAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}{l.source === 'REGISTER' ? ' (corrected)' : ''}</>}
+                      {l.checkedInAt && <> · checked in {new Date(l.checkedInAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}{l.source === 'REGISTER' ? ' (corrected)' : l.source === 'BIOMETRIC' ? ' (biometric)' : ''}</>}
                     </Typography>
                     {l.sharedDevice && (
                       <Typography variant="caption" color="warning.main" display="flex" alignItems="center" gap={0.5}>

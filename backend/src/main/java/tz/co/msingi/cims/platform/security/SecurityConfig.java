@@ -56,6 +56,7 @@ public class SecurityConfig {
             "/api/integrations/msingi-collections/**",
             "/api/integrations/sms/**",
             "/api/integrations/nhif/**",
+            "/api/integrations/biometric/**",
             "/actuator/health/**",
             "/v3/api-docs/**",
             "/swagger-ui/**",

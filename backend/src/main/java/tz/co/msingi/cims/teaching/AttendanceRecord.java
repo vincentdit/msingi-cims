@@ -23,7 +23,7 @@ public class AttendanceRecord extends TenantScopedEntity {
 
     public enum Status { PRESENT, LATE, ABSENT, EXCUSED }
 
-    public enum Source { REGISTER, SELF }
+    public enum Source { REGISTER, SELF, BIOMETRIC }
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "session_id")

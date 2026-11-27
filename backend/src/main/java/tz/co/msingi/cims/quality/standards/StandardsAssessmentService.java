@@ -348,11 +348,19 @@ public class StandardsAssessmentService {
         int books = count("select count(*) from library_items");
         int digital = count("select count(*) from library_items where digital");
         int target = standards.thresholds().digitalLibraryPct();
-        if (books == 0) m.put("LIBRARY", new Measured("NOT_MET", "No library items recorded"));
+        var th = standards.thresholds();
+        int trainees = count("select count(*) from students where status = 'ACTIVE'");
+        int seatsNeeded = (int) Math.ceil(trainees * th.librarySeatsPct() / 100.0);
+        Integer seats = th.librarySeats();
+        String seatText = seats == null ? "library seats not recorded in the settings"
+                : seats + " seat(s) for " + trainees + " trainee(s) (at least " + seatsNeeded + ")";
+        boolean seatsOk = seats != null && seats >= seatsNeeded;
+        if (books == 0) m.put("LIBRARY", new Measured("NOT_MET", "No library items recorded; " + seatText));
         else {
             int pct = Math.round(digital * 100f / books);
-            m.put("LIBRARY", new Measured(pct >= target ? "MET" : digital > 0 ? "PARTLY" : "NOT_MET",
-                    books + " item(s) in the library system; " + pct + "% digital (at least " + target + "%)"));
+            String state = pct >= target ? "MET" : digital > 0 ? "PARTLY" : "NOT_MET";
+            if (!seatsOk && "MET".equals(state)) state = "PARTLY";
+            m.put("LIBRARY", new Measured(state, books + " item(s) in the library system; " + pct + "% digital (at least " + target + "%); " + seatText));
         }
         var ts = standards.trainers(null);
         m.put("LICENCE", share((int) ts.stream().filter(t -> "OK".equals(t.licence().state())).count(), ts.size(), "trainer(s) with a valid licence"));
@@ -372,7 +380,11 @@ public class StandardsAssessmentService {
         Long sem = standards.currentSemester(null);
         int sessions = sem == null ? 0 : count("""
                 select count(*) from class_sessions cs join module_offerings mo on mo.id = cs.offering_id where mo.semester_id = """ + sem);
-        m.put("ATTENDANCE", sessions > 0 ? new Measured("MET", sessions + " class session(s) with attendance this semester")
+        int biometric = sem == null ? 0 : count("""
+                select count(distinct cs.id) from class_sessions cs join module_offerings mo on mo.id = cs.offering_id
+                join attendance_records r on r.session_id = cs.id and r.source = 'BIOMETRIC' where mo.semester_id = """ + sem);
+        m.put("ATTENDANCE", sessions > 0 ? new Measured("MET", sessions + " class session(s) with attendance this semester"
+                + (biometric > 0 ? ", " + biometric + " with biometric check-ins" : "; no biometric register yet"))
                 : new Measured("NOT_MET", "No attendance taken this semester"));
         int rounds = count("select count(*) from evaluation_rounds where created_at > now() - interval '12 months'");
         m.put("EVALUATION", rounds > 0 ? new Measured("MET", rounds + " evaluation round(s) in the last 12 months")

@@ -801,6 +801,8 @@ function AssessmentTab() {
   const [crit, setCrit] = useState(1);
   const [item, setItem] = useState<AItem | null>(null);
   const [action, setAction] = useState<{ criterion: number; a?: AAction } | null>(null);
+  const [packing, setPacking] = useState(false);
+  const [packError, setPackError] = useState<unknown>(null);
   if (rounds.isLoading) return <Loading />;
   const d = a.data;
   const open = d?.status === 'OPEN';
@@ -813,13 +815,22 @@ function AssessmentTab() {
           </TextField>
         )}
         <Box sx={{ flexGrow: 1 }} />
+        {edit && d && (
+          <Button onClick={() => download(`/api/standards/assessments/${d.id}/report.pdf`, 'staff', `${d.title}.pdf`).catch(setPackError)}>Report (PDF)</Button>
+        )}
+        {edit && d && (
+          <Button disabled={packing} onClick={() => { setPacking(true); setPackError(null);
+            download(`/api/standards/assessments/${d.id}/evidence.zip`, 'staff', `${d.title} evidence.zip`).catch(setPackError).finally(() => setPacking(false)); }}>
+            {packing ? 'Preparing the evidence pack…' : 'Evidence pack (ZIP)'}
+          </Button>
+        )}
         {edit && open && <Button disabled={refresh.isPending} onClick={() => refresh.mutate()}>Measure again</Button>}
         {edit && open && <Button variant="contained" disabled={close.isPending} onClick={() => close.mutate()}>Close the round</Button>}
         {edit && !rounds.data?.some((r) => r.status === 'OPEN') && (
           <Button variant="contained" startIcon={<AddIcon />} disabled={start.isPending} onClick={() => start.mutate()}>Start a self-assessment</Button>
         )}
       </Stack>
-      <ErrorAlert error={rounds.error ?? a.error ?? start.error ?? refresh.error ?? close.error} />
+      <ErrorAlert error={rounds.error ?? a.error ?? start.error ?? refresh.error ?? close.error ?? packError} />
       {!rounds.data?.length && (
         <Alert severity="info">
           A self-assessment checks the college against NACTVET's 8 audit criteria before NACTVET does. CIMS measures what its records show (licences,

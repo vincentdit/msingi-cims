@@ -1,3 +1,4 @@
+import FingerprintIcon from '@mui/icons-material/Fingerprint';
 import SubscriptionIcon from '@mui/icons-material/ReceiptLongOutlined';
 import SupportAgentIcon from '@mui/icons-material/SupportAgent';
 import HelpIcon from '@mui/icons-material/HelpOutline';
@@ -147,6 +148,7 @@ const GROUPS: { title?: string; items: Item[] }[] = [
     { page: 'curricula', to: '/staff/curricula', label: 'Curricula', icon: <CurriculumIcon /> },
     { page: 'timetable', to: '/staff/timetable', label: 'Timetable', icon: <TimetableIcon /> },
     { page: 'teaching', to: '/staff/teaching', label: 'Teaching & attendance', icon: <TeachingIcon /> },
+    { page: 'biometric', to: '/staff/biometric', label: 'Biometric attendance', icon: <FingerprintIcon /> },
     { page: 'marks', to: '/staff/marks', label: 'Marks', icon: <MarksIcon /> },
     { page: 'competence', to: '/staff/competence', label: 'Competence (NVA)', icon: <CompetenceIcon /> },
     { page: 'quality', to: '/staff/quality', label: 'Quality assurance', icon: <QualityIcon /> },

@@ -10,6 +10,7 @@ import { SupportPage, SupportTicketPage } from '../pages/platform/SupportPages';
 import { BillingInvoicePage, BillingPage } from '../pages/platform/BillingPages';
 import { SmsPage } from '../pages/platform/SmsPages';
 import { UsagePage } from '../pages/platform/UsagePage';
+import StandardsOverviewPage from '../pages/platform/StandardsOverviewPage';
 
 export default function PlatformApp() {
   return (
@@ -24,6 +25,7 @@ export default function PlatformApp() {
         <Route path="integrations" element={<IntegrationsPage />} />
         <Route path="billing" element={<BillingPage />} />
         <Route path="usage" element={<UsagePage />} />
+        <Route path="standards" element={<StandardsOverviewPage />} />
         <Route path="billing/invoices/:id" element={<BillingInvoicePage />} />
         <Route path="sms" element={<SmsPage />} />
         <Route path="support" element={<SupportPage />} />

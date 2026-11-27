@@ -425,4 +425,16 @@ class PlatformConsoleIT {
         JsonNode reset = body(call(post("/api/platform/users/" + id + "/reset-password"), platform, null, null).andExpect(status().isOk()));
         login("neema" + suffix, reset.get("temporaryPassword").asString());
     }
+
+    @Test
+    void standardsAcrossCollegesShowsScoresOnly() throws Exception {
+        // b135: each college's latest self-assessment, for Msingi to support colleges before their audits
+        var inst = data.institution("S" + suffix.toUpperCase(), java.math.BigDecimal.ZERO);
+        JsonNode o = body(call(get("/api/platform/standards"), platform, null, null).andExpect(status().isOk()));
+        JsonNode mine = null;
+        for (JsonNode c : o.get("list")) if (c.get("code").asString().equals(inst.tenant().getCode())) mine = c;
+        assertThat(mine).isNotNull();
+        assertThat(mine.has("assessmentId") && !mine.get("assessmentId").isNull()).isFalse();
+        assertThat(o.get("colleges").asInt()).isGreaterThan(0);
+    }
 }

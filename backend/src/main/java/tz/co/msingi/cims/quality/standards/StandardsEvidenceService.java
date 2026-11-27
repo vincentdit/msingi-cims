@@ -298,6 +298,42 @@ public class StandardsEvidenceService {
         m.put("CURRICULUM_REVIEW", new Measured("MET".equals(rv.state()) && feedback == 0 ? "PARTLY" : rv.state(), cut(rd)));
         m.put("EMPLOYER_FEEDBACK", feedback > 0 ? new Measured("MET", feedback + " employer feedback record(s) in the last 12 months")
                 : new Measured("NOT_MET", "No employer feedback in the last 12 months"));
+        // b135, Std 3 Part I: modules of the semester with their materials online
+        Long sem = standards.currentSemester(null);
+        int offerings = sem == null ? 0 : count("select count(*) from module_offerings where semester_id = " + sem);
+        int online = sem == null ? 0 : count("""
+                select count(*) from module_offerings o where o.semester_id = %d
+                  and exists (select 1 from course_materials c where c.offering_id = o.id and c.published)""".formatted(sem));
+        if (offerings == 0) m.put("DIGITAL_DELIVERY", new Measured("NA", "No modules offered this semester"));
+        else {
+            int pct = Math.round(online * 100f / offerings);
+            m.put("DIGITAL_DELIVERY", new Measured(pct >= th.digitalDeliveryPct() ? "MET" : online > 0 ? "PARTLY" : "NOT_MET",
+                    online + " of " + offerings + " module(s) this semester with materials online (" + pct + "%; at least " + th.digitalDeliveryPct() + "%)"));
+        }
+        // Std 2 Part I: trainers' timetabled hours a week
+        var load = workload(sem);
+        if (load.isEmpty()) m.put("TRAINER_WORKLOAD", new Measured("NA", "No timetable for the semester"));
+        else {
+            List<String> over = load.stream().filter(w -> w.hours() > th.trainerMaxHours()).map(w -> w.name() + " " + fmt(w.hours()) + " h").toList();
+            Measured w = StandardsAssessmentService.share(load.size() - over.size(), load.size(), "trainer(s) timetabled within " + th.trainerMaxHours() + " hours a week");
+            m.put("TRAINER_WORKLOAD", new Measured(w.state(), cut(w.detail() + (over.isEmpty() ? "" : "; over: " + String.join(", ", over.stream().limit(5).toList())))));
+        }
+        // Std 4 Part III: at most so many trainees a mentor (counsellor) sees in a day, and the gender desk
+        List<Map<String, Object>> busy = jdbc.queryForList("""
+                select n.by_name, (n.at at time zone 'Africa/Dar_es_Salaam')::date as day, count(distinct c.student_id) as trainees
+                from counselling_notes n join counselling_cases c on c.id = n.case_id
+                where n.at > now() - interval '6 months' and n.by_name is not null
+                group by 1, 2 having count(distinct c.student_id) > ? order by 3 desc""", th.mentorMaxPerDay());
+        int days = count("""
+                select count(*) from (select distinct n.by_name, (n.at at time zone 'Africa/Dar_es_Salaam')::date from counselling_notes n
+                where n.at > now() - interval '6 months' and n.by_name is not null) d""");
+        boolean gender = count("select count(*) from helpdesk_categories where active and gender_related") > 0;
+        String md = (days == 0 ? "No counselling sessions recorded in the last six months"
+                : busy.isEmpty() ? "No mentor saw more than " + th.mentorMaxPerDay() + " trainees in a day in the last six months"
+                : busy.size() + " day(s) a mentor saw more than " + th.mentorMaxPerDay() + " trainees (most: " + busy.get(0).get("trainees") + ")")
+                + "; " + (gender ? "a gender desk is open" : "no help desk category is marked as the gender desk");
+        int good = (busy.isEmpty() && days > 0 ? 1 : 0) + (gender ? 1 : 0);
+        m.put("MENTORING", new Measured(good == 2 ? "MET" : good == 1 || busy.isEmpty() ? "PARTLY" : "NOT_MET", cut(md)));
         // Std 6: the category held against what CIMS sees
         Vtc v = vtc();
         if (!v.applies()) m.put("VTC_CATEGORY", new Measured("NA", "No NVA programmes"));
@@ -311,6 +347,28 @@ public class StandardsEvidenceService {
                     + (v.meets() == null ? "" : "; the records meet category " + v.meets()))));
         }
         return m;
+    }
+
+    public record Workload(Long userId, String name, double hours, int slots) {
+    }
+
+    /** Std 2 Part I: each trainer's timetabled hours a week in the semester. */
+    @Transactional(readOnly = true)
+    public List<Workload> workload(Long semester) {
+        Long sem = semester != null ? semester : standards.currentSemester(null);
+        if (sem == null) return List.of();
+        return jdbc.query("""
+                select t.lecturer_user_id, coalesce(u.full_name, 'Trainer ' || t.lecturer_user_id) as name,
+                       sum(extract(epoch from (t.end_time - t.start_time)) / 3600.0) as hours, count(*) as slots
+                from timetable_slots t join module_offerings o on o.id = t.offering_id
+                left join user_accounts u on u.id = t.lecturer_user_id
+                where o.semester_id = ? and t.lecturer_user_id is not null
+                group by t.lecturer_user_id, u.full_name order by hours desc""",
+                (rs, i) -> new Workload(rs.getLong(1), rs.getString(2), rs.getDouble(3), rs.getInt(4)), sem);
+    }
+
+    private static String fmt(double h) {
+        return h == Math.floor(h) ? String.valueOf((long) h) : String.format(java.util.Locale.ENGLISH, "%.1f", h);
     }
 
     private static Measured doc(DocumentState d) {

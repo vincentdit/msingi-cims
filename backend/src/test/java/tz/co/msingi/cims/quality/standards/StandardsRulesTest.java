@@ -77,4 +77,13 @@ class StandardsRulesTest {
         item.put("status", "DONE");
         assertThat(StandardsRegisters.problems("work-plan", item, today, th)).isEmpty();
     }
+
+    @Test
+    void evidencePackNamesAreSafe() {
+        assertThat(StandardsEvidencePack.safePath("governance/a:b?c*.pdf")).isEqualTo("governance/a_b_c_.pdf");
+        assertThat(StandardsEvidencePack.clean("..", 10)).isEqualTo("file");
+        var used = new java.util.HashSet<String>();
+        assertThat(StandardsEvidencePack.unique(used, "x/a.pdf")).isEqualTo("x/a.pdf");
+        assertThat(StandardsEvidencePack.unique(used, "x/A.pdf")).isEqualTo("x/A (2).pdf");
+    }
 }

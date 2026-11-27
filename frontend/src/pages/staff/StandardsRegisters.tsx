@@ -485,7 +485,8 @@ interface Vtc {
 interface Thresholds {
   practicalMinPct: number; softSkillsMinPct: number; hospitalitySoftSkillsPct: number; digitalLibraryPct: number; resultsUploadDays: number;
   boardMinMeetings: number; boardTermYears: number; boardMaxTerms: number; strategicPlanYears: number; meFrameworkYears: number;
-  vtcCategory: string | null; vtcSectorSpecific: boolean;
+  vtcCategory: string | null; vtcSectorSpecific: boolean; digitalDeliveryPct: number; trainerMaxHours: number; mentorMaxPerDay: number;
+  librarySeatsPct: number; librarySeats: number | null;
 }
 
 export function EvidenceTab() {
@@ -613,6 +614,14 @@ function ThresholdsCard() {
           <Grid size={{ xs: 6, sm: 3 }}>{n('boardMaxTerms', 'Board terms at most')}</Grid>
           <Grid size={{ xs: 6, sm: 3 }}>{n('strategicPlanYears', 'Strategic plan (years)')}</Grid>
           <Grid size={{ xs: 6, sm: 3 }}>{n('meFrameworkYears', 'M&E framework revised every (years)')}</Grid>
+          <Grid size={{ xs: 6, sm: 3 }}>{n('digitalDeliveryPct', 'Delivery digitised at least (%)')}</Grid>
+          <Grid size={{ xs: 6, sm: 3 }}>{n('trainerMaxHours', "Trainer's hours a week at most")}</Grid>
+          <Grid size={{ xs: 6, sm: 3 }}>{n('mentorMaxPerDay', 'Trainees a mentor sees a day at most')}</Grid>
+          <Grid size={{ xs: 6, sm: 3 }}>{n('librarySeatsPct', 'Library seats for (% of trainees)')}</Grid>
+          <Grid size={{ xs: 6, sm: 3 }}>
+            <TextField fullWidth size="small" type="number" label="Library seats" disabled={!edit} value={f.librarySeats ?? ''}
+              onChange={(e) => setF({ ...f, librarySeats: e.target.value === '' ? null : Number(e.target.value) })} />
+          </Grid>
           <Grid size={{ xs: 6, sm: 3 }}>
             <TextField select fullWidth size="small" label="Centre category held" disabled={!edit} value={f.vtcCategory ?? ''}
               onChange={(e) => setF({ ...f, vtcCategory: e.target.value || null })}>

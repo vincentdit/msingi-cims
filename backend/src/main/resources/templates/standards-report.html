@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<!--
+  The NACTVET standards self-assessment report for the auditors (b135). Double braces insert escaped values; triple braces insert
+  markup built by StandardsEvidencePack from escaped values. Well-formed XHTML, CSS 2.1 only.
+-->
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>{{title}}</title>
+<style>
+  @page {
+    size: A4;
+    margin: 14mm 12mm 16mm 12mm;
+    @bottom-left { content: "{{title}} · {{institution}}"; font-family: Helvetica, Arial, sans-serif; font-size: 7pt; color: #6b7280; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font-family: Helvetica, Arial, sans-serif; font-size: 7pt; color: #6b7280; }
+  }
+  body { font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #1f2937; }
+  .head { border-bottom: 2pt solid {{primaryColor}}; padding-bottom: 6pt; margin-bottom: 10pt; }
+  .inst { font-size: 10pt; color: #4b5563; }
+  h1 { font-size: 15pt; margin: 2pt 0 3pt 0; color: #111827; }
+  h2 { font-size: 10.5pt; margin: 12pt 0 5pt 0; color: {{primaryColor}}; }
+  h3 { font-size: 9pt; margin: 9pt 0 3pt 0; color: #111827; }
+  .muted { color: #6b7280; font-size: 7.5pt; }
+  table { width: 100%; border-collapse: collapse; -fs-table-paginate: paginate; }
+  thead { display: table-header-group; }
+  th { background: #f3f4f6; color: #374151; font-weight: bold; padding: 3pt 4pt; border-bottom: 0.8pt solid #9ca3af; text-align: left; }
+  td { padding: 3pt 4pt; border-bottom: 0.4pt solid #e5e7eb; vertical-align: top; }
+  tr { page-break-inside: avoid; }
+  .r { text-align: right; }
+  .MET { color: #15803d; font-weight: bold; }
+  .PARTLY { color: #b45309; font-weight: bold; }
+  .NOT_MET { color: #b91c1c; font-weight: bold; }
+  .NA, .OPEN { color: #6b7280; }
+  .low { color: #b91c1c; font-weight: bold; }
+  table.tiles td { width: 25%; border: 0.6pt solid #e5e7eb; padding: 6pt; }
+  .label { color: #6b7280; font-size: 7.5pt; }
+  .big { font-size: 15pt; font-weight: bold; color: #111827; }
+  .sign td { border: none; padding-top: 26pt; width: 50%; }
+</style>
+</head>
+<body>
+<div class="head">
+  <div class="inst">{{institution}}</div>
+  <h1>{{title}}</h1>
+  <div class="muted">{{status}} · {{generated}}</div>
+</div>
+{{{tiles}}}
+<h2>Score per audit criterion</h2>
+<p class="muted">Met counts 2, partly met 1, not met 0; items not applicable are left out. NACTVET expects at least {{threshold}}% on each criterion.</p>
+{{{criteria}}}
+<h2>Action plan</h2>
+{{{actions}}}
+<h2>Governance and quality assurance</h2>
+{{{governance}}}
+<h2>The checklist, item by item</h2>
+<p class="muted">Items marked "CIMS" are measured from CIMS's records; the others are the quality assurance office's assessment. Evidence files are in the evidence pack, under evidence/ by item number.</p>
+{{{items}}}
+<table class="sign"><tr><td>Quality Assurance Officer: ______________________________</td><td>Principal: ______________________________</td></tr>
+<tr><td>Date: ______________________</td><td>Date: ______________________</td></tr></table>
+</body>
+</html>

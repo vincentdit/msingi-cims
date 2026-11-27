@@ -37,6 +37,7 @@ public class StandardsController {
     private final AnnualReturnsService returns;
     private final StandardsEvidenceService evidence;
     private final StandardsRegisters registers;
+    private final StandardsEvidencePack pack;
 
     @Operation(summary = "Where the institution stands on the standards CIMS measures")
     @GetMapping("/summary")
@@ -355,6 +356,36 @@ public class StandardsController {
         var f = registers.file(register, id);
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(f.contentType() == null ? "application/octet-stream" : f.contentType()))
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + (f.fileName() == null ? "file" : f.fileName().replace("\"", "")) + "\"")
+                .body(f.data());
+    }
+
+    // ------------------------------------------------------------------ b135: for NACTVET's auditors
+
+    @Operation(summary = "The self-assessment report as a PDF: scores, action plan, governance and QA, every item with its evidence")
+    @GetMapping("/assessments/{id}/report.pdf")
+    @PreAuthorize(QA)
+    public ResponseEntity<byte[]> assessmentReport(@PathVariable Long id) {
+        return file(pack.report(id));
+    }
+
+    @Operation(summary = "The evidence pack: the report, the annual returns and every evidence file CIMS holds, with an index, as a ZIP")
+    @GetMapping("/assessments/{id}/evidence.zip")
+    @PreAuthorize(QA)
+    public ResponseEntity<byte[]> evidencePack(@PathVariable Long id) {
+        return file(pack.zip(id));
+    }
+
+    @Operation(summary = "Std 2 Part I: each trainer's timetabled hours a week in the semester")
+    @GetMapping("/workload")
+    @PreAuthorize(READ)
+    public List<StandardsEvidenceService.Workload> workload(@RequestParam(required = false) Long semesterId) {
+        return evidence.workload(semesterId);
+    }
+
+    private static ResponseEntity<byte[]> file(StandardsEvidencePack.PackFile f) {
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(f.contentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, org.springframework.http.ContentDisposition.attachment()
+                        .filename(f.fileName(), java.nio.charset.StandardCharsets.UTF_8).build().toString())
                 .body(f.data());
     }
 }

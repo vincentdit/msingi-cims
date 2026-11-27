@@ -317,4 +317,52 @@ class StandardsIT {
                 .get("id").asLong()), qa, null).andExpect(status().isOk()));
         assertThat(left.size()).isZero();
     }
+
+    @Test
+    void theEvidencePackAndTheLastChecks() throws Exception {
+        // b135: a document with a copy, then the report and the pack for NACTVET's auditors
+        JsonNode docs = s.body(s.call(post("/api/standards/registers/documents"), qa, "{\"kind\":\"HR_POLICY\",\"title\":\"HR policy 2025\",\"approvedOn\":\"2025-03-01\"}")
+                .andExpect(status().isOk()));
+        long doc = docs.get(0).get("id").asLong();
+        var copy = new org.springframework.mock.web.MockMultipartFile("file", "hr:policy?.pdf", "application/pdf", new byte[]{9, 9});
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/standards/registers/documents/" + doc + "/file")
+                .file(copy).header("Authorization", "Bearer " + qa).header("X-Tenant", inst.tenant().getCode())).andExpect(status().isOk());
+        s.call(put("/api/standards/thresholds"), qa, "{\"practicalMinPct\":75,\"softSkillsMinPct\":20,\"hospitalitySoftSkillsPct\":40,\"digitalLibraryPct\":60,"
+                + "\"resultsUploadDays\":30,\"boardMinMeetings\":2,\"boardTermYears\":3,\"boardMaxTerms\":2,\"strategicPlanYears\":5,\"meFrameworkYears\":3,"
+                + "\"trainerMaxHours\":0}").andExpect(jsonPath("$.code").value("INVALID_SETTING"));
+        JsonNode th = s.body(s.call(put("/api/standards/thresholds"), qa, "{\"practicalMinPct\":75,\"softSkillsMinPct\":20,\"hospitalitySoftSkillsPct\":40,"
+                + "\"digitalLibraryPct\":60,\"resultsUploadDays\":30,\"boardMinMeetings\":2,\"boardTermYears\":3,\"boardMaxTerms\":2,\"strategicPlanYears\":5,"
+                + "\"meFrameworkYears\":3,\"librarySeats\":40}").andExpect(status().isOk()));
+        assertThat(th.get("librarySeats").asInt()).isEqualTo(40);
+        assertThat(th.get("trainerMaxHours").asInt()).isEqualTo(40);   // not sent: kept
+        assertThat(th.get("mentorMaxPerDay").asInt()).isEqualTo(5);
+
+        JsonNode a = s.body(s.call(post("/api/standards/assessments"), qa, "{}").andExpect(status().isOk()));
+        long id = a.get("id").asLong();
+        assertThat(find(a.get("items"), "code", "3.10")).isNotNull();
+        assertThat(find(a.get("items"), "code", "4.5").get("auto").asBoolean()).isTrue();
+        assertThat(find(a.get("items"), "code", "6.4").get("detail").asString()).contains("no help desk category is marked as the gender desk");
+        assertThat(find(a.get("items"), "code", "2.4").get("detail").asString()).contains("40 seat(s)");
+        assertThat(find(a.get("items"), "code", "3.8").get("state").asString()).isEqualTo("PARTLY");   // HR policy, no scheme of service
+
+        s.call(get("/api/standards/assessments/" + id + "/report.pdf"), hr, null).andExpect(status().isForbidden());
+        var pdf = s.call(get("/api/standards/assessments/" + id + "/report.pdf"), qa, null).andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(pdf.getContentType()).isEqualTo("application/pdf");
+        assertThat(new String(pdf.getContentAsByteArray(), 0, 4, java.nio.charset.StandardCharsets.ISO_8859_1)).isEqualTo("%PDF");
+        byte[] zip = s.call(get("/api/standards/assessments/" + id + "/evidence.zip"), qa, null).andExpect(status().isOk()).andReturn().getResponse()
+                .getContentAsByteArray();
+        java.util.List<String> names = new java.util.ArrayList<>();
+        String index = null;
+        try (var z = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(zip))) {
+            for (var e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
+                names.add(e.getName());
+                if (e.getName().equals("index.csv")) index = new String(z.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            }
+        }
+        assertThat(names).contains("00 Self-assessment report.pdf", "index.csv", "governance/documents/2025-03-01 HR_POLICY - hr_policy_.pdf");
+        assertThat(names).anyMatch(n -> n.startsWith("01 ") && n.endsWith(".xlsx"));
+        assertThat(index).contains("Approved document");
+        JsonNode load = s.body(s.call(get("/api/standards/workload"), hr, null).andExpect(status().isOk()));
+        assertThat(load.isArray()).isTrue();
+    }
 }
