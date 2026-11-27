@@ -78,6 +78,7 @@ class NactvetVerifiedIT {
     void tearDown() {
         nactvet.clearFeedback();
         service.pageSize(500);
+        service.byInstitution(true);
     }
 
     private <T> T db(Supplier<T> work) {
@@ -115,6 +116,7 @@ class NactvetVerifiedIT {
         AdmissionScenario.Applicant a = s.apply("S0101/0001");
         db(() -> jdbc.update("update programmes set nactvet_programme_id = ? where id = ?", PROGRAMME, inst.programmeId()));
         service.pageSize(2);
+        service.byInstitution(false);   // the whole country's pages, as NOAS asks (b137 asks for the college's own by default)
 
         JsonNode options = s.body(s.call(get("/api/admission/nactvet-verified/options"), office, null));
         assertThat(options.get("years")).hasSize(6);
@@ -227,6 +229,40 @@ class NactvetVerifiedIT {
         assertThat(theirs.get("totalElements").asLong()).isZero();
         assertThat(m.get("applicantId").asLong()).isPositive();
         assertThat(a.applicationId()).isEqualTo(m.get("applicationId").asLong());
+    }
+
+    @Test
+    void thePullAsksNactvetForTheCollegesOwnApplicantsByInstitutionId() throws Exception {
+        // b137: institution_id in the request; the pull keeps it so a resumed pull reads the same pages
+        String y = String.valueOf(Year.now().getValue());
+        s.apply("S0101/0001");
+        db(() -> jdbc.update("update programmes set nactvet_programme_id = ? where id = ?", PROGRAMME, inst.programmeId()));
+        service.pageSize(2);
+        jdbc.update("insert into nactvet_institutions (nactvet_key, nactvet_id, code, name, tenant_id) values (?, ?, ?, 'This college', ?)",
+                me, me, tenant, inst.tenant().getId());
+        nactvet.giveFeedback(y, "SEPT", row("S0101/0001/2025", "SVID-0001", "Asha", "Mwinyi", "Approved", "Eligible", me));
+        for (int i = 0; i < 5; i++) nactvet.giveFeedback(y, "SEPT", row("S0202/000" + i + "/2025", "SVID-9" + i, "Other", "College", "Approved", "Eligible", "ANOTHER"));
+        nactvet.giveFeedback(y, "SEPT", row("S0101/0002/2025", null, "Baraka", "Said", "Queried", null, me));
+        s.call(post("/api/admission/nactvet-verified/pulls"), office, "{\"years\":[\"" + y + "\"],\"intakes\":[\"SEPT\"]}").andExpect(status().isOk());
+        JsonNode p = settled().get(0);
+        assertThat(p.get("status").asString()).isEqualTo("DONE");
+        assertThat(p.get("read").asInt()).isEqualTo(2);         // only this college's rows came back
+        assertThat(p.get("totalPages").asInt()).isEqualTo(1);
+        assertThat(p.get("ours").asInt()).isEqualTo(2);
+        assertThat(db(() -> jdbc.queryForObject("select institution_id from nactvet_verified_pulls where id = ?", String.class, p.get("id").asLong())))
+                .isEqualTo(me);
+
+        // nothing at NACTVET under the college's id (an id NACTVET files differently): the country's pages instead, as before
+        String before = String.valueOf(Year.now().getValue() - 1);
+        nactvet.giveFeedback(before, "SEPT", row("S0101/0003/2024", "SVID-0003", "Chausiku", "Ali", "Approved", "Eligible", tenant));   // filed under the college code
+        nactvet.giveFeedback(before, "SEPT", row("S0202/0009/2024", "SVID-99", "Other", "College", "Approved", "Eligible", "ANOTHER"));
+        s.call(post("/api/admission/nactvet-verified/pulls"), office, "{\"years\":[\"" + before + "\"],\"intakes\":[\"SEPT\"]}").andExpect(status().isOk());
+        JsonNode q = null;
+        for (JsonNode x : settled()) if (x.get("academicYear").asString().equals(before)) q = x;
+        assertThat(q.get("status").asString()).isEqualTo("DONE");
+        assertThat(q.get("read").asInt()).isEqualTo(2);
+        long qid = q.get("id").asLong();
+        assertThat(db(() -> jdbc.queryForObject("select institution_id from nactvet_verified_pulls where id = ?", String.class, qid))).isNull();
     }
 
     @Test

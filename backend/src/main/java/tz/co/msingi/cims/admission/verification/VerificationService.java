@@ -151,13 +151,14 @@ public class VerificationService {
             Map<String, List<Application>> byProgramme = new LinkedHashMap<>();
             // grouped by NACTVET's programme id in full, as NOAS sends it (the 30-character NACTVET code is cut short)
             valid.forEach(a -> byProgramme.computeIfAbsent(nactvetId(a.getSelectedWindowProgramme().getProgramme()), k -> new ArrayList<>()).add(a));
+            String institutionId = nactvetInstitutionId();
             sent = new ArrayList<>();
             List<String> answers = new ArrayList<>();
             NactvetUnavailableException firstFailure = null;
             for (Map.Entry<String, List<Application>> e : byProgramme.entrySet()) {
                 var programme = e.getValue().get(0).getSelectedWindowProgramme().getProgramme();
                 NactvetGateway.Heading heading = new NactvetGateway.Heading(intake, e.getKey(), year,
-                        String.valueOf(programme.getAwardLevel()), payment);
+                        String.valueOf(programme.getAwardLevel()), payment, institutionId);
                 List<Candidate> group = e.getValue().stream().map(a -> candidate(a, csee.get(a.getApplicant().getId()),
                         index.get(a.getApplicant().getId()), a.getVerificationRemarks(), quals.get(a.getApplicant().getId()), e.getKey())).toList();
                 try {
@@ -378,7 +379,7 @@ public class VerificationService {
             Candidate c = cs.get(k);
             List<Object> row = new ArrayList<>(List.of(++n, c.applicationRef(), nz(institution), intake, nz(i.getProgrammeCode()),
                     nz(c.programmeName()), year, String.valueOf(c.awardLevel()), nz(sub.getPaymentReference())));
-            row.addAll(NactvetTemplate.particulars(c).values());
+            row.addAll(NactvetTemplate.row(c));
             sb.append(Csv.line(row.toArray()));
         }
         audit.record("NACTVET_FILE_DOWNLOADED", "NactvetSubmission", sub.getId(), Map.of("batchNo", sub.getBatchNo()));
@@ -492,6 +493,13 @@ public class VerificationService {
         return ids;
     }
 
+    /** (b138) The college's institution id at NACTVET for the upload heading: only when it has exactly one, otherwise empty. */
+    private String nactvetInstitutionId() {
+        List<String> ids = jdbc.queryForList("select distinct trim(nactvet_id) from nactvet_institutions where tenant_id = cims_current_tenant()"
+                + " and nactvet_id is not null and trim(nactvet_id) <> ''", String.class);
+        return ids.size() == 1 ? ids.get(0) : null;
+    }
+
     /** Every qualification of the applicants, per applicant. */
     private Map<Long, List<ApplicantQualification>> qualificationsOf(List<Application> apps) {
         if (apps.isEmpty()) return Map.of();
@@ -542,13 +550,36 @@ public class VerificationService {
         var acsee = latest(quals, ApplicantQualification.Type.ACSEE, null, false);
         var nta4 = latest(quals, ApplicantQualification.Type.NTA, 4, false);
         var nta5 = latest(quals, ApplicantQualification.Type.NTA, 5, false);
+        var form4 = latest(quals, ApplicantQualification.Type.CSEE, null, true);
+        Map<String, NactvetGateway.Sitting> teaching = new LinkedHashMap<>();
+        // CIMS's teacher examinations by NACTVET's names; CIMS keeps no DPPEE or SDPEESM, so those go empty
+        latest(quals, ApplicantQualification.Type.DSEE, null, false).ifPresent(q -> teaching.put("DSEE", sitting(q)));
+        latest(quals, ApplicantQualification.Type.GATCE, null, false).ifPresent(q -> teaching.put("GATCE", sitting(q)));
+        latest(quals, ApplicantQualification.Type.GATSCEE, null, false).ifPresent(q -> teaching.put("GATSCCE", sitting(q)));
         return new NactvetGateway.Background(ap.getDisability(),
                 acsee.map(ApplicantQualification::getIndexNumber).orElse(null), acsee.map(VerificationService::year).orElse(null),
                 nta4.map(ApplicantQualification::getIndexNumber).orElse(null), nta4.map(VerificationService::year).orElse(null),
                 nta5.map(ApplicantQualification::getIndexNumber).orElse(null), nta5.map(VerificationService::year).orElse(null),
                 ap.getEmail(), ap.getPostalAddress(), ap.getRegion(), ap.getDistrict(),
                 ap.getNextOfKinName(), ap.getNextOfKinAddress(), ap.getNextOfKinEmail(), ap.getNextOfKinPhone(),
-                ap.getNextOfKinRegion(), ap.getNextOfKinRelation());
+                ap.getNextOfKinRegion(), ap.getNextOfKinRelation(),
+                others(quals, ApplicantQualification.Type.CSEE, form4.orElse(null)), others(quals, ApplicantQualification.Type.ACSEE, acsee.orElse(null)),
+                teaching);
+    }
+
+    /** (b138) The applicant's other sittings of an examination (not the one sent as the main index number), oldest first. */
+    private static List<NactvetGateway.Sitting> others(List<ApplicantQualification> quals, ApplicantQualification.Type type, ApplicantQualification main) {
+        String mainIndex = main == null ? "" : main.getIndexNumber().trim();
+        Set<String> seen = new java.util.HashSet<>();
+        return quals.stream()
+                .filter(q -> q.getType() == type && !blank(q.getIndexNumber()) && !q.getIndexNumber().trim().equalsIgnoreCase(mainIndex))
+                .sorted(Comparator.comparing((ApplicantQualification q) -> q.getExamYear() == null ? 0 : (int) q.getExamYear()))
+                .filter(q -> seen.add(q.getIndexNumber().trim().toUpperCase(java.util.Locale.ROOT)))
+                .map(VerificationService::sitting).toList();
+    }
+
+    private static NactvetGateway.Sitting sitting(ApplicantQualification q) {
+        return new NactvetGateway.Sitting(q.getIndexNumber().trim(), year(q));
     }
 
     private static Integer year(ApplicantQualification q) {

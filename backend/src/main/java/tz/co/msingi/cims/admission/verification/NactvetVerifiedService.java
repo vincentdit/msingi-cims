@@ -82,6 +82,10 @@ public class NactvetVerifiedService {
         jobs.pageSize(size);
     }
 
+    void byInstitution(boolean on) {
+        jobs.byInstitution(on);
+    }
+
     // ------------------------------------------------------------------ views
 
     public record Options(List<String> years, List<String> intakes, boolean linked, String jobs, String store, String cache) {

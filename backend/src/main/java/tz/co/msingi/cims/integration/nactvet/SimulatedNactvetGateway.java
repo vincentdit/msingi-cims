@@ -83,7 +83,16 @@ public class SimulatedNactvetGateway implements NactvetGateway {
 
     @Override
     public FeedbackPage feedbackPage(String year, String intake, int pageNumber, int pageSize) {
+        return feedbackPage(year, intake, pageNumber, pageSize, null);
+    }
+
+    /** Asked for one institution, only its rows come back, as NACTVET answers {@code institution_id} (b137). */
+    @Override
+    public FeedbackPage feedbackPage(String year, String intake, int pageNumber, int pageSize, String institutionId) {
         List<FeedbackRow> all = List.copyOf(feedback.getOrDefault(year + "|" + intake.toUpperCase(java.util.Locale.ROOT), List.of()));
+        if (institutionId != null && !institutionId.isBlank()) {
+            all = all.stream().filter(r -> institutionId.trim().equalsIgnoreCase(r.institutionId() == null ? "" : r.institutionId().trim())).toList();
+        }
         int pages = Math.max(1, (all.size() + pageSize - 1) / pageSize);
         int from = Math.min(all.size(), (pageNumber - 1) * pageSize);
         return new FeedbackPage(pageNumber, pages, all.size(), List.copyOf(all.subList(from, Math.min(all.size(), from + pageSize))));

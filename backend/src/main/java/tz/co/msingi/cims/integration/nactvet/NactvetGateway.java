@@ -3,6 +3,7 @@ package tz.co.msingi.cims.integration.nactvet;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -52,8 +53,17 @@ public interface NactvetGateway {
      * @param applicationYear  the calendar year the intake starts, e.g. 2026
      * @param level            NTA level digits, e.g. 6
      * @param paymentReference the payment reference (control number) of the verification fee paid to NACTVET
+     * @param institutionId    (b138) the college's institution id at NACTVET, when it has exactly one; sent as {@code institution_id}
      */
-    record Heading(String intake, String programmeId, String applicationYear, String level, String paymentReference) {
+    record Heading(String intake, String programmeId, String applicationYear, String level, String paymentReference, String institutionId) {
+
+        public Heading(String intake, String programmeId, String applicationYear, String level, String paymentReference) {
+            this(intake, programmeId, applicationYear, level, paymentReference, null);
+        }
+    }
+
+    /** (b138) One sitting or award: its index or registration number and its year. */
+    record Sitting(String indexNumber, Integer year) {
     }
 
     /** One selected applicant: what CIMS needs to match the outcome, and NACTVET's particulars. */
@@ -66,10 +76,26 @@ public interface NactvetGateway {
     record Background(String disability, String formSixIndex, Integer formSixYear, String nta4Reg, Integer nta4Year,
                       String nta5Reg, Integer nta5Year, String email, String address, String region, String district,
                       String nextOfKinName, String nextOfKinAddress, String nextOfKinEmail, String nextOfKinPhone,
-                      String nextOfKinRegion, String nextOfKinRelation) {
+                      String nextOfKinRegion, String nextOfKinRelation,
+                      List<Sitting> otherFormFour, List<Sitting> otherFormSix, Map<String, Sitting> teaching) {
 
         public static final Background NONE = new Background(null, null, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null);
+
+        /** (b138) The other CSEE and ACSEE sittings and the teaching qualifications (DSEE, GATCE, DPPEE, SDPEESM, GATSCCE) by NACTVET's name. */
+        public Background {
+            otherFormFour = otherFormFour == null ? List.of() : List.copyOf(otherFormFour);
+            otherFormSix = otherFormSix == null ? List.of() : List.copyOf(otherFormSix);
+            teaching = teaching == null ? Map.of() : Map.copyOf(teaching);
+        }
+
+        public Background(String disability, String formSixIndex, Integer formSixYear, String nta4Reg, Integer nta4Year,
+                          String nta5Reg, Integer nta5Year, String email, String address, String region, String district,
+                          String nextOfKinName, String nextOfKinAddress, String nextOfKinEmail, String nextOfKinPhone,
+                          String nextOfKinRegion, String nextOfKinRelation) {
+            this(disability, formSixIndex, formSixYear, nta4Reg, nta4Year, nta5Reg, nta5Year, email, address, region, district,
+                    nextOfKinName, nextOfKinAddress, nextOfKinEmail, nextOfKinPhone, nextOfKinRegion, nextOfKinRelation, null, null, null);
+        }
     }
 
     /**
@@ -79,6 +105,14 @@ public interface NactvetGateway {
      */
     default FeedbackPage feedbackPage(String year, String intake, int pageNumber, int pageSize) {
         throw new UnsupportedOperationException("This NACTVET adapter does not read the verification feedback page by page");
+    }
+
+    /**
+     * b137: the same page asked for one institution's applicants ({@code institution_id} in the request); {@code null} asks for the
+     * whole country's pages.
+     */
+    default FeedbackPage feedbackPage(String year, String intake, int pageNumber, int pageSize, String institutionId) {
+        return feedbackPage(year, intake, pageNumber, pageSize);
     }
 
     /** One applicant's row in NACTVET's verification feedback; fields NACTVET leaves out are null. */

@@ -2,8 +2,10 @@ package tz.co.msingi.cims.integration.nactvet;
 
 import tz.co.msingi.cims.integration.nactvet.NactvetGateway.Background;
 import tz.co.msingi.cims.integration.nactvet.NactvetGateway.Candidate;
+import tz.co.msingi.cims.integration.nactvet.NactvetGateway.Sitting;
 
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -12,22 +14,40 @@ import java.util.Map;
 /**
  * NACTVET's applicant upload template (the {@code particulars} of NACTVET's upload API, as NOAS sends them): the same fields
  * go to NACTVET by API and into the file the admissions office uploads on the NACTVET portal. Field names are exactly as
- * NACTVET spells them, including {@code impairement}; dates of birth are {@code d-MM-yyyy} and gender is Male or Female.
+ * NACTVET spells them, including {@code impairement}; (b138) dates of birth are {@code yyyy-MM-dd}, form four and form six index
+ * numbers carry their year ({@code S0101/0045/2020}), other sittings go in lists and the teaching qualifications in
+ * {@code teaching_qualification_necta}; gender is Male or Female.
  */
 public final class NactvetTemplate {
 
-    public static final DateTimeFormatter DOB = DateTimeFormatter.ofPattern("d-MM-yyyy");
+    public static final DateTimeFormatter DOB = DateTimeFormatter.ISO_LOCAL_DATE;
 
-    /** The particulars fields, in NACTVET's order. */
-    public static final List<String> FIELDS = List.of("firstname", "secondname", "surname", "DOB", "gender", "impairement",
-            "form_four_indexnumber", "form_four_year", "form_six_indexnumber", "form_six_year", "NTA4_reg", "NTA4_grad_year",
-            "NTA5_reg", "NTA5_grad_year", "email_address", "mobile_number", "address", "region", "district", "nationality",
+    /** The teaching qualifications NACTVET asks for, in its order and spelling. */
+    public static final List<String> TEACHING = List.of("DSEE", "GATCE", "DPPEE", "SDPEESM", "GATSCCE");
+
+    /** The particulars fields of the API, in NACTVET's order. */
+    public static final List<String> PARTICULARS = List.of("firstname", "secondname", "surname", "DOB", "gender", "impairement",
+            "form_four_indexnumber", "other_form_four_indexnumber", "form_six_indexnumber", "other_form_six_indexnumber",
+            "NTA4_reg", "NTA4_grad_year", "NTA5_reg", "NTA5_grad_year", "teaching_qualification_necta",
+            "email_address", "mobile_number", "address", "region", "district", "nationality",
             "next_kin_name", "next_kin_address", "next_kin_email_address", "next_kin_phone", "next_kin_region", "next_kin_relation");
+
+    /** The columns of the file for the NACTVET portal: the particulars, lists joined with "; " and each teaching qualification in two columns. */
+    public static final List<String> FIELDS;
+
+    static {
+        List<String> f = new ArrayList<>();
+        for (String k : PARTICULARS) {
+            if (k.equals("teaching_qualification_necta")) TEACHING.forEach(t -> { f.add(t + "_index_number"); f.add(t + "_year"); });
+            else f.add(k);
+        }
+        FIELDS = List.copyOf(f);
+    }
 
     private NactvetTemplate() {
     }
 
-    /** One applicant's particulars, every field present (empty when unknown), in {@link #FIELDS} order. */
+    /** One applicant's particulars as the upload API takes them, every field present (empty when unknown), in {@link #PARTICULARS} order. */
     public static Map<String, Object> particulars(Candidate c) {
         Background b = c.background() == null ? Background.NONE : c.background();
         Map<String, Object> m = new LinkedHashMap<>();
@@ -37,14 +57,23 @@ public final class NactvetTemplate {
         m.put("DOB", c.dateOfBirth() == null ? "" : c.dateOfBirth().format(DOB));
         m.put("gender", gender(c.sex()));
         m.put("impairement", b.disability() == null || b.disability().isBlank() ? "None" : b.disability().trim());
-        m.put("form_four_indexnumber", nz(c.indexNumber()));
-        m.put("form_four_year", year(c.examYear()));
-        m.put("form_six_indexnumber", nz(b.formSixIndex()));
-        m.put("form_six_year", year(b.formSixYear()));
+        m.put("form_four_indexnumber", withYear(c.indexNumber(), c.examYear()));
+        m.put("other_form_four_indexnumber", b.otherFormFour().stream().map(x -> withYear(x.indexNumber(), x.year())).filter(x -> !x.isEmpty()).toList());
+        m.put("form_six_indexnumber", withYear(b.formSixIndex(), b.formSixYear()));
+        m.put("other_form_six_indexnumber", b.otherFormSix().stream().map(x -> withYear(x.indexNumber(), x.year())).filter(x -> !x.isEmpty()).toList());
         m.put("NTA4_reg", nz(b.nta4Reg()));
         m.put("NTA4_grad_year", year(b.nta4Year()));
         m.put("NTA5_reg", nz(b.nta5Reg()));
         m.put("NTA5_grad_year", year(b.nta5Year()));
+        Map<String, Object> teaching = new LinkedHashMap<>();
+        for (String t : TEACHING) {
+            Sitting x = b.teaching().get(t);
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("index_number", x == null ? "" : nz(x.indexNumber()));
+            one.put("year", x == null ? "" : year(x.year()));
+            teaching.put(t, one);
+        }
+        m.put("teaching_qualification_necta", teaching);
         m.put("email_address", nz(b.email()));
         m.put("mobile_number", nz(c.phone()));
         m.put("address", nz(b.address()));
@@ -58,6 +87,30 @@ public final class NactvetTemplate {
         m.put("next_kin_region", nz(b.nextOfKinRegion()));
         m.put("next_kin_relation", nz(b.nextOfKinRelation()));
         return m;
+    }
+
+    /** The same particulars as one row of the portal file, in {@link #FIELDS} order. */
+    @SuppressWarnings("unchecked")
+    public static List<Object> row(Candidate c) {
+        List<Object> row = new ArrayList<>();
+        particulars(c).forEach((k, v) -> {
+            if (v instanceof List<?> l) row.add(String.join("; ", (List<String>) l));
+            else if (v instanceof Map<?, ?> t) t.values().forEach(one -> row.addAll(((Map<String, Object>) one).values()));
+            else row.add(v);
+        });
+        return row;
+    }
+
+    /**
+     * An index number as NACTVET writes it, with its year: {@code S0101/0045} sat in 2020 is {@code S0101/0045/2020}. A number
+     * that already ends in a year, or with no year known, is sent as it is.
+     */
+    public static String withYear(String index, Integer year) {
+        String i = nz(index);
+        if (i.isEmpty() || year == null) return i;
+        String[] parts = i.split("/");
+        if (parts.length >= 3 && parts[parts.length - 1].trim().matches("\\d{4}")) return i;
+        return i + "/" + year;
     }
 
     /** M or F as NACTVET writes it: Male or Female. */

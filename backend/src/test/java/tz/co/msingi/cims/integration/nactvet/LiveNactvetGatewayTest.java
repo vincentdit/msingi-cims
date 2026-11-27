@@ -12,6 +12,7 @@ import tz.co.msingi.cims.integration.nactvet.NactvetGateway.Candidate;
 import tz.co.msingi.cims.integration.nactvet.NactvetGateway.Heading;
 import tz.co.msingi.cims.integration.nactvet.NactvetGateway.Outcome;
 import tz.co.msingi.cims.integration.nactvet.NactvetGateway.Result;
+import tz.co.msingi.cims.integration.nactvet.NactvetGateway.Sitting;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -30,7 +31,7 @@ class LiveNactvetGatewayTest {
     static final String UPLOAD = "/nacteapi/index.php/api/upload";
     static final String FEEDBACK = "/nacteapi/index.php/api-out-service/verifiedresultsall";
     static final String CONFIRM = "/nacteapi/index.php/api-out-service/admissionconfirmation";
-    static final Heading HEADING = new Heading("SEPTEMBER", "4501", "2026", "6", "991100223344");
+    static final Heading HEADING = new Heading("SEPTEMBER", "4501", "2026", "6", "991100223344", "INST-77");
 
     final ObjectMapper json = new ObjectMapper();
     final Map<String, String> answers = new ConcurrentHashMap<>();   // path (#page for feedback) -> answer
@@ -74,7 +75,8 @@ class LiveNactvetGatewayTest {
         return new Candidate(ref, index, 2024, firstName, "Juma", "Mussa", "F", dob, "Tanzanian", "0754000111",
                 "4501", "Ordinary Diploma in IT", 6, null,
                 new Background(null, "S0101/0501", 2026, "NS0001/0002/2023", 2023, null, null, "asha@example.com", "P.O. Box 1",
-                        "Dodoma", "Dodoma CBD", "Juma Mussa", "P.O. Box 1", null, "0754000222", "Dodoma", "Father"));
+                        "Dodoma", "Dodoma CBD", "Juma Mussa", "P.O. Box 1", null, "0754000222", "Dodoma", "Father",
+                        List.of(new Sitting("S0101/0450", 2022)), List.of(), Map.of("DSEE", new Sitting("E1235-1234", 2023))));
     }
 
     static Candidate candidate(String ref, String index) {
@@ -91,7 +93,11 @@ class LiveNactvetGatewayTest {
         assertThat(sent).hasSize(1);
         JsonNode h = sent.get(0).path("heading");
         assertThat(h.path("authorization").asString()).isEqualTo("token");
+        assertThat(h.path("api_code").asString()).isEqualTo("API-1");
         assertThat(h.path("intake").asString()).isEqualTo("SEPTEMBER");
+        assertThat(h.path("institution_id").asString()).isEqualTo("INST-77");
+        assertThat(h.propertyNames()).containsExactly("authorization", "api_code", "intake", "institution_id", "programme_id",
+                "application_year", "level", "payment_reference_number");
         assertThat(h.path("programme_id").asString()).isEqualTo("4501");
         assertThat(h.path("application_year").asString()).isEqualTo("2026");
         assertThat(h.path("level").asString()).isEqualTo("6");
@@ -99,17 +105,30 @@ class LiveNactvetGatewayTest {
         JsonNode p = sent.get(0).path("students").get(0).path("particulars");
         assertThat(p.path("firstname").asString()).isEqualTo("Asha");
         assertThat(p.path("secondname").asString()).isEqualTo("Juma");
-        assertThat(p.path("DOB").asString()).isEqualTo("4-03-2006");
+        assertThat(p.path("DOB").asString()).isEqualTo("2006-03-04");
         assertThat(p.path("gender").asString()).isEqualTo("Female");
         assertThat(p.path("impairement").asString()).isEqualTo("None");
-        assertThat(p.path("form_four_indexnumber").asString()).isEqualTo("S0101/0001");
-        assertThat(p.path("form_four_year").asString()).isEqualTo("2024");
-        assertThat(p.path("form_six_indexnumber").asString()).isEqualTo("S0101/0501");
+        assertThat(p.path("form_four_indexnumber").asString()).isEqualTo("S0101/0001/2024");
+        assertThat(p.has("form_four_year")).isFalse();
+        assertThat(p.path("other_form_four_indexnumber").isArray()).isTrue();
+        assertThat(p.path("other_form_four_indexnumber").get(0).asString()).isEqualTo("S0101/0450/2022");
+        assertThat(p.path("form_six_indexnumber").asString()).isEqualTo("S0101/0501/2026");
+        assertThat(p.path("other_form_six_indexnumber").isArray()).isTrue();
+        assertThat(p.path("other_form_six_indexnumber")).isEmpty();
+        JsonNode t = p.path("teaching_qualification_necta");
+        assertThat(t.propertyNames()).containsExactly("DSEE", "GATCE", "DPPEE", "SDPEESM", "GATSCCE");
+        assertThat(t.path("DSEE").path("index_number").asString()).isEqualTo("E1235-1234");
+        assertThat(t.path("DSEE").path("year").asString()).isEqualTo("2023");
+        assertThat(t.path("GATCE").path("index_number").asString()).isEmpty();
+        assertThat(p.propertyNames()).containsExactlyElementsOf(NactvetTemplate.PARTICULARS);
         assertThat(p.path("NTA4_reg").asString()).isEqualTo("NS0001/0002/2023");
         assertThat(p.path("NTA5_reg").asString()).isEmpty();
         assertThat(p.path("mobile_number").asString()).isEqualTo("0754000111");
         assertThat(p.path("next_kin_relation").asString()).isEqualTo("Father");
         assertThat(p.has("next_kin_email_address")).isTrue();   // every field is sent, empty when unknown
+        assertThat(NactvetTemplate.withYear("S0101/0045/2020", 2020)).isEqualTo("S0101/0045/2020");   // already with its year
+        assertThat(NactvetTemplate.withYear("S0101/0045", null)).isEqualTo("S0101/0045");
+        assertThat(NactvetTemplate.row(candidate("APP-1", "S0101/0001"))).hasSize(NactvetTemplate.FIELDS.size());
 
         answers.put(UPLOAD, "Success");   // not JSON: accepted as it is, as NOAS does
         assertThat(gateway.upload(HEADING, List.of(candidate("APP-1", "S0101/0001")))).isEqualTo("Success");
@@ -183,6 +202,24 @@ class LiveNactvetGatewayTest {
         assertThat(asked.path("intake").asString()).isEqualTo("SEPTEMBER");
         assertThat(asked.path("page_size").asInt()).isEqualTo(3);
         assertThat(received).containsKeys(FEEDBACK + "#2", FEEDBACK + "#3");
+    }
+
+    @Test
+    void aPageAskedForOneInstitutionSendsItsId() {
+        // b137: institution_id in the request, between year and intake; without it, the country's pages as before
+        answers.put(FEEDBACK + "#1", """
+                {"code":200,"page_number":1,"total_records":1,"total_pages":1,"params":[
+                  {"user_id":"S1/0001","student_verification_id":"NV-1","institution_id":"INST-1","verification_status":"Verified and Approved"}]}""");
+        var page = gateway.feedbackPage("2026", "SEPTEMBER", 1, 500, "INST-1");
+        assertThat(page.rows()).hasSize(1);
+        JsonNode asked = received.get(FEEDBACK + "#1");
+        assertThat(asked.path("institution_id").asString()).isEqualTo("INST-1");
+        assertThat(asked.path("page_size").asInt()).isEqualTo(500);
+        java.util.List<String> keys = new java.util.ArrayList<>();
+        asked.propertyNames().forEach(keys::add);
+        assertThat(keys).containsExactly("authorization", "api_code", "page_number", "page_size", "year", "institution_id", "intake");
+        gateway.feedbackPage("2026", "SEPTEMBER", 1, 500);
+        assertThat(received.get(FEEDBACK + "#1").has("institution_id")).isFalse();
     }
 
     @Test

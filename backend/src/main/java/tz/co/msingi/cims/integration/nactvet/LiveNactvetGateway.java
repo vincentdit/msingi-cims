@@ -27,11 +27,13 @@ import java.util.Optional;
  * NACTVET admission verification over HTTP (BP-04, FR-ADM-12, FR-INT-02), following NOAS's integration with NACTVET:
  * <ul>
  *   <li><b>Upload</b> ({@code POST /nacteapi/index.php/api/upload}): the body is a JSON array wrapping one
- *       {@code {heading, students}} object. The heading carries {@code authorization}, {@code intake}, {@code programme_id},
- *       {@code application_year}, {@code level} and {@code payment_reference_number}; each student is {@code {particulars}} in
- *       NACTVET's field names (including its spelling {@code impairement} and dates of birth as {@code d-MM-yyyy}).</li>
+ *       {@code {heading, students}} object. The heading carries {@code authorization}, {@code api_code}, {@code intake},
+ *       {@code institution_id}, {@code programme_id}, {@code application_year}, {@code level} and {@code payment_reference_number}
+ *       (b138); each student is {@code {particulars}} in NACTVET's field names (including its spelling {@code impairement}, dates of
+ *       birth as {@code yyyy-MM-dd}, index numbers with their year and {@code teaching_qualification_necta}).</li>
  *   <li><b>Feedback</b> ({@code POST /nacteapi/index.php/api-out-service/verifiedresultsall}): {@code authorization},
- *       {@code api_code}, {@code page_number}, {@code page_size}, {@code year}, {@code intake}; answered page by page with
+ *       {@code api_code}, {@code page_number}, {@code page_size}, {@code year}, {@code intake} and (b137) the college's
+ *       {@code institution_id} when the pull asks for its applicants only; answered page by page with
  *       {@code code}, {@code total_pages} and {@code params}, one row per applicant with {@code verification_status},
  *       {@code eligibility}, {@code multiple_selection}, {@code student_verification_id} and {@code remarks}.</li>
  * </ul>
@@ -104,7 +106,9 @@ public class LiveNactvetGateway implements NactvetGateway {
     public String upload(Heading heading, List<Candidate> candidates) {
         Map<String, Object> h = new LinkedHashMap<>();
         h.put("authorization", authorization);
+        h.put("api_code", apiCode);
         h.put("intake", heading.intake());
+        h.put("institution_id", heading.institutionId() == null ? "" : heading.institutionId().trim());
         h.put("programme_id", heading.programmeId());
         h.put("application_year", heading.applicationYear());
         h.put("level", heading.level());
@@ -185,14 +189,20 @@ public class LiveNactvetGateway implements NactvetGateway {
 
     @Override
     public FeedbackPage feedbackPage(String year, String intake, int pageNumber, int size) {
+        return feedbackPage(year, intake, pageNumber, size, null);
+    }
+
+    @Override
+    public FeedbackPage feedbackPage(String year, String intake, int pageNumber, int size, String institutionId) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("authorization", authorization);
         body.put("api_code", apiCode);
         body.put("page_number", pageNumber);
         body.put("page_size", Math.max(1, Math.min(size, 1000)));
         body.put("year", year);
+        if (!blank(institutionId)) body.put("institution_id", institutionId.trim());   // b137: this college's applicants only
         body.put("intake", intake);
-        String what = "feedback for " + year + " " + intake + " page " + pageNumber;
+        String what = "feedback for " + year + " " + intake + (blank(institutionId) ? "" : " (" + institutionId.trim() + ")") + " page " + pageNumber;
         NactvetUnavailableException last = null;
         for (int attempt = 1; attempt <= 3; attempt++) {
             try {

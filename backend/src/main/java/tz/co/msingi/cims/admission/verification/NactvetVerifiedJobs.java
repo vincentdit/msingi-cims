@@ -90,6 +90,8 @@ public class NactvetVerifiedJobs implements JobHandler {
     private final JsonMapper json = JsonMapper.builder().build();
     private final ExecutorService fetchers;
     private volatile int pageSize;
+    /** b137: ask NACTVET for this college's applicants only (institution_id), rather than the whole country's pages. */
+    private volatile boolean byInstitution;
     /** A page another college read this long before a pull was asked for is still good for it. */
     private final long sharedPageMillis;
 
@@ -97,7 +99,9 @@ public class NactvetVerifiedJobs implements JobHandler {
                                AuditService audit, @Lazy JobBus bus, SharedCache cache, ObjectStore store, PlatformTransactionManager txm,
                                @Value("${cims.nactvet.verification.feedback-page-size:500}") int pageSize,
                                @Value("${cims.nactvet.verification.fetchers:4}") int fetchers,
-                               @Value("${cims.nactvet.verification.shared-page-minutes:15}") int sharedPageMinutes) {
+                               @Value("${cims.nactvet.verification.shared-page-minutes:15}") int sharedPageMinutes,
+                               @Value("${cims.nactvet.verification.feedback-by-institution:true}") boolean byInstitution) {
+        this.byInstitution = byInstitution;
         this.sharedPageMillis = Math.max(0, sharedPageMinutes) * 60_000L;
         this.jdbc = jdbc;
         this.nactvet = nactvet;
@@ -118,6 +122,10 @@ public class NactvetVerifiedJobs implements JobHandler {
             t.setDaemon(true);
             return t;
         });
+    }
+
+    void byInstitution(boolean on) {
+        this.byInstitution = on;
     }
 
     void pageSize(int size) {
@@ -144,10 +152,18 @@ public class NactvetVerifiedJobs implements JobHandler {
     // ------------------------------------------------------------------ the queue
 
     Long queue(String kind, String year, String intake, String by) {
+        // b137: a college with one NACTVET institution id asks for its own applicants only; with several (or none), the country's pages
+        String inst = null;
+        if (kind.equals("FEEDBACK") && byInstitution) {
+            List<String> ids = jdbc.queryForList("""
+                    select distinct trim(nactvet_id) from nactvet_institutions where tenant_id = cims_current_tenant() and coalesce(trim(nactvet_id), '') <> ''""",
+                    String.class);
+            if (ids.size() == 1) inst = ids.get(0);
+        }
         return jdbc.queryForObject("""
-                insert into nactvet_verified_pulls (tenant_id, kind, academic_year, intake, status, page_size, requested_by_name)
-                values (cims_current_tenant(), ?, ?, ?, 'QUEUED', ?, ?) returning id""", Long.class, kind, year, intake,
-                kind.equals("FEEDBACK") ? pageSize : 100, by);
+                insert into nactvet_verified_pulls (tenant_id, kind, academic_year, intake, status, page_size, requested_by_name, institution_id)
+                values (cims_current_tenant(), ?, ?, ?, 'QUEUED', ?, ?, ?) returning id""", Long.class, kind, year, intake,
+                kind.equals("FEEDBACK") ? pageSize : 100, by, inst);
     }
 
     void kick(TenantContext.TenantInfo tenant) {
@@ -231,6 +247,7 @@ public class NactvetVerifiedJobs implements JobHandler {
         String sent = p.get("intake_sent") == null ? intake : (String) p.get("intake_sent");
         int size = ((Number) p.get("page_size")).intValue();
         int page = Math.max(1, ((Number) p.get("next_page")).intValue());
+        String inst = (String) p.get("institution_id");
         Set<String> refs = refs();
         Set<String> ourKeys = applicantKeys();
         Map<String, Integer> elsewhere = new HashMap<>();
@@ -243,20 +260,32 @@ public class NactvetVerifiedJobs implements JobHandler {
                 String asked = sent;
                 int pageNo = page;
                 CompletableFuture<FeedbackPage> f = ahead.remove(page);
-                FeedbackPage fp = f != null ? f.join() : fetch(tenant, since, year, asked, pageNo, size);
+                FeedbackPage fp = f != null ? f.join() : fetch(tenant, since, year, asked, pageNo, size, inst);
+                // b137: NACTVET having nothing under the college's institution id on the first page: the country's pages instead, as before
+                if (page == 1 && inst != null && fp.totalRecords() == 0 && fp.rows().isEmpty()) {
+                    FeedbackPage national = fetch(tenant, since, year, asked, 1, size, null);
+                    if (national.totalRecords() > 0 || !national.rows().isEmpty()) {
+                        log.info("NACTVET verification {} {}: nothing under institution {}; reading the country's pages", year, asked, inst);
+                        inst = null;
+                        fp = national;
+                        Long pull = id;
+                        write.execute(x -> jdbc.update("update nactvet_verified_pulls set institution_id = null where id = ?", pull));
+                    }
+                }
                 // NOAS asks for SEPT; some of NACTVET's services answer to SEPTEMBER: tried once when SEPT gives nothing at all
                 if (page == 1 && fp.totalRecords() == 0 && fp.rows().isEmpty() && "SEPT".equals(sent)) {
-                    FeedbackPage alt = fetch(tenant, since, year, "SEPTEMBER", 1, size);
+                    FeedbackPage alt = fetch(tenant, since, year, "SEPTEMBER", 1, size, inst);
                     if (alt.totalRecords() > 0 || !alt.rows().isEmpty()) {
                         sent = "SEPTEMBER";
                         fp = alt;
                     }
                 }
                 String intakeSent = sent;
+                String instSent = inst;
                 FeedbackPage got = fp;
                 for (int q = page + 1; q <= Math.min(got.totalPages(), page + AHEAD); q++) {
                     int qq = q;
-                    ahead.computeIfAbsent(q, k -> CompletableFuture.supplyAsync(() -> fetch(tenant, since, year, intakeSent, qq, size), fetchers));
+                    ahead.computeIfAbsent(q, k -> CompletableFuture.supplyAsync(() -> fetch(tenant, since, year, intakeSent, qq, size, instSent), fetchers));
                 }
                 boolean last = got.rows().isEmpty() || page >= got.totalPages();
                 write.execute(x -> {
@@ -302,8 +331,9 @@ public class NactvetVerifiedJobs implements JobHandler {
      * A national page, from the shared cache when another college read it lately (after {@code since}), else from NACTVET (and then
      * shared). A cached value is the time it was read (8 bytes) and the page as gzipped JSON.
      */
-    private FeedbackPage fetch(TenantContext.TenantInfo tenant, long since, String year, String intake, int page, int size) {
-        String key = "nactvet:feedback:" + year + ":" + intake + ":" + size + ":" + page;
+    private FeedbackPage fetch(TenantContext.TenantInfo tenant, long since, String year, String intake, int page, int size, String institutionId) {
+        // a college's own pages are kept under its institution id; the country's pages stay shared between colleges
+        String key = "nactvet:feedback:" + year + ":" + intake + ":" + size + ":" + page + (institutionId == null ? "" : ":i:" + institutionId.toUpperCase(Locale.ROOT));
         Optional<byte[]> hit = cache.get(key);
         if (hit.isPresent() && hit.get().length > 8) {
             try {
@@ -317,7 +347,7 @@ public class NactvetVerifiedJobs implements JobHandler {
             }
         }
         long now = System.currentTimeMillis();
-        FeedbackPage fp = TenantContext.callAs(tenant, () -> nactvet.feedbackPage(year, intake, page, size));
+        FeedbackPage fp = TenantContext.callAs(tenant, () -> nactvet.feedbackPage(year, intake, page, size, institutionId));
         try {
             byte[] z = gzip(json.writeValueAsBytes(fp));
             cache.put(key, java.nio.ByteBuffer.allocate(8 + z.length).putLong(now).put(z).array(), PAGE_TTL);
