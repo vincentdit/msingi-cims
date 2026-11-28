@@ -110,7 +110,7 @@ export const PAGE_ROLES: Record<PageKey, readonly string[]> = {
   // students' evaluation of modules: the QA office and management; Heads for their department; lecturers for their own modules
   quality: [R.ADMIN, R.QA, R.ACADEMIC, R.MANAGEMENT, R.AUDITOR, R.HOD, R.LECTURER],
   // b132: NACTVET's Standards for TVET (2025): quality assurance, with HR, IPT and the examinations office for their parts
-  standards: [R.ADMIN, R.QA, R.ACADEMIC, R.MANAGEMENT, R.AUDITOR, R.HOD, R.HR, R.IPT, R.EXAMS],
+  standards: [R.ADMIN, R.QA, R.ACADEMIC, R.MANAGEMENT, R.AUDITOR, R.HOD, R.HR, R.IPT, R.EXAMS, R.BURSAR, R.ACCOUNTANT],
   // b135: fingerprint and face devices for class attendance (NACTVET Std 3): the academic office and the Registrar; Heads and QA read
   biometric: [R.ADMIN, R.ACADEMIC, R.REGISTRAR, R.HOD, R.QA],
   // b136: staff attendance from the same devices: HR, with management and the auditor reading

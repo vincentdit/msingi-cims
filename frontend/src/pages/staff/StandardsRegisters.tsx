@@ -10,6 +10,7 @@ import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, download, formatDate, uploadForm } from '../../api/client';
+import type { AcademicYear } from '../../api/types';
 import { ErrorAlert, Loading } from '../../components/common';
 import { useRoles } from './MarksPages';
 
@@ -22,6 +23,10 @@ const staff = { realm: 'staff' as const };
 const QA = ['INSTITUTION_ADMIN', 'QUALITY_ASSURANCE_OFFICER'];
 const FEEDBACK = [...QA, 'IPT_COORDINATOR'];
 const CAPACITY = [...QA, 'DEPUTY_PRINCIPAL_ACADEMIC'];
+// b139
+const HR = ['INSTITUTION_ADMIN', 'HR_OFFICER'];
+const ACADEMIC = CAPACITY;
+const FINANCE = ['INSTITUTION_ADMIN', 'BURSAR', 'ACCOUNTANT'];
 
 type Row = Record<string, unknown> & { id: number; problems: string[]; fileName?: string };
 type FieldType = 'text' | 'long' | 'date' | 'number' | 'bool' | 'select';
@@ -218,6 +223,226 @@ const FEEDBACK_SPEC = (orgs: [string, string][], programmes: [string, string][])
   ],
 });
 
+// ------------------------------------------------------------------ b139: the last items measured
+
+const money = (v: unknown) => (v == null || v === '' ? '' : `TZS ${Number(v).toLocaleString('en-GB', { maximumFractionDigits: 2 })}`);
+const RATING: [string, string][] = [['OUTSTANDING', 'Outstanding'], ['VERY_GOOD', 'Very good'], ['GOOD', 'Good'], ['FAIR', 'Fair'], ['POOR', 'Poor']];
+const APPRAISAL_STATUS: [string, string][] = [['PLANNED', 'Planned'], ['IN_PROGRESS', 'In progress'], ['DONE', 'Done']];
+const PROJECT_KIND: [string, string][] = [['APPLIED_RESEARCH', 'Applied research'], ['INNOVATION', 'Innovation'], ['CONSULTANCY', 'Consultancy'],
+  ['COMMUNITY_SERVICE', 'Community service']];
+const PROJECT_STATUS: [string, string][] = [['ONGOING', 'Ongoing'], ['PLANNED', 'Planned'], ['COMPLETED', 'Completed'], ['DROPPED', 'Dropped']];
+const SECTOR: [string, string][] = [['INDUSTRY', 'Industry'], ['COMMUNITY', 'Community'], ['GOVERNMENT', 'Government'], ['ACADEMIA', 'Universities and colleges'],
+  ['NGO', 'NGO'], ['OTHER', 'Other']];
+const LINK_KIND: [string, string][] = [['MOU', 'MoU'], ['COLLABORATION', 'Collaboration'], ['ADVISORY', 'Advisory'], ['SPONSORSHIP', 'Sponsorship'],
+  ['EXCHANGE', 'Exchange'], ['OTHER', 'Other']];
+const INCOME_SOURCE: [string, string][] = [['CONSULTANCY', 'Consultancy'], ['PRODUCTION_UNIT', 'Production unit'], ['SHORT_COURSES', 'Short courses'],
+  ['GRANT', 'Grant'], ['DONATION', 'Donation'], ['RENTAL', 'Rental'], ['GOVERNMENT', 'Government'], ['OTHER', 'Other']];
+const EQUIPPED: [string, string][] = [['FULLY', 'Fully equipped'], ['PARTLY', 'Partly equipped'], ['NOT', 'Not equipped']];
+const CONDITION: [string, string][] = [['GOOD', 'Good'], ['FAIR', 'Fair'], ['POOR', 'Poor']];
+const VENUE_KIND: Record<string, string> = { LECTURE_HALL: 'Lecture hall', CLASSROOM: 'Classroom', LABORATORY: 'Laboratory', COMPUTER_LAB: 'Computer laboratory',
+  WORKSHOP: 'Workshop', OTHER: 'Other' };
+const CHECK_KIND: [string, string][] = [['FIRE_SAFETY', 'Fire safety'], ['FIRST_AID', 'First aid'], ['ACCESSIBILITY', 'Access for people with disabilities'],
+  ['ICT_INTERNET', 'ICT and internet for trainees'], ['ELECTRICAL', 'Electrical'], ['SANITATION', 'Sanitation'], ['OTHER', 'Other']];
+const OUTCOME: [string, string][] = [['PASSED', 'Passed'], ['ISSUES', 'Issues found'], ['FAILED', 'Failed']];
+const DOC_KIND: [string, string][] = [['PROSPECTUS', 'Prospectus'], ['HANDBOOK', "Trainees' handbook"], ['BYLAWS', 'By-laws'],
+  ['EXAM_REGULATIONS', 'Examination regulations'], ['FEES_GUIDE', 'Fees guide'], ['POLICY', 'Policy'], ['OTHER', 'Other']];
+
+const APPRAISALS = (people: [string, string][]): RegisterSpec => ({
+  name: 'staff-appraisals', title: 'Staff appraisals', add: 'Add appraisal', roles: HR, file: 'form', attach: 'Attach the signed appraisal form',
+  empty: 'No appraisals recorded for the year yet.',
+  hint: 'Each member of staff appraised once a year: objectives, what was achieved, the overall rating and training needs. Only HR and the auditor see them.',
+  fields: [
+    { key: 'staffMemberId', label: 'Member of staff', type: 'select', options: people, required: true, width: 12 },
+    { key: 'appraisalYear', label: 'Year', type: 'number', required: true },
+    { key: 'status', label: 'Status', type: 'select', options: APPRAISAL_STATUS },
+    { key: 'appraiser', label: 'Appraiser', type: 'text' },
+    { key: 'appraisedOn', label: 'Appraised on', type: 'date' },
+    { key: 'rating', label: 'Overall rating', type: 'select', options: RATING },
+    { key: 'objectives', label: 'Objectives agreed', type: 'long', width: 12 },
+    { key: 'achievements', label: 'What was achieved', type: 'long', width: 12 },
+    { key: 'trainingNeeds', label: 'Training needs', type: 'long', width: 12 },
+  ],
+  columns: [
+    { label: 'Member of staff', show: (r) => [s(r.staffName), s(r.staffNo), s(r.department)].filter(Boolean).join(' · ') },
+    { label: 'Status', show: (r) => `${label(APPRAISAL_STATUS, r.status)}${r.appraisedOn ? ` ${d(r.appraisedOn)}` : ''}` },
+    { label: 'Rating', show: (r) => label(RATING, r.rating) },
+    { label: 'Appraiser', show: (r) => s(r.appraiser) },
+  ],
+});
+
+const PROJECTS: RegisterSpec = {
+  name: 'research-projects', title: 'Research, innovation, consultancy and community service', add: 'Add project', roles: ACADEMIC, file: 'report',
+  attach: 'Attach the report or proposal', empty: 'No projects recorded yet.',
+  hint: 'Applied research and innovation by staff and trainees, consultancies and community service, with what came of them.',
+  fields: [
+    { key: 'title', label: 'Title', type: 'text', required: true, width: 12 },
+    { key: 'kind', label: 'Kind', type: 'select', options: PROJECT_KIND },
+    { key: 'status', label: 'Status', type: 'select', options: PROJECT_STATUS },
+    { key: 'lead', label: 'Led by', type: 'text' },
+    { key: 'partners', label: 'Partners', type: 'text' },
+    { key: 'startedOn', label: 'Started on', type: 'date', required: true },
+    { key: 'endsOn', label: 'Ends on', type: 'date' },
+    { key: 'fundingSource', label: 'Funded by', type: 'text' },
+    { key: 'budget', label: 'Budget (TZS)', type: 'number' },
+    { key: 'outputs', label: 'Outputs (products, publications, patents, people served)', type: 'long', width: 12 },
+  ],
+  columns: [
+    { label: 'Project', show: (r) => `${s(r.title)} · ${label(PROJECT_KIND, r.kind)}` },
+    { label: 'Led by', show: (r) => [s(r.lead), s(r.partners)].filter(Boolean).join(' with ') },
+    { label: 'Period', show: (r) => `${d(r.startedOn)}${r.endsOn ? ` to ${d(r.endsOn)}` : ''} · ${label(PROJECT_STATUS, r.status)}` },
+    { label: 'Budget', show: (r) => money(r.budget) },
+  ],
+};
+
+const LINKS: RegisterSpec = {
+  name: 'industry-links', title: 'Links with industry and the community', add: 'Add link', roles: ACADEMIC, file: 'agreement', attach: 'Attach the agreement',
+  empty: 'No links recorded yet.',
+  hint: 'Agreements and working links beyond the placement organisations: industry, the community, government, other colleges.',
+  fields: [
+    { key: 'partner', label: 'Partner', type: 'text', required: true, width: 12 },
+    { key: 'sector', label: 'Sector', type: 'select', options: SECTOR },
+    { key: 'kind', label: 'Kind', type: 'select', options: LINK_KIND },
+    { key: 'signedOn', label: 'Signed on', type: 'date', required: true },
+    { key: 'endsOn', label: 'Ends on', type: 'date' },
+    { key: 'contact', label: 'Contact person', type: 'text' },
+    { key: 'active', label: 'In force', type: 'bool' },
+    { key: 'purpose', label: 'Purpose', type: 'long', width: 12 },
+  ],
+  columns: [
+    { label: 'Partner', show: (r) => `${s(r.partner)} · ${label(SECTOR, r.sector)}` },
+    { label: 'Kind', show: (r) => label(LINK_KIND, r.kind) },
+    { label: 'Period', show: (r) => `${d(r.signedOn)}${r.endsOn ? ` to ${d(r.endsOn)}` : ''}` },
+  ],
+};
+
+const INCOME: RegisterSpec = {
+  name: 'other-income', title: "Income beyond trainees' fees", add: 'Add income', roles: FINANCE, file: 'receipt', attach: 'Attach the receipt or record',
+  empty: 'No other income recorded yet.',
+  hint: 'Consultancies, production units, short courses, grants, donations and rentals: what the college earns besides fees.',
+  fields: [
+    { key: 'receivedOn', label: 'Received on', type: 'date', required: true },
+    { key: 'source', label: 'Source', type: 'select', options: INCOME_SOURCE },
+    { key: 'description', label: 'Description', type: 'text', required: true, width: 12 },
+    { key: 'amount', label: 'Amount (TZS)', type: 'number', required: true },
+    { key: 'reference', label: 'Reference', type: 'text' },
+  ],
+  columns: [
+    { label: 'Income', show: (r) => `${s(r.description)} · ${label(INCOME_SOURCE, r.source)}` },
+    { label: 'Received on', show: (r) => d(r.receivedOn) },
+    { label: 'Amount', show: (r) => money(r.amount) },
+    { label: 'Reference', show: (r) => s(r.reference) },
+  ],
+};
+
+const QA_FEE = (years: [string, string][]): RegisterSpec => ({
+  name: 'qa-fee-payments', title: 'NACTVET quality assurance fee paid', add: 'Add payment', roles: FINANCE, file: 'receipt', attach: "Attach NACTVET's receipt",
+  empty: 'No QA fee payments recorded yet.',
+  hint: "What the college paid NACTVET for each academic year, with the control number and NACTVET's receipt.",
+  fields: [
+    { key: 'academicYearId', label: 'Academic year', type: 'select', options: years, required: true },
+    { key: 'paidOn', label: 'Paid on', type: 'date', required: true },
+    { key: 'amount', label: 'Amount (TZS)', type: 'number', required: true },
+    { key: 'trainees', label: 'Trainees paid for', type: 'number' },
+    { key: 'reference', label: 'Control number or reference', type: 'text' },
+  ],
+  columns: [
+    { label: 'Academic year', show: (r) => s(r.academicYear) },
+    { label: 'Paid on', show: (r) => d(r.paidOn) },
+    { label: 'Amount', show: (r) => `${money(r.amount)}${r.trainees != null ? ` for ${s(r.trainees)} trainee(s)` : ''}` },
+    { label: 'Reference', show: (r) => s(r.reference) },
+  ],
+});
+
+const FACILITIES = (venues: [string, string][]): RegisterSpec => ({
+  name: 'facility-details', title: 'Classrooms, workshops and laboratories', add: 'Add details of a venue', roles: ACADEMIC,
+  empty: 'No venue details recorded yet. The venues themselves are kept under Teaching › Timetable.',
+  hint: 'For each teaching venue: its floor area, whether it is equipped for the programmes, its condition and access for people with disabilities.',
+  fields: [
+    { key: 'venueId', label: 'Venue', type: 'select', options: venues, required: true, width: 12 },
+    { key: 'areaSqm', label: 'Floor area (m²)', type: 'number' },
+    { key: 'equipped', label: 'Equipment', type: 'select', options: EQUIPPED },
+    { key: 'condition', label: 'Condition', type: 'select', options: CONDITION },
+    { key: 'inspectedOn', label: 'Last inspected on', type: 'date' },
+    { key: 'accessible', label: 'Accessible to people with disabilities', type: 'bool', width: 12 },
+    { key: 'equipment', label: 'Main equipment', type: 'long', width: 12 },
+  ],
+  columns: [
+    { label: 'Venue', show: (r) => `${s(r.venue)} · ${VENUE_KIND[s(r.venueKind)] ?? s(r.venueKind)}` },
+    { label: 'Seats and area', show: (r) => `${s(r.capacity)} seats${r.areaSqm ? ` · ${s(r.areaSqm)} m²` : ''}` },
+    { label: 'Equipment and condition', show: (r) => `${label(EQUIPPED, r.equipped)} · ${label(CONDITION, r.condition)}${r.accessible ? ' · accessible' : ''}` },
+  ],
+});
+
+const CHECKS: RegisterSpec = {
+  name: 'facility-checks', title: 'Safety, accessibility and ICT checks', add: 'Add check', roles: ACADEMIC, file: 'report', attach: 'Attach the check report',
+  empty: 'No checks recorded yet.',
+  hint: 'Fire safety, first aid, access for people with disabilities and ICT for trainees are checked at least once a year.',
+  fields: [
+    { key: 'kind', label: 'Check', type: 'select', options: CHECK_KIND, required: true },
+    { key: 'checkedOn', label: 'Checked on', type: 'date', required: true },
+    { key: 'checkedBy', label: 'Checked by', type: 'text' },
+    { key: 'outcome', label: 'Outcome', type: 'select', options: OUTCOME },
+    { key: 'nextDueOn', label: 'Next check due', type: 'date' },
+    { key: 'findings', label: 'Findings', type: 'long', width: 12 },
+  ],
+  columns: [
+    { label: 'Check', show: (r) => label(CHECK_KIND, r.kind) },
+    { label: 'Checked', show: (r) => `${d(r.checkedOn)}${r.checkedBy ? ` by ${s(r.checkedBy)}` : ''}` },
+    { label: 'Outcome', show: (r) => label(OUTCOME, r.outcome) },
+    { label: 'Next due', show: (r) => d(r.nextDueOn) },
+  ],
+};
+
+const TRAINEE_DOCS: RegisterSpec = {
+  name: 'trainee-documents', title: 'Documents for trainees', add: 'Add document', roles: ACADEMIC, file: 'document', attach: 'Attach the document',
+  empty: 'No documents recorded yet.',
+  hint: 'Published documents appear on the college’s public site and in the student portal.',
+  fields: [
+    { key: 'kind', label: 'Kind', type: 'select', options: DOC_KIND, required: true },
+    { key: 'title', label: 'Title', type: 'text', required: true },
+    { key: 'issuedOn', label: 'Issued on', type: 'date' },
+    { key: 'published', label: 'Published', type: 'bool' },
+  ],
+  columns: [
+    { label: 'Document', show: (r) => `${s(r.title)} · ${label(DOC_KIND, r.kind)}` },
+    { label: 'Issued on', show: (r) => d(r.issuedOn) },
+    { label: 'Published', show: (r) => (r.published ? 'Yes' : 'No') },
+  ],
+};
+
+interface Measured { state: string | null; detail: string }
+const MEASURED_COLOR: Record<string, string> = { MET: 'success.main', PARTLY: 'warning.main', NOT_MET: 'error.main', NA: 'text.secondary' };
+const MEASURED_LABEL: Record<string, string> = { MET: 'Met', PARTLY: 'Partly met', NOT_MET: 'Not met', NA: 'Does not apply' };
+
+/** The self-assessment's measure of a few checklist items, as tiles. */
+function MeasuredTiles({ items }: { items: [string, string, string][] }) {
+  const q = useQuery({ queryKey: ['standards', 'more-evidence'], queryFn: () => api<Record<string, Measured>>('/api/standards/more-evidence', staff) });
+  if (q.isLoading) return <Loading />;
+  return (
+    <>
+      <ErrorAlert error={q.error} />
+      <Grid container spacing={2}>
+        {items.map(([key, code, title]) => {
+          const m = q.data?.[key];
+          return (
+            <Grid key={key} size={{ xs: 12, md: 12 / items.length }}>
+              <Card sx={{ height: '100%' }}>
+                <CardContent>
+                  <Typography variant="body2" color="text.secondary">{`${code} ${title}`}</Typography>
+                  <Typography variant="h6" fontWeight={700} color={MEASURED_COLOR[m?.state ?? ''] ?? 'text.secondary'} sx={{ my: 0.5 }}>
+                    {MEASURED_LABEL[m?.state ?? ''] ?? '—'}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">{m?.detail}</Typography>
+                </CardContent>
+              </Card>
+            </Grid>
+          );
+        })}
+      </Grid>
+    </>
+  );
+}
+
 // ------------------------------------------------------------------ the generic register
 
 function Register({ spec, parent, parentKey, onPick, picked }: {
@@ -235,6 +460,8 @@ function Register({ spec, parent, parentKey, onPick, picked }: {
     qc.invalidateQueries({ queryKey: ['standards', 'governance'] });
     qc.invalidateQueries({ queryKey: ['standards', 'qa'] });
     qc.invalidateQueries({ queryKey: ['standards', 'register'] });
+    qc.invalidateQueries({ queryKey: ['standards', 'more-evidence'] });
+    qc.invalidateQueries({ queryKey: ['standards', 'online-info'] });
   };
   const remove = useMutation({ mutationFn: (id: number) => api<Row[]>(`/api/standards/registers/${spec.name}/${id}`, { ...staff, method: 'DELETE' }), onSuccess: saved, onError: setError });
   const attach = useMutation({
@@ -316,7 +543,8 @@ function RegisterDialog({ spec, row, parent, parentKey, onClose, onSaved }: {
   const initial: Record<string, unknown> = {};
   spec.fields.forEach((f) => {
     const v = row?.[f.key];
-    initial[f.key] = f.type === 'bool' ? (row ? !!v : f.key === 'active') : v == null ? (f.key === 'planYear' && !row ? String(new Date().getFullYear()) : '') : String(v);
+    initial[f.key] = f.type === 'bool' ? (row ? !!v : f.key === 'active') : v == null
+      ? ((f.key === 'planYear' || f.key === 'appraisalYear') && !row ? String(new Date().getFullYear()) : '') : String(v);
   });
   const [f, setF] = useState<Record<string, unknown>>(initial);
   const save = useMutation({
@@ -486,7 +714,7 @@ interface Thresholds {
   practicalMinPct: number; softSkillsMinPct: number; hospitalitySoftSkillsPct: number; digitalLibraryPct: number; resultsUploadDays: number;
   boardMinMeetings: number; boardTermYears: number; boardMaxTerms: number; strategicPlanYears: number; meFrameworkYears: number;
   vtcCategory: string | null; vtcSectorSpecific: boolean; digitalDeliveryPct: number; trainerMaxHours: number; mentorMaxPerDay: number;
-  librarySeatsPct: number; librarySeats: number | null;
+  librarySeatsPct: number; librarySeats: number | null; onlineInfoPct: number; minAreaPerTrainee: number | null;
 }
 
 export function EvidenceTab() {
@@ -622,6 +850,11 @@ function ThresholdsCard() {
             <TextField fullWidth size="small" type="number" label="Library seats" disabled={!edit} value={f.librarySeats ?? ''}
               onChange={(e) => setF({ ...f, librarySeats: e.target.value === '' ? null : Number(e.target.value) })} />
           </Grid>
+          <Grid size={{ xs: 6, sm: 3 }}>{n('onlineInfoPct', 'Information online at least (%)')}</Grid>
+          <Grid size={{ xs: 6, sm: 3 }}>
+            <TextField fullWidth size="small" type="number" label="Floor area a trainee (m²)" disabled={!edit} value={f.minAreaPerTrainee ?? ''}
+              helperText="Empty: not checked" onChange={(e) => setF({ ...f, minAreaPerTrainee: e.target.value === '' ? null : Number(e.target.value) })} />
+          </Grid>
           <Grid size={{ xs: 6, sm: 3 }}>
             <TextField select fullWidth size="small" label="Centre category held" disabled={!edit} value={f.vtcCategory ?? ''}
               onChange={(e) => setF({ ...f, vtcCategory: e.target.value || null })}>
@@ -640,3 +873,95 @@ function ThresholdsCard() {
     </Card>
   );
 }
+
+// ------------------------------------------------------------------ b139 tabs
+
+interface StaffOption { id: number; staffNo: string; title?: string; fullName: string }
+interface VenueOption { id: number; code: string; name: string; kind: string; capacity: number; active: boolean }
+interface OnlineInfo { available: number; total: number; pct: number; target: number; items: { key: string; name: string; available: boolean; detail: string }[] }
+
+export function FacilitiesTab() {
+  const venues = useQuery({ queryKey: ['staff', 'venues'], queryFn: () => api<VenueOption[]>('/api/timetable/venues', staff) });
+  const options: [string, string][] = (venues.data ?? []).filter((v) => v.active !== false)
+    .map((v) => [String(v.id), `${v.code} ${v.name} (${VENUE_KIND[v.kind] ?? v.kind}, ${v.capacity} seats)`]);
+  return (
+    <Stack spacing={2.5}>
+      <MeasuredTiles items={[['FACILITIES', '2.3', 'Rooms, workshops and laboratories'], ['SAFETY_ICT', '2.5', 'ICT, safety and accessibility']]} />
+      <Register spec={FACILITIES(options)} />
+      <Register spec={CHECKS} />
+    </Stack>
+  );
+}
+
+export function AppraisalTab() {
+  const allowed = useRoles();
+  const reader = allowed([...HR, 'AUDITOR']);
+  const [year, setYear] = useState(new Date().getFullYear());
+  const people = useQuery({ queryKey: ['hr', 'staff', 'options'], enabled: reader,
+    queryFn: () => api<StaffOption[]>('/api/hr/staff?status=ACTIVE', staff) });
+  const options: [string, string][] = (people.data ?? []).map((p) => [String(p.id), `${p.title ? `${p.title} ` : ''}${p.fullName} (${p.staffNo})`]);
+  return (
+    <Stack spacing={2.5}>
+      <MeasuredTiles items={[['APPRAISAL', '3.9', 'Staff appraised every year']]} />
+      {reader ? (
+        <>
+          <TextField size="small" type="number" label="Year" value={year} onChange={(e) => setYear(Number(e.target.value))} sx={{ width: 140 }} />
+          <Register spec={APPRAISALS(options)} parent={String(year)} parentKey="appraisalYear" />
+        </>
+      ) : <Alert severity="info">Appraisals are personal: only HR and the auditor see them. The figure above is what the self-assessment uses.</Alert>}
+    </Stack>
+  );
+}
+
+export function OnlineInfoTab() {
+  const q = useQuery({ queryKey: ['standards', 'online-info'], queryFn: () => api<OnlineInfo>('/api/standards/online-info', staff) });
+  return (
+    <Stack spacing={2.5}>
+      <MeasuredTiles items={[['ONLINE_INFO', '6.5', 'Information trainees need, online']]} />
+      <Card>
+        <CardContent>
+          <Typography variant="subtitle1" fontWeight={600}>What trainees find online</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+            {q.data ? `${q.data.available} of ${q.data.total} (${q.data.pct}%); the standards ask for at least ${q.data.target}%.` : ''}
+          </Typography>
+          <ErrorAlert error={q.error} />
+          <Table size="small">
+            <TableBody>
+              {(q.data?.items ?? []).map((i) => (
+                <TableRow key={i.key}>
+                  <TableCell sx={{ fontWeight: 600 }}>{i.name}</TableCell>
+                  <TableCell><Chip size="small" color={i.available ? 'success' : 'warning'} label={i.available ? 'Online' : 'Not online'} /></TableCell>
+                  <TableCell>{i.detail}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+      <Register spec={TRAINEE_DOCS} />
+    </Stack>
+  );
+}
+
+export function ResearchTab() {
+  return (
+    <Stack spacing={2.5}>
+      <MeasuredTiles items={[['RESEARCH_LINKS', '7.4', 'Applied research, innovation and links with industry and the community']]} />
+      <Register spec={PROJECTS} />
+      <Register spec={LINKS} />
+    </Stack>
+  );
+}
+
+export function IncomeTab() {
+  const years = useQuery({ queryKey: ['staff', 'years'], queryFn: () => api<AcademicYear[]>('/api/academic/years', staff) });
+  const options: [string, string][] = (years.data ?? []).map((y) => [String(y.id), y.code]);
+  return (
+    <Stack spacing={2.5}>
+      <MeasuredTiles items={[['OTHER_INCOME', '8.2', "Sources of income beyond trainees' fees"], ['QA_FEE_PAID', '8.3', 'The NACTVET QA fee paid for the year']]} />
+      <Register spec={INCOME} />
+      <Register spec={QA_FEE(options)} />
+    </Stack>
+  );
+}
+

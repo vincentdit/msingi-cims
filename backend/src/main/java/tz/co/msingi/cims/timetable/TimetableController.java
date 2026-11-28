@@ -46,7 +46,8 @@ public class TimetableController {
             + "'EXAMINATIONS_OFFICER','LECTURER','ASSESSOR','REGISTRAR','MANAGEMENT_VIEWER')";
     /** The rooms are also where assets are kept. */
     private static final String STAFF_OR_STORES = "hasAnyRole('INSTITUTION_ADMIN','DEPUTY_PRINCIPAL_ACADEMIC','HEAD_OF_DEPARTMENT','PROGRAMME_COORDINATOR',"
-            + "'EXAMINATIONS_OFFICER','LECTURER','ASSESSOR','REGISTRAR','MANAGEMENT_VIEWER','STORES_OFFICER','BURSAR','ACCOUNTANT','AUDITOR')";
+            + "'EXAMINATIONS_OFFICER','LECTURER','ASSESSOR','REGISTRAR','MANAGEMENT_VIEWER','STORES_OFFICER','BURSAR','ACCOUNTANT','AUDITOR',"
+            + "'QUALITY_ASSURANCE_OFFICER')";
     /** Who may change something (each service checks the exact office). */
     private static final String KEEPERS = "hasAnyRole('INSTITUTION_ADMIN','DEPUTY_PRINCIPAL_ACADEMIC','HEAD_OF_DEPARTMENT','EXAMINATIONS_OFFICER')";
 

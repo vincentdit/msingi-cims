@@ -1,5 +1,6 @@
 import HelpIcon from '@mui/icons-material/HelpOutline';
 import AlmanacIcon from '@mui/icons-material/CalendarMonthOutlined';
+import DocumentsIcon from '@mui/icons-material/DescriptionOutlined';
 import NotificationsIcon from '@mui/icons-material/NotificationsOutlined';
 import ResultsIcon from '@mui/icons-material/GradingOutlined';
 import TimetableIcon from '@mui/icons-material/CalendarViewWeekOutlined';
@@ -46,7 +47,7 @@ export default function StudentLayout() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const dash = useQuery({ queryKey: ['student', 'dashboard'], queryFn: () => api<StudentDashboard>('/api/student/dashboard', { realm: 'student' }) });
-  const current = ['/student/notices', '/student/help', '/student/almanac', '/student/modules', '/student/library', '/student/evaluations', '/student/welfare', '/student/check-in'].some((p) => pathname.startsWith(p)) ? false
+  const current = ['/student/notices', '/student/help', '/student/almanac', '/student/documents', '/student/modules', '/student/library', '/student/evaluations', '/student/welfare', '/student/check-in'].some((p) => pathname.startsWith(p)) ? false
     : [...TABS].reverse().find((x) => pathname === x.to || pathname.startsWith(`${x.to}/`))?.to ?? '/student';
   const unread = dash.data?.unreadNotices ?? 0;
   const [menu, setMenu] = useState<HTMLElement | null>(null);
@@ -79,6 +80,11 @@ export default function StudentLayout() {
                   <AlmanacIcon />
                 </IconButton>
               </Tooltip>
+              <Tooltip title={t('student.navDocuments')}>
+                <IconButton aria-label={t('student.navDocuments')} onClick={() => navigate('/student/documents')} color={pathname.startsWith('/student/documents') ? 'primary' : 'default'}>
+                  <DocumentsIcon />
+                </IconButton>
+              </Tooltip>
               <Tooltip title={t('student.navHelp')}>
                 <IconButton aria-label={t('student.navHelp')} onClick={() => navigate('/student/help')} color={pathname.startsWith('/student/help') ? 'primary' : 'default'}>
                   <HelpIcon />
@@ -101,6 +107,7 @@ export default function StudentLayout() {
               <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
                 transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
                 <MenuItem onClick={() => { setMenu(null); navigate('/student/almanac'); }}><ListItemIcon><AlmanacIcon fontSize="small" /></ListItemIcon>{t('student.navAlmanac')}</MenuItem>
+                <MenuItem onClick={() => { setMenu(null); navigate('/student/documents'); }}><ListItemIcon><DocumentsIcon fontSize="small" /></ListItemIcon>{t('student.navDocuments')}</MenuItem>
                 <MenuItem onClick={() => { setMenu(null); navigate('/student/help'); }}><ListItemIcon><HelpIcon fontSize="small" /></ListItemIcon>{t('student.navHelp')}</MenuItem>
                 <MenuItem onClick={() => { setMenu(null); setLanguage(i18n.language === 'sw' ? 'en' : 'sw'); }}>
                   <ListItemIcon><LanguageIcon fontSize="small" /></ListItemIcon>{i18n.language === 'sw' ? 'English' : 'Kiswahili'}

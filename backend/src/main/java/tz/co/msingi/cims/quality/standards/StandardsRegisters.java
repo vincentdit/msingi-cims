@@ -30,7 +30,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class StandardsRegisters {
 
-    enum Type { TEXT, DATE, INT, BOOL, ENUM, ID }
+    enum Type { TEXT, DATE, INT, BOOL, ENUM, ID, AMOUNT }
 
     record Field(String key, String column, Type type, boolean required, int max, Set<String> values) {
         static Field text(String key, String column, int max, boolean required) {
@@ -53,6 +53,10 @@ public class StandardsRegisters {
             return new Field(key, column, Type.ENUM, required, 0, new LinkedHashSet<>(List.of(values)));
         }
 
+        static Field amount(String key, String column, boolean required) {
+            return new Field(key, column, Type.AMOUNT, required, 0, Set.of());
+        }
+
         static Field id(String key, String column, boolean required) {
             return new Field(key, column, Type.ID, required, 0, Set.of());
         }
@@ -65,6 +69,13 @@ public class StandardsRegisters {
 
     static final Set<String> QA = Set.of("INSTITUTION_ADMIN", "QUALITY_ASSURANCE_OFFICER");
     static final Set<String> FEEDBACK = Set.of("INSTITUTION_ADMIN", "QUALITY_ASSURANCE_OFFICER", "IPT_COORDINATOR");
+    // b139
+    static final Set<String> HR = Set.of("INSTITUTION_ADMIN", "HR_OFFICER");
+    static final Set<String> ACADEMIC = Set.of("INSTITUTION_ADMIN", "QUALITY_ASSURANCE_OFFICER", "DEPUTY_PRINCIPAL_ACADEMIC");
+    static final Set<String> FINANCE = Set.of("INSTITUTION_ADMIN", "BURSAR", "ACCOUNTANT");
+
+    /** Registers only some may read (appraisals are personal); the others are read by everyone who sees the Standards page. */
+    static final Map<String, Set<String>> READERS = Map.of("staff-appraisals", Set.of("INSTITUTION_ADMIN", "HR_OFFICER", "AUDITOR"));
 
     static final Map<String, Register> REGISTERS = new LinkedHashMap<>();
 
@@ -151,6 +162,77 @@ public class StandardsRegisters {
                 Field.text("actionTaken", "action_taken", 1000, false)), null, "received_on desc", true, "Employer feedback",
                 "(select name from placement_organisations o where o.id = t.organisation_id) as organisation,"
                         + " (select coalesce(nullif(p.nactvet_code, ''), p.code) || ' ' || p.name from programmes p where p.id = t.programme_id) as programme"));
+        // ------------------------------------------------------------------ b139
+        add(new Register("staff-appraisals", "staff_appraisals", HR, List.of(
+                Field.id("staffMemberId", "staff_member_id", true),
+                Field.num("appraisalYear", "appraisal_year", 2100, true),
+                Field.oneOf("status", "status", true, "PLANNED", "IN_PROGRESS", "DONE"),
+                Field.text("appraiser", "appraiser", 150, false),
+                Field.date("appraisedOn", "appraised_on", false),
+                Field.oneOf("rating", "rating", false, "OUTSTANDING", "VERY_GOOD", "GOOD", "FAIR", "POOR"),
+                Field.text("objectives", "objectives", 3000, false),
+                Field.text("achievements", "achievements", 3000, false),
+                Field.text("trainingNeeds", "training_needs", 1000, false)), "appraisalYear", "staff_name", true, "Staff appraisal",
+                "(select trim(coalesce(m.title || ' ', '') || m.full_name) from staff_members m where m.id = t.staff_member_id) as staff_name,"
+                        + " (select m.staff_no from staff_members m where m.id = t.staff_member_id) as staff_no,"
+                        + " (select d.name from staff_members m join departments d on d.id = m.department_id where m.id = t.staff_member_id) as department"));
+        add(new Register("research-projects", "research_projects", ACADEMIC, List.of(
+                Field.text("title", "title", 300, true),
+                Field.oneOf("kind", "kind", true, "APPLIED_RESEARCH", "INNOVATION", "CONSULTANCY", "COMMUNITY_SERVICE"),
+                Field.text("lead", "lead", 150, false),
+                Field.text("partners", "partners", 500, false),
+                Field.date("startedOn", "started_on", true),
+                Field.date("endsOn", "ends_on", false),
+                Field.oneOf("status", "status", true, "ONGOING", "PLANNED", "COMPLETED", "DROPPED"),
+                Field.text("fundingSource", "funding_source", 200, false),
+                Field.amount("budget", "budget", false),
+                Field.text("outputs", "outputs", 3000, false)), null, "case status when 'ONGOING' then 0 when 'PLANNED' then 1 when 'COMPLETED' then 2 else 3 end, started_on desc",
+                true, "Research or innovation project", null));
+        add(new Register("industry-links", "industry_links", ACADEMIC, List.of(
+                Field.text("partner", "partner", 200, true),
+                Field.oneOf("sector", "sector", true, "INDUSTRY", "COMMUNITY", "GOVERNMENT", "ACADEMIA", "NGO", "OTHER"),
+                Field.oneOf("kind", "kind", true, "MOU", "COLLABORATION", "ADVISORY", "SPONSORSHIP", "EXCHANGE", "OTHER"),
+                Field.text("purpose", "purpose", 1000, false),
+                Field.date("signedOn", "signed_on", true),
+                Field.date("endsOn", "ends_on", false),
+                Field.text("contact", "contact", 200, false),
+                Field.bool("active", "active")), null, "active desc, signed_on desc", true, "Industry or community link", null));
+        add(new Register("other-income", "other_income", FINANCE, List.of(
+                Field.date("receivedOn", "received_on", true),
+                Field.oneOf("source", "source", true, "CONSULTANCY", "PRODUCTION_UNIT", "SHORT_COURSES", "GRANT", "DONATION", "RENTAL", "GOVERNMENT", "OTHER"),
+                Field.text("description", "description", 300, true),
+                Field.amount("amount", "amount", true),
+                Field.text("reference", "reference", 60, false)), null, "received_on desc, id desc", true, "Other income", null));
+        add(new Register("qa-fee-payments", "qa_fee_payments", FINANCE, List.of(
+                Field.id("academicYearId", "academic_year_id", true),
+                Field.date("paidOn", "paid_on", true),
+                Field.amount("amount", "amount", true),
+                Field.num("trainees", "trainees", 32000, false),
+                Field.text("reference", "reference", 60, false)), null, "paid_on desc, id desc", true, "QA fee payment",
+                "(select y.code from academic_years y where y.id = t.academic_year_id) as academic_year"));
+        add(new Register("facility-details", "facility_details", ACADEMIC, List.of(
+                Field.id("venueId", "venue_id", true),
+                Field.amount("areaSqm", "area_sqm", false),
+                Field.oneOf("equipped", "equipped", true, "FULLY", "PARTLY", "NOT"),
+                Field.text("equipment", "equipment", 2000, false),
+                Field.oneOf("condition", "condition", true, "GOOD", "FAIR", "POOR"),
+                Field.bool("accessible", "accessible"),
+                Field.date("inspectedOn", "inspected_on", false)), null, "venue", false, "Teaching facility",
+                "(select v.code || ' ' || v.name from teaching_venues v where v.id = t.venue_id) as venue,"
+                        + " (select v.kind from teaching_venues v where v.id = t.venue_id) as venue_kind,"
+                        + " (select v.capacity from teaching_venues v where v.id = t.venue_id) as capacity"));
+        add(new Register("facility-checks", "facility_checks", ACADEMIC, List.of(
+                Field.oneOf("kind", "kind", true, "FIRE_SAFETY", "FIRST_AID", "ACCESSIBILITY", "ICT_INTERNET", "ELECTRICAL", "SANITATION", "OTHER"),
+                Field.date("checkedOn", "checked_on", true),
+                Field.text("checkedBy", "checked_by", 150, false),
+                Field.oneOf("outcome", "outcome", true, "PASSED", "ISSUES", "FAILED"),
+                Field.text("findings", "findings", 2000, false),
+                Field.date("nextDueOn", "next_due_on", false)), null, "checked_on desc, id desc", true, "Facility check", null));
+        add(new Register("trainee-documents", "trainee_documents", ACADEMIC, List.of(
+                Field.oneOf("kind", "kind", true, "PROSPECTUS", "HANDBOOK", "BYLAWS", "EXAM_REGULATIONS", "FEES_GUIDE", "POLICY", "OTHER"),
+                Field.text("title", "title", 200, true),
+                Field.date("issuedOn", "issued_on", false),
+                Field.bool("published", "published")), null, "published desc, kind, title", true, "Document for trainees", null));
     }
 
     private static void add(Register r) {
@@ -172,6 +254,7 @@ public class StandardsRegisters {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list(String name, String parent) {
         Register r = register(name);
+        requireReader(r);
         StringBuilder sql = new StringBuilder(select(r));
         List<Object> args = new ArrayList<>();
         if ("meetings".equals(name) && "BOARD".equalsIgnoreCase(parent)) {
@@ -203,7 +286,8 @@ public class StandardsRegisters {
         }
         if (r.file()) v.put("fileName", row.get("file_name"));
         if (r.extraColumns() != null) {
-            for (String c : List.of("members", "last_meeting", "open_actions", "actions", "organisation", "programme")) {
+            for (String c : List.of("members", "last_meeting", "open_actions", "actions", "organisation", "programme", "staff_name", "staff_no", "department",
+                    "academic_year", "venue", "venue_kind", "capacity")) {
                 if (row.containsKey(c)) {
                     Object o = row.get(c);
                     v.put(camel(c), o instanceof java.sql.Date d ? d.toLocalDate() : o);
@@ -247,6 +331,47 @@ public class StandardsRegisters {
                     p.add("No corrective or preventive action recorded");
                 }
             }
+            // b139
+            case "staff-appraisals" -> {
+                Object y = v.get("appraisalYear");
+                if (!"DONE".equals(v.get("status")) && y != null && ((Number) y).intValue() < today.getYear()) p.add("Not finished");
+                if ("DONE".equals(v.get("status")) && v.get("rating") == null) p.add("No overall rating");
+            }
+            case "research-projects" -> {
+                LocalDate ends = (LocalDate) v.get("endsOn");
+                if ("ONGOING".equals(v.get("status")) && ends != null && ends.isBefore(today)) p.add("Past its end date (" + ends + "): mark it completed or extend it");
+                if ("COMPLETED".equals(v.get("status")) && v.get("outputs") == null) p.add("No outputs recorded");
+            }
+            case "industry-links" -> {
+                LocalDate ends = (LocalDate) v.get("endsOn");
+                if (active && ends != null && ends.isBefore(today)) p.add("Ended on " + ends);
+                if (active && "MOU".equals(v.get("kind")) && v.get("fileName") == null) p.add("No copy of the MoU attached");
+            }
+            case "other-income", "qa-fee-payments" -> {
+                if (v.get("fileName") == null) p.add("No receipt or record attached");
+            }
+            case "facility-details" -> {
+                if ("PARTLY".equals(v.get("equipped"))) p.add("Partly equipped");
+                if ("NOT".equals(v.get("equipped"))) p.add("Not equipped");
+                if ("POOR".equals(v.get("condition"))) p.add("In poor condition");
+                Object area = v.get("areaSqm"), cap = v.get("capacity");
+                if (area == null) p.add("No floor area recorded");
+                else if (th.minAreaPerTrainee() != null && cap != null && ((Number) cap).intValue() > 0) {
+                    double each = ((Number) area).doubleValue() / ((Number) cap).intValue();
+                    if (each < th.minAreaPerTrainee().doubleValue()) {
+                        p.add(String.format(Locale.ENGLISH, "%.2f m² a trainee for %s seats: the minimum is %s m²", each, cap, th.minAreaPerTrainee().stripTrailingZeros().toPlainString()));
+                    }
+                }
+            }
+            case "facility-checks" -> {
+                LocalDate due = (LocalDate) v.get("nextDueOn");
+                if (due != null && due.isBefore(today)) p.add("Next check was due on " + due);
+                if (!"PASSED".equals(v.get("outcome"))) p.add("Issues to fix");
+            }
+            case "trainee-documents" -> {
+                if (Boolean.TRUE.equals(v.get("published")) && v.get("fileName") == null) p.add("Published without a file: attach it");
+                if (!Boolean.TRUE.equals(v.get("published"))) p.add("Not published");
+            }
             default -> {
             }
         }
@@ -267,7 +392,7 @@ public class StandardsRegisters {
         args.add(TenantContext.require().id());
         args.addAll(values.values());
         args.add(CurrentUser.name());
-        Long id = insert(sql, args);
+        Long id = insert(r, sql, args);
         audit.record("STANDARDS_REGISTER_ADDED", r.label(), id, Map.of("register", name));
         return list(name, parentOf(r, values));
     }
@@ -325,21 +450,28 @@ public class StandardsRegisters {
     @Transactional(readOnly = true)
     public StandardsService.ReportFile file(String name, Long id) {
         Register r = register(name);
+        requireReader(r);
         if (!r.file()) throw new NotFoundException("File", id);
         return jdbc.query("select file_name, content_type, data from " + r.table() + " where id = ? and data is not null",
                         (rs, i) -> new StandardsService.ReportFile(rs.getString(1), rs.getString(2), rs.getBytes(3)), id).stream().findFirst()
                 .orElseThrow(() -> new NotFoundException("File", id));
     }
 
-    private Long insert(String sql, List<Object> args) {
+    private Long insert(Register r, String sql, List<Object> args) {
         try {
             return jdbc.queryForObject(sql, Long.class, args.toArray());
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
-            throw conflict(null);
+            throw conflict(r);
         }
     }
 
     private static BusinessRuleException conflict(Register r) {
+        if (r != null && "staff-appraisals".equals(r.name())) {
+            return new BusinessRuleException("REGISTER_CONFLICT", "That member of staff already has an appraisal for the year");
+        }
+        if (r != null && "facility-details".equals(r.name())) {
+            return new BusinessRuleException("REGISTER_CONFLICT", "That venue already has its details recorded: change them instead");
+        }
         return new BusinessRuleException("REGISTER_CONFLICT", r != null && "committees".equals(r.name()) || r == null
                 ? "That would clash with a record already there (each required committee is recorded once; dates must follow each other)"
                 : "That would clash with a record already there");
@@ -412,12 +544,38 @@ public class StandardsRegisters {
             case "work-plan" -> {
                 if ("DONE".equals(out.get("status")) && out.containsKey("done_on") && out.get("done_on") == null) out.put("done_on", LocalDate.now());
             }
+            case "staff-appraisals" -> {
+                if ("DONE".equals(out.get("status")) && out.containsKey("appraised_on") && out.get("appraised_on") == null) out.put("appraised_on", LocalDate.now());
+                if (create && out.get("staff_member_id") != null && count("select count(*) from staff_members where id = ?", out.get("staff_member_id")) == 0) {
+                    throw new NotFoundException("Member of staff", (Long) out.get("staff_member_id"));
+                }
+            }
+            case "qa-fee-payments" -> {
+                if (create && count("select count(*) from academic_years where id = ?", out.get("academic_year_id")) == 0) {
+                    throw new NotFoundException("Academic year", (Long) out.get("academic_year_id"));
+                }
+            }
+            case "facility-details" -> {
+                if (create && count("select count(*) from teaching_venues where id = ?", out.get("venue_id")) == 0) {
+                    throw new NotFoundException("Teaching venue", (Long) out.get("venue_id"));
+                }
+            }
+            case "research-projects", "industry-links" -> {
+                LocalDate from = (LocalDate) out.get("research-projects".equals(r.name()) ? "started_on" : "signed_on");
+                LocalDate to = (LocalDate) out.get("ends_on");
+                if (from != null && to != null && to.isBefore(from)) throw new BusinessRuleException("FIELD_INVALID", "The end date is after the start");
+            }
             default -> {
             }
         }
         if ("audit-actions".equals(r.name()) && "DONE".equals(out.get("status")) && out.containsKey("done_on") && out.get("done_on") == null) {
             out.put("done_on", LocalDate.now());
         }
+    }
+
+    private int count(String sql, Object arg) {
+        Integer n = jdbc.queryForObject(sql, Integer.class, arg);
+        return n == null ? 0 : n;
     }
 
     static final Map<String, String> COMMITTEE_NAMES = Map.of(
@@ -442,7 +600,7 @@ public class StandardsRegisters {
                     int n = Integer.parseInt(s);
                     if (n < 0 || n > f.max()) throw new BusinessRuleException("FIELD_INVALID", "The " + words(f.key()) + " is between 0 and " + f.max());
                     if ("rating".equals(f.key()) && n < 1) throw new BusinessRuleException("FIELD_INVALID", "The rating is from 1 to 5");
-                    if ("planYear".equals(f.key()) && n < 2000) throw new BusinessRuleException("FIELD_INVALID", "Give the year of the plan, e.g. 2026");
+                    if (("planYear".equals(f.key()) || "appraisalYear".equals(f.key())) && n < 2000) throw new BusinessRuleException("FIELD_INVALID", "Give the year of the plan, e.g. 2026");
                     if ("termNo".equals(f.key()) && n < 1) throw new BusinessRuleException("FIELD_INVALID", "The term is 1 or more");
                     yield (short) n;
                 }
@@ -453,6 +611,14 @@ public class StandardsRegisters {
                     yield u;
                 }
                 case ID -> Long.parseLong(s);
+                case AMOUNT -> {
+                    java.math.BigDecimal a = new java.math.BigDecimal(s.replace(",", ""));
+                    if (a.signum() < 0 || a.compareTo(new java.math.BigDecimal("999999999999")) > 0 || a.scale() > 2 && a.stripTrailingZeros().scale() > 2) {
+                        throw new BusinessRuleException("FIELD_INVALID", "Check the " + words(f.key()));
+                    }
+                    if (a.signum() == 0 && f.required()) throw new BusinessRuleException("FIELD_INVALID", "The " + words(f.key()) + " is more than 0");
+                    yield a;
+                }
             };
         } catch (NumberFormatException | DateTimeParseException e) {
             throw new BusinessRuleException("FIELD_INVALID", "Check the " + words(f.key()));
@@ -464,10 +630,18 @@ public class StandardsRegisters {
     }
 
     private static void requireRole(Register r) {
+        if (Collections.disjoint(roles(), r.roles())) throw new AccessDeniedException("Not allowed to change this register");
+    }
+
+    private static void requireReader(Register r) {
+        Set<String> readers = READERS.get(r.name());
+        if (readers != null && Collections.disjoint(roles(), readers)) throw new AccessDeniedException("Not allowed to see this register");
+    }
+
+    private static Set<String> roles() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
-        Set<String> roles = auth == null ? Set.of() : auth.getAuthorities().stream().map(GrantedAuthority::getAuthority)
+        return auth == null ? Set.of() : auth.getAuthorities().stream().map(GrantedAuthority::getAuthority)
                 .map(a -> a.startsWith("ROLE_") ? a.substring(5) : a).collect(Collectors.toSet());
-        if (Collections.disjoint(roles, r.roles())) throw new AccessDeniedException("Not allowed to change this register");
     }
 
     static String words(String key) {

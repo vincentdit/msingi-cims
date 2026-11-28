@@ -1,4 +1,7 @@
-import { Alert, Box, Container, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import DocIcon from '@mui/icons-material/DescriptionOutlined';
+import {
+  Alert, Box, Card, Container, List, ListItemButton, ListItemIcon, ListItemText, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
+} from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
@@ -73,3 +76,39 @@ export function OrganisationPublicPage() {
     </Container>
   );
 }
+
+/** b139: the documents the college publishes for trainees (prospectus, handbook, by-laws, examination regulations, fees guide, policies). */
+export interface TraineeDocument { id: number; kind: string; title: string; issuedOn?: string; fileName?: string }
+const DOC_KIND: Record<string, string> = { PROSPECTUS: 'Prospectus', HANDBOOK: "Trainees' handbook", BYLAWS: 'By-laws', EXAM_REGULATIONS: 'Examination regulations',
+  FEES_GUIDE: 'Fees guide', POLICY: 'Policy', OTHER: 'Document' };
+
+export function TraineeDocuments() {
+  const inst = useInstitution();
+  const q = useQuery({ queryKey: ['public', 'trainee-documents'], retry: false, queryFn: () => api<TraineeDocument[]>('/api/public/trainee-documents') });
+  return (
+    <Box>
+      <Typography variant="h4" component="h1" sx={{ fontSize: { xs: 26, md: 32 } }}>Documents</Typography>
+      <Typography color="text.secondary" sx={{ mb: 2.5 }}>{`The prospectus, handbook, regulations and policies of ${inst.name}.`}</Typography>
+      <ErrorAlert error={q.error} />
+      {q.isLoading && <Loading />}
+      {q.data && !q.data.length && <Alert severity="info">No documents have been published yet.</Alert>}
+      {!!q.data?.length && (
+        <Card>
+          <List disablePadding>
+            {q.data.map((d) => (
+              <ListItemButton key={d.id} component="a" href={`/api/public/trainee-documents/${d.id}/file`} target="_blank" rel="noopener">
+                <ListItemIcon><DocIcon /></ListItemIcon>
+                <ListItemText primary={d.title} secondary={[DOC_KIND[d.kind] ?? d.kind, d.issuedOn].filter(Boolean).join(' · ')} />
+              </ListItemButton>
+            ))}
+          </List>
+        </Card>
+      )}
+    </Box>
+  );
+}
+
+export function DocumentsPublicPage() {
+  return <Container maxWidth="md" sx={{ py: { xs: 3, md: 5 } }}><TraineeDocuments /></Container>;
+}
+

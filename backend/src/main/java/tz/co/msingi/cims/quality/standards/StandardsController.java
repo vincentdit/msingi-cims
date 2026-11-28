@@ -23,14 +23,15 @@ import java.util.Map;
 public class StandardsController {
 
     static final String READ = "hasAnyRole('INSTITUTION_ADMIN','QUALITY_ASSURANCE_OFFICER','DEPUTY_PRINCIPAL_ACADEMIC','MANAGEMENT_VIEWER','AUDITOR',"
-            + "'HEAD_OF_DEPARTMENT','HR_OFFICER','IPT_COORDINATOR','EXAMINATIONS_OFFICER')";
+            + "'HEAD_OF_DEPARTMENT','HR_OFFICER','IPT_COORDINATOR','EXAMINATIONS_OFFICER','BURSAR','ACCOUNTANT')";
     static final String QA = "hasAnyRole('INSTITUTION_ADMIN','QUALITY_ASSURANCE_OFFICER')";
     static final String CAPACITY = "hasAnyRole('INSTITUTION_ADMIN','QUALITY_ASSURANCE_OFFICER','DEPUTY_PRINCIPAL_ACADEMIC')";
     static final String TRAINERS = "hasAnyRole('INSTITUTION_ADMIN','QUALITY_ASSURANCE_OFFICER','HR_OFFICER')";
     static final String EXAMINERS = "hasAnyRole('INSTITUTION_ADMIN','QUALITY_ASSURANCE_OFFICER','EXAMINATIONS_OFFICER','DEPUTY_PRINCIPAL_ACADEMIC')";
     static final String ATTACHMENT = "hasAnyRole('INSTITUTION_ADMIN','QUALITY_ASSURANCE_OFFICER','IPT_COORDINATOR')";
     /** The registers check their own writers (QA office; IPT coordinator too for employer feedback). */
-    static final String REGISTER_WRITE = "hasAnyRole('INSTITUTION_ADMIN','QUALITY_ASSURANCE_OFFICER','IPT_COORDINATOR')";
+    static final String REGISTER_WRITE = "hasAnyRole('INSTITUTION_ADMIN','QUALITY_ASSURANCE_OFFICER','IPT_COORDINATOR','HR_OFFICER','DEPUTY_PRINCIPAL_ACADEMIC',"
+            + "'BURSAR','ACCOUNTANT')";
 
     private final StandardsService service;
     private final StandardsAssessmentService assessments;
@@ -312,6 +313,20 @@ public class StandardsController {
         return evidence.saveHospitality(programmeId, Boolean.TRUE.equals(body.get("hospitality")));
     }
 
+    @Operation(summary = "b139: facilities, safety and ICT checks, appraisal, information online, research and links, other income, QA fee paid")
+    @GetMapping("/more-evidence")
+    @PreAuthorize(READ)
+    public Map<String, StandardsAssessmentService.Measured> moreEvidence() {
+        return evidence.more();
+    }
+
+    @Operation(summary = "Std 4 Part II: the information trainees need and whether it is online")
+    @GetMapping("/online-info")
+    @PreAuthorize(READ)
+    public StandardsEvidenceService.OnlineInfo onlineInfo() {
+        return evidence.onlineInfo();
+    }
+
     @Operation(summary = "Std 6: the vocational centre category the records meet")
     @GetMapping("/vtc")
     @PreAuthorize(READ)
@@ -319,7 +334,8 @@ public class StandardsController {
         return evidence.vtc();
     }
 
-    @Operation(summary = "A register: board-members, committees, committee-members, meetings, documents, work-plan, audits, audit-actions, employer-feedback")
+    @Operation(summary = "A register: board-members, committees, committee-members, meetings, documents, work-plan, audits, audit-actions, employer-feedback; "
+            + "(b139) staff-appraisals, research-projects, industry-links, other-income, qa-fee-payments, facility-details, facility-checks, trainee-documents")
     @GetMapping("/registers/{register}")
     @PreAuthorize(READ)
     public List<Map<String, Object>> register(@PathVariable String register, @RequestParam(required = false) String parent) {

@@ -28,7 +28,8 @@ import java.util.zip.ZipOutputStream;
  * What a college hands NACTVET's auditors (b135): the self-assessment report as a PDF (scores per criterion, the action plan,
  * governance and quality assurance, every checklist item with its evidence) and an evidence pack: a ZIP with the report, the
  * annual returns workbook and every file CIMS holds as evidence (checklist items, approved documents, minutes, terms of reference,
- * internal audit reports, external examiners' reports, employers' feedback), with an index.
+ * internal audit reports, external examiners' reports, employers' feedback; b139: research, links, facility checks, documents for
+ * trainees, other income and QA fee receipts), with an index.
  */
 @Service
 @RequiredArgsConstructor
@@ -104,6 +105,26 @@ public class StandardsEvidencePack {
             files(z, used, index, """
                     select employer_name as a, channel as b, received_on as c, file_name, data from employer_feedback where data is not null order by received_on""",
                     "employers/", "Employer feedback");
+            // b139 (staff appraisals stay out: they are personal)
+            files(z, used, index, """
+                    select title as a, kind as b, started_on as c, file_name, data from research_projects where data is not null order by started_on""",
+                    "research/projects/", "Research or innovation project");
+            files(z, used, index, """
+                    select partner as a, kind as b, signed_on as c, file_name, data from industry_links where data is not null order by signed_on""",
+                    "research/links/", "Link with industry or the community");
+            files(z, used, index, """
+                    select kind as a, outcome as b, checked_on as c, file_name, data from facility_checks where data is not null order by checked_on""",
+                    "facilities/checks/", "Facility check");
+            files(z, used, index, """
+                    select kind as a, title as b, issued_on as c, file_name, data from trainee_documents where data is not null order by kind""",
+                    "trainees/documents/", "Document for trainees");
+            files(z, used, index, """
+                    select source as a, description as b, received_on as c, file_name, data from other_income where data is not null order by received_on""",
+                    "finance/other-income/", "Income beyond fees");
+            files(z, used, index, """
+                    select coalesce(reference, 'QA fee') as a, (select y.code from academic_years y where y.id = q.academic_year_id) as b, paid_on as c,
+                           file_name, data from qa_fee_payments q where data is not null order by paid_on""",
+                    "finance/qa-fee/", "NACTVET QA fee receipt");
             StringBuilder csv = new StringBuilder("File,What it is,Detail\r\n");
             for (String[] row : index) csv.append(csv(row[0])).append(',').append(csv(row[1])).append(',').append(csv(row[2])).append("\r\n");
             put(z, used, null, "index.csv", csv.toString().getBytes(StandardCharsets.UTF_8), null, null);

@@ -139,8 +139,7 @@ class StandardsIT {
         assertThat(licence.get("state").asString()).isEqualTo("NOT_MET");
         s.call(put("/api/standards/assessment-items/" + licence.get("id").asLong()), qa, "{\"state\":\"MET\"}")
                 .andExpect(jsonPath("$.code").value("MEASURED_BY_CIMS"));
-        s.call(post("/api/standards/assessments/" + id + "/close"), qa, null).andExpect(jsonPath("$.code").value("ITEMS_OPEN"));
-        // every item the office answers: met, except criterion 8 not met
+        // b139: CIMS measures every item now, so none is left for the office to answer; criterion 8 (no budget, other income or QA fee) is not met
         for (JsonNode i : a.get("items")) {
             if (i.get("auto").asBoolean()) continue;
             String state = i.get("criterion").asInt() == 8 ? "NOT_MET" : "MET";
@@ -364,5 +363,112 @@ class StandardsIT {
         assertThat(index).contains("Approved document");
         JsonNode load = s.body(s.call(get("/api/standards/workload"), hr, null).andExpect(status().isOk()));
         assertThat(load.isArray()).isTrue();
+    }
+
+    @Test
+    void appraisalResearchIncomeQaFeeFacilitiesAndInformationOnline() throws Exception {
+        data.staff(inst.tenant(), "bursar", Role.BURSAR);
+        String bursar = s.staffToken("bursar");
+        LocalDate today = LocalDate.now();
+        int year = today.getYear();
+        JsonNode more = s.body(s.call(get("/api/standards/more-evidence"), qa, null).andExpect(status().isOk()));
+        assertThat(more.at("/RESEARCH_LINKS/state").asString()).isEqualTo("NOT_MET");
+        assertThat(more.at("/OTHER_INCOME/state").asString()).isEqualTo("NOT_MET");
+        assertThat(more.at("/SAFETY_ICT/state").asString()).isEqualTo("NOT_MET");
+        assertThat(more.at("/QA_FEE_PAID/state").asString()).isEqualTo("NOT_MET");
+
+        // 3.9: appraisals, kept to HR (and the auditor)
+        long staff = db(() -> jdbc.queryForObject("""
+                insert into staff_members (tenant_id, staff_no, full_name, gender, category, employment) values (cims_current_tenant(), 'AP-1', 'Asha Juma', 'F',
+                'ACADEMIC', 'PERMANENT') returning id""", Long.class));
+        String appraisal = "{\"staffMemberId\":" + staff + ",\"appraisalYear\":" + year + ",\"status\":\"DONE\",\"rating\":\"VERY_GOOD\"}";
+        s.call(post("/api/standards/registers/staff-appraisals"), qa, appraisal).andExpect(status().isForbidden());
+        s.call(get("/api/standards/registers/staff-appraisals"), qa, null).andExpect(status().isForbidden());
+        JsonNode ap = s.body(s.call(post("/api/standards/registers/staff-appraisals"), hr, appraisal).andExpect(status().isOk()));
+        assertThat(ap.get(0).get("staffName").asString()).isEqualTo("Asha Juma");
+        assertThat(ap.get(0).get("appraisedOn").asString()).isEqualTo(today.toString());   // done: today unless given
+        s.call(post("/api/standards/registers/staff-appraisals"), hr, appraisal).andExpect(jsonPath("$.code").value("REGISTER_CONFLICT"));
+        s.call(post("/api/standards/registers/staff-appraisals"), hr, "{\"staffMemberId\":999999,\"appraisalYear\":" + year + "}")
+                .andExpect(status().isNotFound());
+
+        // 7.4: research and a link with industry
+        s.call(post("/api/standards/registers/research-projects"), hr, "{\"title\":\"X\",\"startedOn\":\"2026-01-01\"}").andExpect(status().isForbidden());
+        s.call(post("/api/standards/registers/research-projects"), qa, "{\"title\":\"Solar dryer\",\"startedOn\":\"2026-02-01\",\"endsOn\":\"2025-01-01\"}")
+                .andExpect(jsonPath("$.code").value("FIELD_INVALID"));
+        JsonNode rp = s.body(s.call(post("/api/standards/registers/research-projects"), qa, "{\"title\":\"Solar fish dryer for Kigoma\",\"kind\":\"INNOVATION\","
+                + "\"startedOn\":\"" + today.minusMonths(8) + "\",\"endsOn\":\"" + today.minusDays(1) + "\",\"budget\":\"4,500,000\"}").andExpect(status().isOk()));
+        assertThat(rp.get(0).get("budget").decimalValue()).isEqualByComparingTo("4500000");
+        assertThat(rp.get(0).get("problems").get(0).asString()).startsWith("Past its end date");
+        JsonNode links = s.body(s.call(post("/api/standards/registers/industry-links"), qa, "{\"partner\":\"Tanga Cement\",\"signedOn\":\"" + today.minusYears(1)
+                + "\",\"active\":true}").andExpect(status().isOk()));
+        assertThat(links.get(0).get("problems").get(0).asString()).isEqualTo("No copy of the MoU attached");
+
+        // 8.2 and 8.3: other income and the QA fee, by the bursar
+        s.call(post("/api/standards/registers/other-income"), qa, "{\"receivedOn\":\"" + today + "\",\"description\":\"x\",\"amount\":5}").andExpect(status().isForbidden());
+        s.call(post("/api/standards/registers/other-income"), bursar, "{\"receivedOn\":\"" + today + "\",\"description\":\"Short course\",\"amount\":0}")
+                .andExpect(jsonPath("$.code").value("FIELD_INVALID"));
+        s.call(post("/api/standards/registers/other-income"), bursar, "{\"receivedOn\":\"" + today.minusDays(10) + "\",\"source\":\"SHORT_COURSES\","
+                + "\"description\":\"Welding short course\",\"amount\":2500000}").andExpect(status().isOk());
+        long ay = db(() -> jdbc.queryForObject("select id from academic_years order by is_current desc, code desc limit 1", Long.class));
+        s.call(post("/api/standards/registers/qa-fee-payments"), bursar, "{\"academicYearId\":" + ay + ",\"paidOn\":\"" + today + "\",\"amount\":150000,"
+                + "\"reference\":\"991234567890\"}").andExpect(status().isOk());
+
+        // 2.3 and 2.5: a workshop's details and this year's checks
+        long venue = db(() -> jdbc.queryForObject("""
+                insert into teaching_venues (tenant_id, code, name, kind, capacity) values (cims_current_tenant(), 'WS1', 'Welding workshop', 'WORKSHOP', 20)
+                returning id""", Long.class));
+        s.call(put("/api/standards/thresholds"), qa, "{\"practicalMinPct\":75,\"softSkillsMinPct\":20,\"hospitalitySoftSkillsPct\":40,\"digitalLibraryPct\":60,"
+                + "\"resultsUploadDays\":30,\"boardMinMeetings\":2,\"boardTermYears\":3,\"boardMaxTerms\":2,\"strategicPlanYears\":5,\"meFrameworkYears\":3,"
+                + "\"minAreaPerTrainee\":2.5}").andExpect(jsonPath("$.minAreaPerTrainee").value(2.5));
+        JsonNode fd = s.body(s.call(post("/api/standards/registers/facility-details"), qa, "{\"venueId\":" + venue + ",\"areaSqm\":40,\"accessible\":true}")
+                .andExpect(status().isOk()));
+        assertThat(fd.get(0).get("venue").asString()).isEqualTo("WS1 Welding workshop");
+        assertThat(fd.get(0).get("problems").get(0).asString()).contains("2.00 m² a trainee for 20 seats: the minimum is 2.5 m²");
+        s.call(post("/api/standards/registers/facility-details"), qa, "{\"venueId\":" + venue + "}").andExpect(jsonPath("$.code").value("REGISTER_CONFLICT"));
+        s.call(put("/api/standards/registers/facility-details/" + fd.get(0).get("id").asLong()), qa, "{\"areaSqm\":60}").andExpect(status().isOk());
+        for (String k : new String[]{"FIRE_SAFETY", "FIRST_AID", "ACCESSIBILITY"}) {
+            s.call(post("/api/standards/registers/facility-checks"), qa, "{\"kind\":\"" + k + "\",\"checkedOn\":\"" + today.minusDays(20) + "\"}").andExpect(status().isOk());
+        }
+
+        // 6.5: a published prospectus is on the public site; an unpublished handbook is not
+        JsonNode docs = s.body(s.call(post("/api/standards/registers/trainee-documents"), qa, "{\"kind\":\"PROSPECTUS\",\"title\":\"Prospectus 2026/2027\","
+                + "\"published\":true}").andExpect(status().isOk()));
+        assertThat(docs.get(0).get("problems").get(0).asString()).isEqualTo("Published without a file: attach it");
+        long prospectus = docs.get(0).get("id").asLong();
+        s.call(post("/api/standards/registers/trainee-documents"), qa, "{\"kind\":\"HANDBOOK\",\"title\":\"Handbook\"}").andExpect(status().isOk());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/standards/registers/trainee-documents/" + prospectus + "/file")
+                .file(new org.springframework.mock.web.MockMultipartFile("file", "prospectus.pdf", "application/pdf", new byte[]{1, 2, 3}))
+                .header("Authorization", "Bearer " + qa).header("X-Tenant", inst.tenant().getCode())).andExpect(status().isOk());
+        JsonNode pub = s.body(mvc.perform(get("/api/public/trainee-documents").header("X-Tenant", inst.tenant().getCode())).andExpect(status().isOk()));
+        assertThat(pub).hasSize(1);
+        assertThat(pub.get(0).get("title").asString()).isEqualTo("Prospectus 2026/2027");
+        byte[] file = mvc.perform(get("/api/public/trainee-documents/" + prospectus + "/file").header("X-Tenant", inst.tenant().getCode()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        assertThat(file).containsExactly(1, 2, 3);
+        JsonNode online = s.body(s.call(get("/api/standards/online-info"), qa, null).andExpect(status().isOk()));
+        assertThat(find(online.get("items"), "key", "PROSPECTUS").get("available").asBoolean()).isTrue();
+        assertThat(find(online.get("items"), "key", "HANDBOOK").get("detail").asString()).isEqualTo("Recorded but not published, or without its file");
+        assertThat(online.get("target").asInt()).isEqualTo(95);
+
+        more = s.body(s.call(get("/api/standards/more-evidence"), bursar, null).andExpect(status().isOk()));
+        assertThat(more.at("/APPRAISAL/state").asString()).isEqualTo("MET");
+        assertThat(more.at("/APPRAISAL/detail").asString()).startsWith("1 of 1 active member(s) of staff appraised");
+        assertThat(more.at("/RESEARCH_LINKS/state").asString()).isEqualTo("MET");
+        assertThat(more.at("/OTHER_INCOME/state").asString()).isEqualTo("MET");
+        assertThat(more.at("/OTHER_INCOME/detail").asString()).startsWith("TZS 2,500,000 from 1 kind(s) of source");
+        assertThat(more.at("/QA_FEE_PAID/state").asString()).isEqualTo("MET");
+        assertThat(more.at("/QA_FEE_PAID/detail").asString()).contains("TZS 150,000 paid");
+        assertThat(more.at("/FACILITIES/state").asString()).isEqualTo("MET");
+        assertThat(more.at("/SAFETY_ICT/state").asString()).isEqualTo("PARTLY");
+        assertThat(more.at("/SAFETY_ICT/detail").asString()).contains("ICT and internet for trainees: no check in the last 12 months", "1 teaching venue(s) accessible");
+        assertThat(more.at("/ONLINE_INFO/detail").asString()).contains("missing:").doesNotContain("Prospectus,");
+
+        // the self-assessment takes them up as measured items
+        JsonNode a = s.body(s.call(post("/api/standards/assessments"), qa, "{}").andExpect(status().isOk()));
+        for (String code : new String[]{"2.3", "2.5", "3.9", "6.5", "7.4", "8.2", "8.3"}) {
+            assertThat(find(a.get("items"), "code", code).get("auto").asBoolean()).as(code).isTrue();
+        }
+        assertThat(find(a.get("items"), "code", "3.9").get("state").asString()).isEqualTo("MET");
+        assertThat(find(a.get("items"), "code", "8.3").get("state").asString()).isEqualTo("MET");
     }
 }

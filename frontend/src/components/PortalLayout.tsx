@@ -75,6 +75,8 @@ export default function PortalLayout() {
               {published.almanac && <Typography variant="body2" color="text.secondary" component={RouterLink} to="/almanac" sx={{ textDecoration: 'none' }}>Almanac</Typography>}
               {published.organisation && <Typography variant="body2" color="text.secondary" component={RouterLink} to="/organisation" sx={{ textDecoration: 'none' }}>
                 Organisation structure</Typography>}
+              {published.documents && <Typography variant="body2" color="text.secondary" component={RouterLink} to="/documents" sx={{ textDecoration: 'none' }}>
+                Documents</Typography>}
               <Typography variant="body2" color="text.secondary" component={RouterLink} to="/verify" sx={{ textDecoration: 'none' }}>
                 {t('verify.title')}
               </Typography>

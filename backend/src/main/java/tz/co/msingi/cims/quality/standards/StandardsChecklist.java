@@ -6,7 +6,8 @@ import java.util.List;
  * The self-assessment checklist (b133): the performance descriptors of NACTVET's Standards for TVET in Tanzania (2025), grouped by
  * the 8 audit criteria of section 1.2.11. Items with an {@code auto} key are measured by CIMS from its own records; the others take
  * the office's judgement and evidence. b134 measures the governance, QA, curriculum and employer items too, and adds 1.6, 3.9, 5.5
- * and 7.5; an open self-assessment takes up the new items when it is refreshed.
+ * and 7.5; an open self-assessment takes up the new items when it is refreshed. b139 measures the last ones: 2.3, 2.5, 3.9, 6.5,
+ * 7.4, 8.2 and 8.3, so every item is now measured from CIMS's records.
  */
 public final class StandardsChecklist {
 
@@ -38,9 +39,9 @@ public final class StandardsChecklist {
             new Item(1, "1.6", "For a vocational centre: the Board, the occupations and the levels offered meet the centre's category (A to D)", "Std 6, Parts I-II", "VTC_CATEGORY"),
             new Item(2, "2.1", "A digital inventory of assets with maintenance schedules", "Std 5", "ASSETS"),
             new Item(2, "2.2", "Admission capacity worked out for every programme from rooms, trainers, equipment and placements", "Appendix 3", "CAPACITY"),
-            new Item(2, "2.3", "Classrooms, workshops and laboratories of the required size, equipped for the programmes offered", "Std 5, Parts II-IV", null),
+            new Item(2, "2.3", "Classrooms, workshops and laboratories of the required size, equipped for the programmes offered", "Std 5, Parts II-IV", "FACILITIES"),
             new Item(2, "2.4", "A library with a management system, seats for at least 10% of trainees and digital resources", "Std 5, Part VI", "LIBRARY"),
-            new Item(2, "2.5", "ICT and internet access for trainees, safety (fire, first aid) and facilities for people with disabilities", "Std 5", null),
+            new Item(2, "2.5", "ICT and internet access for trainees, safety (fire, first aid) and facilities for people with disabilities", "Std 5", "SAFETY_ICT"),
             new Item(3, "3.1", "Every trainer holds a valid NACTVET trainer licence", "Std 2, Part I; section 1.2.10", "LICENCE"),
             new Item(3, "3.2", "Every trainer holds a qualification at least one level above the level taught", "Std 2, Part I", "QUALIFICATION"),
             new Item(3, "3.3", "Trainers have at least 12 months' industry experience", "Std 2, Part I", "INDUSTRY"),
@@ -49,7 +50,7 @@ public final class StandardsChecklist {
             new Item(3, "3.6", "Trainee-to-trainer ratios within 1:20 (practical) and 1:45 (others)", "Std 2 (c)", "TRAINER_RATIO"),
             new Item(3, "3.7", "Trainee-to-technician ratios within 1:10 (practical) and 1:20 (others)", "Std 2 (d)", "TECHNICIAN_RATIO"),
             new Item(3, "3.8", "An approved HR policy and scheme of service", "Std 2, Part II", "HR_POLICY"),
-            new Item(3, "3.9", "Staff appraised every year", "Std 2, Part II", null),
+            new Item(3, "3.9", "Staff appraised every year", "Std 2, Part II", "APPRAISAL"),
             new Item(3, "3.10", "Trainers' timetabled hours within the 40-hour working week", "Std 2, Part I", "TRAINER_WORKLOAD"),
             new Item(4, "4.1", "Every programme offered is registered with NACTVET", "Std 3, Part I", "NACTVET_PROGRAMMES"),
             new Item(4, "4.2", "Attendance of trainees monitored", "Std 3, Part I", "ATTENDANCE"),
@@ -65,13 +66,13 @@ public final class StandardsChecklist {
             new Item(6, "6.2", "An online help desk and a register of complaints, answered", "Std 4, Part III", "HELPDESK"),
             new Item(6, "6.3", "Accommodation offered first to trainees under 20", "Std 4, Part III (g)", "UNDER20"),
             new Item(6, "6.4", "Guidance, counselling and mentoring (at most five trainees per mentor a day); gender and special-needs desks", "Std 4, Part III", "MENTORING"),
-            new Item(6, "6.5", "At least 95% of the information trainees need available online (prospectus, almanac, regulations)", "Std 4, Part II", null),
+            new Item(6, "6.5", "At least 95% of the information trainees need available online (prospectus, almanac, regulations)", "Std 4, Part II", "ONLINE_INFO"),
             new Item(7, "7.1", "MoUs of at least five years with every placement organisation", "Std 3, Part II", "MOU"),
             new Item(7, "7.2", "Attachment places guaranteed for every trainee placed", "Std 3, Part II", "PLACES"),
             new Item(7, "7.3", "Every trainee on attachment insured (workplace compensation)", "Std 3, Part II", "INSURANCE"),
-            new Item(7, "7.4", "Applied research, innovation and links with industry and the community", "Std 1; Std 3", null),
+            new Item(7, "7.4", "Applied research, innovation and links with industry and the community", "Std 1; Std 3", "RESEARCH_LINKS"),
             new Item(7, "7.5", "Employers give feedback on trainees and graduates every year", "Section 1.2.7", "EMPLOYER_FEEDBACK"),
             new Item(8, "8.1", "An approved budget and audited financial statements every year", "Std 1, Part IV", "FINANCE_DOCS"),
-            new Item(8, "8.2", "Sources of income beyond trainees' fees", "Std 1, Part IV", null),
-            new Item(8, "8.3", "The NACTVET quality assurance fee paid for the year", "Section 1.2.13", null));
+            new Item(8, "8.2", "Sources of income beyond trainees' fees", "Std 1, Part IV", "OTHER_INCOME"),
+            new Item(8, "8.3", "The NACTVET quality assurance fee paid for the year", "Section 1.2.13", "QA_FEE_PAID"));
 }
