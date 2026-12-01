@@ -40,7 +40,7 @@ public final class MessagingDtos {
     public record Overview(String defaultLanguage, String senderId, BigDecimal pricePerSms, int lowBalanceWarning, long purchased, long used,
                            long balance, boolean lowBalance, List<CountRow> thisMonthByStatus, List<CountRow> thisMonthByKind,
                            BigDecimal thisMonthCost, Double deliveryRate, List<TopupView> topups, String gatewayMode,
-                           String senderStatus, String senderNote, String effectiveSender) {
+                           String senderStatus, String senderNote, String effectiveSender, long creditLimit, long waitingForBundle) {
     }
 
     // ------------------------------------------------------------------ templates

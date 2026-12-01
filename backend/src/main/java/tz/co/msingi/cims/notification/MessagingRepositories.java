@@ -48,6 +48,17 @@ public final class MessagingRepositories {
                 from Message m""")
         long usedPartsLive();
 
+        @Query("select count(m) from Message m where m.status = tz.co.msingi.cims.notification.Message.Status.QUEUED and m.error like 'Waiting for an SMS bundle%'")
+        long waitingForBundle();
+
+        /** b143: SMS parts charged so far (sent), not counting those waiting to go. */
+        @Query("select coalesce(sum(m.chargedParts), 0) from Message m")
+        long chargedParts();
+
+        /** As {@link #chargedParts()}, leaving out messages the simulated gateway "sent". */
+        @Query("select coalesce(sum(case when m.providerRef like 'SIM-%' then 0 else m.chargedParts end), 0) from Message m")
+        long chargedPartsLive();
+
         @Query("""
                 select m.status, count(m), coalesce(sum(m.parts), 0) from Message m
                 where m.queuedAt >= :from and m.queuedAt < :to group by m.status""")

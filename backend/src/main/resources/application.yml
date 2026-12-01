@@ -281,6 +281,9 @@ cims:
     retry-cron: ${CIMS_SMS_RETRY_CRON:30 * * * * *}  # retry messages still queued; "-" disables
     report-poll-cron: ${CIMS_SMS_REPORT_POLL_CRON:0 */5 * * * *}   # ask the provider about sent messages with no report; "-" disables
     charge-simulated: ${CIMS_SMS_CHARGE_SIMULATED:false}   # whether messages the simulated gateway "sends" use the bundle
+    # b143: automatic messages an institution may send beyond its bundles (on credit); past it they wait for the next bundle.
+    # Verification codes always go out.
+    credit-limit: ${CIMS_SMS_CREDIT_LIMIT:500}
     balance-cron: ${CIMS_SMS_BALANCE_CRON:0 7 */3 * * *}   # read Msingi's provider balance; "-" disables
     low-balance-alert: ${CIMS_SMS_LOW_BALANCE_ALERT:5000}   # email Msingi staff when the provider balance falls below this many SMS
     # the platform address SMS providers post delivery reports to (the console shows the full address with its secret part)

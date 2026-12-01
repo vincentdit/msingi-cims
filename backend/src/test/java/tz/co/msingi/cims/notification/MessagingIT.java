@@ -45,6 +45,7 @@ class MessagingIT {
     @Autowired Messaging messaging;
     @Autowired MessageRepository messages;
     @Autowired MessageDispatcher dispatcher;
+    @Autowired MessagingRepositories.SmsTopupRepository topups;
     @Autowired MessagingAdminService messagingAdmin;
 
     AdmissionScenario s;
@@ -165,6 +166,37 @@ class MessagingIT {
         assertThat(all.get("recipients").asInt()).isEqualTo(2);
         s.call(post("/api/messaging/campaigns/preview"), registrar, campaign("x", "Hi {registrationNo}", "{\"group\":\"PHONES\",\"phones\":\"0712000001\"}"))
                 .andExpect(jsonPath("$.code").value("UNKNOWN_PLACEHOLDER"));
+    }
+
+    @Test
+    void automaticMessagesStopAtTheCreditLimitAndGoOutWithTheNextBundle() throws Exception {
+        long limit = dispatcher.creditLimit();
+        dispatcher.creditLimit(2);
+        try {
+            TenantContext.runAs(s.inst.info(), () -> {
+                Long onCredit = tx.execute(st -> messages.chargedParts() - topups.totalUnits());   // what is already on credit
+                long before = onCredit == null ? 0 : onCredit;
+                dispatcher.creditLimit(before + 2);
+                for (String phone : new String[]{"0754000121", "0754000122", "0754000123"}) {
+                    messaging.event("EXTERNAL_SELECTION", phone, java.util.Map.of("programme", "Welding", "organisation", "", "referenceNo", "R1"));
+                }
+                dispatcher.retryQueuedHere(Duration.ZERO);
+            });
+            JsonNode o = s.body(s.call(get("/api/messaging/overview"), admin, null));
+            assertThat(o.get("waitingForBundle").asLong()).isEqualTo(1);   // two went out on credit, the third waits
+            assertThat(o.get("creditLimit").asLong()).isPositive();
+            TenantContext.runAs(s.inst.info(), () -> {
+                Message waiting = tx.execute(st -> messages.findAll().stream().filter(m -> m.getPhone().endsWith("754000123")).findFirst().orElseThrow());
+                assertThat(waiting.getStatus()).isEqualTo(Message.Status.QUEUED);
+                assertThat(waiting.getAttempts()).isZero();
+                assertThat(waiting.getError()).startsWith("Waiting for an SMS bundle");
+            });
+            credit(10, "B3");
+            TenantContext.runAs(s.inst.info(), () -> dispatcher.retryQueuedHere(Duration.ZERO));
+            assertThat(s.body(s.call(get("/api/messaging/overview"), admin, null)).get("waitingForBundle").asLong()).isZero();
+        } finally {
+            dispatcher.creditLimit(limit);
+        }
     }
 
     @Test

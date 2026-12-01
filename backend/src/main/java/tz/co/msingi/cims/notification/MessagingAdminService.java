@@ -49,6 +49,8 @@ public class MessagingAdminService {
     @Value("${cims.sms.mode:simulated}")
     private String gatewayMode;
     /** Whether messages the simulated gateway "sends" use the bundle (true in tests; on a server they cost nothing). */
+    @Value("${cims.sms.credit-limit:500}")
+    private long creditLimit;
     @Value("${cims.sms.charge-simulated:false}")
     private boolean chargeSimulated;
 
@@ -84,7 +86,7 @@ public class MessagingAdminService {
                 reported == 0 ? null : BigDecimal.valueOf(100.0 * delivered / reported).setScale(1, RoundingMode.HALF_UP).doubleValue(),
                 topups.findAllByOrderByRecordedAtDesc().stream().map(MessagingAdminService::topupView).toList(), gatewayMode,
                 sender.map(SenderNameService.SenderName::status).orElse(null), sender.map(SenderNameService.SenderName::note).orElse(null),
-                senderNames.effective(s.getSenderId(), providers.defaultSender()));
+                senderNames.effective(s.getSenderId(), providers.defaultSender()), creditLimit, messages.waitingForBundle());
     }
 
     @Transactional

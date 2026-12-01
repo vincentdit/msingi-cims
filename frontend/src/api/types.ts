@@ -864,6 +864,9 @@ export interface MessagingOverview {
   senderNote?: string | null;
   /** The name phones show for the institution's messages now */
   effectiveSender: string;
+  /** b143: SMS of credit allowed beyond the bundles, and automatic messages waiting for the next bundle */
+  creditLimit: number;
+  waitingForBundle: number;
 }
 
 export interface MessageTemplateView {

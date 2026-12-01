@@ -30,6 +30,9 @@ import java.util.concurrent.Executors;
  * <p>b142: when Msingi's account with the SMS provider is out of credit, nothing is the message's fault: the message keeps waiting,
  * queued, without using up an attempt, and sending pauses for {@link #CREDIT_PAUSE} before it is tried again, so the messages go
  * out once the account is topped up instead of failing (162 of one college's messages failed that way in November 2026).
+ * <p>b143: automatic messages go out without a bundle only up to the credit limit ({@code cims.sms.credit-limit}, 500 SMS): past
+ * it they wait, queued, until the institution's next bundle is credited. Verification codes always go out; bulk messages already
+ * need a bundle.
  */
 @Slf4j
 @Component
@@ -43,6 +46,12 @@ public class MessageDispatcher {
     private static final Object KEY = new Object();
 
     private final MessageRepository messages;
+    private final MessagingRepositories.SmsTopupRepository topups;
+    @Value("${cims.sms.credit-limit:500}")
+    private long creditLimit;
+    @Value("${cims.sms.charge-simulated:false}")
+    private boolean chargeSimulated;
+    static final String WAITING_FOR_BUNDLE = "Waiting for an SMS bundle: the institution has used its %d SMS of credit";
     private final MessagingSettingsRepository settings;
     private final TenantRepository tenants;
     private final SmsGateway gateway;
@@ -59,7 +68,9 @@ public class MessageDispatcher {
     public MessageDispatcher(MessageRepository messages, MessagingSettingsRepository settings, TenantRepository tenants, SmsGateway gateway,
                              PlatformTransactionManager txManager, @Value("${cims.sms.async:true}") boolean async, JobLock jobLock,
                              tz.co.msingi.cims.notification.sms.SenderNameService senderNames,
-                             tz.co.msingi.cims.notification.sms.SmsProviderService providers) {
+                             tz.co.msingi.cims.notification.sms.SmsProviderService providers,
+                             MessagingRepositories.SmsTopupRepository topups) {
+        this.topups = topups;
         this.senderNames = senderNames;
         this.providers = providers;
         this.jobLock = jobLock;
@@ -114,6 +125,11 @@ public class MessageDispatcher {
         Message m = messages.findById(id).orElse(null);
         if (m == null || m.getStatus() != Message.Status.QUEUED) return;
         if (paused()) return;   // the provider's account is out of credit: the message waits
+        if (m.getKind() == Message.Kind.EVENT && overCreditLimit(m.getParts())) {
+            String why = String.format(java.util.Locale.ENGLISH, WAITING_FOR_BUNDLE, creditLimit);
+            if (!why.equals(m.getError())) m.setError(why);   // it waits, queued, without using an attempt
+            return;
+        }
         m.setAttempts((short) (m.getAttempts() + 1));
         apply(m, send(m, m.getBody()));
     }
@@ -159,6 +175,20 @@ public class MessageDispatcher {
                 m.setStatus(Message.Status.FAILED);
             }
         }
+    }
+
+    /** Whether sending these parts would take the institution (current tenant) past its credit limit. */
+    boolean overCreditLimit(int parts) {
+        long sent = chargeSimulated ? messages.chargedParts() : messages.chargedPartsLive();
+        return topups.totalUnits() - sent - parts < -creditLimit;
+    }
+
+    public long creditLimit() {
+        return creditLimit;
+    }
+
+    void creditLimit(long limit) {
+        this.creditLimit = limit;
     }
 
     /** Whether sending is paused because the provider's account ran out of credit. */

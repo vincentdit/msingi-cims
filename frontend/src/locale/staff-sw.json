@@ -7007,5 +7007,7 @@
 "The confirmed results do not meet this entry requirement of the programme (see Entry requirements of the programme below).": "Matokeo yaliyothibitishwa hayakidhi sharti hili la kujiunga na programu (angalia Vigezo vya kujiunga na programu hapa chini).",
 "If the applicant has results CIMS does not have yet, add them; otherwise the applicant cannot join this programme.": "Kama mwombaji ana matokeo ambayo CIMS haina bado, yaongeze; vinginevyo mwombaji hawezi kujiunga na programu hii.",
 "{0} SMS were sent on credit: automatic messages (confirmations, codes, admission news) keep going out without a bundle, and these come off the next bundle bought. Bulk messages need a bundle.": "SMS {0} zimetumwa kwa mkopo: ujumbe wa kiotomatiki (uthibitisho, misimbo, taarifa za udahili) unaendelea kutumwa bila kifurushi, na hizi zitakatwa kwenye kifurushi kijacho. Ujumbe wa makundi unahitaji kifurushi.",
-"SMS sent on credit": "SMS zilizotumwa kwa mkopo"
+"SMS sent on credit": "SMS zilizotumwa kwa mkopo",
+"The {0} SMS of credit are used up: {1} automatic message(s) are waiting and go out as soon as a bundle is bought. Verification codes still go out.": "SMS {0} za mkopo zimekwisha: ujumbe {1} wa kiotomatiki unasubiri na utatumwa mara kifurushi kitakaponunuliwa. Misimbo ya uthibitisho bado inatumwa.",
+"{0} SMS were sent on credit: automatic messages (confirmations, codes, admission news) keep going out without a bundle, up to {1} SMS, and these come off the next bundle bought. Bulk messages need a bundle.": "SMS {0} zimetumwa kwa mkopo: ujumbe wa kiotomatiki (uthibitisho, misimbo, taarifa za udahili) unaendelea kutumwa bila kifurushi, hadi SMS {1}, na hizi zitakatwa kwenye kifurushi kijacho. Ujumbe wa makundi unahitaji kifurushi."
 }
