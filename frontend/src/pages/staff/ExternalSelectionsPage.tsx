@@ -21,6 +21,7 @@ import { TEACHER_EXAMS, isTeacher } from '../../components/teacherQualifications
 import { NECTA_FIRST_YEAR, graduationYearError, indexError, maskIndex, maskRegistration, maskYear, registrationError, yearError } from '../../components/qualificationRules';
 import { useChecks } from '../../components/useChecks';
 import { LettersBatch } from './LettersBatch';
+import { explainReason } from './reasonExplain';
 
 const staff = { realm: 'staff' as const };
 const BASE = '/api/admission/external-eligibility';
@@ -294,7 +295,23 @@ function ApplicantDialog({ id, fix, onClose, canEdit, next }: { id: number | nul
                 {x.row.programme} · {x.row.referenceNo}{x.row.indexNumber ? ` · ${x.row.indexNumber}` : ''}{x.phone ? ` · ${x.phone}` : ''}
               </Typography>
             </Stack>
-            {x.row.reasons && <Alert severity={x.row.state === 'NOT_ELIGIBLE' ? 'error' : 'info'}>{x.row.reasons}</Alert>}
+            {(x.row.reasons ?? '').split(' · ').filter((r) => r.trim()).map((r, i) => {
+              const e = explainReason(r, x.qualifications);
+              return (
+                <Alert key={i} severity={x.row.state === 'NOT_ELIGIBLE' ? 'error' : 'info'}>
+                  <Typography variant="body2" fontWeight={700}>{e.title}</Typography>
+                  <Typography variant="body2" sx={{ mt: 0.5 }}>{e.body}</Typography>
+                  {edit && e.todo.length > 0 && (
+                    <>
+                      <Typography variant="body2" fontWeight={600} sx={{ mt: 1 }}>What to do</Typography>
+                      <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+                        {e.todo.map((t, j) => <Typography key={j} component="li" variant="body2">{t}</Typography>)}
+                      </Box>
+                    </>
+                  )}
+                </Alert>
+              );
+            })}
             {x.row.state === 'ELIGIBLE' && (fetchNecta.isSuccess || lookupNta.isSuccess || recheck.isSuccess || accept.isSuccess || remove.isSuccess) && (
               <Alert severity="success">Checked again: eligible now.</Alert>
             )}
@@ -346,7 +363,6 @@ function ApplicantDialog({ id, fix, onClose, canEdit, next }: { id: number | nul
               <>
                 <Divider />
                 <Typography variant="subtitle2" id="necta-fix">Results from NECTA</Typography>
-                {fix && <Alert severity="warning">{`NECTA has nothing for ${fix.indexNumber}${fix.year ? ` (${fix.year})` : ''} under this applicant's names. Correct the examination, the number or the year from the certificate, then read it from NECTA: the applicant is checked again at once.`}</Alert>}
                 <Typography variant="caption" color="text.secondary">Under the right index number and year. Form Four replaces the Form Four results CIMS has. Teachers: choose Grade IIIA or the diploma, with the college's number (E0545/0045).</Typography>
                 <Grid container spacing={1.5}>
                   <Grid size={{ xs: 12, sm: 3 }}>

@@ -6988,5 +6988,22 @@
 "Innovation": "Ubunifu",
 "Consultancy": "Ushauri wa kitaalamu",
 "Short courses": "Kozi fupi",
-"Production unit": "Kitengo cha uzalishaji"
+"Production unit": "Kitengo cha uzalishaji",
+"Not at the entry level of this programme": "Haiko kwenye ngazi ya kujiunga na programu hii",
+"CIMS asked NECTA for exactly this examination, index number and year, and NECTA has no candidate under them. CIMS does not try other years, numbers or examinations. Without Form Four results CIMS cannot check the entry requirements.": "CIMS iliuliza NECTA kwa mtihani, namba ya mtihani na mwaka huu hasa, na NECTA haina mtahiniwa chini yake. CIMS haijaribu miaka, namba au mitihani mingine. Bila matokeo ya Kidato cha Nne CIMS haiwezi kuhakiki sifa za kujiunga.",
+"The applicant typed in this teacher qualification. CIMS asked NECTA for exactly this examination, index number and year, and NECTA has no candidate under them. CIMS does not try other years, numbers or examinations. Until it is confirmed it does not count towards the entry level.": "Mwombaji aliandika sifa hii ya ualimu mwenyewe. CIMS iliuliza NECTA kwa mtihani, namba ya mtihani na mwaka huu hasa, na NECTA haina mtahiniwa chini yake. CIMS haijaribu miaka, namba au mitihani mingine. Hadi ithibitishwe haihesabiwi kwenye ngazi ya kujiunga.",
+"Compare the index number and the year with the applicant's Form Four certificate.": "Linganisha namba ya mtihani na mwaka na cheti cha Kidato cha Nne cha mwombaji.",
+"If either is wrong: under Results from NECTA choose Form Four, enter the right number and year, and press Read from NECTA. The applicant is checked again at once.": "Kama kimoja si sahihi: chini ya Matokeo kutoka NECTA chagua Kidato cha Nne, weka namba na mwaka sahihi, kisha bonyeza Soma kutoka NECTA. Mwombaji anahakikiwa tena papo hapo.",
+"If both are right: ask the applicant to confirm with NECTA; CIMS checks again when you press Check again.": "Kama vyote ni sahihi: mwombe mwombaji athibitishe NECTA; CIMS inahakiki tena ukibonyeza Kagua tena.",
+"Compare the examination, the index number and the year with the original certificate. Teacher numbers start with the college’s E number (E0545/0045).": "Linganisha mtihani, namba ya mtihani na mwaka na cheti halisi. Namba za walimu huanza na namba E ya chuo (E0545/0045).",
+"If one is wrong: under Results from NECTA choose the right examination, enter the right number and year, and press Read from NECTA.": "Kama kimoja si sahihi: chini ya Matokeo kutoka NECTA chagua mtihani sahihi, weka namba na mwaka sahihi, kisha bonyeza Soma kutoka NECTA.",
+"If all three are right (older certificates are sometimes missing from NECTA’s online results): see the original certificate, then press Accept beside the qualification. CIMS checks again at once.": "Kama vyote vitatu ni sahihi (vyeti vya zamani wakati mwingine havipo kwenye matokeo ya NECTA mtandaoni): kagua cheti halisi, kisha bonyeza Kubali kando ya sifa hiyo. CIMS inahakiki tena papo hapo.",
+"If you cannot confirm it: take it off with the bin; the applicant is then judged on the other qualifications.": "Kama huwezi kuithibitisha: iondoe kwa alama ya pipa; mwombaji atapimwa kwa sifa nyingine.",
+"Confirm the qualification(s) above (see the other message): once confirmed, CIMS counts them and the level changes.": "Thibitisha sifa zilizotajwa hapo juu (angalia ujumbe mwingine): zikithibitishwa, CIMS inazihesabu na ngazi inabadilika.",
+"If the applicant has a higher qualification (Form Six, a teacher certificate or an NTA award), add it under Results from NECTA or NTA award from NACTVET.": "Kama mwombaji ana sifa ya juu zaidi (Kidato cha Sita, cheti cha ualimu au tuzo ya NTA), iongeze chini ya Matokeo kutoka NECTA au Tuzo ya NTA kutoka NACTVET.",
+"Otherwise the applicant cannot join this programme: check with the body that selected them.": "Vinginevyo mwombaji hawezi kujiunga na programu hii: wasiliana na taasisi iliyomchagua.",
+"Press Check again later.": "Bonyeza Kagua tena baadaye.",
+"NECTA or NACTVET did not answer. Nothing is wrong with the applicant’s details.": "NECTA au NACTVET haikujibu. Hakuna kosa kwenye taarifa za mwombaji.",
+"The confirmed results do not meet this entry requirement of the programme (see Entry requirements of the programme below).": "Matokeo yaliyothibitishwa hayakidhi sharti hili la kujiunga na programu (angalia Vigezo vya kujiunga na programu hapa chini).",
+"If the applicant has results CIMS does not have yet, add them; otherwise the applicant cannot join this programme.": "Kama mwombaji ana matokeo ambayo CIMS haina bado, yaongeze; vinginevyo mwombaji hawezi kujiunga na programu hii."
 }
