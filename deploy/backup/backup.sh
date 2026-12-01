@@ -2,17 +2,21 @@
 # CIMS database backup (NFR-AVL-02/03).
 #   backup.sh        daily: logical dump (pg_dump -Fc) and physical base backup (pg_basebackup), both encrypted; prune; ship
 #   backup.sh wal    move archived WAL segments into the encrypted WAL store; ship
+#   backup.sh compact  once, after b141: compress the WAL segments stored before it and prune by the new retention
 #
 # Files (all AES-256-CBC with PBKDF2, passphrase from BACKUP_PASSPHRASE_FILE):
 #   $BACKUP_DIR/daily/cims-YYYYMMDD-HHMM.dump.enc        kept BACKUP_DAILY_KEEP_DAYS (35)
-#   $BACKUP_DIR/daily/base-YYYYMMDD-HHMM.tar.gz.enc      kept BACKUP_DAILY_KEEP_DAYS (35)
+#   $BACKUP_DIR/daily/base-YYYYMMDD-HHMM.tar.gz.enc      kept BACKUP_PITR_KEEP_DAYS (7): point-in-time recovery reaches back that far
 #   $BACKUP_DIR/monthly/cims-YYYYMM01-*.dump.enc         the first backup of each month, kept BACKUP_MONTHLY_KEEP_MONTHS (12)
-#   $BACKUP_DIR/wal/<segment>.enc                        kept as long as the oldest base backup needs them
+#   $BACKUP_DIR/wal/<segment>.gz.enc                     gzipped, then encrypted (b141); kept as long as the oldest base backup needs them
+# b141: a WAL segment is 16 MB however little it holds, and archive_timeout (15 minutes) closes 96 a day, so the store grew by
+# about 1.5 GB a day for a database of a few hundred MB and filled the disk. Compressed, a quiet segment takes a few kB.
 set -euo pipefail
 
 DIR="${BACKUP_DIR:-/backups}"
 PASS="${BACKUP_PASSPHRASE_FILE:?BACKUP_PASSPHRASE_FILE is required}"
 DAYS="${BACKUP_DAILY_KEEP_DAYS:-35}"
+PITR_DAYS="${BACKUP_PITR_KEEP_DAYS:-7}"
 MONTHS="${BACKUP_MONTHLY_KEEP_MONTHS:-12}"
 WAL_IN="${WAL_ARCHIVE_DIR:-/wal}"
 [ -s "$PASS" ] || { echo "backup: passphrase file $PASS is missing or empty" >&2; exit 2; }
@@ -34,9 +38,9 @@ wal() {
   local n=0
   for f in "$WAL_IN"/*; do
     local name; name=$(basename "$f")
-    if [ ! -f "$DIR/wal/$name.enc" ]; then
-      encrypt < "$f" > "$DIR/wal/$name.enc.part"
-      mv "$DIR/wal/$name.enc.part" "$DIR/wal/$name.enc"
+    if [ ! -f "$DIR/wal/$name.gz.enc" ] && [ ! -f "$DIR/wal/$name.enc" ]; then
+      gzip -c < "$f" | encrypt > "$DIR/wal/$name.gz.enc.part"
+      mv "$DIR/wal/$name.gz.enc.part" "$DIR/wal/$name.gz.enc"
     fi
     rm -f "$f"; n=$((n + 1))
   done
@@ -45,7 +49,37 @@ wal() {
   return 0
 }
 
+prune() {
+  log "pruning: dumps older than $DAYS days, base backups older than $PITR_DAYS days, monthly older than $MONTHS months"
+  find "$DIR/daily" -name 'cims-*.enc' -mtime +"$DAYS" -print -delete
+  # keep at least the newest base backup whatever its age
+  local newest; newest=$(ls -1t "$DIR"/daily/base-*.enc 2>/dev/null | head -1 || true)
+  find "$DIR/daily" -name 'base-*.enc' -mtime +"$PITR_DAYS" ! -path "$newest" -print -delete
+  find "$DIR/monthly" -name '*.enc' -mtime +"$((MONTHS * 31))" -print -delete
+  # WAL older than the oldest base backup kept is no longer needed
+  local oldest; oldest=$(ls -1tr "$DIR"/daily/base-*.enc 2>/dev/null | head -1 || true)
+  [ -n "$oldest" ] && find "$DIR/wal" -name '*.enc' ! -newer "$oldest" -delete
+  return 0
+}
+
+# once (b141): the WAL segments stored before compression are compressed, keeping their time, then the store is pruned
+compact() {
+  shopt -s nullglob
+  local n=0 before; before=$(du -sh "$DIR" | cut -f1)
+  prune
+  for f in "$DIR"/wal/*.enc; do
+    case "$f" in *.gz.enc) continue ;; esac
+    local out="${f%.enc}.gz.enc"
+    openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$PASS" < "$f" | gzip -c | encrypt > "$out.part"
+    touch -r "$f" "$out.part"
+    mv "$out.part" "$out" && rm -f "$f"
+    n=$((n + 1))
+  done
+  log "compact: $n WAL segment(s) compressed; backups $before -> $(du -sh "$DIR" | cut -f1)"
+}
+
 if [ "${1:-}" = "wal" ]; then wal; exit 0; fi
+if [ "${1:-}" = "compact" ]; then trap 'rm -f "$DIR"/wal/*.part' EXIT; compact; exit 0; fi
 
 STAMP=$(date +%Y%m%d-%H%M)
 DUMP="$DIR/daily/cims-$STAMP.dump.enc"
@@ -74,12 +108,7 @@ rm -f "$CHECK"
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$PASS" < "$BASE" | gzip -t
 log "dump verified ($(du -h "$DUMP" | cut -f1)), base backup $(du -h "$BASE" | cut -f1)"
 
-log "pruning: daily older than $DAYS days, monthly older than $MONTHS months"
-find "$DIR/daily" -name '*.enc' -mtime +"$DAYS" -print -delete
-find "$DIR/monthly" -name '*.enc' -mtime +"$((MONTHS * 31))" -print -delete
-# WAL older than the oldest base backup kept is no longer needed
-OLDEST=$(ls -1tr "$DIR"/daily/base-*.enc 2>/dev/null | head -1 || true)
-[ -n "$OLDEST" ] && find "$DIR/wal" -name '*.enc' ! -newer "$OLDEST" -print -delete
+prune
 
 wal
 ship

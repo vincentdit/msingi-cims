@@ -114,9 +114,11 @@ It restores into a fresh `cims_restore_test` database and never touches the live
 copy the backups back from the second location into the `backups` volume, then
 `restore.sh /backups/daily/<latest>.dump.enc cims`, start the backend.
 
-**Point-in-time recovery** (lose at most 15 minutes): stop PostgreSQL; decrypt the latest base backup
+**Point-in-time recovery** (lose at most 15 minutes; base backups and WAL reach back `BACKUP_PITR_KEEP_DAYS`, 7 days, while
+the daily dumps are kept 35 days): stop PostgreSQL; decrypt the latest base backup
 (`openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass file:/run/secrets/cims/backup-passphrase < base-….tar.gz.enc | tar xz -C <empty data dir>`);
-decrypt the WAL segments after it into a directory; set
+decrypt the WAL segments after it into a directory (segments ending `.gz.enc`, from b141, are also gunzipped:
+`openssl enc -d … < X.gz.enc | gunzip > /restore-wal/X`); set
 `restore_command = 'cp /restore-wal/%f %p'` and, if needed, `recovery_target_time`; create `recovery.signal`; start PostgreSQL.
 
 ## Upgrades
