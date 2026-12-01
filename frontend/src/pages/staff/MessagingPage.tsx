@@ -94,9 +94,10 @@ function OverviewTab() {
     <Stack spacing={2.5}>
       {o.gatewayMode === 'simulated' && <Alert severity="info">Development mode: messages are written to the server log instead of being sent. Numbers ending in 000 simulate an unreachable phone; 999 a number the gateway refuses.</Alert>}
       {o.senderStatus === 'REJECTED' && <Alert severity="warning">The sender name {o.senderId} was not approved{o.senderNote ? `: ${o.senderNote}` : ''}. Choose another under Settings; messages go out as {o.effectiveSender} meanwhile.</Alert>}
-      {o.lowBalance && <Alert severity="warning" icon={<WarningIcon />}>The SMS bundle is low ({o.balance.toLocaleString()} SMS left). Event messages keep going out, but bulk messages need enough balance.</Alert>}
+      {o.balance < 0 && <Alert severity="error" icon={<WarningIcon />}>{`${(-o.balance).toLocaleString()} SMS were sent on credit: automatic messages (confirmations, codes, admission news) keep going out without a bundle, and these come off the next bundle bought. Bulk messages need a bundle.`}</Alert>}
+      {o.lowBalance && o.balance >= 0 && <Alert severity="warning" icon={<WarningIcon />}>The SMS bundle is low ({o.balance.toLocaleString()} SMS left). Event messages keep going out, but bulk messages need enough balance.</Alert>}
       <Grid container spacing={1.5}>
-        <Tile label="SMS bundle balance" value={o.balance.toLocaleString()} tone={o.balance <= 0 ? 'error' : o.lowBalance ? 'warning' : 'success'}
+        <Tile label={o.balance < 0 ? 'SMS sent on credit' : 'SMS bundle balance'} value={Math.abs(o.balance).toLocaleString()} tone={o.balance <= 0 ? 'error' : o.lowBalance ? 'warning' : 'success'}
           action={canBuy && <Button size="small" startIcon={<AddIcon />} onClick={() => setTopup(true)}>Buy SMS</Button>} />
         <Tile label="Messages this month" value={monthMessages.toLocaleString()} />
         <Tile label="Cost this month" value={formatTzs(o.thisMonthCost)} />

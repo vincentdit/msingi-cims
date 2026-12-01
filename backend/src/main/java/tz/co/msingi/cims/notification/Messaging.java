@@ -151,7 +151,9 @@ public class Messaging {
 
     private Map<String, Object> withInstitution(Map<String, ?> values) {
         Map<String, Object> v = new HashMap<>(values);
-        v.computeIfAbsent("institution", k -> tenants.findById(TenantContext.requireTenantId()).map(t -> t.getName()).orElse(""));
+        // b142: the short name when the institution has one (an SMS is 160 characters; the sender name already says who it is from)
+        v.computeIfAbsent("institution", k -> tenants.findById(TenantContext.requireTenantId())
+                .map(t -> t.getShortName() != null && !t.getShortName().isBlank() ? t.getShortName().trim() : t.getName()).orElse(""));
         return v;
     }
 

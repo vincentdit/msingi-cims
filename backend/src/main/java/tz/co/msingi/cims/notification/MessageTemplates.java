@@ -81,8 +81,9 @@ public final class MessageTemplates {
                 "{institution}: {document} yako haikukubaliwa: {reason}. Ingia na uipakie tena.", s);
         add("EXTERNAL_SELECTION", "Selected by an external body", "Students selected by TAMISEMI or another body are imported into an admission window", "Admission",
                 List.of("institution", "organisation", "programme", "referenceNo"), Set.of("programme"),
-                "{institution}: you were selected by {organisation} to join {programme} (ref {referenceNo}). Sign up on the admission portal with your Form Four index number to follow your admission.",
-                "{institution}: umechaguliwa na {organisation} kujiunga na {programme} (kumb. {referenceNo}). Jisajili kwenye mfumo wa udahili kwa namba yako ya mtihani wa kidato cha nne kufuatilia udahili wako.", s);
+                // b142: one SMS where the programme's name allows (the selecting body is no longer in the text: "OTHER" was sent as it is)
+                "{institution}: you are selected for {programme}. Sign up on our admission portal with your Form Four index no.",
+                "{institution}: umechaguliwa kujiunga na {programme}. Jisajili kwenye mfumo wetu wa udahili kwa namba yako ya mtihani wa kidato cha nne.", s);
         add("IPT_WORKPLACE_ASSESSMENT", "IPT workplace assessment link", "The IPT office sends the workplace supervisor the link to assess a student", "Industrial training",
                 List.of("student", "institution", "link", "deadline"), Set.of("link"),
                 "{institution}: please assess {student}'s industrial training at your workplace by {deadline}: {link}",

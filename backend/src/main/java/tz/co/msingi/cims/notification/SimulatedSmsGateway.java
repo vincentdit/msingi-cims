@@ -8,7 +8,8 @@ import java.util.UUID;
 
 /**
  * Development SMS gateway: writes messages to the log instead of sending them and reports delivery at once.
- * Numbers ending in 000 simulate an unreachable handset (delivery fails); numbers ending in 999 are refused by the gateway.
+ * Numbers ending in 000 simulate an unreachable handset (delivery fails); numbers ending in 999 are refused by the gateway;
+ * numbers ending in 888 are refused because the provider's account is out of credit (b142).
  * Replace with an aggregator adapter for production (cims.sms.mode=live).
  */
 @Slf4j
@@ -18,6 +19,7 @@ public class SimulatedSmsGateway implements SmsGateway {
 
     @Override
     public Result send(String phone, String text, String senderId, String reference) {
+        if (phone.endsWith("888")) return new Result(false, null, "Refused by NextSMS: Not enough credits", null);
         if (phone.endsWith("999")) {
             log.info("[SMS -> {}] refused by simulated gateway", maskPhone(phone));
             return new Result(false, null, "Number rejected by the gateway", null);

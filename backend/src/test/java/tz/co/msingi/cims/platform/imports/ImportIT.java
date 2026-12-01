@@ -193,7 +193,9 @@ class ImportIT {
         s.call(post("/api/imports/batches/" + b2.get("id").asLong() + "/apply"), admin, null).andExpect(jsonPath("$.summary.applications").value(1));
         assertThat(db(() -> jdbc.queryForObject("select status || ' ' || source || ' ' || external_body from applications", String.class)))
                 .isEqualTo("SELECTED EXTERNAL TAMISEMI");
-        assertThat(db(() -> jdbc.queryForObject("select body from messages where template_code = 'EXTERNAL_SELECTION'", String.class))).contains("TAMISEMI");
+        // b142: one SMS, without the selecting body ("OTHER" was sent as it is)
+        String sms = db(() -> jdbc.queryForObject("select body from messages where template_code = 'EXTERNAL_SELECTION'", String.class));
+        assertThat(sms).contains(": you are selected for Basic Technician Certificate in IT").endsWith("with your Form Four index no.").doesNotContain("OTHER");
 
         // NACTVET verification takes them like any selected applicant
         long batch = s.body(s.call(post("/api/admission/windows/" + inst.windowId() + "/nactvet-submissions"), officer, "{\"channel\":\"API\",\"paymentReference\":\"991100223344\"}")

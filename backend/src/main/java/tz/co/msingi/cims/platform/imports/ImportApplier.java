@@ -26,6 +26,11 @@ import java.util.*;
 @RequiredArgsConstructor
 class ImportApplier {
 
+    /** b142: the selecting body as an SMS names it ("OTHER" was sent as it is). */
+    static final Map<String, String> BODY_NAMES = Map.of("TAMISEMI", "TAMISEMI", "MINISTRY_OF_HEALTH", "the Ministry of Health",
+            "NACTVET_CAS", "NACTVET", "SPONSOR", "your sponsor", "OTHER", "");
+
+
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH);
 
     private final JdbcTemplate jdbc;
@@ -262,7 +267,6 @@ class ImportApplier {
                 select ay.code as year, w.name from admission_windows w join academic_years ay on ay.id = w.academic_year_id where w.id = ?""", windowId);
         String yearPart = ((String) w.get("year")).substring(0, 4);
         String prefix = TenantContext.require().code() + "/APP/" + yearPart + "/";
-        String institution = jdbc.queryForObject("select name from tenants where id = cims_current_tenant()", String.class);
         int newAccounts = 0, ntaAwards = 0, teacherAwards = 0;
         List<String> notAtNecta = new ArrayList<>();
         // NECTA asked for everyone first, several at a time (b120): the rows below then find the answers ready
@@ -393,7 +397,7 @@ class ImportApplier {
                     insert into application_choices (tenant_id, application_id, window_programme_id, choice_order, eligible, eligibility_detail)
                     values (cims_current_tenant(), ?, ?, 1, true, ?::jsonb)""", app, wpId,
                     "{\"eligible\":true,\"matchedPathway\":\"" + body + "\",\"summary\":\"Selected by " + body + "\",\"pathways\":[]}");
-            messaging.event("EXTERNAL_SELECTION", r.get("phone"), Map.of("institution", institution, "organisation", body.replace('_', ' '),
+            messaging.event("EXTERNAL_SELECTION", r.get("phone"), Map.of("organisation", BODY_NAMES.getOrDefault(body, ""),
                     "programme", (String) wp.get("name"), "referenceNo", ref));
           } catch (org.springframework.dao.DataIntegrityViolationException e) {
             // b125: nothing is applied, and the person signing off is told which row and why, not only that something conflicts

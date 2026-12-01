@@ -168,6 +168,30 @@ class MessagingIT {
     }
 
     @Test
+    void messagesWaitWhileTheProvidersAccountIsOutOfCredit() throws Exception {
+        credit(50, "B2");
+        String body = campaign("Credit", "Meeting at 11:00.", "{\"group\":\"PHONES\",\"phones\":\"0754000111, 0713000888\"}");
+        long id = s.body(s.call(post("/api/messaging/campaigns"), admin, body)).get("id").asLong();
+        try {
+            TenantContext.runAs(s.inst.info(), () -> {
+                for (int i = 0; i < 4; i++) dispatcher.retryQueuedHere(Duration.ZERO);
+            });
+            JsonNode d = s.body(s.call(get("/api/messaging/campaigns/" + id), admin, null));
+            assertThat(byPhone(d.get("messages"), "255754000111").get("status").asString()).isEqualTo("DELIVERED");
+            // the account is out of credit: the message waits, queued, without using up its attempts, and sending pauses
+            JsonNode waiting = byPhone(d.get("messages"), "255713000888");
+            assertThat(waiting.get("status").asString()).isEqualTo("QUEUED");
+            assertThat(waiting.get("attempts").asInt()).isZero();
+            assertThat(waiting.get("error").asString()).isEqualTo("Refused by NextSMS: Not enough credits");
+            assertThat(dispatcher.paused()).isTrue();
+        } finally {
+            dispatcher.resume();
+        }
+        assertThat(MessageDispatcher.outOfCredit("Insufficient balance")).isTrue();
+        assertThat(MessageDispatcher.outOfCredit("Number rejected by the gateway")).isFalse();
+    }
+
+    @Test
     void failedMessagesAreReportedAndCanBeResent() throws Exception {
         credit(50, "B1");
         String body = campaign("Test", "Meeting at 10:00 tomorrow.", "{\"group\":\"PHONES\",\"phones\":\"0712000000, 0713 000 999\\nabc\\n0712000000;0754123456\"}");

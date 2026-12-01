@@ -7005,5 +7005,7 @@
 "Press Check again later.": "Bonyeza Kagua tena baadaye.",
 "NECTA or NACTVET did not answer. Nothing is wrong with the applicant’s details.": "NECTA au NACTVET haikujibu. Hakuna kosa kwenye taarifa za mwombaji.",
 "The confirmed results do not meet this entry requirement of the programme (see Entry requirements of the programme below).": "Matokeo yaliyothibitishwa hayakidhi sharti hili la kujiunga na programu (angalia Vigezo vya kujiunga na programu hapa chini).",
-"If the applicant has results CIMS does not have yet, add them; otherwise the applicant cannot join this programme.": "Kama mwombaji ana matokeo ambayo CIMS haina bado, yaongeze; vinginevyo mwombaji hawezi kujiunga na programu hii."
+"If the applicant has results CIMS does not have yet, add them; otherwise the applicant cannot join this programme.": "Kama mwombaji ana matokeo ambayo CIMS haina bado, yaongeze; vinginevyo mwombaji hawezi kujiunga na programu hii.",
+"{0} SMS were sent on credit: automatic messages (confirmations, codes, admission news) keep going out without a bundle, and these come off the next bundle bought. Bulk messages need a bundle.": "SMS {0} zimetumwa kwa mkopo: ujumbe wa kiotomatiki (uthibitisho, misimbo, taarifa za udahili) unaendelea kutumwa bila kifurushi, na hizi zitakatwa kwenye kifurushi kijacho. Ujumbe wa makundi unahitaji kifurushi.",
+"SMS sent on credit": "SMS zilizotumwa kwa mkopo"
 }

@@ -27,6 +27,9 @@ import java.util.concurrent.Executors;
 /**
  * Hands queued messages to the SMS gateway once the transaction that queued them has committed (transactional outbox),
  * retries what the gateway refused (up to three attempts, then FAILED) and applies delivery reports.
+ * <p>b142: when Msingi's account with the SMS provider is out of credit, nothing is the message's fault: the message keeps waiting,
+ * queued, without using up an attempt, and sending pauses for {@link #CREDIT_PAUSE} before it is tried again, so the messages go
+ * out once the account is topped up instead of failing (162 of one college's messages failed that way in November 2026).
  */
 @Slf4j
 @Component
@@ -35,6 +38,8 @@ public class MessageDispatcher {
     private final JobLock jobLock;
 
     static final int MAX_ATTEMPTS = 3;
+    static final java.time.Duration CREDIT_PAUSE = java.time.Duration.ofMinutes(10);
+    private volatile java.time.Instant pausedUntil = java.time.Instant.EPOCH;
     private static final Object KEY = new Object();
 
     private final MessageRepository messages;
@@ -108,6 +113,7 @@ public class MessageDispatcher {
     void deliver(Long id) {
         Message m = messages.findById(id).orElse(null);
         if (m == null || m.getStatus() != Message.Status.QUEUED) return;
+        if (paused()) return;   // the provider's account is out of credit: the message waits
         m.setAttempts((short) (m.getAttempts() + 1));
         apply(m, send(m, m.getBody()));
     }
@@ -143,8 +149,34 @@ public class MessageDispatcher {
             if (r.simulatedReport() != null) applyReport(m, r.simulatedReport());
         } else {
             m.setError(r.error() == null ? null : r.error().length() > 300 ? r.error().substring(0, 300) : r.error());
-            if (m.getAttempts() >= MAX_ATTEMPTS) m.setStatus(Message.Status.FAILED);
+            if (outOfCredit(r.error())) {
+                // not the message's fault: it keeps its attempts and waits until the account is topped up
+                m.setAttempts((short) Math.max(0, m.getAttempts() - 1));
+                if (!paused()) log.warn("The SMS provider's account is out of credit: sending pauses for {} minutes and queued messages wait. Top up the account.",
+                        CREDIT_PAUSE.toMinutes());
+                pausedUntil = java.time.Instant.now().plus(CREDIT_PAUSE);
+            } else if (m.getAttempts() >= MAX_ATTEMPTS) {
+                m.setStatus(Message.Status.FAILED);
+            }
         }
+    }
+
+    /** Whether sending is paused because the provider's account ran out of credit. */
+    public boolean paused() {
+        return java.time.Instant.now().isBefore(pausedUntil);
+    }
+
+    /** Sending again at once (a top-up was recorded, or a test). */
+    public void resume() {
+        pausedUntil = java.time.Instant.EPOCH;
+    }
+
+    /** The provider refused because Msingi's account has no credit left (NextSMS: "Not enough credits"; Beem: "Insufficient balance"). */
+    static boolean outOfCredit(String error) {
+        if (error == null) return false;
+        String e = error.toLowerCase(java.util.Locale.ROOT);
+        return e.contains("not enough credit") || e.contains("insufficient balance") || e.contains("insufficient credit") || e.contains("low balance")
+                || e.contains("out of credit");
     }
 
     /** A delivery report from the aggregator (current tenant), in its own transaction. */

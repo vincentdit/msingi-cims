@@ -80,7 +80,8 @@ export function InstitutionsPage() {
                     <TableCell align="right">{n(r.usage.studentsActive)}</TableCell>
                     <TableCell align="right">{n(r.usage.staffActive)}</TableCell>
                     <TableCell align="right">{n(r.usage.applicationsThisYear)}</TableCell>
-                    <TableCell align="right" sx={{ color: r.usage.smsBalance < 500 ? 'warning.main' : undefined }}>{n(r.usage.smsBalance)}</TableCell>
+                    <TableCell align="right" sx={{ color: r.usage.smsBalance < 0 ? 'error.main' : r.usage.smsBalance < 500 ? 'warning.main' : undefined }}>
+                      {r.usage.smsBalance < 0 ? `${n(-r.usage.smsBalance)} on credit` : n(r.usage.smsBalance)}</TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>{r.setupDone} of {r.setupTotal}</TableCell>
                     <TableCell>{(() => { const g = readyOf(r.id); return g ? <Chip size="small" color={VERDICT[g.verdict].color} label={g.missing ? `${g.missing} missing` : g.warnings ? `${g.warnings} warning${g.warnings === 1 ? '' : 's'}` : 'Ready'} /> : '…'; })()}</TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>{r.usage.lastStaffSignIn ? formatDateTime(r.usage.lastStaffSignIn) : 'Never'}</TableCell>
@@ -330,7 +331,9 @@ export function InstitutionDetailPage() {
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}><Stat label={`Applications ${new Date().getFullYear()}`} value={n(d.usage.applicationsThisYear)} sub={`${n(d.usage.programmes)} programmes`} /></Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}><Stat label="Staff accounts" value={n(d.usage.staffActive)} sub={d.usage.lastStaffSignIn ? `Last sign-in ${formatDateTime(d.usage.lastStaffSignIn)}` : 'No staff sign-in yet'} /></Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-          <Stat label="SMS left" value={n(d.usage.smsBalance)} sub={`${n(d.usage.smsPartsThisMonth)} sent this month`} warn={d.usage.smsBalance < 500}
+          <Stat label={d.usage.smsBalance < 0 ? 'SMS sent on credit' : 'SMS left'} value={n(Math.abs(d.usage.smsBalance))}
+            sub={d.usage.smsBalance < 0 ? `Not paid for yet: taken off the next bundle · ${n(d.usage.smsPartsThisMonth)} sent this month`
+              : `${n(d.usage.smsPartsThisMonth)} sent this month`} warn={d.usage.smsBalance < 500}
             action={<Button size="small" startIcon={<SmsIcon />} onClick={() => setDialog('sms')}>Credit</Button>} />
         </Grid>
 
