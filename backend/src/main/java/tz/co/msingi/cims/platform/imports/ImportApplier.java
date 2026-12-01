@@ -398,7 +398,7 @@ class ImportApplier {
                     values (cims_current_tenant(), ?, ?, 1, true, ?::jsonb)""", app, wpId,
                     "{\"eligible\":true,\"matchedPathway\":\"" + body + "\",\"summary\":\"Selected by " + body + "\",\"pathways\":[]}");
             messaging.event("EXTERNAL_SELECTION", r.get("phone"), Map.of("organisation", BODY_NAMES.getOrDefault(body, ""),
-                    "programme", (String) wp.get("name"), "referenceNo", ref));
+                    "programme", tz.co.msingi.cims.notification.CourseNames.course((String) wp.get("name")), "referenceNo", ref));
           } catch (org.springframework.dao.DataIntegrityViolationException e) {
             // b125: nothing is applied, and the person signing off is told which row and why, not only that something conflicts
             throw rowConflict(r, e);
