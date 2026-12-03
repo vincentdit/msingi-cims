@@ -35,7 +35,7 @@ public final class VerificationDtos {
 
     /** A selected applicant awaiting submission, with anything that would make NACTVET query or reject the record. */
     public record ReadyRow(Long applicationId, String referenceNo, String applicantName, String programmeName,
-                           String indexNumber, String remarks, List<String> issues) {
+                           String indexNumber, String remarks, List<String> issues, Integer examYear) {
     }
 
     public record SubmissionView(Long id, int batchNo, String channel, String status, String externalRef,

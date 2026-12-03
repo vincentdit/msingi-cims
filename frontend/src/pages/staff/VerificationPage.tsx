@@ -12,6 +12,7 @@ import {
   Tooltip, Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
+import { alpha } from '@mui/material/styles';
 import { LettersBatch } from './LettersBatch';
 import { NactvetUploadKeyCard, useUploadKey } from './NactvetUploadKey';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -210,7 +211,7 @@ export default function VerificationPage() {
                     onChange={(e) => setTicked(e.target.checked ? readyIds : [])} inputProps={{ 'aria-label': 'Tick all who are ready' }} />
                 </TableCell>
               )}
-              <TableCell>Reference</TableCell><TableCell>Applicant</TableCell><TableCell>Programme</TableCell><TableCell>CSEE index</TableCell><TableCell>Check</TableCell>
+              <TableCell>Reference</TableCell><TableCell>Applicant</TableCell><TableCell>Programme</TableCell><TableCell>CSEE index / year</TableCell><TableCell sx={{ minWidth: 320 }}>Check</TableCell>
               {office && <TableCell />}
             </TableRow></TableHead>
             <TableBody>
@@ -226,13 +227,13 @@ export default function VerificationPage() {
                   <TableCell>{r.referenceNo}</TableCell>
                   <TableCell>{r.applicantName}{r.remarks && <Typography variant="caption" display="block" color="text.secondary">Resubmission: {r.remarks}</Typography>}</TableCell>
                   <TableCell>{r.programmeName}</TableCell>
-                  <TableCell>{r.indexNumber ?? '—'}</TableCell>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{indexWithYear(r.indexNumber, r.examYear)}</TableCell>
                   <TableCell>
                     {r.issues.length === 0
                       ? <Chip size="small" color="success" label="Ready" />
-                      : <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap">{r.issues.map((i) => <Chip key={i} size="small" color="warning" variant="outlined" label={i} />)}</Stack>}
+                      : <Stack spacing={0.75}>{r.issues.map((i) => <Issue key={i} text={i} />)}</Stack>}
                     {office && r.issues.some((i) => i.startsWith('Missing for NACTVET:')) && (
-                      <Button size="small" sx={{ mt: 0.5 }} onClick={() => setFilling(r.applicationId)}>Fill in</Button>
+                      <Button size="small" variant="outlined" sx={{ mt: 1 }} onClick={() => setFilling(r.applicationId)}>Fill in</Button>
                     )}
                   </TableCell>
                   {office && (
@@ -633,5 +634,27 @@ function ContactsDialog({ applicationId, onClose, onSaved }: { applicationId: nu
         <Button variant="contained" disabled={save.isPending || !Object.keys(v).length} onClick={() => save.mutate()}>Save</Button>
       </DialogActions>
     </Dialog>
+  );
+}
+
+/** b152: an index number with its year, as NECTA writes it (P0621/0159/2007); a number that already carries its year as it is. */
+export function indexWithYear(index?: string | null, year?: number | null) {
+  if (!index) return '—';
+  if (!year || /\/\d{4}$/.test(index.trim()) && index.trim().split('/').length >= 3) return index;
+  return `${index}/${year}`;
+}
+
+/** b152: one issue in full, wrapped (chips cut long ones short); a list of missing fields as its heading and the fields. */
+function Issue({ text }: { text: string }) {
+  const m = /^(Missing for NACTVET|Not eligible): (.*)$/s.exec(text);
+  return (
+    <Box sx={{ borderLeft: 3, borderColor: 'warning.main', bgcolor: (t) => alpha(t.palette.warning.main, 0.08), pl: 1, pr: 0.5, py: 0.25, borderRadius: 0.5 }}>
+      <Typography variant="body2" sx={{ whiteSpace: 'normal', wordBreak: 'break-word', color: 'warning.dark' }}>
+        {m ? <strong>{m[1]}:</strong> : text}
+        {m && (m[1] === 'Not eligible' && m[2].includes('; ')
+          ? m[2].split('; ').map((x) => <Box key={x} component="span" sx={{ display: 'block' }}>{`• ${x}`}</Box>)
+          : <> {m[2]}</>)}
+      </Typography>
+    </Box>
   );
 }

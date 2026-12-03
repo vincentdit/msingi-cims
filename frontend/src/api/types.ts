@@ -473,6 +473,7 @@ export interface VerificationReadyRow {
   applicantName: string;
   programmeName?: string;
   indexNumber?: string;
+  examYear?: number | null;
   remarks?: string;
   issues: string[];
 }

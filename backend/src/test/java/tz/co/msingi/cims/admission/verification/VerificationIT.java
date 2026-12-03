@@ -266,6 +266,7 @@ class VerificationIT {
                 a.applicationId())));
         JsonNode ready = overview().get("ready").get(0);
         assertThat(ready.get("issues").get(0).asString()).isEqualTo("Missing for NACTVET: next of kin's email, next of kin's relationship");
+        assertThat(ready.get("indexNumber").asString() + "/" + ready.get("examYear").asInt()).isEqualTo("S0101/0001/2025");   // b152: shown with its year
         submit("FILE").andExpect(jsonPath("$.code").value("NOTHING_TO_SUBMIT"));
 
         String path = "/api/admission/applications/" + a.applicationId() + "/nactvet-contacts";

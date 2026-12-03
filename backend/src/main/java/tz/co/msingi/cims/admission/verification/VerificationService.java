@@ -86,7 +86,9 @@ public class VerificationService {
     public Overview overview(Long windowId) {
         AdmissionWindow window = requireWindow(windowId);
         List<Application> apps = applications.findByWindowIdAndStatusInOrderByReferenceNoAsc(windowId, PIPELINE);
-        Map<Long, String> index = indexNumbers(apps);
+        Map<Long, ApplicantQualification> cseeQ = csee(qualificationsOf(apps));
+        Map<Long, String> index = new HashMap<>();
+        cseeQ.forEach((k, q) -> index.put(k, q.getIndexNumber()));
         Tenant tenant = currentTenant();
 
         Map<String, Long> counts = new LinkedHashMap<>();
@@ -98,7 +100,8 @@ public class VerificationService {
 
         List<ReadyRow> ready = apps.stream().filter(a -> a.getStatus() == Status.SELECTED)
                 .map(a -> new ReadyRow(a.getId(), a.getReferenceNo(), a.getApplicant().fullName(), programmeName(a),
-                        index.get(a.getApplicant().getId()), a.getVerificationRemarks(), issues(a, index, tenant)))
+                        index.get(a.getApplicant().getId()), a.getVerificationRemarks(), issues(a, index, tenant),
+                        java.util.Optional.ofNullable(cseeQ.get(a.getApplicant().getId())).map(VerificationService::year).orElse(null)))
                 .toList();
         OffsetDateTime now = OffsetDateTime.now();
         Map<Long, AdmissionLetter> validLetters = letters.findByApplicationIdInAndStatus(
