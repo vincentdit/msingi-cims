@@ -1,4 +1,6 @@
 import ExecutiveIcon from '@mui/icons-material/InsightsOutlined';
+import SuggestionIcon from '@mui/icons-material/LightbulbOutlined';
+import GroupIcon from '@mui/icons-material/AccountTreeOutlined';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import FingerprintIcon from '@mui/icons-material/Fingerprint';
 import SubscriptionIcon from '@mui/icons-material/ReceiptLongOutlined';
@@ -121,6 +123,7 @@ type Item = { page: PageKey; to: string; label: string; icon: JSX.Element; end?:
 const GROUPS: { title?: string; items: Item[] }[] = [
   { items: [
     { page: 'executive', to: '/staff/executive', label: 'Executive', icon: <ExecutiveIcon /> },
+    { page: 'group', to: '/staff/group', label: 'Group of colleges', icon: <GroupIcon /> },
     { page: 'dashboard', to: '/staff', label: 'Dashboard', icon: <DashboardIcon />, end: true },
     { page: 'approvals', to: '/staff/approvals', label: 'Approvals', icon: <ApprovalsIcon /> },
     { page: 'reports', to: '/staff/reports', label: 'Reports', icon: <AssessmentIcon /> },
@@ -129,6 +132,7 @@ const GROUPS: { title?: string; items: Item[] }[] = [
     { page: 'myTeaching', to: '/staff/my-teaching', label: 'My teaching', icon: <MyTeachingIcon /> },
     { page: 'leave', to: '/staff/leave', label: 'Leave', icon: <LeaveIcon /> },
     { page: 'payslips', to: '/staff/payslips', label: 'My payslips', icon: <PayslipIcon /> },
+    { page: 'suggestions', to: '/staff/suggestions', label: 'Suggestions', icon: <SuggestionIcon /> },
   ] },
   { title: 'Admissions', items: [
     { page: 'windows', to: '/staff/windows', label: 'Admission windows', icon: <EventIcon /> },

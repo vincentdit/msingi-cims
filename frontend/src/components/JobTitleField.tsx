@@ -35,6 +35,7 @@ export const JOB_TITLES: Record<string, string[]> = {
 const BY_ROLE: Record<string, string[]> = {
   INSTITUTION_ADMIN: ['Principal', 'ICT Officer', 'Systems Administrator'],
   PRINCIPAL: ['Principal', 'Rector', 'Director', 'Chief Executive Officer'],
+  GROUP_EXECUTIVE: ['Owner', 'Managing Director', 'Group Director', 'Chief Executive Officer'],
   MANAGEMENT_VIEWER: ['Deputy Principal (Planning, Finance and Administration)', 'Director', 'Board member'],
   DEPUTY_PRINCIPAL_ACADEMIC: ['Deputy Principal (Academics, Research and Consultancy)'],
   ADMISSIONS_OFFICER: ['Admissions Officer'],

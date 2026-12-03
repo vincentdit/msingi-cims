@@ -3,6 +3,8 @@
  * students linked to that phone: fees and payments always, results and attendance when the student shares them. Read-only.
  */
 import LogoutIcon from '@mui/icons-material/Logout';
+import SuggestionIcon from '@mui/icons-material/LightbulbOutlined';
+import { MANAGEMENT_CATEGORIES, SuggestionsBox } from '../components/SuggestionsBox';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import LockIcon from '@mui/icons-material/LockOutlined';
 import {
@@ -35,6 +37,12 @@ export default function FamilyApp() {
       <Route element={<RequireAuth realm="family"><FamilyLayout /></RequireAuth>}>
         <Route index element={<FamilyHome />} />
         <Route path="students/:id" element={<FamilyStudentPage />} />
+        <Route path="suggestions" element={<>
+          <Typography variant="h5" component="h1" sx={{ mb: 2 }}>Suggestions</Typography>
+          <SuggestionsBox realm="family" sendPath="/api/family/suggestions" listPath="/api/family/suggestions" categories={MANAGEMENT_CATEGORIES} allowAnonymous
+            to="the college's management"
+            intro="As a parent, guardian or sponsor, suggest how the college could do better. Management reads every suggestion and answers here." />
+        </>} />
       </Route>
       <Route path="*" element={<Navigate to="/family" replace />} />
     </Routes>
@@ -134,6 +142,9 @@ function FamilyLayout() {
             <Typography variant="subtitle1" noWrap sx={{ fontFamily: 'Sora', fontWeight: 700, lineHeight: 1.2 }}>{inst.shortName ?? inst.name}</Typography>
             <Typography variant="caption" color="text.secondary" noWrap display="block">{t('family.title')} · {user('family')?.fullName}</Typography>
           </Box>
+          <Tooltip title="Suggestions">
+            <IconButton aria-label="Suggestions" onClick={() => navigate('/family/suggestions')}><SuggestionIcon /></IconButton>
+          </Tooltip>
           <Language />
           <Tooltip title={t('nav.signOut')}>
             <IconButton aria-label={t('nav.signOut')} onClick={() => { signOut('family'); navigate('/family/login'); }}><LogoutIcon /></IconButton>

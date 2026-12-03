@@ -1,4 +1,6 @@
+import GroupsPage from '../pages/platform/GroupsPage';
 /** The platform part of CIMS, loaded only when someone opens it (keeps the admission portal small on phones). */
+import PlatformSuggestionsPage from '../pages/platform/SuggestionsPage';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { RequireAuth } from '../auth/session';
 import PlatformLayout from '../pages/platform/PlatformLayout';
@@ -29,6 +31,8 @@ export default function PlatformApp() {
         <Route path="billing/invoices/:id" element={<BillingInvoicePage />} />
         <Route path="sms" element={<SmsPage />} />
         <Route path="support" element={<SupportPage />} />
+        <Route path="suggestions" element={<PlatformSuggestionsPage />} />
+        <Route path="groups" element={<GroupsPage />} />
         <Route path="support/:id" element={<SupportTicketPage />} />
         <Route path="users" element={<PlatformUsersPage />} />
         <Route path="audit" element={<PlatformAuditPage />} />

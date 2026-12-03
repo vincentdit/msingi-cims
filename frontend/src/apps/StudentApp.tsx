@@ -1,6 +1,8 @@
 /** The student part of CIMS, loaded only when someone opens it (keeps the admission portal small on phones). */
 import { PublishedAlmanac, TraineeDocuments } from '../pages/portal/PublishedPages';
 import HelpCentre from '../components/helpdesk/HelpCentre';
+import { MANAGEMENT_CATEGORIES, SuggestionsBox } from '../components/SuggestionsBox';
+import { Typography } from '@mui/material';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { RequireAuth } from '../auth/session';
 import StudentLayout from '../components/StudentLayout';
@@ -34,6 +36,12 @@ export default function StudentApp() {
         <Route path="almanac" element={<PublishedAlmanac realm="student" />} />
         <Route path="documents" element={<TraineeDocuments />} />
         <Route path="profile" element={<StudentProfilePage />} />
+        <Route path="suggestions" element={<>
+          <Typography variant="h5" component="h1" sx={{ mb: 2 }}>Suggestions</Typography>
+          <SuggestionsBox realm="student" sendPath="/api/suggestions" listPath="/api/suggestions/mine" categories={MANAGEMENT_CATEGORIES} allowAnonymous
+            to="the college's management"
+            intro="Suggest how the college could do better: teaching, rooms, services, hostels, anything. Management reads every suggestion and answers here. Tick the box if you prefer your name not to be shown." />
+        </>} />
         <Route path="help" element={<HelpCentre mode="student" intro="Find an answer, or ask the office that can help and follow the reply here." />} />
       </Route>
       <Route path="*" element={<Navigate to="/student" replace />} />

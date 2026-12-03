@@ -8,6 +8,8 @@ import MenuIcon from '@mui/icons-material/Menu';
 import MonitorHeartIcon from '@mui/icons-material/MonitorHeart';
 import PeopleIcon from '@mui/icons-material/SupervisorAccount';
 import SupportAgentIcon from '@mui/icons-material/SupportAgent';
+import SuggestionIcon from '@mui/icons-material/LightbulbOutlined';
+import GroupIcon from '@mui/icons-material/AccountTreeOutlined';
 import ReceiptIcon from '@mui/icons-material/ReceiptLongOutlined';
 import SmsIcon from '@mui/icons-material/SmsOutlined';
 import InsightsIcon from '@mui/icons-material/InsightsOutlined';
@@ -28,12 +30,14 @@ const BG = '#0B2B2A';
 const NAV = [
   { to: '/platform', label: 'Overview', icon: <DashboardIcon />, end: true },
   { to: '/platform/institutions', label: 'Institutions', icon: <ApartmentIcon /> },
+  { to: '/platform/groups', label: 'College groups', icon: <GroupIcon /> },
   { to: '/platform/nactvet', label: 'NACTVET catalogue', icon: <AccountBalanceIcon /> },
   { to: '/platform/billing', label: 'Billing', icon: <ReceiptIcon /> },
   { to: '/platform/usage', label: 'Usage', icon: <InsightsIcon /> },
   { to: '/platform/standards', label: 'NACTVET standards', icon: <RuleIcon /> },
   { to: '/platform/sms', label: 'SMS', icon: <SmsIcon /> },
   { to: '/platform/support', label: 'Support', icon: <SupportAgentIcon /> },
+  { to: '/platform/suggestions', label: 'Suggestions', icon: <SuggestionIcon /> },
   { to: '/platform/integrations', label: 'Integration health', icon: <MonitorHeartIcon /> },
   { to: '/platform/users', label: 'Platform users', icon: <PeopleIcon /> },
   { to: '/platform/audit', label: 'Audit trail', icon: <HistoryIcon /> },

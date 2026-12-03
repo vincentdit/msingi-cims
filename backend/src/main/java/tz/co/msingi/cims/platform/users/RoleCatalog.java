@@ -26,6 +26,8 @@ public final class RoleCatalog {
                     "Sets up the institution, its staff accounts and roles, the portal and integrations."),
             info(Role.PRINCIPAL, "Principal / Head of institution",
                     "The Principal, Rector or Director: the executive dashboard, the year's targets from the strategic plan, approvals, and all that Management sees."),
+            info(Role.GROUP_EXECUTIVE, "Group executive (several colleges)",
+                    "The owner or director of a group of colleges: every college of the group side by side, and all that Management sees here."),
             info(Role.MANAGEMENT_VIEWER, "Management (view only)",
                     "Sees dashboards and reports across the institution, or of one campus; changes nothing.", Scope.INSTITUTION, Scope.CAMPUS),
             info(Role.DEPUTY_PRINCIPAL_ACADEMIC, "Deputy Principal (Academic)",

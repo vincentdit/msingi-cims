@@ -6,6 +6,12 @@ import {
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
+import DialogTitle from '@mui/material/DialogTitle';
+import { MSINGI_CATEGORIES, STATUS_LABEL, SuggestionCard, SuggestionsBox, type Suggestion } from '../../components/SuggestionsBox';
 import { api, download, formatDate } from '../../api/client';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import Checkbox from '@mui/material/Checkbox';
@@ -39,7 +45,9 @@ export function fmt(v: number | null | undefined, unit: Kpi['unit']) {
 
 export default function ExecutivePage() {
   const [yearId, setYearId] = useState<number | ''>('');
-  const [tab, setTab] = useState(0);
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState(params.get('tab') === 'suggestions' ? 4 : 0);
+  useEffect(() => { if (params.get('tab') === 'suggestions') setTab(4); }, [params]);
   const q = useQuery({
     queryKey: ['executive', yearId],
     queryFn: () => api<Dashboard>(`/api/executive${yearId ? `?academicYearId=${yearId}` : ''}`, staff),
@@ -61,7 +69,7 @@ export default function ExecutivePage() {
         )}
       </Stack>
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }} variant="scrollable">
-        <Tab label="Key figures" /><Tab label={`Needs attention${d?.attention.length ? ` (${d.attention.length})` : ''}`} /><Tab label="Targets" /><Tab label="Reports and briefing" />
+        <Tab label="Key figures" /><Tab label={`Needs attention${d?.attention.length ? ` (${d.attention.length})` : ''}`} /><Tab label="Targets" /><Tab label="Reports and briefing" /><Tab label="Suggestions" />
       </Tabs>
       <ErrorAlert error={q.error} />
       {q.isLoading && <Loading />}
@@ -69,6 +77,7 @@ export default function ExecutivePage() {
       {d && tab === 1 && <AttentionList items={d.attention} />}
       {d && tab === 2 && <Targets d={d} />}
       {d && tab === 3 && <Reports d={d} />}
+      {d && tab === 4 && <ExecSuggestions canAnswer={d.canSetTargets} />}
     </Box>
   );
 }
@@ -266,6 +275,72 @@ function Reports({ d }: { d: Dashboard }) {
           )}
         </CardContent>
       </Card>
+    </Stack>
+  );
+}
+
+/**
+ * b155: suggestions from staff, students and families to management, answered by the Principal or the administrator; and the
+ * college's own suggestions to Msingi Technologies.
+ */
+function ExecSuggestions({ canAnswer }: { canAnswer: boolean }) {
+  const qc = useQueryClient();
+  const [status, setStatus] = useState<string>('OPEN');
+  const q = useQuery({ queryKey: ['executive-suggestions'], queryFn: () => api<{ rows: Suggestion[]; counts: Record<string, number> }>('/api/executive/suggestions', staff) });
+  const [answering, setAnswering] = useState<Suggestion | null>(null);
+  const [next, setNext] = useState<Suggestion['status']>('ANSWERED');
+  const [text, setText] = useState('');
+  const answer = useMutation({
+    mutationFn: () => api<Suggestion>(`/api/executive/suggestions/${answering!.id}`, { ...staff, method: 'PUT', body: { status: next, response: text } }),
+    onSuccess: () => { setAnswering(null); qc.invalidateQueries({ queryKey: ['executive-suggestions'] }); qc.invalidateQueries({ queryKey: ['executive'] }); },
+  });
+  const rows = (q.data?.rows ?? []).filter((r) => status === 'ALL' || (status === 'OPEN' ? r.status === 'NEW' || r.status === 'IN_REVIEW' : r.status === status));
+  const c = q.data?.counts ?? {};
+  const open = (s: Suggestion) => { setAnswering(s); setNext(s.status === 'NEW' ? 'ANSWERED' : s.status); setText(s.response ?? ''); answer.reset(); };
+  return (
+    <Stack spacing={3}>
+      <Box>
+        <Typography variant="h6" gutterBottom>From staff, students and families</Typography>
+        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mb: 2 }}>
+          {([['OPEN', `Waiting (${(c.NEW ?? 0) + (c.IN_REVIEW ?? 0)})`], ['ANSWERED', `Answered (${c.ANSWERED ?? 0})`], ['CLOSED', `Closed (${c.CLOSED ?? 0})`], ['ALL', 'All']] as const)
+            .map(([k, l]) => <Chip key={k} label={l} color={status === k ? 'primary' : 'default'} onClick={() => setStatus(k)} />)}
+        </Stack>
+        <ErrorAlert error={q.error} />
+        {q.isLoading && <Loading />}
+        {q.data && rows.length === 0 && <Typography variant="body2" color="text.secondary">No suggestions here.</Typography>}
+        <Stack spacing={1.5}>
+          {rows.map((s) => (
+            <SuggestionCard key={s.id} s={s} showFrom
+              action={canAnswer ? <Button size="small" variant={s.status === 'NEW' || s.status === 'IN_REVIEW' ? 'contained' : 'outlined'} onClick={() => open(s)}>
+                {s.response ? 'Change answer' : 'Answer'}</Button> : undefined} />
+          ))}
+        </Stack>
+        {!canAnswer && <Typography variant="caption" color="text.secondary">Only the Principal or the administrator answers suggestions.</Typography>}
+      </Box>
+      <Box>
+        <Typography variant="h6" gutterBottom>To Msingi Technologies</Typography>
+        <SuggestionsBox realm="staff" sendPath="/api/executive/suggestions-to-msingi" listPath="/api/executive/suggestions-to-msingi" categories={MSINGI_CATEGORIES}
+          allowAnonymous={false} to="Msingi Technologies"
+          intro="Suggest how CIMS, its training or Msingi's support could serve the college better. Msingi Technologies answers here; all the college's executives see the answers." />
+      </Box>
+      <Dialog open={!!answering} onClose={() => setAnswering(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>{answering ? `${answering.refNo}: ${answering.subject}` : ''}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', mb: 2 }} color="text.secondary">{answering?.body}</Typography>
+          <ErrorAlert error={answer.error} />
+          <Stack spacing={2}>
+            <TextField select size="small" label="Status" value={next} onChange={(e) => setNext(e.target.value as Suggestion['status'])} sx={{ maxWidth: 240 }}>
+              {(['IN_REVIEW', 'ANSWERED', 'CLOSED'] as const).map((k) => <MenuItem key={k} value={k}>{STATUS_LABEL[k]}</MenuItem>)}
+            </TextField>
+            <TextField label="Answer the sender will read" multiline minRows={4} value={text} onChange={(e) => setText(e.target.value)} inputProps={{ maxLength: 4000 }}
+              helperText={next === 'ANSWERED' ? 'Needed to mark it answered.' : 'Optional.'} />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAnswering(null)}>Cancel</Button>
+          <Button variant="contained" disabled={answer.isPending || (next === 'ANSWERED' && !text.trim())} onClick={() => answer.mutate()}>Save</Button>
+        </DialogActions>
+      </Dialog>
     </Stack>
   );
 }

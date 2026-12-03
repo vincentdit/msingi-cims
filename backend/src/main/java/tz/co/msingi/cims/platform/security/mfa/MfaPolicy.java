@@ -15,7 +15,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class MfaPolicy {
 
-    public static final Set<Role> PRIVILEGED = EnumSet.of(Role.INSTITUTION_ADMIN, Role.PRINCIPAL, Role.MANAGEMENT_VIEWER, Role.DEPUTY_PRINCIPAL_ACADEMIC,
+    public static final Set<Role> PRIVILEGED = EnumSet.of(Role.INSTITUTION_ADMIN, Role.PRINCIPAL, Role.GROUP_EXECUTIVE, Role.MANAGEMENT_VIEWER, Role.DEPUTY_PRINCIPAL_ACADEMIC,
             Role.ADMISSIONS_OFFICER, Role.REGISTRAR, Role.EXAMINATIONS_OFFICER, Role.BURSAR, Role.ACCOUNTANT, Role.AUDITOR);
 
     private final JdbcTemplate jdbc;

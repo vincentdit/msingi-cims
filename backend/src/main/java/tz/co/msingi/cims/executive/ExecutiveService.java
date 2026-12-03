@@ -68,6 +68,16 @@ public class ExecutiveService {
 
     @Transactional(readOnly = true)
     public Dashboard dashboard(Long academicYearId) {
+        return dashboard(academicYearId, true);
+    }
+
+    /** b156: one college's figures for its group's view - the current year, without the viewer's own approvals. */
+    @Transactional(readOnly = true)
+    public Dashboard forGroup() {
+        return dashboard(null, false);
+    }
+
+    private Dashboard dashboard(Long academicYearId, boolean withApprovals) {
         OverviewService.Overview o = overview.overview(academicYearId);
         OverviewService.Year year = o.year();
         Map<String, BigDecimal> actual = new HashMap<>();
@@ -100,7 +110,7 @@ public class ExecutiveService {
             return new KpiView(k.key(), k.label(), k.unit(), k.lowerIsBetter(), k.hint(), a, target, t == null ? null : (String) t[1],
                     status(a, target, k.lowerIsBetter()));
         }).toList();
-        return new Dashboard(year, o.years(), kpis, attention(o), plan(), targets.size(), canSetTargets());
+        return new Dashboard(year, o.years(), kpis, attention(o, withApprovals), plan(), targets.size(), withApprovals && canSetTargets());
     }
 
     /** GREEN when the target is met, AMBER within a tenth of it, RED otherwise; NONE without a target or a figure. */
@@ -138,10 +148,10 @@ public class ExecutiveService {
         return present + absent == 0 ? null : BigDecimal.valueOf(100.0 * present / (present + absent)).setScale(1, RoundingMode.HALF_UP);
     }
 
-    private List<Attention> attention(OverviewService.Overview o) {
+    private List<Attention> attention(OverviewService.Overview o, boolean withApprovals) {
         List<Attention> out = new ArrayList<>();
-        var inbox = approvals.inbox();
-        if (inbox.actionable() > 0) out.add(new Attention("APPROVALS", "Waiting for your approval", inbox.actionable(),
+        var inbox = withApprovals ? approvals.inbox() : null;
+        if (inbox != null && inbox.actionable() > 0) out.add(new Attention("APPROVALS", "Waiting for your approval", inbox.actionable(),
                 "Results, budgets, procurement, leave and letters sent to you", "/staff/approvals", "warning"));
         long debtors90 = o.debts().ageing().stream().filter(p -> "Over 90 days".equals(p.key()) && p.value() != null && p.value().signum() > 0)
                 .count();
@@ -159,6 +169,10 @@ public class ExecutiveService {
         long docsDue = count("select count(*) from governance_documents where review_due_on is not null and review_due_on < current_date");
         if (docsDue > 0) out.add(new Attention("REVIEWS", "Governance documents past their review date", docsDue,
                 "Strategic plan, policies and frameworks due for review", "/staff/standards", "warning"));
+        // b155: suggestions from staff, students and families waiting for an answer
+        long suggestions = count("select count(*) from suggestions where audience = 'MANAGEMENT' and status in ('NEW', 'IN_REVIEW')");
+        if (suggestions > 0) out.add(new Attention("SUGGESTIONS", "Suggestions waiting for an answer", suggestions,
+                "From staff, students and families: answer them under Suggestions", "/staff/executive?tab=suggestions", "info"));
         return out;
     }
 

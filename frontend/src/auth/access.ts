@@ -6,6 +6,7 @@ export const ROLES = {
   ADMIN: 'INSTITUTION_ADMIN',
   MANAGEMENT: 'MANAGEMENT_VIEWER',
   PRINCIPAL: 'PRINCIPAL',
+  GROUP: 'GROUP_EXECUTIVE',
   ACADEMIC: 'DEPUTY_PRINCIPAL_ACADEMIC',
   ADMISSIONS: 'ADMISSIONS_OFFICER',
   REGISTRAR: 'REGISTRAR',
@@ -38,11 +39,12 @@ export type PageKey =
   | 'calendar' | 'curricula' | 'myTeaching' | 'timetable' | 'examTimetable' | 'teaching' | 'competence' | 'marks' | 'eligibility' | 'results' | 'amendments' | 'regulations'
   | 'examsOffice' | 'nactvetMarks' | 'appeals' | 'clearance' | 'hostels' | 'ipt' | 'financeOverview' | 'sponsors' | 'waivers' | 'finance' | 'notices' | 'messages' | 'users' | 'audit' | 'institution' | 'security' | 'letters' | 'imports' | 'alumni' | 'integrations' | 'helpdesk' | 'help' | 'subscription'
   | 'almanac' | 'organisation' | 'nactvetReturns' | 'nactvetVerified' | 'externalSelections' | 'verifications' | 'library' | 'hr' | 'leave' | 'assets'
-  | 'payroll' | 'payslips' | 'quality' | 'standards' | 'welfare' | 'procurement' | 'biometric' | 'staffAttendance' | 'executive';
+  | 'payroll' | 'payslips' | 'quality' | 'standards' | 'welfare' | 'procurement' | 'biometric' | 'staffAttendance' | 'executive' | 'suggestions' | 'group';
 
 export const PAGE_ROLES: Record<PageKey, readonly string[]> = {
   // the roles the dashboard has figures for (admissions, registry or finance); others start from their own board
-  executive: [R.PRINCIPAL, R.MANAGEMENT, R.ADMIN, R.ACADEMIC],
+  executive: [R.PRINCIPAL, R.GROUP, R.MANAGEMENT, R.ADMIN, R.ACADEMIC],
+  group: [R.GROUP],
   dashboard: [R.ADMIN, R.MANAGEMENT, R.ACADEMIC, R.ADMISSIONS, R.REGISTRAR, R.HOD, R.BURSAR, R.ACCOUNTANT, R.AUDITOR],
   approvals: [R.ADMIN, R.ACADEMIC, R.HOD, R.EXAMS, R.BURSAR, R.MANAGEMENT],
   reports: [R.ADMIN, R.MANAGEMENT, R.ACADEMIC, R.ADMISSIONS, R.REGISTRAR, R.HOD, R.EXAMS, R.BURSAR, R.ACCOUNTANT, R.WARDEN, R.IPT, R.AUDITOR],
@@ -95,6 +97,7 @@ export const PAGE_ROLES: Record<PageKey, readonly string[]> = {
   helpdesk: [R.ADMIN, R.ADMISSIONS, R.REGISTRAR, R.BURSAR, R.ACCOUNTANT, R.EXAMS, R.WARDEN, R.IPT, R.CLEARANCE, R.SPONSOR, R.ACADEMIC, R.AUDITOR, R.MANAGEMENT],
   // every member of staff can ask for help
   help: Object.values(R),
+  suggestions: Object.values(R),
   // what the institution pays Msingi for CIMS
   subscription: [R.ADMIN],
   // the institution's year and its organisation: every member of staff reads them (the administrator, and for the almanac the
@@ -135,7 +138,7 @@ const PATH_PAGE: Record<string, PageKey> = {
   almanac: 'almanac', organisation: 'organisation', 'nactvet-returns': 'nactvetReturns', 'nactvet-verified': 'nactvetVerified', 'external-selections': 'externalSelections', verifications: 'verifications',
   library: 'library', hr: 'hr', leave: 'leave', assets: 'assets',
   payroll: 'payroll', payslips: 'payslips', quality: 'quality', standards: 'standards', welfare: 'welfare', procurement: 'procurement',
-  biometric: 'biometric', 'staff-attendance': 'staffAttendance', executive: 'executive',
+  biometric: 'biometric', 'staff-attendance': 'staffAttendance', executive: 'executive', suggestions: 'suggestions', group: 'group',
 };
 
 export function pageOf(pathname: string): PageKey | undefined {
@@ -164,7 +167,7 @@ export function canOpen(roles: readonly string[] | undefined, to: string): boole
 
 /** Role names as people use them. */
 export const ROLE_LABEL: Record<string, string> = {
-  INSTITUTION_ADMIN: 'Institution Administrator', PRINCIPAL: 'Principal / Head of institution', MANAGEMENT_VIEWER: 'Management (view only)', DEPUTY_PRINCIPAL_ACADEMIC: 'Deputy Principal (Academic)',
+  INSTITUTION_ADMIN: 'Institution Administrator', PRINCIPAL: 'Principal / Head of institution', GROUP_EXECUTIVE: 'Group executive (several colleges)', MANAGEMENT_VIEWER: 'Management (view only)', DEPUTY_PRINCIPAL_ACADEMIC: 'Deputy Principal (Academic)',
   ADMISSIONS_OFFICER: 'Admissions Officer', REGISTRAR: 'Registrar', HEAD_OF_DEPARTMENT: 'Head of Department', PROGRAMME_COORDINATOR: 'Programme Coordinator',
   LECTURER: 'Lecturer', ASSESSOR: 'Assessor (NVA)', EXAMINATIONS_OFFICER: 'Examinations Officer', BURSAR: 'Bursar', ACCOUNTANT: 'Accountant',
   HOSTEL_WARDEN: 'Hostel Warden', IPT_COORDINATOR: 'IPT Coordinator', CLEARANCE_OFFICER: 'Clearance Officer', SPONSOR_OFFICER: 'Sponsor Officer', AUDITOR: 'Auditor',
