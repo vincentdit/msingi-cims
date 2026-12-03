@@ -44,6 +44,15 @@ public class ProgrammeNactvetLink {
                                  tools.jackson.databind.JsonNode raw, boolean active, java.time.OffsetDateTime lastSeenAt) {
     }
 
+    /**
+     * b162: the minimum entry requirements NACTVET publishes for a programme of the college (its catalogue entry), read into routes; the
+     * college does not change them. Empty when the programme is not in NACTVET's catalogue, or its text names nothing CIMS can test.
+     */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public java.util.Optional<tz.co.msingi.cims.admission.eligibility.EntryRules> published(long programmeId) {
+        return entry(programmeId).flatMap(e -> NactvetEntryRules.derive(e.entryRequirement(), e.selectionCriteria(), e.ntaRoutes()));
+    }
+
     /** The catalogue entry of a programme of the current college, matched by its NACTVET programme ID. */
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public java.util.Optional<CatalogueEntry> entry(long programmeId) {
@@ -131,6 +140,7 @@ public class ProgrammeNactvetLink {
      * Grade A special course GATSCEE) or a teacher diploma (DSEE, DTE), with the lowest division they name (Credit, Distinction; Pass
      * otherwise). Empty when they name none. The college adds it to the programme's entry requirements in an admission window.
      */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)   // b162: so the programme is read under the college
     public java.util.Optional<tz.co.msingi.cims.admission.eligibility.EntryRules.Pathway> teacherRoute(long programmeId) {
         return entry(programmeId).flatMap(e -> teacherRoute(String.join(" ", java.util.stream.Stream.of(e.entryRequirement(), e.selectionCriteria(),
                 e.raw() == null ? null : e.raw().toString()).filter(java.util.Objects::nonNull).toList())));

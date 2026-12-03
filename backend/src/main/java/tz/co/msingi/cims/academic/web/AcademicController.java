@@ -114,6 +114,14 @@ public class AcademicController {
         return nactvetLink.entry(id).map(org.springframework.http.ResponseEntity::ok).orElse(org.springframework.http.ResponseEntity.noContent().build());
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "b162: the entry requirements NACTVET publishes for the programme, as routes (204 when NACTVET publishes none CIMS can read)")
+    @GetMapping("/programmes/{id}/nactvet-entry-rules")
+    @PreAuthorize(READ)
+    public org.springframework.http.ResponseEntity<tz.co.msingi.cims.admission.eligibility.EntryRules> nactvetEntryRules(@PathVariable Long id) {
+        service.getProgramme(id);
+        return nactvetLink.published(id).map(org.springframework.http.ResponseEntity::ok).orElse(org.springframework.http.ResponseEntity.noContent().build());
+    }
+
     @io.swagger.v3.oas.annotations.Operation(summary = "The teacher route into the programme when NACTVET's entry requirements name Grade IIIA or a teacher diploma (204 otherwise)")
     @GetMapping("/programmes/{id}/teacher-route")
     @PreAuthorize(READ)

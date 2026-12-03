@@ -1,0 +1,50 @@
+package tz.co.msingi.cims.academic.service;
+
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+import tz.co.msingi.cims.admission.eligibility.EntryRules;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** b162: NACTVET's published entry requirements read into routes. */
+class NactvetEntryRulesTest {
+
+    private static String routes(String text) {
+        EntryRules r = NactvetEntryRules.derive(text, null, null).orElseThrow();
+        StringBuilder sb = new StringBuilder();
+        for (var p : r.pathways()) {
+            sb.append(p.label()).append(':');
+            for (var c : p.conditions()) {
+                sb.append(' ').append(c.type()).append(c.count() == null ? "" : "=" + c.count()).append(c.minGrade() == null ? "" : "/" + c.minGrade())
+                        .append(c.subjects() == null ? "" : c.subjects()).append(c.family() == null ? "" : c.family() + c.minLevel());
+            }
+            sb.append(" | ");
+        }
+        return sb.toString();
+    }
+
+    @Test
+    void nactvetsWordsBecomeRoutes() {
+        assertThat(routes("CSEE with four passes")).isEqualTo("Form Four (CSEE): CSEE_MIN_PASSES=4/D | ");
+        assertThat(routes("Certificate of Secondary Education Examination (CSEE) with at least four (4) passes including Basic Mathematics and English Language"))
+                .isEqualTo("Form Four (CSEE): CSEE_MIN_PASSES=4/D CSEE_SUBJECT=1/D[BASIC MATHEMATICS] CSEE_SUBJECT=1/D[ENGLISH LANGUAGE] | ");
+        assertThat(routes("Holders of CSEE with four passes including any two of Physics, Chemistry or Biology"))
+                .isEqualTo("Form Four (CSEE): CSEE_MIN_PASSES=4/D CSEE_SUBJECT=2/D[BIOLOGY, CHEMISTRY, PHYSICS] | ");
+        assertThat(routes("Holders of Basic Technician Certificate (NTA Level 4) in Diagnostic Radiography"))
+                .isEqualTo("NTA Level 4 holders: PRIOR_AWARDNTA4 | ");
+        assertThat(routes("CSEE with four passes or NVA Level III"))
+                .isEqualTo("Form Four (CSEE): CSEE_MIN_PASSES=4/D | NVA Level 3 holders: PRIOR_AWARDNVA3 | ");
+        assertThat(routes("ACSEE with one principal pass and one subsidiary")).isEqualTo("Form Six (ACSEE): ACSEE_MIN_PRINCIPAL_PASSES=1/E | ");
+        assertThat(routes("Holders of Grade IIIA Teacher Certificate with CSEE")).contains("Grade IIIA teacher certificate: TEACHER_AWARD");
+        // the text itself is what applicants read
+        assertThat(NactvetEntryRules.derive("CSEE with four passes", null, null).orElseThrow().summary()).isEqualTo("CSEE with four passes");
+    }
+
+    @Test
+    void nactvetsNtaRoutesCountAndNothingTestableIsEmpty() {
+        var nta = JsonMapper.builder().build().readTree("[{\"programme_dip_name\":\"X\",\"programme_dip_code\":\"BT0064\",\"minimum_GPA\":\"2.0\"}]");
+        assertThat(NactvetEntryRules.derive("Holders of a relevant certificate", null, nta).orElseThrow().pathways().get(0).conditions().get(0).minLevel()).isEqualTo(4);
+        assertThat(NactvetEntryRules.derive("As approved by the Governing Board", null, null)).isEmpty();
+        assertThat(NactvetEntryRules.derive(null, null, null)).isEmpty();
+    }
+}

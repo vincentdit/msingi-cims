@@ -55,6 +55,7 @@ public class AdmissionWindowService {
     private final AuditService audit;
     private final AdmissionWindowEventRepository events;
     private final SelectionRoundRepository rounds;
+    private final tz.co.msingi.cims.academic.service.ProgrammeNactvetLink nactvetLink;
     private final Messaging messaging;
 
     private static final ZoneId ZONE = ZoneId.of("Africa/Dar_es_Salaam");
@@ -140,12 +141,12 @@ public class AdmissionWindowService {
             throw new BusinessRuleException("PROGRAMME_INACTIVE", "Inactive programmes cannot be offered");
         }
         checkCapacity(p, req.capacity());
-        validateRules(req.entryRules());
+        EntryRules rules = rulesFor(p.getId(), req.entryRules());
         WindowProgramme wp = new WindowProgramme();
         wp.setWindow(w);
         wp.setProgramme(p);
         wp.setCapacity(req.capacity());
-        wp.setEntryRules(req.entryRules());
+        wp.setEntryRules(rules);
         wp = windowProgrammes.save(wp);
         audit.record("ADD_PROGRAMME", "AdmissionWindow", windowId, Map.of("programme", p.getCode(), "capacity", req.capacity()));
         return WindowProgrammeView.of(wp);
@@ -159,13 +160,13 @@ public class AdmissionWindowService {
                 .filter(x -> x.getWindow().getId().equals(windowId))
                 .orElseThrow(() -> new NotFoundException("Window programme", windowProgrammeId));
         checkCapacity(wp.getProgramme(), req.capacity());
-        validateRules(req.entryRules());
+        EntryRules rules = rulesFor(wp.getProgramme().getId(), req.entryRules());
         String before = wp.getEntryRules() == null ? "" : wp.getEntryRules().summary();
         int placesBefore = wp.getCapacity();
         wp.setCapacity(req.capacity());
-        wp.setEntryRules(req.entryRules());
+        wp.setEntryRules(rules);
         audit.record("UPDATE_PROGRAMME", "AdmissionWindow", windowId, Map.of("programme", wp.getProgramme().getCode(),
-                "capacity", req.capacity(), "capacityBefore", placesBefore, "requirements", req.entryRules().summary(), "requirementsBefore", before == null ? "" : before));
+                "capacity", req.capacity(), "capacityBefore", placesBefore, "requirements", rules.summary(), "requirementsBefore", before == null ? "" : before));
         return WindowProgrammeView.of(wp);
     }
 
@@ -355,6 +356,17 @@ public class AdmissionWindowService {
             throw new BusinessRuleException("CAPACITY_EXCEEDED",
                     "Capacity cannot exceed the accredited capacity of " + p.getAccreditedCapacity() + " for " + p.getCode());
         }
+    }
+
+    /**
+     * b162: a programme in NACTVET's catalogue takes the entry requirements NACTVET publishes, whatever was sent; the college sets its
+     * own only for a programme NACTVET publishes none for (or none CIMS can read).
+     */
+    private EntryRules rulesFor(Long programmeId, EntryRules asked) {
+        var published = nactvetLink.published(programmeId);
+        if (published.isPresent()) return published.get();
+        validateRules(asked);
+        return asked;
     }
 
     private static void validateRules(EntryRules rules) {

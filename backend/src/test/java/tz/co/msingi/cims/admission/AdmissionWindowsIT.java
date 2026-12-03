@@ -37,6 +37,7 @@ class AdmissionWindowsIT {
     @Autowired AdmissionWindowRepository windows;
     @Autowired AdmissionWindowService windowService;
     @Autowired TransactionTemplate tx;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     AdmissionScenario s;
     TestData.Institution inst;
@@ -73,6 +74,41 @@ class AdmissionWindowsIT {
                 + "\"entryRules\":{\"summary\":\"Four CSEE passes\",\"pathways\":[{\"label\":\"CSEE\",\"conditions\":[{\"type\":\"CSEE_MIN_PASSES\",\"count\":4,\"minGrade\":\"D\"}]}]}}")
                 .andExpect(status().isCreated());
         return id;
+    }
+
+    @Test
+    void aProgrammeInNactvetsCatalogueTakesTheRequirementsNactvetPublishes() throws Exception {
+        // b162: NACTVET's catalogue has the programme, with its entry requirements
+        org.springframework.jdbc.core.JdbcTemplate jdbc = jdbcTemplate;
+        Long tenantId = inst.tenant().getId();
+        String key = "N-" + s.tenant;
+        jdbc.update("insert into nactvet_institutions (nactvet_key, nactvet_id, code, name, tenant_id) values (?, ?, ?, 'This college', ?)", key, key, "REG/" + s.tenant, tenantId);
+        Long niId = jdbc.queryForObject("select id from nactvet_institutions where tenant_id = ?", Long.class, tenantId);
+        jdbc.update("insert into nactvet_programmes (institution_id, programme_key, nactvet_programme_id, name, entry_requirement) values (?, ?, ?, ?, ?)",
+                niId, "P-" + s.tenant, "P-" + s.tenant, "Basic Technician Certificate In IT", "CSEE with four passes including Basic Mathematics");
+        tz.co.msingi.cims.platform.tenancy.TenantContext.runAs(inst.info(), () -> tx.executeWithoutResult(x ->
+                jdbc.update("update programmes set nactvet_programme_id = ? where id = ?", "P-" + s.tenant, inst.programmeId())));
+
+        JsonNode pub = s.body(s.call(get("/api/academic/programmes/" + inst.programmeId() + "/nactvet-entry-rules"), admissions, null).andExpect(status().isOk()));
+        assertThat(pub.get("summary").asString()).isEqualTo("CSEE with four passes including Basic Mathematics");
+        assertThat(pub.at("/pathways/0/conditions/1/subjects/0").asString()).isEqualTo("BASIC MATHEMATICS");
+
+        // whatever the office sends, the window takes NACTVET's requirements
+        long id = s.body(s.call(post("/api/admission/windows"), admissions, windowJson("NACTVET rules", OffsetDateTime.now().plusDays(1),
+                OffsetDateTime.now().plusDays(30))).andExpect(status().isCreated())).get("id").asLong();
+        JsonNode wp = s.body(s.call(post("/api/admission/windows/" + id + "/programmes"), admissions, "{\"programmeId\":" + inst.programmeId() + ",\"capacity\":40,"
+                + "\"entryRules\":{\"summary\":\"Anyone\",\"pathways\":[]}}").andExpect(status().isCreated()));
+        assertThat(wp.at("/entryRules/summary").asString()).isEqualTo("CSEE with four passes including Basic Mathematics");
+        assertThat(wp.at("/entryRules/pathways/0/conditions/0/count").asInt()).isEqualTo(4);
+        JsonNode edited = s.body(s.call(put("/api/admission/windows/" + id + "/programmes/" + wp.get("id").asLong()), admissions, "{\"programmeId\":" + inst.programmeId()
+                + ",\"capacity\":30,\"entryRules\":{\"summary\":\"Two passes\",\"pathways\":[{\"label\":\"x\",\"conditions\":[{\"type\":\"CSEE_MIN_PASSES\",\"count\":2}]}]}}")
+                .andExpect(status().isOk()));
+        assertThat(edited.get("capacity").asInt()).isEqualTo(30);
+        assertThat(edited.at("/entryRules/pathways/0/conditions/0/count").asInt()).isEqualTo(4);   // not changed
+
+        // a programme NACTVET publishes nothing readable for: the college sets its own
+        jdbc.update("update nactvet_programmes set entry_requirement = 'As approved' where institution_id = ?", niId);
+        s.call(get("/api/academic/programmes/" + inst.programmeId() + "/nactvet-entry-rules"), admissions, null).andExpect(status().isNoContent());
     }
 
     List<String> publicWindows(String path) throws Exception {
