@@ -37,6 +37,7 @@ import EntryTestPage from '../pages/staff/EntryTestPage';
 import { ExamTimetablePage, TimetablePage } from '../pages/staff/TimetablePages';
 import NoticesPage from '../pages/staff/NoticesPage';
 import MessagingPage from '../pages/staff/MessagingPage';
+import ExecutivePage from '../pages/staff/ExecutivePage';
 import DashboardPage from '../pages/staff/DashboardPage';
 import ReportsPage from '../pages/staff/ReportsPage';
 import AlmanacPage from '../pages/staff/AlmanacPage';
@@ -132,6 +133,7 @@ export default function StaffApp() {
         <Route path="msingi-subscription" element={<MsingiSubscriptionPage />} />
         <Route path="audit" element={<AuditPage />} />
         <Route path="approvals" element={<ApprovalsPage />} />
+        <Route path="executive" element={<ExecutivePage />} />
         <Route path="password" element={<ChangePasswordPage />} />
         <Route path="security" element={<SecurityPage />} />
         <Route path="letters" element={<LetterTemplatesPage />} />

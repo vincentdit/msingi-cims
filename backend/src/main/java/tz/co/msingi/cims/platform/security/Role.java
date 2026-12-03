@@ -4,6 +4,8 @@ package tz.co.msingi.cims.platform.security;
 public enum Role {
     PLATFORM_ADMIN,
     INSTITUTION_ADMIN,
+    /** b147: the head of the institution (Principal, Rector, Director): sees all that Management sees, sets targets, answers suggestions. */
+    PRINCIPAL,
     MANAGEMENT_VIEWER,
     DEPUTY_PRINCIPAL_ACADEMIC,
     ADMISSIONS_OFFICER,
@@ -28,6 +30,13 @@ public enum Role {
     PROCUREMENT_OFFICER,
     APPLICANT,
     STUDENT;
+
+    /** The roles a person acts with: their own, and (b147) Management's sight for the Principal. Sorted, each once. */
+    public static java.util.List<String> withImplied(java.util.Collection<String> roles) {
+        java.util.TreeSet<String> out = new java.util.TreeSet<>(roles);
+        if (out.contains(PRINCIPAL.name())) out.add(MANAGEMENT_VIEWER.name());
+        return java.util.List.copyOf(out);
+    }
 
     public String authority() {
         return "ROLE_" + name();

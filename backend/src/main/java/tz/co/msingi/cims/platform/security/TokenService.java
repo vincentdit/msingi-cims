@@ -42,7 +42,7 @@ public class TokenService {
         TenantContext.TenantInfo tenant = TenantContext.require();
         Instant now = Instant.now();
         Instant expires = now.plus(props.accessTokenTtl());
-        List<String> roles = user.getRoles().stream().map(r -> r.getRole().name()).sorted().toList();
+        List<String> roles = Role.withImplied(user.getRoles().stream().map(r -> r.getRole().name()).toList());
         boolean mfaSetup = user.getUserType() == UserAccount.UserType.STAFF && !tz.co.msingi.cims.platform.security.mfa.MfaPolicy.enabled(user)
                 && mfaPolicy.required(user);
         JwtClaimsSet claims = JwtClaimsSet.builder()

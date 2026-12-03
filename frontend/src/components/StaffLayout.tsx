@@ -1,3 +1,4 @@
+import ExecutiveIcon from '@mui/icons-material/InsightsOutlined';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import FingerprintIcon from '@mui/icons-material/Fingerprint';
 import SubscriptionIcon from '@mui/icons-material/ReceiptLongOutlined';
@@ -119,6 +120,7 @@ const linkSx = {
 type Item = { page: PageKey; to: string; label: string; icon: JSX.Element; end?: boolean };
 const GROUPS: { title?: string; items: Item[] }[] = [
   { items: [
+    { page: 'executive', to: '/staff/executive', label: 'Executive', icon: <ExecutiveIcon /> },
     { page: 'dashboard', to: '/staff', label: 'Dashboard', icon: <DashboardIcon />, end: true },
     { page: 'approvals', to: '/staff/approvals', label: 'Approvals', icon: <ApprovalsIcon /> },
     { page: 'reports', to: '/staff/reports', label: 'Reports', icon: <AssessmentIcon /> },

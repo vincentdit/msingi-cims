@@ -34,7 +34,8 @@ export const JOB_TITLES: Record<string, string[]> = {
 /** The titles that usually go with each role, offered first once the roles are ticked. */
 const BY_ROLE: Record<string, string[]> = {
   INSTITUTION_ADMIN: ['Principal', 'ICT Officer', 'Systems Administrator'],
-  MANAGEMENT_VIEWER: ['Principal', 'Deputy Principal (Planning, Finance and Administration)', 'Director'],
+  PRINCIPAL: ['Principal', 'Rector', 'Director', 'Chief Executive Officer'],
+  MANAGEMENT_VIEWER: ['Deputy Principal (Planning, Finance and Administration)', 'Director', 'Board member'],
   DEPUTY_PRINCIPAL_ACADEMIC: ['Deputy Principal (Academics, Research and Consultancy)'],
   ADMISSIONS_OFFICER: ['Admissions Officer'],
   REGISTRAR: ['Registrar', 'Deputy Registrar', 'Registry Officer'],

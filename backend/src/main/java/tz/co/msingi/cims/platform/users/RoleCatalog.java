@@ -24,7 +24,9 @@ public final class RoleCatalog {
     private static final Map<Role, RoleInfo> ROLES = Map.ofEntries(
             info(Role.INSTITUTION_ADMIN, "Institution Administrator",
                     "Sets up the institution, its staff accounts and roles, the portal and integrations."),
-            info(Role.MANAGEMENT_VIEWER, "Principal / Management",
+            info(Role.PRINCIPAL, "Principal / Head of institution",
+                    "The Principal, Rector or Director: the executive dashboard, the year's targets from the strategic plan, approvals, and all that Management sees."),
+            info(Role.MANAGEMENT_VIEWER, "Management (view only)",
                     "Sees dashboards and reports across the institution, or of one campus; changes nothing.", Scope.INSTITUTION, Scope.CAMPUS),
             info(Role.DEPUTY_PRINCIPAL_ACADEMIC, "Deputy Principal (Academic)",
                     "Runs the academic calendar and approves for the Academic Committee: selection, curricula, results."),

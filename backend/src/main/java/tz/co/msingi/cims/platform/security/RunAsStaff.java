@@ -23,7 +23,7 @@ public final class RunAsStaff {
 
     public static <T> T call(UserAccount user, Supplier<T> work) {
         TenantContext.TenantInfo tenant = TenantContext.require();
-        List<String> roles = user.getRoles().stream().map(r -> r.getRole().name()).distinct().toList();
+        List<String> roles = Role.withImplied(user.getRoles().stream().map(r -> r.getRole().name()).toList());
         Jwt jwt = Jwt.withTokenValue("background").header("alg", "none").subject(user.getPublicId().toString())
                 .claim(TokenService.CLAIM_TENANT, tenant.code()).claim(TokenService.CLAIM_TENANT_ID, tenant.id())
                 .claim(TokenService.CLAIM_USER_ID, user.getId()).claim(TokenService.CLAIM_ROLES, roles)
