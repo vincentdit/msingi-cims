@@ -27,7 +27,7 @@ export const PAYMENT_KEY = ['admission', 'nactvet-payment-key'];
 export function NactvetPaymentKeyCard({ canEdit }: { canEdit: boolean }) {
   return <KeyCard canEdit={canEdit} path="/api/admission/nactvet-payment-key" queryKey={PAYMENT_KEY} title="NACTVET payment key" label="Payment key from NACTVET"
     setText="Checking the verification fee's balance uses it."
-    unsetText="The key NACTVET gives the college for checking what is left of the verification fee paid under a control number. Until it is entered, CIMS checks with the upload key." />;
+    unsetText="The key NACTVET gives the college for checking what is left of the verification fee paid under a payment reference. Until it is entered, CIMS checks with the upload key." />;
 }
 
 export interface Balance {
@@ -40,15 +40,15 @@ export function useBalanceCheck(reference: string) {
   return useMutation({ mutationFn: () => api<Balance>(`/api/admission/nactvet-payment-balance?reference=${encodeURIComponent(reference)}`, staff) });
 }
 
-/** b163-b165: NACTVET's answer about a control number: the balance, and what to do when nothing is left. */
+/** b163-b165: NACTVET's answer about a payment reference: the balance, and what to do when nothing is left. */
 export function BalanceResult({ b, sending }: { b: Balance; sending?: number }) {
-  if (!b.found) return <Alert severity="warning" sx={{ mt: 1 }}>{`NACTVET does not know payment reference ${b.reference}${b.message ? `: ${b.message}` : ''}. Check the control number.`}</Alert>;
+  if (!b.found) return <Alert severity="warning" sx={{ mt: 1 }}>{`NACTVET does not know payment reference ${b.reference}${b.message ? `: ${b.message}` : ''}. Check the payment reference.`}</Alert>;
   const empty = b.balance != null && Number(b.balance) <= 0;
   return (
     <Alert severity={empty ? 'error' : 'success'} sx={{ mt: 1 }}>
       <Typography variant="body2" fontWeight={600}>{`Balance at NACTVET for ${b.reference}: ${b.balance == null ? '—' : Number(b.balance).toLocaleString('en-US')}`}</Typography>
       {empty && (
-        <Typography variant="body2">Nothing is left under this payment reference: NACTVET will refuse the upload. Pay NACTVET&apos;s verification fee for these applicants (a new control number), then submit with that reference.</Typography>
+        <Typography variant="body2">Nothing is left under this payment reference: NACTVET will refuse the upload. Pay NACTVET&apos;s verification fee for these applicants (a new payment reference), then submit with that reference.</Typography>
       )}
       {(b.paid != null || b.used != null || b.applicants != null) && (
         <Typography variant="body2">{[b.paid != null ? `Paid ${tzs(b.paid)}` : null, b.used != null ? `used ${tzs(b.used)}` : null,
@@ -61,7 +61,7 @@ export function BalanceResult({ b, sending }: { b: Balance; sending?: number }) 
   );
 }
 
-/** b165: check a control number's balance at NACTVET any time, before paying more or submitting. */
+/** b165: check a payment reference's balance at NACTVET any time, before paying more or submitting. */
 export function PaymentBalanceCard() {
   const [ref, setRef] = useState('');
   const check = useBalanceCheck(ref.trim());
@@ -73,10 +73,10 @@ export function PaymentBalanceCard() {
           <Box sx={{ flex: 1 }}>
             <Typography fontWeight={600}>NACTVET verification fee balance</Typography>
             <Typography variant="body2" color="text.secondary">
-              NACTVET charges the verification fee per applicant against the control number it was paid with. Check what is left before submitting.
+              NACTVET charges the verification fee per applicant against the payment reference it was paid under. Check what is left before submitting.
             </Typography>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 1.5 }}>
-              <TextField size="small" label="Control number (payment reference)" value={ref} onChange={(e) => { setRef(e.target.value); check.reset(); }}
+              <TextField size="small" label="Payment reference" value={ref} onChange={(e) => { setRef(e.target.value); check.reset(); }}
                 inputProps={{ maxLength: 40 }} sx={{ flex: 1, maxWidth: 360 }} onKeyDown={(e) => { if (e.key === 'Enter' && ref.trim()) check.mutate(); }} />
               <Button variant="contained" disabled={!ref.trim() || check.isPending} onClick={() => check.mutate()}>
                 {check.isPending ? 'Asking NACTVET…' : 'Check balance'}

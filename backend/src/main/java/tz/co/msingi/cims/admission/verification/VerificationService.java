@@ -192,7 +192,7 @@ public class VerificationService {
         String payment = blank(paymentReference) ? null : paymentReference.trim();
         if (channel == NactvetSubmission.Channel.API && payment == null) {
             throw new BusinessRuleException("PAYMENT_REFERENCE_REQUIRED",
-                    "Enter the payment reference (control number) of the NACTVET verification fee. NACTVET needs it with every upload.");
+                    "Enter the payment reference of the NACTVET verification fee. NACTVET needs it with every upload.");
         }
         List<Application> selected = applications.findByWindowIdAndStatusInOrderByReferenceNoAsc(windowId, Set.of(Status.SELECTED));
         Map<Long, List<ApplicantQualification>> quals = qualificationsOf(selected);
@@ -547,7 +547,7 @@ public class VerificationService {
 
     /** What is left of the verification fee paid under a payment reference, as NACTVET says, asked with the college's upload key. */
     public NactvetGateway.PaymentBalance paymentBalance(String reference) {
-        if (reference == null || reference.isBlank()) throw new BusinessRuleException("PAYMENT_REF_REQUIRED", "Enter the payment reference (control number).");
+        if (reference == null || reference.isBlank()) throw new BusinessRuleException("PAYMENT_REF_REQUIRED", "Enter the payment reference.");
         // b165: the college's payment key; without it, its upload key
         String key = uploadKeys.current(NactvetUploadKeyService.Purpose.PAYMENT);
         NactvetGateway.PaymentBalance b = nactvet.paymentBalance(reference.trim(), key != null ? key : uploadKeys.current());

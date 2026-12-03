@@ -19,7 +19,7 @@ import java.util.Optional;
 public interface NactvetGateway {
 
     /**
-     * b163: what is left of the verification fee paid under a payment reference (control number), as NACTVET's
+     * b163: what is left of the verification fee paid under a payment reference, as NACTVET's
      * {@code api/payment/{reference}/{key}} answers: what was paid, what was used, the balance, and NACTVET's other fields as they come.
      *
      * @param uploadKey the institution's own NACTVET upload key; null: the shared key
@@ -68,7 +68,7 @@ public interface NactvetGateway {
      * @param programmeId      NACTVET's programme id in full (programmes.nactvet_programme_id, as NOAS sends its external id)
      * @param applicationYear  the calendar year the intake starts, e.g. 2026
      * @param level            NTA level digits, e.g. 6
-     * @param paymentReference the payment reference (control number) of the verification fee paid to NACTVET
+     * @param paymentReference the payment reference of the verification fee paid to NACTVET
      * @param institutionId    (b138) the college's institution id at NACTVET, when it has exactly one (b145: no longer sent)
      * @param uploadKey        (b145) the institution's own NACTVET upload key, sent as {@code authorization}; null: the shared key
      */

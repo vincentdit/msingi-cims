@@ -14,7 +14,7 @@ public final class VerificationDtos {
     }
 
     /**
-     * @param paymentReference API only: the payment reference (control number) of the verification fee paid to NACTVET,
+     * @param paymentReference API only: the payment reference of the verification fee paid to NACTVET,
      *                         sent in the heading of every programme upload
      * @param applicationIds   b150: only these applicants (one, or those ticked); empty sends every applicant who is ready
      */

@@ -382,7 +382,7 @@ export default function VerificationPage() {
             {channel === 'API' && (
               <TextField label="Payment reference of the NACTVET verification fee" required size="small" sx={{ ml: 4, mb: 2, width: 'calc(100% - 32px)' }} value={paymentRef}
                 onChange={(e) => setPaymentRef(e.target.value)} inputProps={{ maxLength: 60 }}
-                helperText="The control number you paid NACTVET's verification fee with. NACTVET needs it with every upload." />
+                helperText="The payment reference of NACTVET's verification fee. NACTVET needs it with every upload." />
             )}
             {channel === 'API' && <PaymentBalance reference={paymentRef.trim()} sending={sending} />}
             {channel === 'API' && uploadKey.data && (uploadKey.data.set

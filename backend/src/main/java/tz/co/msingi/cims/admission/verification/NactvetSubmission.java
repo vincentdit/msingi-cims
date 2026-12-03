@@ -44,7 +44,7 @@ public class NactvetSubmission extends BaseEntity {
     /** API batch: NACTVET application year and intake whose feedback holds the outcomes, e.g. {@code 2026/SEPTEMBER}. */
     private String externalRef;
 
-    /** API batch: payment reference (control number) of the verification fee paid to NACTVET. */
+    /** API batch: payment reference of the verification fee paid to NACTVET. */
     private String paymentReference;
 
     /** API batch: NACTVET's answer to each programme upload. */
