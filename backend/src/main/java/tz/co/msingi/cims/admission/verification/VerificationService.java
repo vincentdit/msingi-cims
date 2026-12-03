@@ -99,9 +99,10 @@ public class VerificationService {
         long responded = accepted + counts.get("DECLINED") + counts.get("OFFER_LAPSED");
         Double acceptanceRate = responded == 0 ? null : Math.round(1000.0 * accepted / responded) / 10.0;
 
+        Map<Long, Verified> done = verifiedAtNactvet(window, apps.stream().filter(a -> a.getStatus() == Status.SELECTED).toList());
         List<ReadyRow> ready = apps.stream().filter(a -> a.getStatus() == Status.SELECTED)
                 .map(a -> new ReadyRow(a.getId(), a.getReferenceNo(), a.getApplicant().fullName(), programmeName(a),
-                        index.get(a.getApplicant().getId()), a.getVerificationRemarks(), issues(a, index, tenant),
+                        index.get(a.getApplicant().getId()), a.getVerificationRemarks(), issues(a, index, tenant, done),
                         java.util.Optional.ofNullable(cseeQ.get(a.getApplicant().getId())).map(VerificationService::year).orElse(null)))
                 .toList();
         OffsetDateTime now = OffsetDateTime.now();
@@ -155,7 +156,8 @@ public class VerificationService {
         Map<Long, ApplicantQualification> csee = csee(quals);
         Map<Long, String> index = new HashMap<>();
         csee.forEach((k, q) -> index.put(k, q.getIndexNumber()));
-        List<Application> valid = chosen(selected.stream().filter(a -> issues(a, index, tenant).isEmpty()).toList(), selected, applicationIds);
+        Map<Long, Verified> done = verifiedAtNactvet(window, selected);
+        List<Application> valid = chosen(selected.stream().filter(a -> issues(a, index, tenant, done).isEmpty()).toList(), selected, applicationIds);
         String year = applicationYear(window), intake = nactvetIntake(window);
         Map<String, List<Application>> byProgramme = new LinkedHashMap<>();
         valid.forEach(a -> byProgramme.computeIfAbsent(nactvetId(a.getSelectedWindowProgramme().getProgramme()), k -> new ArrayList<>()).add(a));
@@ -199,7 +201,8 @@ public class VerificationService {
         Map<Long, ApplicantQualification> csee = csee(quals);
         Map<Long, String> index = new HashMap<>();
         csee.forEach((k, q) -> index.put(k, q.getIndexNumber()));
-        List<Application> valid = chosen(selected.stream().filter(a -> issues(a, index, tenant).isEmpty()).toList(), selected, applicationIds);
+        Map<Long, Verified> done = verifiedAtNactvet(window, selected);
+        List<Application> valid = chosen(selected.stream().filter(a -> issues(a, index, tenant, done).isEmpty()).toList(), selected, applicationIds);
         if (valid.isEmpty()) {
             throw new BusinessRuleException("NOTHING_TO_SUBMIT", selected.isEmpty()
                     ? "There are no selected applicants awaiting NACTVET verification"
@@ -519,8 +522,11 @@ public class VerificationService {
     // ------------------------------------------------------------------ pre-validation
 
     /** Problems NACTVET would query or reject, so they are fixed before submission. */
-    private List<String> issues(Application a, Map<Long, String> index, Tenant tenant) {
+    private List<String> issues(Application a, Map<Long, String> index, Tenant tenant, Map<Long, Verified> done) {
         List<String> out = new ArrayList<>();
+        Verified v = done.get(a.getId());
+        if (v != null) out.add(ALREADY_PREFIX + (v.svid() == null ? "" : " (SVID " + v.svid() + ")")
+                + ": take NACTVET's verification instead of submitting again, which would be paid for twice");
         Applicant ap = a.getApplicant();
         if (index.get(ap.getId()) == null) out.add("No verified CSEE index number");
         if (blank(ap.getFirstName()) || blank(ap.getSurname())) out.add("Name incomplete");
@@ -587,7 +593,7 @@ public class VerificationService {
             Applicant ap = a.getApplicant();
             List<String> missing = missingContacts(ap);
             if (!all && missing.isEmpty()) continue;
-            List<String> other = issues(a, index, tenant).stream().filter(i -> !i.startsWith(MISSING_PREFIX)).toList();
+            List<String> other = issues(a, index, tenant, Map.of()).stream().filter(i -> !i.startsWith(MISSING_PREFIX)).toList();
             ApplicantQualification q = cseeQ.get(ap.getId());
             out.add(new ContactRow(a.getId(), a.getReferenceNo(), ap.fullName(), ap.getPhone(), programmeName(a),
                     q == null ? null : NactvetTemplate.withYear(q.getIndexNumber(), year(q)),
@@ -637,6 +643,57 @@ public class VerificationService {
 
     /** b151: how the missing-contacts issue starts (the page offers Fill in on it). */
     static final String MISSING_PREFIX = "Missing for NACTVET: ";
+    static final String ALREADY_PREFIX = "Already verified by NACTVET";
+
+    /** An applicant NACTVET has already verified and approved for this window's year and intake (from Pull from NACTVET). */
+    record Verified(String svid, boolean multiple) {
+    }
+
+    /**
+     * b168: selected applicants whose verification NACTVET already gives as 'Verified and Approved' for the window's year and intake
+     * in the results read from NACTVET (verifiedresultsall, linked to the applicant by Form Four index, names and date of birth).
+     * They were verified by another route (NOAS, an earlier upload): sending them again would be charged and could read as a
+     * second admission.
+     */
+    private Map<Long, Verified> verifiedAtNactvet(AdmissionWindow w, List<Application> apps) {
+        if (apps.isEmpty()) return Map.of();
+        String ids = apps.stream().map(a -> String.valueOf(a.getId())).collect(Collectors.joining(","));
+        String intake = nactvetIntake(w).substring(0, 3);
+        Map<Long, Verified> out = new HashMap<>();
+        jdbc.query("select ap.id, v.verification_id, v.multiple_selection from applications ap join nactvet_verified_applicants v"
+                + " on v.outcome = 'VERIFIED' and v.academic_year = ? and upper(left(v.intake, 3)) = ?"
+                + " and (v.application_id = ap.id or v.applicant_id = ap.applicant_id)"
+                + " where ap.id in (" + ids + ") order by v.last_seen_at desc nulls last", rs -> {
+            long id = rs.getLong(1);
+            if (out.containsKey(id)) return;
+            String m = rs.getString(3);
+            out.put(id, new Verified(blank(rs.getString(2)) ? null : rs.getString(2).trim(),
+                    m != null && m.trim().toLowerCase(Locale.ROOT).matches("yes|y|true|1|multiple.*")));
+        }, applicationYear(w), intake);
+        return out;
+    }
+
+    /**
+     * b168: takes NACTVET's verification for the selected applicants it has already verified and approved: each is verified with its
+     * SVID and offered a place, as if the outcome had come back from a submission, without sending (or paying for) them again.
+     */
+    @Transactional
+    public int takeNactvetVerification(Long windowId) {
+        AdmissionWindow window = requireWindow(windowId);
+        List<Application> selected = applications.findByWindowIdAndStatusInOrderByReferenceNoAsc(windowId, Set.of(Status.SELECTED));
+        Map<Long, Verified> done = verifiedAtNactvet(window, selected);
+        if (done.isEmpty()) throw new BusinessRuleException("NONE_VERIFIED", "NACTVET has verified none of the applicants waiting to be submitted");
+        String institution = currentTenant().getName();
+        int n = 0;
+        for (Application a : selected) {
+            Verified v = done.get(a.getId());
+            if (v == null) continue;
+            offers.issue(a, v.svid(), v.multiple(), institution);
+            n++;
+        }
+        audit.record("NACTVET_VERIFICATION_TAKEN", "AdmissionWindow", windowId, Map.of("applicants", n));
+        return n;
+    }
 
     /**
      * b151: NACTVET's upload answers 405 "Check mandatory field" unless the contacts and next of kin are filled in (tested with

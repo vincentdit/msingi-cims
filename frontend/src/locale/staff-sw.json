@@ -7133,5 +7133,7 @@
 "NACTVET charges the verification fee per applicant against the payment reference it was paid under. Check what is left before submitting.": "NACTVET hutoza ada ya uhakiki kwa kila mwombaji kutoka namba ya kumbukumbu ya malipo iliyotumika. Angalia kilichobaki kabla ya kuwasilisha.",
 "The key NACTVET gives the college for checking what is left of the verification fee paid under a payment reference. Until it is entered, CIMS checks with the upload key.": "Ufunguo ambao NACTVET hukipa chuo kuangalia kilichobaki cha ada ya uhakiki iliyolipwa kwa namba ya kumbukumbu ya malipo. Hadi uwekwe, CIMS huangalia kwa ufunguo wa kupakia.",
 "Nothing is left under this payment reference: NACTVET will refuse the upload. Pay NACTVET's verification fee for these applicants (a new payment reference), then submit with that reference.": "Hakuna kilichobaki chini ya namba hii ya kumbukumbu ya malipo: NACTVET itakataa upakiaji. Lipa ada ya uhakiki ya NACTVET kwa waombaji hawa (namba mpya ya kumbukumbu ya malipo), kisha wasilisha kwa namba hiyo.",
-"The payment reference of NACTVET's verification fee. NACTVET needs it with every upload.": "Namba ya kumbukumbu ya malipo ya ada ya uhakiki ya NACTVET. NACTVET inaihitaji kila upakiaji."
+"The payment reference of NACTVET's verification fee. NACTVET needs it with every upload.": "Namba ya kumbukumbu ya malipo ya ada ya uhakiki ya NACTVET. NACTVET inaihitaji kila upakiaji.",
+  "Verified by NACTVET already": "Wamethibitishwa na NACTVET tayari",
+  "The Admissions Office to take NACTVET's verification (no new submission)": "Ofisi ya Udahili ichukue uthibitisho wa NACTVET (bila kuwasilisha upya)"
 }

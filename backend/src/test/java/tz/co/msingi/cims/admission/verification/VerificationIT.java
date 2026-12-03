@@ -269,6 +269,45 @@ class VerificationIT {
     }
 
     @Test
+    void anApplicantNactvetHasAlreadyVerifiedIsTakenNotSubmittedAgain() throws Exception {
+        Applicant a = s.apply("S0101/0001");
+        Applicant b = s.applyEligibleEndingIn(5, 200);
+        s.selectAndApprove(officer, chair);
+        // b168: NACTVET's results (Pull from NACTVET) already give A as verified and approved for the window's year and intake
+        Integer inserted = TenantContext.callAs(s.inst.info(), () -> tx.execute(x -> jdbc.update("""
+                insert into nactvet_verified_applicants (tenant_id, academic_year, intake, index_key, outcome, verification_status,
+                  verification_id, multiple_selection, applicant_id)
+                select cims_current_tenant(),
+                       to_char(y.start_date + case when i.start_month > 0 and i.start_month < extract(month from y.start_date)
+                               then interval '1 year' else interval '0 day' end, 'YYYY'),
+                       case when upper(coalesce(i.name, '') || coalesce(i.code, '')) like '%MAR%' then 'MARCH' else 'SEPT' end,
+                       'S010100012025', 'VERIFIED', 'Verified and Approved', 'SVID-777', 'No', ap.applicant_id
+                from applications ap join admission_windows w on w.id = ap.window_id join academic_years y on y.id = w.academic_year_id
+                join intakes i on i.id = w.intake_id where ap.id = ?""", a.applicationId())));
+        assertThat(inserted).isEqualTo(1);
+        JsonNode ready = overview().get("ready");
+        JsonNode rowA = null;
+        for (JsonNode r : ready) if (r.get("applicationId").asLong() == a.applicationId()) rowA = r;
+        assertThat(rowA.get("issues").get(0).asString()).startsWith("Already verified by NACTVET (SVID SVID-777)");
+        JsonNode steps = s.body(s.call(get("/api/signoffs/admissions"), officer, null).andExpect(status().isOk()));
+        assertThat(steps.toString()).contains("Verified by NACTVET already");
+
+        // Submit all sends only B; A is taken: verified with its SVID and offered, with nothing sent
+        JsonNode sent = s.body(submit("FILE").andExpect(status().isOk()));
+        assertThat(sent.get("total").asInt()).isEqualTo(1);
+        s.call(post("/api/admission/windows/" + s.inst.windowId() + "/nactvet-verification-taken"), s.staffToken("viewer"), null).andExpect(status().isForbidden());
+        s.call(post("/api/admission/windows/" + s.inst.windowId() + "/nactvet-verification-taken"), officer, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.offered").value(1));
+        assertThat(statusOf(a)).isEqualTo("OFFERED");
+        assertThat(statusOf(b)).isEqualTo("PENDING_VERIFICATION");
+        String svid = TenantContext.callAs(s.inst.info(), () -> tx.execute(x -> jdbc.queryForObject(
+                "select nactvet_verification_no from applications where id = ?", String.class, a.applicationId())));
+        assertThat(svid).isEqualTo("SVID-777");
+        s.call(post("/api/admission/windows/" + s.inst.windowId() + "/nactvet-verification-taken"), officer, null)
+                .andExpect(jsonPath("$.code").value("NONE_VERIFIED"));
+    }
+
+    @Test
     void anApplicantMissingContactsIsHeldBackUntilTheOfficeFillsThemIn() throws Exception {
         Applicant a = s.apply("S0101/0001");
         s.selectAndApprove(officer, chair);

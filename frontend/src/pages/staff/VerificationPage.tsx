@@ -100,6 +100,11 @@ export default function VerificationPage() {
     onSuccess: () => { setResolving(null); setRemarks(''); setNotice('Query resolved. The applicant will be included in the next submission.'); refresh(); },
   });
   const [dlError, setDlError] = useState<unknown>(null);
+  // b168: applicants NACTVET has already verified and approved are taken, not submitted (and paid for) again
+  const taken = useMutation({
+    mutationFn: () => api<{ offered: number }>(`/api/admission/windows/${id}/nactvet-verification-taken`, { method: 'POST', ...staff }),
+    onSuccess: (r) => { setNotice(`NACTVET's verification taken for ${r.offered} applicant(s): each is verified with its SVID and offered a place (SMS sent). See the Offers tab.`); refresh(); },
+  });
   const issueLetters = useMutation({
     mutationFn: () => api<{ issued: number }>(`/api/admission/windows/${id}/admission-letters`, { method: 'POST', ...staff }),
     onSuccess: (r) => { setNotice(`${r.issued} admission letter(s) issued. Applicants were told by SMS that their letter is ready.`); refresh(); },
@@ -178,7 +183,7 @@ export default function VerificationPage() {
       />
       <AdmissionsWaiting windowId={id} />
       {busy && <LinearProgress sx={{ mb: 2 }} />}
-      <ErrorAlert error={submit.error ?? fetchOutcomes.error ?? resolve.error ?? issueLetters.error ?? dlError ?? ov.error} />
+      <ErrorAlert error={submit.error ?? fetchOutcomes.error ?? resolve.error ?? issueLetters.error ?? taken.error ?? dlError ?? ov.error} />
       {notice && <Alert severity="success" onClose={() => setNotice(null)} sx={{ mb: 2 }}>{notice}</Alert>}
       {!d.institutionNactvetNo && <Alert severity="warning" sx={{ mb: 2 }}>The institution's NACTVET registration number is not set, so nothing can be submitted. Ask the system administrator to set it.</Alert>}
 
@@ -205,6 +210,17 @@ export default function VerificationPage() {
         <Section empty={!d.ready.length} emptyText="No approved selections are waiting. Applicants appear here after the Admissions Committee approves a selection round."
           intro={`Records are checked before submission for what NACTVET would query. Applicants with issues are held back until they are fixed.${office ? ' Submit all who are ready, one applicant with Submit on its row, or tick some and press Submit ticked.' : ''}`}>
           {office && <ContactsWorkbook windowId={id!} missing={d.ready.filter((r) => r.issues.some((i) => i.startsWith('Missing for NACTVET:'))).length} onLoaded={refresh} />}
+          {(() => {
+            const already = d.ready.filter((r) => r.issues.some((i) => i.startsWith('Already verified by NACTVET'))).length;
+            return already > 0 && (
+              <Alert severity="info" sx={{ mb: 2 }}
+                action={office ? <Button color="inherit" size="small" disabled={taken.isPending} onClick={() => taken.mutate()}>Take NACTVET&apos;s verification ({already})</Button> : undefined}>
+                {already} of these applicants are already verified and approved by NACTVET for this year and intake (in the results read with Pull from NACTVET).
+                Submitting them again would be paid for twice and could read as a second admission: take NACTVET&apos;s verification instead.
+                Each is verified with its SVID and offered a place.
+              </Alert>
+            );
+          })()}
           <Table size="small">
             <TableHead><TableRow>
               {office && (

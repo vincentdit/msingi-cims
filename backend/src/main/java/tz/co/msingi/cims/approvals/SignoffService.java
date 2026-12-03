@@ -22,6 +22,14 @@ public class SignoffService {
     private final JdbcTemplate jdbc;
     private final ApprovalsService approvals;
 
+    /** b168: a selected applicant NACTVET has already verified and approved for the window's year: taken, not submitted again. */
+    private static final String VERIFIED = " " + """
+            exists (select 1 from nactvet_verified_applicants v join admission_windows aw on aw.id = a.window_id
+                    join academic_years ay on ay.id = aw.academic_year_id join intakes it on it.id = aw.intake_id
+                    where v.outcome = 'VERIFIED' and v.academic_year = to_char(ay.start_date + case when it.start_month > 0
+                          and it.start_month < extract(month from ay.start_date) then interval '1 year' else interval '0 day' end, 'YYYY')
+                      and (v.application_id = a.id or v.applicant_id = a.applicant_id))""";
+
     /** A person who can give the sign-off. */
     public record Person(String name, String role) {
     }
@@ -72,13 +80,18 @@ public class SignoffService {
                 "/staff/imports");
 
         Object[] notEligible = one("""
-                select count(*), min(a.updated_at), null from applications a where a.status = 'SELECTED' and a.eligibility_check = 'NOT_ELIGIBLE'""" + win, w);
+                select count(*), min(a.updated_at), null from applications a where a.status = 'SELECTED' and a.eligibility_check = 'NOT_ELIGIBLE'
+                and not """ + VERIFIED + win, w);
         add(out, "NOT_ELIGIBLE", "Selected by other bodies, not eligible", notEligible, "The Admissions Office to correct their qualifications and check again",
                 "Admissions Office", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN), false, "/staff/external-selections");
 
+        Object[] take = one("select count(*), min(a.updated_at), null from applications a where a.status = 'SELECTED' and " + VERIFIED + win, w);
+        add(out, "TAKE", "Verified by NACTVET already", take, "The Admissions Office to take NACTVET's verification (no new submission)",
+                "Admissions Office", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN), false, link + "/verification");
+
         Object[] ready = one("""
                 select count(*), min(a.updated_at), null from applications a where a.status = 'SELECTED'
-                and coalesce(a.eligibility_check, 'ELIGIBLE') <> 'NOT_ELIGIBLE'""" + win, w);
+                and coalesce(a.eligibility_check, 'ELIGIBLE') <> 'NOT_ELIGIBLE' and not """ + VERIFIED + win, w);
         add(out, "SUBMIT", "To submit to NACTVET", ready, "The Admissions Office to submit them to NACTVET for verification",
                 "Admissions Office", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN), false, link + "/verification");
 

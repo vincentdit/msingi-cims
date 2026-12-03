@@ -111,6 +111,13 @@ public class VerificationController {
         return service.submit(windowId, req.channel(), req.paymentReference(), req.applicationIds());
     }
 
+    @Operation(summary = "Take NACTVET's verification for the selected applicants NACTVET has already verified and approved (b168)")
+    @PostMapping("/windows/{windowId}/nactvet-verification-taken")
+    @PreAuthorize(OFFICE)
+    public Map<String, Integer> takeNactvetVerification(@PathVariable Long windowId) {
+        return Map.of("offered", service.takeNactvetVerification(windowId));
+    }
+
     @Operation(summary = "Withdraw a batch NACTVET has answered for none of its applicants; they go back to Ready to submit")
     @PostMapping("/nactvet-submissions/{id}/withdraw")
     @PreAuthorize(OFFICE)
