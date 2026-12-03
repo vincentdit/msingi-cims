@@ -149,19 +149,47 @@ public class SignoffService {
         }, args.toArray());
     }
 
-    /** The active staff who hold the roles, by name, each with the role they give it in (the first of the list they hold). */
+    /**
+     * b161: the roles that give the sign-off and that someone active holds - the role only, never a person's name (people change; the
+     * role is who is responsible). Empty when no one holds any of them yet.
+     */
     List<Person> people(List<Role> roles) {
         if (roles.isEmpty()) return List.of();
-        Map<String, Person> out = new LinkedHashMap<>();
+        List<Person> out = new ArrayList<>();
         for (Role role : roles) {
-            jdbc.query("""
-                    select u.full_name from user_accounts u join user_roles r on r.user_id = u.id
-                    where u.user_type = 'STAFF' and u.status = 'ACTIVE' and r.role = ? order by u.full_name""",
-                    rs -> {
-                        String name = rs.getString(1);
-                        out.putIfAbsent(name, new Person(name, RoleCatalog.of(role).label()));
-                    }, role.name());
+            Long n = jdbc.queryForObject("""
+                    select count(*) from user_accounts u join user_roles r on r.user_id = u.id
+                    where u.user_type = 'STAFF' and u.status = 'ACTIVE' and r.role = ?""", Long.class, role.name());
+            if (n != null && n > 0) out.add(new Person(null, RoleCatalog.of(role).label()));
         }
-        return List.copyOf(out.values());
+        return out;
+    }
+
+    // ------------------------------------------------------------------ files waiting for a second person
+
+    /** b161: the data-import files waiting for a second person to sign them off, by kind, with the roles that do it. */
+    @Transactional(readOnly = true)
+    public List<Stage> imports() {
+        Map<String, String> labels = Map.of("STUDENTS", "Students file", "DETAILS", "Student details file", "RESULTS", "Earlier results file",
+                "GRADUATES", "Past graduates file", "BALANCES", "Opening balances file", "SELECTIONS", "Selections file");
+        Map<String, List<Role>> roles = Map.of("STUDENTS", List.of(Role.REGISTRAR, Role.INSTITUTION_ADMIN),
+                "DETAILS", List.of(Role.REGISTRAR, Role.INSTITUTION_ADMIN),
+                "RESULTS", List.of(Role.REGISTRAR, Role.EXAMINATIONS_OFFICER, Role.INSTITUTION_ADMIN),
+                "GRADUATES", List.of(Role.REGISTRAR, Role.INSTITUTION_ADMIN),
+                "BALANCES", List.of(Role.BURSAR, Role.ACCOUNTANT, Role.INSTITUTION_ADMIN),
+                "SELECTIONS", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN));
+        List<Stage> out = new ArrayList<>();
+        jdbc.query("""
+                select kind, coalesce(sum(total_rows), 0), min(uploaded_at), count(*) from import_batches
+                where status = 'VALIDATED' and error_rows = 0 group by kind order by kind""", rs -> {
+            String k = rs.getString(1);
+            List<Role> r = roles.getOrDefault(k, List.of(Role.INSTITUTION_ADMIN));
+            String body = String.join(" or ", r.stream().map(x -> RoleCatalog.of(x).label()).toList());
+            long files = rs.getLong(4);
+            out.add(new Stage("IMPORT_" + k, labels.getOrDefault(k, k) + (files == 1 ? " to sign off" : "s to sign off (" + files + ")"),
+                    rs.getLong(2), "A second person to sign off the uploaded file (" + rs.getLong(2) + " rows); nothing changes until then",
+                    body + " (not the person who uploaded it)", people(r), false, rs.getObject(3, OffsetDateTime.class), "/staff/imports"));
+        });
+        return out;
     }
 }

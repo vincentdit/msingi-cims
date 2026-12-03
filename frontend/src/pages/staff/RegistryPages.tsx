@@ -1,4 +1,4 @@
-import { AdmissionsWaiting, useRegistrationsWaiting } from '../../components/WaitingFor';
+import { AdmissionsWaiting, useImportsWaiting, useRegistrationsWaiting } from '../../components/WaitingFor';
 import EarlierResults from '../../components/EarlierResults';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import BadgeIcon from '@mui/icons-material/Badge';
@@ -629,5 +629,6 @@ function Field({ label, value }: { label: string; value?: string | null }) {
 /** b160: applicants on their way to becoming students, and registrations waiting for Registry: who signs each step off. */
 function StudentsWaiting() {
   const registrations = useRegistrationsWaiting();
-  return <AdmissionsWaiting title="On their way to becoming students, or waiting for Registry" extra={registrations} />;
+  const files = useImportsWaiting(['STUDENTS', 'DETAILS', 'RESULTS', 'GRADUATES']);
+  return <AdmissionsWaiting title="On their way to becoming students, or waiting for Registry" extra={registrations} more={files} />;
 }

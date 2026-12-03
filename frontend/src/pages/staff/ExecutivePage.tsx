@@ -365,7 +365,7 @@ function ExecSignoffs() {
         <Card>
           <CardContent sx={{ pb: 0 }}>
             <Typography variant="h6">{`Decisions waiting for a sign-off (${c.total})`}</Typography>
-            <Typography variant="body2" color="text.secondary">Results, curricula, transfers, payments and more, by who must sign them off. Hover over a name to see the role.</Typography>
+            <Typography variant="body2" color="text.secondary">Results, curricula, transfers, payments and more, by the role that must sign them off.</Typography>
           </CardContent>
           {c.groups.length === 0 ? <CardContent><Typography color="text.secondary">Nothing is waiting for a sign-off.</Typography></CardContent> : (
             <TableContainer>
@@ -383,7 +383,7 @@ function ExecSignoffs() {
                         <Tooltip arrow title={<Responsible responsible={g.responsible} people={g.people} since={g.since} />}>
                           <Box>
                             <Typography variant="body2">{g.responsible}</Typography>
-                            <Typography variant="caption" color="text.secondary">{g.people.length ? g.people.map((p) => p.name).join(', ') : 'No one holds this role yet'}</Typography>
+                            <Typography variant="caption" color="text.secondary">{g.people.length ? g.people.map((p) => p.role).join(' or ') : 'No one holds this role yet'}</Typography>
                           </Box>
                         </Tooltip>
                       </TableCell>

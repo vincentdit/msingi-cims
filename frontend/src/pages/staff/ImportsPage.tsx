@@ -10,6 +10,7 @@ import { api, download, formatDateTime, uploadForm } from '../../api/client';
 import type { AdmissionWindow } from '../../api/types';
 import { NoPublishedWindow, windowItems } from './selectionWindows';
 import { useSession } from '../../auth/session';
+import { ROLE_LABEL } from '../../auth/access';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 
 const staff = { realm: 'staff' as const };
@@ -218,7 +219,8 @@ function StatusChip({ b }: { b: Batch }) {
   }
   if (b.status === 'APPLIED') return <Chip size="small" color="success" label="Applied" />;
   if (b.status === 'DISCARDED') return <Chip size="small" label="Discarded" />;
-  return b.errorRows ? <Chip size="small" color="error" label="Has problems" /> : <Chip size="small" color="warning" label="Waiting for sign-off" />;
+  return b.errorRows ? <Chip size="small" color="error" label="Has problems" />
+    : <Tooltip arrow title={`Signed off by: ${signers(b.kind)} (not the person who uploaded it)`}><Chip size="small" color="warning" label="Waiting for sign-off" /></Tooltip>;
 }
 
 function BatchDialog({ batch, me, onClose }: { batch: Batch; me?: string; onClose: () => void }) {
@@ -278,7 +280,7 @@ function BatchDialog({ batch, me, onClose }: { batch: Batch; me?: string; onClos
           </Table>
         </TableContainer>
         {batch.status === 'VALIDATED' && batch.errorRows === 0 && (
-          own ? <Alert severity="warning" sx={{ mt: 2 }}>Someone other than you must sign this file off.</Alert>
+          own ? <Alert severity="warning" sx={{ mt: 2 }}>{`Someone other than you must sign this file off: a ${signers(batch.kind)}, signed in with their own account.`}</Alert>
             : <TextField fullWidth sx={{ mt: 2 }} label="Sign-off note (optional)" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Checked against the 2025 class register" />
         )}
         {(running || watching || progress.data?.state === 'DONE' || progress.data?.state === 'FAILED') && progress.data && progress.data.state !== 'NONE' && (
@@ -428,4 +430,11 @@ function Summary({ summary, batchNo }: { summary: Record<string, unknown>; batch
       ))}
     </Box>
   );
+}
+
+/** b161: the roles that sign a file of this kind off (no names), e.g. "Registrar or Institution Administrator". */
+function signers(kind: Kind): string {
+  const roles = (KINDS.find((x) => x.kind === kind)?.roles ?? ['INSTITUTION_ADMIN'])
+    .slice().sort((a, b) => (a === 'INSTITUTION_ADMIN' ? 1 : b === 'INSTITUTION_ADMIN' ? -1 : 0)).map((r) => ROLE_LABEL[r] ?? r);
+  return roles.length > 1 ? `${roles.slice(0, -1).join(', ')} or ${roles[roles.length - 1]}` : roles[0];
 }

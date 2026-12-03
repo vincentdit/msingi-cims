@@ -57,7 +57,8 @@ class SignoffIT {
         JsonNode sel = stage(p, "SELECTION");
         assertThat(sel.get("count").asLong()).isEqualTo(2);
         assertThat(sel.get("responsible").asString()).startsWith("Academic Committee");
-        assertThat(sel.get("people").toString()).contains("Staff chair").contains("Deputy Principal (Academic)");
+        // b161: the responsible roles only, never a person's name
+        assertThat(sel.get("people").toString()).contains("Deputy Principal (Academic)").doesNotContain("Staff chair");
         assertThat(sel.get("link").asString()).isEqualTo("/staff/windows/" + inst.windowId() + "/selection");
         // the Executive page sees it among the college's sign-offs
         JsonNode college = s.body(s.call(get("/api/executive/signoffs"), principal, null).andExpect(status().isOk()));
@@ -78,10 +79,12 @@ class SignoffIT {
         p = s.body(s.call(get(path), registrar, null));
         JsonNode hand = stage(p, "HANDOVER");
         assertThat(hand.get("count").asLong()).isEqualTo(1);
-        assertThat(hand.get("people").toString()).contains("Staff registrar").contains("Registrar");
+        assertThat(hand.get("people").toString()).contains("Registrar").doesNotContain("Staff registrar");
         assertThat(hand.get("link").asString()).endsWith("/handover");
         assertThat(stage(p, "OFFER").get("external").asBoolean()).isTrue();
 
+        // b161: no import file waiting for a second person
+        assertThat(s.body(s.call(get("/api/signoffs/imports"), registrar, null).andExpect(status().isOk()))).isEmpty();
         // semester registrations: none waiting
         assertThat(s.body(s.call(get("/api/signoffs/registrations"), registrar, null)).get("count").asLong()).isZero();
     }

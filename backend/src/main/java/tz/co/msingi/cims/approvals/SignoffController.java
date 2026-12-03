@@ -33,6 +33,13 @@ public class SignoffController {
         return service.registrations();
     }
 
+    @Operation(summary = "b161: data-import files waiting for a second person to sign them off, by kind, with the roles that do it")
+    @GetMapping("/api/signoffs/imports")
+    @PreAuthorize(READ)
+    public java.util.List<SignoffService.Stage> imports() {
+        return service.imports();
+    }
+
     @Operation(summary = "b160: everything in the college waiting for a sign-off, grouped, with the people who give it")
     @GetMapping("/api/executive/signoffs")
     @PreAuthorize("hasAnyRole('PRINCIPAL','MANAGEMENT_VIEWER','INSTITUTION_ADMIN','DEPUTY_PRINCIPAL_ACADEMIC')")

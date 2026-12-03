@@ -7,7 +7,7 @@ import { api, formatDate } from '../api/client';
 import { StaffLink } from './StaffLink';
 
 /** b160: a step with people waiting at it - what they wait for and who gives it, by name. */
-export interface Person { name: string; role: string }
+export interface Person { name?: string | null; role: string }
 export interface Stage {
   key: string; label: string; count: number; waitingFor: string; responsible: string; people: Person[]; external: boolean;
   since?: string | null; link: string;
@@ -22,13 +22,13 @@ export function Responsible({ responsible, people, waitingFor, since }: { respon
     <Box sx={{ maxWidth: 380 }}>
       {waitingFor && <Typography variant="body2" sx={{ mb: 0.75 }}>{waitingFor}</Typography>}
       <Typography variant="caption" sx={{ fontWeight: 700, display: 'block' }}>{`Signed off by: ${responsible}`}</Typography>
-      {people.length === 0
-        ? <Typography variant="caption" display="block">No one holds this role yet: the administrator gives it under Users.</Typography>
-        : people.map((p) => (
-          <Typography key={`${p.name}-${p.role}`} variant="caption" display="block" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <PersonIcon sx={{ fontSize: 14 }} />{`${p.name} — ${p.role}`}
-          </Typography>
-        ))}
+      {people.length === 0 && responsible !== 'The applicants'
+        && <Typography variant="caption" display="block">No one holds this role yet: the administrator gives it under Users &amp; roles.</Typography>}
+      {people.map((p) => (
+        <Typography key={p.role} variant="caption" display="block" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          <PersonIcon sx={{ fontSize: 14 }} />{p.role}
+        </Typography>
+      ))}
       {since && <Typography variant="caption" display="block" sx={{ mt: 0.75, opacity: 0.8 }}>{`Waiting since ${formatDate(since)}`}</Typography>}
     </Box>
   );
@@ -58,13 +58,19 @@ export function StageChip({ s }: { s: Stage }) {
   );
 }
 
+/** b161: data-import files waiting for a second person, by kind (only the kinds given, or all). */
+export function useImportsWaiting(kinds?: string[]) {
+  const q = useQuery({ queryKey: ['signoffs', 'imports'], retry: false, queryFn: () => api<Stage[]>('/api/signoffs/imports', staff) });
+  return (q.data ?? []).filter((s) => !kinds || kinds.includes(s.key.replace('IMPORT_', '')));
+}
+
 /** The steps applicants wait at on their way to becoming students (one window, or all), as chips; nothing when none wait. */
-export function AdmissionsWaiting({ windowId, title, extra }: { windowId?: string | number; title?: string; extra?: Stage | null }) {
+export function AdmissionsWaiting({ windowId, title, extra, more }: { windowId?: string | number; title?: string; extra?: Stage | null; more?: Stage[] }) {
   const q = useQuery({
     queryKey: ['signoffs', 'admissions', windowId ?? 'all'], retry: false,
     queryFn: () => api<Pipeline>(`/api/signoffs/admissions${windowId ? `?windowId=${windowId}` : ''}`, staff),
   });
-  const stages = [...(q.data?.stages ?? []), ...(extra && extra.count ? [extra] : [])];
+  const stages = [...(q.data?.stages ?? []), ...(extra && extra.count ? [extra] : []), ...(more ?? [])];
   if (!stages.length) return null;
   return <WaitingStrip title={title ?? 'Waiting for a sign-off or an action'} stages={stages} />;
 }
