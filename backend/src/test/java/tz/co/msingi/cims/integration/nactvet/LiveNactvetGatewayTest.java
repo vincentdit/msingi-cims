@@ -112,14 +112,16 @@ class LiveNactvetGatewayTest {
         JsonNode p = sent.get(0).path("students").get(0).path("particulars");
         assertThat(p.path("firstname").asString()).isEqualTo("Asha");
         assertThat(p.path("secondname").asString()).isEqualTo("Juma");
-        assertThat(p.path("DOB").asString()).isEqualTo("2006-03-04");
+        assertThat(p.path("DOB").asString()).isEqualTo("4-03-2006");
         assertThat(p.path("gender").asString()).isEqualTo("Female");
         assertThat(p.path("impairement").asString()).isEqualTo("None");
-        assertThat(p.path("form_four_indexnumber").asString()).isEqualTo("S0101/0001/2024");
-        assertThat(p.has("form_four_year")).isFalse();
+        // b149, as NACTVET's sample: the index number as it is, its year in its own field
+        assertThat(p.path("form_four_indexnumber").asString()).isEqualTo("S0101/0001");
+        assertThat(p.path("form_four_year").asString()).isEqualTo("2024");
         assertThat(p.path("other_form_four_indexnumber").isArray()).isTrue();
         assertThat(p.path("other_form_four_indexnumber").get(0).asString()).isEqualTo("S0101/0450/2022");
-        assertThat(p.path("form_six_indexnumber").asString()).isEqualTo("S0101/0501/2026");
+        assertThat(p.path("form_six_indexnumber").asString()).isEqualTo("S0101/0501");
+        assertThat(p.path("form_six_year").asString()).isEqualTo("2026");
         assertThat(p.path("other_form_six_indexnumber").isArray()).isTrue();
         assertThat(p.path("other_form_six_indexnumber")).isEmpty();
         JsonNode t = p.path("teaching_qualification_necta");
@@ -135,6 +137,8 @@ class LiveNactvetGatewayTest {
         assertThat(p.has("next_kin_email_address")).isTrue();   // every field is sent, empty when unknown
         assertThat(NactvetTemplate.withYear("S0101/0045/2020", 2020)).isEqualTo("S0101/0045/2020");   // already with its year
         assertThat(NactvetTemplate.withYear("S0101/0045", null)).isEqualTo("S0101/0045");
+        assertThat(NactvetTemplate.bare("S0101/0045/2020")).isEqualTo("S0101/0045");
+        assertThat(NactvetTemplate.bare("EQ2024000227")).isEqualTo("EQ2024000227");
         assertThat(NactvetTemplate.row(candidate("APP-1", "S0101/0001"))).hasSize(NactvetTemplate.FIELDS.size());
 
         answers.put(UPLOAD, "Success");   // not JSON: accepted as it is, as NOAS does

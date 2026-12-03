@@ -14,20 +14,22 @@ import java.util.Map;
 /**
  * NACTVET's applicant upload template (the {@code particulars} of NACTVET's upload API, as NOAS sends them): the same fields
  * go to NACTVET by API and into the file the admissions office uploads on the NACTVET portal. Field names are exactly as
- * NACTVET spells them, including {@code impairement}; (b138) dates of birth are {@code yyyy-MM-dd}, form four and form six index
- * numbers carry their year ({@code S0101/0045/2020}), other sittings go in lists and the teaching qualifications in
- * {@code teaching_qualification_necta}; gender is Male or Female.
+ * NACTVET spells them, including {@code impairement}; other sittings go in lists and the teaching qualifications in
+ * {@code teaching_qualification_necta}; gender is Male or Female. b149, as NACTVET's own sample (admission.php): the date of birth
+ * is day-month-year ({@code 7-09-2005}); the form four and form six index numbers go as they are, with their year in
+ * {@code form_four_year} and {@code form_six_year}; the other sittings, which have no year field, carry it ({@code S0101/0045/2020}).
  */
 public final class NactvetTemplate {
 
-    public static final DateTimeFormatter DOB = DateTimeFormatter.ISO_LOCAL_DATE;
+    public static final DateTimeFormatter DOB = DateTimeFormatter.ofPattern("d-MM-yyyy", Locale.ROOT);
 
     /** The teaching qualifications NACTVET asks for, in its order and spelling. */
     public static final List<String> TEACHING = List.of("DSEE", "GATCE", "DPPEE", "SDPEESM", "GATSCCE");
 
     /** The particulars fields of the API, in NACTVET's order. */
     public static final List<String> PARTICULARS = List.of("firstname", "secondname", "surname", "DOB", "gender", "impairement",
-            "form_four_indexnumber", "other_form_four_indexnumber", "form_six_indexnumber", "other_form_six_indexnumber",
+            "form_four_indexnumber", "form_four_year", "other_form_four_indexnumber", "form_six_indexnumber", "form_six_year",
+            "other_form_six_indexnumber",
             "NTA4_reg", "NTA4_grad_year", "NTA5_reg", "NTA5_grad_year", "teaching_qualification_necta",
             "email_address", "mobile_number", "address", "region", "district", "nationality",
             "next_kin_name", "next_kin_address", "next_kin_email_address", "next_kin_phone", "next_kin_region", "next_kin_relation");
@@ -72,9 +74,11 @@ public final class NactvetTemplate {
         m.put("DOB", c.dateOfBirth() == null ? "" : c.dateOfBirth().format(DOB));
         m.put("gender", gender(c.sex()));
         m.put("impairement", b.disability() == null || b.disability().isBlank() ? "None" : b.disability().trim());
-        m.put("form_four_indexnumber", withYear(c.indexNumber(), c.examYear()));
+        m.put("form_four_indexnumber", bare(c.indexNumber()));
+        m.put("form_four_year", year(c.examYear() != null ? c.examYear() : yearIn(c.indexNumber())));
         m.put("other_form_four_indexnumber", b.otherFormFour().stream().map(x -> withYear(x.indexNumber(), x.year())).filter(x -> !x.isEmpty()).toList());
-        m.put("form_six_indexnumber", withYear(b.formSixIndex(), b.formSixYear()));
+        m.put("form_six_indexnumber", bare(b.formSixIndex()));
+        m.put("form_six_year", year(b.formSixYear() != null ? b.formSixYear() : yearIn(b.formSixIndex())));
         m.put("other_form_six_indexnumber", b.otherFormSix().stream().map(x -> withYear(x.indexNumber(), x.year())).filter(x -> !x.isEmpty()).toList());
         m.put("NTA4_reg", nz(b.nta4Reg()));
         m.put("NTA4_grad_year", year(b.nta4Year()));
@@ -126,6 +130,21 @@ public final class NactvetTemplate {
         String[] parts = i.split("/");
         if (parts.length >= 3 && parts[parts.length - 1].trim().matches("\\d{4}")) return i;
         return i + "/" + year;
+    }
+
+    /** b149: an index number without a year at its end ({@code S0101/0045/2020} is {@code S0101/0045}); the year goes in its own field. */
+    public static String bare(String index) {
+        String i = nz(index);
+        String[] parts = i.split("/");
+        if (parts.length >= 3 && parts[parts.length - 1].trim().matches("\\d{4}")) return i.substring(0, i.lastIndexOf('/')).trim();
+        return i;
+    }
+
+    /** The year at the end of an index number ({@code S0101/0045/2020}), or null. */
+    static Integer yearIn(String index) {
+        String i = nz(index);
+        String[] parts = i.split("/");
+        return parts.length >= 3 && parts[parts.length - 1].trim().matches("\\d{4}") ? Integer.valueOf(parts[parts.length - 1].trim()) : null;
     }
 
     /** M or F as NACTVET writes it: Male or Female. */
