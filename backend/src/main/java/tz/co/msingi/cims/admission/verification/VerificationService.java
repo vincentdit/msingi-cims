@@ -70,6 +70,7 @@ public class VerificationService {
     private final AdmissionWindowRepository windows;
     private final TenantRepository tenants;
     private final NactvetGateway nactvet;
+    private final NactvetUploadKeyService uploadKeys;
     private final OfferService offers;
     private final AdmissionLetterRepository letters;
     private final Messaging messaging;
@@ -152,13 +153,14 @@ public class VerificationService {
             // grouped by NACTVET's programme id in full, as NOAS sends it (the 30-character NACTVET code is cut short)
             valid.forEach(a -> byProgramme.computeIfAbsent(nactvetId(a.getSelectedWindowProgramme().getProgramme()), k -> new ArrayList<>()).add(a));
             String institutionId = nactvetInstitutionId();
+            String uploadKey = uploadKeys.current();   // b145: the institution's own key; none: the shared key
             sent = new ArrayList<>();
             List<String> answers = new ArrayList<>();
             NactvetUnavailableException firstFailure = null;
             for (Map.Entry<String, List<Application>> e : byProgramme.entrySet()) {
                 var programme = e.getValue().get(0).getSelectedWindowProgramme().getProgramme();
                 NactvetGateway.Heading heading = new NactvetGateway.Heading(intake, e.getKey(), year,
-                        String.valueOf(programme.getAwardLevel()), payment, institutionId);
+                        String.valueOf(programme.getAwardLevel()), payment, institutionId, uploadKey);
                 List<Candidate> group = e.getValue().stream().map(a -> candidate(a, csee.get(a.getApplicant().getId()),
                         index.get(a.getApplicant().getId()), a.getVerificationRemarks(), quals.get(a.getApplicant().getId()), e.getKey())).toList();
                 try {

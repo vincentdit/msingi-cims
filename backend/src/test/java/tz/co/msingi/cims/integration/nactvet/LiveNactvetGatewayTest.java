@@ -84,6 +84,15 @@ class LiveNactvetGatewayTest {
     }
 
     @Test
+    void anUploadUsesTheInstitutionsOwnKeyWhenItHasOne() {
+        answers.put(UPLOAD, "{\"code\":200,\"message\":\"Uploaded successfully\"}");
+        Heading own = new Heading("SEPTEMBER", "4501", "2026", "6", "991100223344", "INST-77", "  college-key-1234 ");
+        gateway.upload(own, List.of(candidate("APP-1", "S0101/0001")));
+        assertThat(received.get(UPLOAD).get(0).path("heading").path("authorization").asString()).isEqualTo("college-key-1234");
+        assertThat(own.toString()).doesNotContain("college-key").contains("institution's key");
+    }
+
+    @Test
     void uploadsOneProgrammeAsAnArrayWrappingTheHeadingAndParticulars() {
         answers.put(UPLOAD, "{\"code\":200,\"message\":\"Uploaded successfully\"}");
         assertThat(gateway.upload(HEADING, List.of(candidate("APP-1", "S0101/0001")))).contains("Uploaded successfully");
@@ -92,12 +101,10 @@ class LiveNactvetGatewayTest {
         assertThat(sent.isArray()).isTrue();
         assertThat(sent).hasSize(1);
         JsonNode h = sent.get(0).path("heading");
+        // b145: the heading NACTVET accepts - no api_code or institution_id; without the institution's own key, the shared one
         assertThat(h.path("authorization").asString()).isEqualTo("token");
-        assertThat(h.path("api_code").asString()).isEqualTo("API-1");
         assertThat(h.path("intake").asString()).isEqualTo("SEPTEMBER");
-        assertThat(h.path("institution_id").asString()).isEqualTo("INST-77");
-        assertThat(h.propertyNames()).containsExactly("authorization", "api_code", "intake", "institution_id", "programme_id",
-                "application_year", "level", "payment_reference_number");
+        assertThat(h.propertyNames()).containsExactly("authorization", "intake", "programme_id", "application_year", "level", "payment_reference_number");
         assertThat(h.path("programme_id").asString()).isEqualTo("4501");
         assertThat(h.path("application_year").asString()).isEqualTo("2026");
         assertThat(h.path("level").asString()).isEqualTo("6");

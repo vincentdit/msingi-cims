@@ -44,6 +44,7 @@ class VerificationIT {
     @Autowired OfferService offers;
     @Autowired TransactionTemplate tx;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired NactvetUploadKeyService keys;
 
     AdmissionScenario s;
     String officer;
@@ -60,6 +61,29 @@ class VerificationIT {
         s = new AdmissionScenario(mvc, json, tenant, inst);
         officer = s.staffToken("officer");
         chair = s.staffToken("chair");
+    }
+
+    @Test
+    void theInstitutionsOwnUploadKeyIsKeptEncryptedAndNeverShown() throws Exception {
+        data.staff(s.inst.tenant(), "keyadmin", Role.INSTITUTION_ADMIN);
+        String admin = s.staffToken("keyadmin");
+        String body = "{\"key\":\"a1b2c3d4e5f6college9876\"}";
+        s.call(get("/api/admission/nactvet-upload-key"), officer, null).andExpect(jsonPath("$.set").value(false));
+        s.call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/admission/nactvet-upload-key"), chair, body)
+                .andExpect(status().isForbidden());
+        s.call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/admission/nactvet-upload-key"), admin, "{\"key\":\"short\"}")
+                .andExpect(jsonPath("$.code").value("INVALID_KEY"));
+        String shown = s.call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/admission/nactvet-upload-key"), admin, body)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.set").value(true)).andExpect(jsonPath("$.last4").value("9876"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(shown).doesNotContain("a1b2c3d4");
+        assertThat(s.call(get("/api/admission/nactvet-upload-key"), officer, null).andReturn().getResponse().getContentAsString()).doesNotContain("a1b2c3d4");
+        String stored = TenantContext.callAs(s.inst.info(), () -> tx.execute(t -> jdbc.queryForObject("select key_encrypted from nactvet_upload_keys", String.class)));
+        assertThat(stored).doesNotContain("a1b2c3d4");
+        String key = TenantContext.callAs(s.inst.info(), () -> tx.execute(t -> keys.current()));
+        assertThat(key).isEqualTo("a1b2c3d4e5f6college9876");
+        s.call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/admission/nactvet-upload-key"), admin, null)
+                .andExpect(jsonPath("$.set").value(false));
     }
 
     @Test

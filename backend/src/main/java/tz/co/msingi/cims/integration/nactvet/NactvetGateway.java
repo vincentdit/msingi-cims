@@ -53,12 +53,25 @@ public interface NactvetGateway {
      * @param applicationYear  the calendar year the intake starts, e.g. 2026
      * @param level            NTA level digits, e.g. 6
      * @param paymentReference the payment reference (control number) of the verification fee paid to NACTVET
-     * @param institutionId    (b138) the college's institution id at NACTVET, when it has exactly one; sent as {@code institution_id}
+     * @param institutionId    (b138) the college's institution id at NACTVET, when it has exactly one (b145: no longer sent)
+     * @param uploadKey        (b145) the institution's own NACTVET upload key, sent as {@code authorization}; null: the shared key
      */
-    record Heading(String intake, String programmeId, String applicationYear, String level, String paymentReference, String institutionId) {
+    record Heading(String intake, String programmeId, String applicationYear, String level, String paymentReference, String institutionId,
+                   String uploadKey) {
 
         public Heading(String intake, String programmeId, String applicationYear, String level, String paymentReference) {
-            this(intake, programmeId, applicationYear, level, paymentReference, null);
+            this(intake, programmeId, applicationYear, level, paymentReference, null, null);
+        }
+
+        public Heading(String intake, String programmeId, String applicationYear, String level, String paymentReference, String institutionId) {
+            this(intake, programmeId, applicationYear, level, paymentReference, institutionId, null);
+        }
+
+        /** Never the key in a log line. */
+        @Override
+        public String toString() {
+            return "Heading[" + intake + ", " + programmeId + ", " + applicationYear + ", level " + level + ", "
+                    + (uploadKey == null || uploadKey.isBlank() ? "shared key" : "institution's key") + "]";
         }
     }
 

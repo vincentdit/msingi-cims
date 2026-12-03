@@ -13,6 +13,7 @@ import {
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import { LettersBatch } from './LettersBatch';
+import { NactvetUploadKeyCard, useUploadKey } from './NactvetUploadKey';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
@@ -39,6 +40,7 @@ export default function VerificationPage() {
   const roles = useSession().user('staff')?.roles ?? [];
   const office = roles.some((r) => r === ROLES.ADMIN || r === ROLES.ADMISSIONS);          // submit, outcomes, queries, letters
   const revoker = roles.some((r) => r === ROLES.ADMIN || r === ROLES.ACADEMIC);           // revoke a letter
+  const uploadKey = useUploadKey();
   const win = useQuery({ queryKey: ['staff', 'window', id], queryFn: () => api<AdmissionWindow>(`/api/admission/windows/${id}`, staff) });
   const ov = useQuery({ queryKey: ['staff', 'verification', id], queryFn: () => api<VerificationOverview>(`/api/admission/windows/${id}/verification`, staff) });
   const [tab, setTab] = useState<TabKey>('ready');
@@ -210,6 +212,7 @@ export default function VerificationPage() {
 
       {tab === 'submissions' && (
         <Stack spacing={3}>
+          <NactvetUploadKeyCard canEdit={roles.includes(ROLES.ADMIN)} />
           <Section empty={!d.submissions.length} emptyText="Nothing has been submitted to NACTVET for this window yet.">
             <Table size="small">
               <TableHead><TableRow><TableCell>Batch</TableCell><TableCell>Submitted</TableCell><TableCell>Outcomes</TableCell><TableCell>Status</TableCell><TableCell align="right">Actions</TableCell></TableRow></TableHead>
@@ -330,6 +333,9 @@ export default function VerificationPage() {
                 onChange={(e) => setPaymentRef(e.target.value)} inputProps={{ maxLength: 60 }}
                 helperText="The control number you paid NACTVET's verification fee with. NACTVET needs it with every upload." />
             )}
+            {channel === 'API' && uploadKey.data && (uploadKey.data.set
+              ? <Typography variant="body2" color="text.secondary" sx={{ ml: 4, mb: 2 }}>{`Sent with the college's NACTVET upload key ending in ${uploadKey.data.last4}.`}</Typography>
+              : <Alert severity="warning" sx={{ ml: 4, mb: 2 }}>The college&apos;s NACTVET upload key is not set, so NACTVET will refuse the upload. The administrator enters it under the Submissions tab.</Alert>)}
             <FormControlLabel value="FILE" control={<Radio />} label={<Box><Typography>Prepare a file to upload to NACTVET</Typography><Typography variant="body2" color="text.secondary">Download the file in NACTVET's template, upload it on the NACTVET portal, then import their outcome file.</Typography></Box>} sx={{ alignItems: 'flex-start' }} />
           </RadioGroup>
           <ErrorAlert error={submit.error} />

@@ -27,9 +27,9 @@ import java.util.Optional;
  * NACTVET admission verification over HTTP (BP-04, FR-ADM-12, FR-INT-02), following NOAS's integration with NACTVET:
  * <ul>
  *   <li><b>Upload</b> ({@code POST /nacteapi/index.php/api/upload}): the body is a JSON array wrapping one
- *       {@code {heading, students}} object. The heading carries {@code authorization}, {@code api_code}, {@code intake},
- *       {@code institution_id}, {@code programme_id}, {@code application_year}, {@code level} and {@code payment_reference_number}
- *       (b138); each student is {@code {particulars}} in NACTVET's field names (including its spelling {@code impairement}, dates of
+ *       {@code {heading, students}} object. The heading carries {@code authorization} (b145: the institution's own upload key
+ *       when it has one), {@code intake}, {@code programme_id}, {@code application_year}, {@code level} and
+ *       {@code payment_reference_number}; each student is {@code {particulars}} in NACTVET's field names (including its spelling {@code impairement}, dates of
  *       birth as {@code yyyy-MM-dd}, index numbers with their year and {@code teaching_qualification_necta}).</li>
  *   <li><b>Feedback</b> ({@code POST /nacteapi/index.php/api-out-service/verifiedresultsall}): {@code authorization},
  *       {@code api_code}, {@code page_number}, {@code page_size}, {@code year}, {@code intake} and (b137) the college's
@@ -105,10 +105,9 @@ public class LiveNactvetGateway implements NactvetGateway {
     @Override
     public String upload(Heading heading, List<Candidate> candidates) {
         Map<String, Object> h = new LinkedHashMap<>();
-        h.put("authorization", authorization);
-        h.put("api_code", apiCode);
+        // b145: the heading NACTVET accepts - the institution's own upload key as "authorization", without api_code or institution_id
+        h.put("authorization", heading.uploadKey() != null && !heading.uploadKey().isBlank() ? heading.uploadKey().trim() : authorization);
         h.put("intake", heading.intake());
-        h.put("institution_id", heading.institutionId() == null ? "" : heading.institutionId().trim());
         h.put("programme_id", heading.programmeId());
         h.put("application_year", heading.applicationYear());
         h.put("level", heading.level());

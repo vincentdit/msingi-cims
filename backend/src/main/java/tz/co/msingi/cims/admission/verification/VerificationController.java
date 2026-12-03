@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tz.co.msingi.cims.admission.verification.VerificationDtos.ApplicantRow;
@@ -37,6 +39,31 @@ public class VerificationController {
     private static final String OFFICE = "hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER')";
 
     private final VerificationService service;
+    private final NactvetUploadKeyService uploadKey;
+
+    public record UploadKeyRequest(String key) {
+    }
+
+    @Operation(summary = "b145: whether the institution's own NACTVET upload key is set (never the key itself)")
+    @GetMapping("/nactvet-upload-key")
+    @PreAuthorize(READ)
+    public NactvetUploadKeyService.KeyStatus uploadKey() {
+        return uploadKey.status();
+    }
+
+    @Operation(summary = "b145: set the institution's own NACTVET upload key (kept encrypted, never shown again)")
+    @PutMapping("/nactvet-upload-key")
+    @PreAuthorize("hasRole('INSTITUTION_ADMIN')")
+    public NactvetUploadKeyService.KeyStatus setUploadKey(@RequestBody UploadKeyRequest req) {
+        return uploadKey.save(req.key());
+    }
+
+    @Operation(summary = "b145: remove the institution's own NACTVET upload key")
+    @DeleteMapping("/nactvet-upload-key")
+    @PreAuthorize("hasRole('INSTITUTION_ADMIN')")
+    public NactvetUploadKeyService.KeyStatus removeUploadKey() {
+        return uploadKey.clear();
+    }
 
     @Operation(summary = "Verification overview: applicants ready to submit, submissions, outcomes and offers")
     @GetMapping("/windows/{windowId}/verification")

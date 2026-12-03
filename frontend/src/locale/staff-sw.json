@@ -7009,5 +7009,13 @@
 "{0} SMS were sent on credit: automatic messages (confirmations, codes, admission news) keep going out without a bundle, and these come off the next bundle bought. Bulk messages need a bundle.": "SMS {0} zimetumwa kwa mkopo: ujumbe wa kiotomatiki (uthibitisho, misimbo, taarifa za udahili) unaendelea kutumwa bila kifurushi, na hizi zitakatwa kwenye kifurushi kijacho. Ujumbe wa makundi unahitaji kifurushi.",
 "SMS sent on credit": "SMS zilizotumwa kwa mkopo",
 "The {0} SMS of credit are used up: {1} automatic message(s) are waiting and go out as soon as a bundle is bought. Verification codes still go out.": "SMS {0} za mkopo zimekwisha: ujumbe {1} wa kiotomatiki unasubiri na utatumwa mara kifurushi kitakaponunuliwa. Misimbo ya uthibitisho bado inatumwa.",
-"{0} SMS were sent on credit: automatic messages (confirmations, codes, admission news) keep going out without a bundle, up to {1} SMS, and these come off the next bundle bought. Bulk messages need a bundle.": "SMS {0} zimetumwa kwa mkopo: ujumbe wa kiotomatiki (uthibitisho, misimbo, taarifa za udahili) unaendelea kutumwa bila kifurushi, hadi SMS {1}, na hizi zitakatwa kwenye kifurushi kijacho. Ujumbe wa makundi unahitaji kifurushi."
+"{0} SMS were sent on credit: automatic messages (confirmations, codes, admission news) keep going out without a bundle, up to {1} SMS, and these come off the next bundle bought. Bulk messages need a bundle.": "SMS {0} zimetumwa kwa mkopo: ujumbe wa kiotomatiki (uthibitisho, misimbo, taarifa za udahili) unaendelea kutumwa bila kifurushi, hadi SMS {1}, na hizi zitakatwa kwenye kifurushi kijacho. Ujumbe wa makundi unahitaji kifurushi.",
+"NACTVET upload key": "Ufunguo wa kupakia NACTVET",
+"NACTVET accepts applicants only with the college's own upload key, which NACTVET issues to the college. Without it NACTVET refuses the upload (\"Not authorized or Invalid key\").": "NACTVET inapokea waombaji kwa ufunguo wa chuo wenyewe wa kupakia, ambao NACTVET hutoa kwa chuo. Bila huo NACTVET inakataa upakiaji (\"Not authorized or Invalid key\").",
+"Upload key from NACTVET": "Ufunguo wa kupakia kutoka NACTVET",
+"Enter the key": "Weka ufunguo",
+"The institution's administrator enters the key.": "Msimamizi wa taasisi ndiye anaweka ufunguo.",
+"The college's NACTVET upload key is not set, so NACTVET will refuse the upload. The administrator enters it under the Submissions tab.": "Ufunguo wa chuo wa kupakia NACTVET haujawekwa, hivyo NACTVET itakataa upakiaji. Msimamizi anauweka chini ya kichupo cha Mawasilisho.",
+"Sent with the college's NACTVET upload key ending in {0}.": "Inatumwa kwa ufunguo wa chuo wa kupakia NACTVET unaoishia {0}.",
+"Set, ending in {0}, by {1} on {2}. Uploads to NACTVET use it. It is kept encrypted and never shown again.": "Umewekwa, unaishia {0}, na {1} tarehe {2}. Upakiaji kwenda NACTVET unautumia. Unahifadhiwa kwa usimbaji fiche na hauonyeshwi tena."
 }
