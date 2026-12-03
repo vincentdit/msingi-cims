@@ -51,6 +51,17 @@ public class Messaging {
                         + ("SW".equals(lang) ? " (ujumbe wa CIMS; usijibu barua pepe hii)" : " (sent by CIMS; please do not reply to this email)"), null));
     }
 
+    /** b148: an event message by SMS only, for news whose email goes out separately with more in it (the executive briefing). */
+    public void smsOnly(String code, String phone, Map<String, ?> values) {
+        if (phone == null || phone.isBlank()) return;
+        MessageTemplates.Definition def = MessageTemplates.require(code);
+        MessageTemplate custom = templates.findByCode(code).orElse(null);
+        if (custom != null && !custom.isEnabled()) return;
+        String lang = settings().getDefaultLanguage();
+        String text = custom != null ? ("SW".equals(lang) ? custom.getBodySw() : custom.getBodyEn()) : ("SW".equals(lang) ? def.sw() : def.en());
+        queue(phone, null, Message.Kind.EVENT, code, null, lang, MessageRender.render(text, withInstitution(values), lang));
+    }
+
     /** The event message {@code code} by email only, to an address that has no CIMS account (a sponsor's contact). */
     @Transactional(propagation = Propagation.REQUIRED)
     public void emailEvent(String code, String to, Map<String, ?> values) {

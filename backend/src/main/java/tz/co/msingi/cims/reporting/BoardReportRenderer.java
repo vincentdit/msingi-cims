@@ -21,6 +21,12 @@ final class BoardReportRenderer {
     }
 
     static byte[] pdf(OverviewService.Overview o, String institution, String colour, String generatedBy) {
+        return pdf(o, institution, colour, generatedBy, null);
+    }
+
+    /** b148: with the executive dashboard, the year's targets against the figures and what needs the executive's attention. */
+    static byte[] pdf(OverviewService.Overview o, String institution, String colour, String generatedBy,
+                      tz.co.msingi.cims.executive.ExecutiveService.Dashboard exec) {
         OverviewService.Totals t = o.totals();
         OverviewService.Thresholds th = o.thresholds();
         Map<String, String> v = new HashMap<>();
@@ -43,6 +49,30 @@ final class BoardReportRenderer {
                 t.windowName() == null ? "No admission window" : num(t.applicants()) + " for " + num(t.windowPlaces()) + " places",
                 low(t.applicantsPerPlace(), th.lowDemand()))
                 + "</tr></table>");
+
+        StringBuilder tg = new StringBuilder();
+        StringBuilder ea = new StringBuilder();
+        if (exec != null) {
+            if (exec.targetsSet() > 0) {
+                tg.append("<h2>Targets for the year</h2><table><thead><tr><th>Figure</th><th class=\"r\">Now</th><th class=\"r\">Target</th><th>Status</th>"
+                        + "<th>Note</th></tr></thead><tbody>");
+                for (var k : exec.kpis()) {
+                    if (k.target() == null) continue;
+                    tg.append("<tr><td>").append(e(k.label())).append("</td>").append(td(fig(k.actual(), k.unit()))).append(td(fig(k.target(), k.unit())))
+                            .append("<td>").append(e(statusWord(k.status(), k.lowerIsBetter()))).append("</td><td>").append(e(k.note())).append("</td></tr>");
+                }
+                tg.append("</tbody></table>");
+            }
+            if (!exec.attention().isEmpty()) {
+                ea.append("<ul>");
+                for (var a : exec.attention()) {
+                    ea.append("<li><b>").append(e(a.title())).append(": ").append(num(a.count())).append("</b>. ").append(e(a.detail())).append("</li>");
+                }
+                ea.append("</ul>");
+            }
+        }
+        m.put("targets", tg.toString());
+        m.put("executiveAttention", ea.toString());
 
         StringBuilder att = new StringBuilder();
         for (OverviewService.ProgrammeRow p : o.programmes()) {
@@ -92,6 +122,25 @@ final class BoardReportRenderer {
         }
         m.put("debts", db.toString());
         return PdfRenderer.render(TEMPLATE.render(v, m), "institution overview");
+    }
+
+    /** A key figure as the executive page shows it. */
+    static String fig(BigDecimal v, String unit) {
+        if (v == null) return "—";
+        return switch (unit) {
+            case "PERCENT" -> v.setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() + "%";
+            case "TZS" -> money(v);
+            default -> plain(v);
+        };
+    }
+
+    static String statusWord(String status, boolean lowerIsBetter) {
+        return switch (status) {
+            case "GREEN" -> lowerIsBetter ? "Within target" : "On target";
+            case "AMBER" -> "Close to target";
+            case "RED" -> lowerIsBetter ? "Above target" : "Below target";
+            default -> "No target";
+        };
     }
 
     private static String tile(String label, String value, String hint, boolean low) {

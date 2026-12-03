@@ -7040,5 +7040,15 @@
 "SMS waiting for a bundle": "SMS zinazosubiri kifurushi",
 "Governance documents past their review date": "Nyaraka za utawala zilizopitwa na tarehe ya mapitio",
 "Principal / Head of institution": "Mkuu wa Chuo / Mkuu wa taasisi",
-"Management (view only)": "Menejimenti (kuona tu)"
+"Management (view only)": "Menejimenti (kuona tu)",
+"Reports and briefing": "Ripoti na taarifa",
+"Board report": "Ripoti ya Bodi",
+"Download PDF": "Pakua PDF",
+"Download Excel": "Pakua Excel",
+"Weekly briefing": "Taarifa ya wiki",
+"Once a week the Principal gets the key figures and what needs attention by email, with the board report attached, and a short SMS (from the institution's SMS bundle).": "Mara moja kwa wiki Mkuu wa Chuo hupokea takwimu muhimu na mambo yanayohitaji usikivu kwa barua pepe, pamoja na ripoti ya Bodi, na SMS fupi (kutoka kifurushi cha SMS cha taasisi).",
+"Send the weekly briefing": "Tuma taarifa ya wiki",
+"Also send a short SMS": "Tuma pia SMS fupi",
+"Also send it to Management (view only) staff": "Itume pia kwa watumishi wa Menejimenti (kuona tu)",
+"Only the Principal or the administrator changes the briefing.": "Mkuu wa Chuo au msimamizi pekee ndiye hubadilisha taarifa hii."
 }

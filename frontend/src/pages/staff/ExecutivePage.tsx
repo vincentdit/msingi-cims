@@ -6,8 +6,10 @@ import {
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { api, formatDate } from '../../api/client';
+import { api, download, formatDate } from '../../api/client';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
+import Checkbox from '@mui/material/Checkbox';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import { StaffLink } from '../../components/StaffLink';
 
 /** b147: the executives module - the Principal's page: key figures against the year's targets, and what needs attention. */
@@ -59,13 +61,14 @@ export default function ExecutivePage() {
         )}
       </Stack>
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }} variant="scrollable">
-        <Tab label="Key figures" /><Tab label={`Needs attention${d?.attention.length ? ` (${d.attention.length})` : ''}`} /><Tab label="Targets" />
+        <Tab label="Key figures" /><Tab label={`Needs attention${d?.attention.length ? ` (${d.attention.length})` : ''}`} /><Tab label="Targets" /><Tab label="Reports and briefing" />
       </Tabs>
       <ErrorAlert error={q.error} />
       {q.isLoading && <Loading />}
       {d && tab === 0 && <Figures d={d} toTargets={() => setTab(2)} />}
       {d && tab === 1 && <AttentionList items={d.attention} />}
       {d && tab === 2 && <Targets d={d} />}
+      {d && tab === 3 && <Reports d={d} />}
     </Box>
   );
 }
@@ -183,5 +186,86 @@ function Targets({ d }: { d: Dashboard }) {
         </CardContent>
       )}
     </Card>
+  );
+}
+
+interface Briefing {
+  enabled: boolean; dayOfWeek: number; sendHour: number; sms: boolean; includeManagement: boolean;
+  lastSentAt?: string | null; lastStatus?: string | null; updatedByName?: string | null; recipients: string[];
+}
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/** b148: the board report as PDF or Excel, and the weekly briefing to the Principal by email (with the report) and SMS. */
+function Reports({ d }: { d: Dashboard }) {
+  const qc = useQueryClient();
+  const [error, setError] = useState<unknown>(null);
+  const q = useQuery({ queryKey: ['executive-briefing'], queryFn: () => api<Briefing>('/api/executive/briefing', staff) });
+  const [b, setB] = useState<Briefing | null>(null);
+  useEffect(() => { if (q.data) setB(q.data); }, [q.data]);
+  const save = useMutation({
+    mutationFn: () => api<Briefing>('/api/executive/briefing', { ...staff, method: 'PUT', body: b }),
+    onSuccess: (x) => qc.setQueryData(['executive-briefing'], x),
+  });
+  const send = useMutation({
+    mutationFn: () => api<Briefing>('/api/executive/briefing/send', { ...staff, method: 'POST' }),
+    onSuccess: (x) => qc.setQueryData(['executive-briefing'], x),
+  });
+  const year = d.year ? `?academicYearId=${d.year.id}` : '';
+  const file = d.year ? `-${d.year.code.replace('/', '-')}` : '';
+  const get = (ext: 'pdf' | 'xlsx') => download(`/api/executive/report.${ext}${year}`, 'staff', `executive-report${file}.${ext}`).catch(setError);
+  return (
+    <Stack spacing={2}>
+      <Card>
+        <CardContent>
+          <Typography variant="h6" gutterBottom>Board report</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            {`For the Governing Board and management meetings: the key figures for ${d.year?.code ?? 'the year'} against the targets, what needs attention, and the figures by programme.`}
+          </Typography>
+          <ErrorAlert error={error} />
+          <Stack direction="row" spacing={1}>
+            <Button variant="contained" onClick={() => { setError(null); get('pdf'); }}>Download PDF</Button>
+            <Button variant="outlined" onClick={() => { setError(null); get('xlsx'); }}>Download Excel</Button>
+          </Stack>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent>
+          <Typography variant="h6" gutterBottom>Weekly briefing</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Once a week the Principal gets the key figures and what needs attention by email, with the board report attached, and a short SMS (from the institution's SMS bundle).
+          </Typography>
+          <ErrorAlert error={q.error ?? save.error ?? send.error} />
+          {q.isLoading && <Loading />}
+          {b && (
+            <Stack spacing={2}>
+              <FormControlLabel control={<Checkbox checked={b.enabled} disabled={!d.canSetTargets} onChange={(e) => setB({ ...b, enabled: e.target.checked })} />} label="Send the weekly briefing" />
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField select size="small" label="Day" value={b.dayOfWeek} disabled={!d.canSetTargets || !b.enabled} sx={{ minWidth: 160 }}
+                  onChange={(e) => setB({ ...b, dayOfWeek: Number(e.target.value) })}>
+                  {DAYS.map((x, i) => <MenuItem key={x} value={i + 1}>{x}</MenuItem>)}
+                </TextField>
+                <TextField select size="small" label="From" value={b.sendHour} disabled={!d.canSetTargets || !b.enabled} sx={{ minWidth: 120 }}
+                  onChange={(e) => setB({ ...b, sendHour: Number(e.target.value) })}>
+                  {Array.from({ length: 16 }, (_, i) => i + 5).map((h) => <MenuItem key={h} value={h}>{`${String(h).padStart(2, '0')}:00`}</MenuItem>)}
+                </TextField>
+              </Stack>
+              <FormControlLabel control={<Checkbox checked={b.sms} disabled={!d.canSetTargets || !b.enabled} onChange={(e) => setB({ ...b, sms: e.target.checked })} />} label="Also send a short SMS" />
+              <FormControlLabel control={<Checkbox checked={b.includeManagement} disabled={!d.canSetTargets || !b.enabled} onChange={(e) => setB({ ...b, includeManagement: e.target.checked })} />}
+                label="Also send it to Management (view only) staff" />
+              <Typography variant="body2">
+                {`Goes to: ${q.data?.recipients.length ? q.data.recipients.join(', ') : 'nobody yet — give the head of the institution the Principal role under Users.'}`}
+              </Typography>
+              {q.data?.lastStatus && <Typography variant="body2" color="text.secondary">{`Last: ${q.data.lastStatus}`}</Typography>}
+              {d.canSetTargets ? (
+                <Stack direction="row" spacing={1} justifyContent="flex-end">
+                  <Button variant="outlined" disabled={send.isPending} onClick={() => send.mutate()}>Send now</Button>
+                  <Button variant="contained" disabled={save.isPending} onClick={() => save.mutate()}>Save</Button>
+                </Stack>
+              ) : <Typography variant="caption" color="text.secondary">Only the Principal or the administrator changes the briefing.</Typography>}
+            </Stack>
+          )}
+        </CardContent>
+      </Card>
+    </Stack>
   );
 }

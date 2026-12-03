@@ -218,8 +218,14 @@ public class ReportService {
 
     /** The institution overview as a PDF for the Governing Board and management meetings (logged like any export). */
     public Export boardReport(OverviewService.Overview o) {
+        return boardReport(o, null);
+    }
+
+    /** b148: the board report with the executive dashboard (targets and what needs attention), when given. */
+    public Export boardReport(OverviewService.Overview o, tz.co.msingi.cims.executive.ExecutiveService.Dashboard exec) {
         String institution = tenants.findById(TenantContext.requireTenantId()).map(t -> t.getName()).orElse("");
-        byte[] pdf = BoardReportRenderer.pdf(o, institution, colour(), tz.co.msingi.cims.platform.security.CurrentUser.name());
+        String by = tz.co.msingi.cims.platform.security.CurrentUser.id().isPresent() ? tz.co.msingi.cims.platform.security.CurrentUser.name() : "CIMS";
+        byte[] pdf = BoardReportRenderer.pdf(o, institution, colour(), by, exec);
         String year = o.year() == null ? "" : "-" + o.year().code().replaceAll("[^0-9A-Za-z]+", "-");
         audit.record("REPORT_EXPORTED", "Report", null, Map.of("report", "INSTITUTION-OVERVIEW", "format", "pdf", "year", year.isEmpty() ? "-" : year.substring(1)));
         return new Export(pdf, "institution-overview" + year + ".pdf", "application/pdf");

@@ -59,6 +59,10 @@ public final class MessageTemplates {
                 List.of("window", "amount", "controlNo", "deadline", "institution"), Set.of(),
                 "Your application to {institution} ({window}) is not complete: pay {amount} with payment number {controlNo} before {deadline}.",
                 "Maombi yako {institution} ({window}) hayajakamilika: lipa {amount} kwa namba ya malipo {controlNo} kabla ya {deadline}.", s);
+        add("EXECUTIVE_BRIEFING", "Weekly briefing to the Principal", "The week's key figures and what needs attention, to the Principal (b148)", "Executive",
+                List.of("summary", "attention", "institution"), Set.of("summary"),
+                "{institution} weekly briefing: {summary}. {attention} item(s) need attention. Details: CIMS > Executive.",
+                "{institution} taarifa ya wiki: {summary}. Mambo {attention} yanahitaji usikivu. Maelezo: CIMS > Uongozi.", s);
         add("SELECTIONS_CHECKED", "Selections file checked", "The eligibility check of the applicants in a selections file someone uploaded has finished (to that person)", "Admission",
                 List.of("batchNo", "eligible", "toFix", "institution"), Set.of("batchNo"),
                 "{institution}: the eligibility check of {batchNo} has finished: {eligible} eligible, {toFix} to fix. Open Data import in CIMS for What to fix.",

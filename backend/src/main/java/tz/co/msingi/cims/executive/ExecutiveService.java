@@ -79,7 +79,7 @@ public class ExecutiveService {
             actual.put("INTAKE_RATE", pct(t.intakeRate()));
             actual.put("FEMALE_SHARE", t.students() == 0 ? null : BigDecimal.valueOf(100.0 * t.female() / t.students()).setScale(1, RoundingMode.HALF_UP));
             actual.put("COLLECTION_RATE", pct(t.collectionRate()));
-            actual.put("OUTSTANDING", t.outstanding());
+            actual.put("OUTSTANDING", t.billed() == null || t.billed().signum() == 0 ? null : t.outstanding());
             actual.put("PASS_RATE", pct(t.passRate()));
             actual.put("OTHER_INCOME", jdbc.queryForObject("""
                     select coalesce(sum(i.amount), 0) from other_income i join academic_years y on y.id = ?
@@ -113,8 +113,9 @@ public class ExecutiveService {
         return near ? "AMBER" : "RED";
     }
 
+    /** The overview's rates are fractions (0.62); the executive figures are percentages (62.0). */
     private static BigDecimal pct(Double d) {
-        return d == null ? null : BigDecimal.valueOf(d).setScale(1, RoundingMode.HALF_UP);
+        return d == null ? null : BigDecimal.valueOf(d * 100).setScale(1, RoundingMode.HALF_UP);
     }
 
     private BigDecimal standardsMet() {

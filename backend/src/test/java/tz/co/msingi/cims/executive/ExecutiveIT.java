@@ -83,6 +83,59 @@ class ExecutiveIT {
     }
 
     @Test
+    void theBoardReportDownloadsAndTheWeeklyBriefingGoesToThePrincipal() throws Exception {
+        String principal = s.staffToken("principal"), viewer = s.staffToken("viewer"), lecturer = s.staffToken("lecturer");
+        long year = s.body(s.call(get("/api/executive"), principal, null)).at("/year/id").asLong();
+        s.call(put("/api/executive/targets?academicYearId=" + year), principal, "[{\"kpi\":\"STUDENTS\",\"target\":100}]").andExpect(status().isOk());
+
+        // the report as PDF and Excel, for whoever sees the Executive page
+        byte[] pdf = s.call(get("/api/executive/report.pdf"), viewer, null).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        assertThat(new String(pdf, 0, 4)).isEqualTo("%PDF");
+        byte[] xlsx = s.call(get("/api/executive/report.xlsx"), viewer, null).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        assertThat(xlsx[0]).isEqualTo((byte) 'P');
+        s.call(get("/api/executive/report.pdf"), lecturer, null).andExpect(status().isForbidden());
+
+        // the briefing: Monday 07:00 unless changed; only the Principal (or the administrator) changes it
+        JsonNode b = s.body(s.call(get("/api/executive/briefing"), viewer, null).andExpect(status().isOk()));
+        assertThat(b.get("dayOfWeek").asInt()).isEqualTo(1);
+        assertThat(b.get("recipients")).hasSize(1);
+        String settings = "{\"enabled\":true,\"dayOfWeek\":3,\"sendHour\":8,\"sms\":true,\"includeManagement\":false}";
+        s.call(put("/api/executive/briefing"), viewer, settings).andExpect(status().isForbidden());
+        s.call(put("/api/executive/briefing"), principal, "{\"enabled\":true,\"dayOfWeek\":3,\"sendHour\":23,\"sms\":true,\"includeManagement\":false}")
+                .andExpect(jsonPath("$.code").value("INVALID_HOUR"));
+        b = s.body(s.call(put("/api/executive/briefing"), principal, settings).andExpect(status().isOk()));
+        assertThat(b.get("dayOfWeek").asInt()).isEqualTo(3);
+
+        // the Principal has a verified email and a phone: one email with the report attached, one SMS
+        TenantContext.TenantInfo info = inst.tenant().toInfo();
+        TenantContext.callAs(info, () -> tx.execute(x -> jdbc.update(
+                "update user_accounts set email = 'head@example.tz', email_verified_at = now(), phone = '255712345678' where username = 'principal'")));
+        b = s.body(s.call(post("/api/executive/briefing/send"), principal, null).andExpect(status().isOk()));
+        assertThat(b.get("lastStatus").asString()).contains("1 email(s), 1 SMS to 1 person(s)");
+        String mail = TenantContext.callAs(info, () -> tx.execute(x -> jdbc.queryForObject(
+                "select attachment_name || '|' || body from email_messages where template_code = 'EXECUTIVE_BRIEFING'", String.class)));
+        assertThat(mail).contains(".pdf|Dear Staff principal").contains("Students studying: 0 (target 100");
+        String sms = TenantContext.callAs(info, () -> tx.execute(x -> jdbc.queryForObject(
+                "select body from messages where template_code = 'EXECUTIVE_BRIEFING'", String.class)));
+        assertThat(sms).contains("weekly briefing: 0 of 1 targets met").contains("Details: CIMS > Executive.");
+    }
+
+    @Test
+    void theBriefingIsDueOnItsDayFromItsHourOnceAWeek() {
+        java.time.ZoneId z = ExecutiveService.ZONE;
+        var wed9 = java.time.ZonedDateTime.of(2026, 12, 2, 9, 0, 0, 0, z); // a Wednesday
+        var s = new ExecutiveBriefingService.Settings(true, 3, 8, true, false, null, null, null, java.util.List.of());
+        assertThat(ExecutiveBriefingService.due(s, wed9)).isTrue();
+        assertThat(ExecutiveBriefingService.due(s, wed9.withHour(7))).isFalse();
+        assertThat(ExecutiveBriefingService.due(s, wed9.plusDays(1))).isFalse();
+        var sent = new ExecutiveBriefingService.Settings(true, 3, 8, true, false, wed9.withHour(8).plusMinutes(5).toOffsetDateTime(), null, null, java.util.List.of());
+        assertThat(ExecutiveBriefingService.due(sent, wed9)).isFalse();
+        assertThat(ExecutiveBriefingService.due(sent, wed9.plusWeeks(1))).isTrue();
+        var off = new ExecutiveBriefingService.Settings(false, 3, 8, true, false, null, null, null, java.util.List.of());
+        assertThat(ExecutiveBriefingService.due(off, wed9)).isFalse();
+    }
+
+    @Test
     void aFigureIsGreenAtItsTargetAmberWithinATenthAndRedBelow() {
         assertThat(ExecutiveService.status(new BigDecimal("80"), new BigDecimal("80"), false)).isEqualTo("GREEN");
         assertThat(ExecutiveService.status(new BigDecimal("73"), new BigDecimal("80"), false)).isEqualTo("AMBER");
