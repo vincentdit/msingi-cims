@@ -145,6 +145,11 @@ class LiveNactvetGatewayTest {
         assertThat(NactvetTemplate.phone("+255 764 864 712")).isEqualTo("0764864712");
         assertThat(NactvetTemplate.nationality("TANZANIA")).isEqualTo("Tanzanian");
         assertThat(NactvetTemplate.nationality("Kenyan")).isEqualTo("Kenyan");
+        // b159: NACTVET's feedback takes SEPT and MAR (MARCH is refused with 400 Bad request)
+        assertThat(LiveNactvetGateway.feedbackIntake("MARCH")).isEqualTo("MAR");
+        assertThat(LiveNactvetGateway.feedbackIntake("March")).isEqualTo("MAR");
+        assertThat(LiveNactvetGateway.feedbackIntake("SEPTEMBER")).isEqualTo("SEPT");
+        assertThat(LiveNactvetGateway.feedbackIntake("SEPT")).isEqualTo("SEPT");
         assertThat(NactvetTemplate.row(candidate("APP-1", "S0101/0001"))).hasSize(NactvetTemplate.FIELDS.size());
 
         answers.put(UPLOAD, "Success");   // not JSON: accepted as it is, as NOAS does
@@ -216,7 +221,7 @@ class LiveNactvetGatewayTest {
         assertThat(asked.path("authorization").asString()).isEqualTo("token");
         assertThat(asked.path("api_code").asString()).isEqualTo("API-1");
         assertThat(asked.path("year").asString()).isEqualTo("2026");
-        assertThat(asked.path("intake").asString()).isEqualTo("SEPTEMBER");
+        assertThat(asked.path("intake").asString()).isEqualTo("SEPT");   // b159: as verifiedresultsall takes it (SEPT, MAR)
         assertThat(asked.path("page_size").asInt()).isEqualTo(3);
         assertThat(received).containsKeys(FEEDBACK + "#2", FEEDBACK + "#3");
     }

@@ -144,7 +144,7 @@ public class LiveNactvetGateway implements NactvetGateway {
             body.put("page_number", page);
             body.put("page_size", pageSize);
             body.put("year", applicationYear);
-            body.put("intake", intake);
+            body.put("intake", feedbackIntake(intake));
             JsonNode root = post(feedbackPath, body, what + " page " + page);
             check(root, what);
             pulled++;
@@ -192,7 +192,7 @@ public class LiveNactvetGateway implements NactvetGateway {
         body.put("page_size", Math.max(1, Math.min(size, 1000)));
         body.put("year", year);
         if (!blank(institutionId)) body.put("institution_id", institutionId.trim());   // b137: this college's applicants only
-        body.put("intake", intake);
+        body.put("intake", feedbackIntake(intake));
         String what = "feedback for " + year + " " + intake + (blank(institutionId) ? "" : " (" + institutionId.trim() + ")") + " page " + pageNumber;
         NactvetUnavailableException last = null;
         for (int attempt = 1; attempt <= 3; attempt++) {
@@ -455,5 +455,16 @@ public class LiveNactvetGateway implements NactvetGateway {
 
     private static boolean blank(String s) {
         return s == null || s.isBlank();
+    }
+
+    /**
+     * b159: the intake as NACTVET's verifiedresultsall takes it: SEPT, and MAR for March (NACTVET answers 400 "Bad request" to
+     * MARCH). Whatever CIMS calls it (SEPTEMBER, SEPT, MARCH, March) goes as one of those two.
+     */
+    static String feedbackIntake(String intake) {
+        String t = intake == null ? "" : intake.trim().toUpperCase(Locale.ROOT);
+        if (t.startsWith("MAR")) return "MAR";
+        if (t.startsWith("SEP")) return "SEPT";
+        return t;
     }
 }
