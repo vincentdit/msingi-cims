@@ -1,3 +1,4 @@
+import { IndexNo } from '../../components/IndexNo';
 import AddIcon from '@mui/icons-material/Add';
 import CampaignIcon from '@mui/icons-material/Campaign';
 import EditIcon from '@mui/icons-material/Edit';
@@ -283,7 +284,7 @@ export function ApplicationsPage() {
                   <TableCell sortDirection={sort === 'name' ? 'asc' : false}>
                     <TableSortLabel active={sort === 'name'} onClick={() => setSort('name')}>Applicant</TableSortLabel>
                   </TableCell>
-                  <TableCell>Index number</TableCell><TableCell>First choice</TableCell><TableCell>Fee</TableCell><TableCell>Status</TableCell>
+                  <TableCell>CSEE index / year</TableCell><TableCell>First choice</TableCell><TableCell>Fee</TableCell><TableCell>Status</TableCell>
                   <TableCell sortDirection={sort === 'submitted' ? 'desc' : false}>
                     <TableSortLabel active={sort === 'submitted'} direction="desc" onClick={() => setSort('submitted')}>Submitted</TableSortLabel>
                   </TableCell>
@@ -297,7 +298,7 @@ export function ApplicationsPage() {
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>{a.applicantName}</Typography>
                       <Typography variant="caption" color="text.secondary">{[a.sex === 'F' ? 'Female' : a.sex === 'M' ? 'Male' : null, a.phone, a.region].filter(Boolean).join(' · ')}</Typography>
                     </TableCell>
-                    <TableCell>{a.indexNumber ?? '—'}</TableCell>
+                    <TableCell><IndexNo value={a.indexNumber} /></TableCell>
                     <TableCell>{a.firstChoice ?? '—'}{a.choices > 1 && <Typography component="span" variant="caption" color="text.secondary"> +{a.choices - 1}</Typography>}</TableCell>
                     <TableCell>{a.feePaid ? <Chip size="small" color="success" label="Paid" /> : <Chip size="small" label="Not paid" />}</TableCell>
                     <TableCell>

@@ -7104,5 +7104,7 @@
 "Fill them in for everyone at once: download the workbook (the empty cells NACTVET needs are red, and turn white once filled), complete it, and load it back. CIMS saves each row by its application reference.": "Yajaze kwa wote kwa mara moja: pakua kitabu cha Excel (visanduku vitupu vinavyohitajika na NACTVET ni vyekundu, na huwa vyeupe vikijazwa), kikamilishe, kisha kipakie tena. CIMS huhifadhi kila mstari kwa namba ya maombi.",
 "Download workbook to fill": "Pakua kitabu cha kujaza",
 "Load filled workbook": "Pakia kitabu kilichojazwa",
-"All applicants waiting": "Waombaji wote wanaosubiri"
+"All applicants waiting": "Waombaji wote wanaosubiri",
+"CSEE index / year": "Namba ya mtihani CSEE / mwaka",
+"no year": "hakuna mwaka"
 }

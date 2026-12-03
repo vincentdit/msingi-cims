@@ -109,7 +109,9 @@ public class VerificationService {
                 apps.stream().filter(a -> a.getStatus() == Status.ACCEPTED).map(Application::getId).toList(), AdmissionLetter.Status.VALID)
                 .stream().collect(Collectors.toMap(l -> l.getApplication().getId(), Function.identity()));
         List<ApplicantRow> rows = apps.stream().filter(a -> a.getStatus() != Status.SELECTED)
-                .map(a -> row(a, index.get(a.getApplicant().getId()), now, validLetters.get(a.getId()))).toList();
+                // b158: the CSEE index number with its year, as NECTA writes it
+                .map(a -> row(a, java.util.Optional.ofNullable(cseeQ.get(a.getApplicant().getId()))
+                        .map(q -> NactvetTemplate.withYear(q.getIndexNumber(), year(q))).orElse(null), now, validLetters.get(a.getId()))).toList();
         long lettersPending = apps.stream().filter(a -> a.getStatus() == Status.ACCEPTED && !validLetters.containsKey(a.getId())).count();
         return new Overview(windowId, window.getOfferAcceptanceDays(), tenant.getNactvetRegNo(), counts, acceptanceRate,
                 window.getJoiningInstructions() != null, lettersPending, ready, submissionViews(windowId), rows);
@@ -791,7 +793,7 @@ public class VerificationService {
 
     private Map<Long, String> indexNumbers(List<Application> apps) {
         Map<Long, String> out = new HashMap<>();
-        csee(qualificationsOf(apps)).forEach((applicantId, q) -> out.put(applicantId, q.getIndexNumber()));
+        csee(qualificationsOf(apps)).forEach((applicantId, q) -> out.put(applicantId, NactvetTemplate.withYear(q.getIndexNumber(), year(q))));
         return out;
     }
 

@@ -1,3 +1,4 @@
+import { IndexNo } from '../../components/IndexNo';
 import CloudDownloadIcon from '@mui/icons-material/CloudDownload';
 import DownloadIcon from '@mui/icons-material/Download';
 import FactCheckIcon from '@mui/icons-material/FactCheck';
@@ -433,7 +434,7 @@ export default function NactvetVerifiedPage() {
               <Table size="small">
                 <TableHead>
                   <TableRow>
-                    <TableCell>Applicant</TableCell><TableCell>Index number</TableCell><TableCell>SVID</TableCell><TableCell>Programme</TableCell>
+                    <TableCell>Applicant</TableCell><TableCell>CSEE index / year</TableCell><TableCell>SVID</TableCell><TableCell>Programme</TableCell>
                     <TableCell>NACTVET says</TableCell><TableCell>In CIMS</TableCell><TableCell>Registration at NACTVET</TableCell>
                   </TableRow>
                 </TableHead>
@@ -446,7 +447,7 @@ export default function NactvetVerifiedPage() {
                           {[r.sex, r.dateOfBirth ? formatDate(r.dateOfBirth) : null, `${r.academicYear} ${intakeName(r.intake)}`].filter(Boolean).join(' · ')}
                         </Typography>
                       </TableCell>
-                      <TableCell sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{r.indexNumber ?? '—'}</TableCell>
+                      <TableCell><IndexNo value={r.indexNumber} /></TableCell>
                       <TableCell sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{r.verificationId ?? '—'}</TableCell>
                       <TableCell sx={{ maxWidth: 240 }}>{r.programme ?? <Typography variant="caption" color="text.secondary">Not in NACTVET's catalogue here</Typography>}</TableCell>
                       <TableCell>

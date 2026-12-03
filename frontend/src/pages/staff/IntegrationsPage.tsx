@@ -1,3 +1,4 @@
+import { IndexNo } from '../../components/IndexNo';
 import {
   Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, LinearProgress, MenuItem, Stack,
   Switch, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography,
@@ -406,10 +407,10 @@ function TamisemiTab() {
           <Typography variant="subtitle2" gutterBottom>Selected to your college ({lines.data!.length})</Typography>
           <Box sx={{ overflowX: 'auto', maxHeight: 420 }}>
             <Table size="small" stickyHeader sx={{ minWidth: 720 }}>
-              <TableHead><TableRow><TableCell>Index number</TableCell><TableCell>Name</TableCell><TableCell>Programme</TableCell><TableCell>Phone</TableCell><TableCell>From</TableCell></TableRow></TableHead>
+              <TableHead><TableRow><TableCell>CSEE index / year</TableCell><TableCell>Name</TableCell><TableCell>Programme</TableCell><TableCell>Phone</TableCell><TableCell>From</TableCell></TableRow></TableHead>
               <TableBody>{lines.data!.map((l) => (
                 <TableRow key={l.id}>
-                  <TableCell sx={{ fontFamily: 'monospace' }}>{l.indexNumber}</TableCell>
+                  <TableCell><IndexNo value={l.indexNumber} /></TableCell>
                   <TableCell>{l.name}<Typography variant="caption" color="text.secondary" component="div">{[l.sex, l.dateOfBirth].filter(Boolean).join(' · ')}</Typography></TableCell>
                   <TableCell>{l.programmeCode ? `${pcode(l.programmeCode)} — ${l.programmeName ?? ''}` : <Typography variant="body2" color="warning.main">{l.programmeName ?? 'Not named'}: not in CIMS</Typography>}</TableCell>
                   <TableCell>{l.phone ?? '—'}</TableCell>

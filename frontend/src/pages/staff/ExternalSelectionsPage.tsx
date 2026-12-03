@@ -1,3 +1,4 @@
+import { IndexNo, IssueNote } from '../../components/IndexNo';
 import CheckCircleIcon from '@mui/icons-material/CheckCircleOutline';
 import DownloadIcon from '@mui/icons-material/Download';
 import CancelIcon from '@mui/icons-material/HighlightOff';
@@ -189,8 +190,8 @@ export default function ExternalSelectionsPage() {
             <Table size="small">
               <TableHead>
                 <TableRow>
-                  <TableCell>Applicant</TableCell><TableCell>Index number</TableCell><TableCell>Programme</TableCell><TableCell>Selected by</TableCell>
-                  <TableCell>Eligibility</TableCell><TableCell sx={{ minWidth: 260 }}>Reasons</TableCell><TableCell />
+                  <TableCell>Applicant</TableCell><TableCell>CSEE index / year</TableCell><TableCell>Programme</TableCell><TableCell>Selected by</TableCell>
+                  <TableCell>Eligibility</TableCell><TableCell sx={{ minWidth: 340 }}>Reasons</TableCell><TableCell />
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -200,7 +201,7 @@ export default function ExternalSelectionsPage() {
                       <Typography variant="body2" fontWeight={600}>{r.applicantName}</Typography>
                       <Typography variant="caption" color="text.secondary">{r.referenceNo}{r.status !== 'SELECTED' ? ' · sent to NACTVET' : ''}</Typography>
                     </TableCell>
-                    <TableCell sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{r.indexNumber ?? '—'}</TableCell>
+                    <TableCell><IndexNo value={r.indexNumber} /></TableCell>
                     <TableCell sx={{ maxWidth: 220 }}>{r.programme ?? '—'}</TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       {(r.selectedBy ?? '').replace(/_/g, ' ')}
@@ -208,17 +209,21 @@ export default function ExternalSelectionsPage() {
                     </TableCell>
                     <TableCell>{r.state ? <Chip size="small" color={STATE[r.state].color} label={STATE[r.state].label} /> : <Chip size="small" variant="outlined" label="Not checked" />}</TableCell>
                     <TableCell>
-                      {(r.reasons ?? '').split(' · ').filter((x) => x.trim()).map((x, i) => {
-                        const f = office && r.state === 'NOT_ELIGIBLE' && r.status === 'SELECTED' ? fixTarget(x) : null;
-                        return (
-                          <Typography key={i} variant="body2" color={r.state === 'NOT_ELIGIBLE' ? 'error.main' : 'text.secondary'}>
-                            {x}
-                            {f && <Button size="small" sx={{ ml: 0.5, py: 0, minWidth: 0 }} onClick={() => openRow(r.applicationId, f)}>Fix</Button>}
-                          </Typography>
-                        );
-                      })}
+                      <Stack spacing={0.75}>
+                        {(r.reasons ?? '').split(' · ').filter((x) => x.trim()).map((x, i) => {
+                          const f = office && r.state === 'NOT_ELIGIBLE' && r.status === 'SELECTED' ? fixTarget(x) : null;
+                          return (
+                            <IssueNote key={i} text={x} tone={r.state === 'NOT_ELIGIBLE' ? 'error' : 'info'}
+                              action={f ? <Button size="small" variant="outlined" color="error" sx={{ py: 0, px: 1, minWidth: 0, lineHeight: 1.6 }}
+                                onClick={() => openRow(r.applicationId, f)}>Fix</Button> : undefined} />
+                          );
+                        })}
+                      </Stack>
                     </TableCell>
-                    <TableCell align="right"><Button size="small" onClick={() => openRow(r.applicationId)}>{r.state === 'NOT_ELIGIBLE' && office ? 'Correct' : 'Open'}</Button></TableCell>
+                    <TableCell align="right">
+                      <Button size="small" variant={r.state === 'NOT_ELIGIBLE' && office ? 'contained' : 'text'} onClick={() => openRow(r.applicationId)}>
+                        {r.state === 'NOT_ELIGIBLE' && office ? 'Correct' : 'Open'}</Button>
+                    </TableCell>
                   </TableRow>
                 ))}
                 {!list.data?.rows.length && (

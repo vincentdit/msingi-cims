@@ -12,7 +12,6 @@ import {
   Tooltip, Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
-import { alpha } from '@mui/material/styles';
 import { LettersBatch } from './LettersBatch';
 import { NactvetUploadKeyCard, useUploadKey } from './NactvetUploadKey';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -26,6 +25,7 @@ import { ErrorAlert, Loading, PageTitle, humanise, statusColour } from '../../co
 import { ROLES } from '../../auth/access';
 import { useSession } from '../../auth/session';
 import { StaffLink } from '../../components/StaffLink';
+import { IndexNo, IssueNote } from '../../components/IndexNo';
 
 const staff = { realm: 'staff' as const };
 const OFFER_STATUSES = ['OFFERED', 'ACCEPTED', 'DECLINED', 'OFFER_LAPSED'];
@@ -228,11 +228,11 @@ export default function VerificationPage() {
                   <TableCell>{r.referenceNo}</TableCell>
                   <TableCell>{r.applicantName}{r.remarks && <Typography variant="caption" display="block" color="text.secondary">Resubmission: {r.remarks}</Typography>}</TableCell>
                   <TableCell>{r.programmeName}</TableCell>
-                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{indexWithYear(r.indexNumber, r.examYear)}</TableCell>
+                  <TableCell><IndexNo value={r.indexNumber} year={r.examYear} /></TableCell>
                   <TableCell>
                     {r.issues.length === 0
                       ? <Chip size="small" color="success" label="Ready" />
-                      : <Stack spacing={0.75}>{r.issues.map((i) => <Issue key={i} text={i} />)}</Stack>}
+                      : <Stack spacing={0.75}>{r.issues.map((i) => <IssueNote key={i} text={i} />)}</Stack>}
                     {office && r.issues.some((i) => i.startsWith('Missing for NACTVET:')) && (
                       <Button size="small" variant="outlined" sx={{ mt: 1 }} onClick={() => setFilling(r.applicationId)}>Fill in</Button>
                     )}
@@ -526,7 +526,7 @@ function ApplicantTable({ rows, columns, action, actionInColumn }: {
   rows: VerificationApplicantRow[]; columns: Column[]; action?: (r: VerificationApplicantRow) => ReactNode; actionInColumn?: Column;
 }) {
   const head: Record<Column, string> = {
-    ref: 'Reference', name: 'Applicant', phone: 'Phone', programme: 'Programme', index: 'CSEE index', reason: 'NACTVET reason',
+    ref: 'Reference', name: 'Applicant', phone: 'Phone', programme: 'Programme', index: 'CSEE index / year', reason: 'NACTVET reason',
     verification: 'Verification no.', expires: 'Accept by', status: 'Status', letter: 'Admission letter',
   };
   const cell = (r: VerificationApplicantRow, c: Column): ReactNode => {
@@ -535,7 +535,7 @@ function ApplicantTable({ rows, columns, action, actionInColumn }: {
       case 'name': return r.applicantName;
       case 'phone': return r.phone;
       case 'programme': return r.programmeName;
-      case 'index': return r.indexNumber ?? '—';
+      case 'index': return <IndexNo value={r.indexNumber} />;
       case 'reason': return r.reason;
       case 'verification':
         return <>{r.verificationNo}{r.multipleAdmission && <Tooltip title="Also admitted by another institution: must confirm with NACTVET's code"><Chip size="small" sx={{ ml: 1 }} label="Multiple" color="info" variant="outlined" /></Tooltip>}</>;
@@ -644,27 +644,7 @@ function ContactsDialog({ applicationId, onClose, onSaved }: { applicationId: nu
   );
 }
 
-/** b152: an index number with its year, as NECTA writes it (P0621/0159/2007); a number that already carries its year as it is. */
-export function indexWithYear(index?: string | null, year?: number | null) {
-  if (!index) return '—';
-  if (!year || /\/\d{4}$/.test(index.trim()) && index.trim().split('/').length >= 3) return index;
-  return `${index}/${year}`;
-}
 
-/** b152: one issue in full, wrapped (chips cut long ones short); a list of missing fields as its heading and the fields. */
-function Issue({ text }: { text: string }) {
-  const m = /^(Missing for NACTVET|Not eligible): (.*)$/s.exec(text);
-  return (
-    <Box sx={{ borderLeft: 3, borderColor: 'warning.main', bgcolor: (t) => alpha(t.palette.warning.main, 0.08), pl: 1, pr: 0.5, py: 0.25, borderRadius: 0.5 }}>
-      <Typography variant="body2" sx={{ whiteSpace: 'normal', wordBreak: 'break-word', color: 'warning.dark' }}>
-        {m ? <strong>{m[1]}:</strong> : text}
-        {m && (m[1] === 'Not eligible' && m[2].includes('; ')
-          ? m[2].split('; ').map((x) => <Box key={x} component="span" sx={{ display: 'block' }}>{`• ${x}`}</Box>)
-          : <> {m[2]}</>)}
-      </Typography>
-    </Box>
-  );
-}
 
 interface ContactsImport {
   rows: number; updated: number; unchanged: number; nowReady: number; stillMissing: number;
