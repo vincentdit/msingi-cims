@@ -257,6 +257,30 @@ class VerificationIT {
     }
 
     @Test
+    void anApplicantMissingContactsIsHeldBackUntilTheOfficeFillsThemIn() throws Exception {
+        Applicant a = s.apply("S0101/0001");
+        s.selectAndApprove(officer, chair);
+        // the applicant had no next of kin's email or relationship
+        TenantContext.callAs(s.inst.info(), () -> tx.execute(x -> jdbc.update(
+                "update applicants set next_of_kin_email = null, next_of_kin_relation = null where id = (select applicant_id from applications where id = ?)",
+                a.applicationId())));
+        JsonNode ready = overview().get("ready").get(0);
+        assertThat(ready.get("issues").get(0).asString()).isEqualTo("Missing for NACTVET: next of kin's email, next of kin's relationship");
+        submit("FILE").andExpect(jsonPath("$.code").value("NOTHING_TO_SUBMIT"));
+
+        String path = "/api/admission/applications/" + a.applicationId() + "/nactvet-contacts";
+        s.call(get(path), s.staffToken("viewer"), null).andExpect(status().isForbidden());
+        JsonNode c = s.body(s.call(get(path), officer, null).andExpect(status().isOk()));
+        assertThat(c.get("region").asString()).isEqualTo("Dodoma");
+        s.call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path), officer, "{\"nextOfKinEmail\":\"not-an-email\"}").andExpect(jsonPath("$.code").value("INVALID_EMAIL"));
+        c = s.body(s.call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path), officer, "{\"nextOfKinEmail\":\"kin@example.tz\",\"nextOfKinRelation\":\"Brother\"}").andExpect(status().isOk()));
+        assertThat(c.get("nextOfKinRelation").asString()).isEqualTo("Brother");
+        assertThat(c.get("region").asString()).isEqualTo("Dodoma");   // an empty field keeps what CIMS has
+        assertThat(overview().get("ready").get(0).get("issues")).isEmpty();
+        submit("FILE").andExpect(status().isOk());
+    }
+
+    @Test
     void aPendingBatchIsWithdrawnAndSentByTheOtherMethod() throws Exception {
         Applicant a = s.apply("S0101/0001");
         s.selectAndApprove(officer, chair);

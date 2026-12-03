@@ -139,6 +139,12 @@ class LiveNactvetGatewayTest {
         assertThat(NactvetTemplate.withYear("S0101/0045", null)).isEqualTo("S0101/0045");
         assertThat(NactvetTemplate.bare("S0101/0045/2020")).isEqualTo("S0101/0045");
         assertThat(NactvetTemplate.bare("EQ2024000227")).isEqualTo("EQ2024000227");
+        // b151: phones and nationality as NACTVET's sample writes them
+        assertThat(NactvetTemplate.phone("255764864712")).isEqualTo("0764864712");
+        assertThat(NactvetTemplate.phone("0764864712")).isEqualTo("0764864712");
+        assertThat(NactvetTemplate.phone("+255 764 864 712")).isEqualTo("0764864712");
+        assertThat(NactvetTemplate.nationality("TANZANIA")).isEqualTo("Tanzanian");
+        assertThat(NactvetTemplate.nationality("Kenyan")).isEqualTo("Kenyan");
         assertThat(NactvetTemplate.row(candidate("APP-1", "S0101/0001"))).hasSize(NactvetTemplate.FIELDS.size());
 
         answers.put(UPLOAD, "Success");   // not JSON: accepted as it is, as NOAS does

@@ -7055,5 +7055,8 @@
 "Submit all to NACTVET ({0})": "Wasilisha wote NACTVET ({0})",
 "Submit all to NACTVET": "Wasilisha wote NACTVET",
 "Tick all who are ready": "Weka alama kwa wote walio tayari",
-"Records are checked before submission for what NACTVET would query. Applicants with issues are held back until they are fixed. Submit all who are ready, one applicant with Submit on its row, or tick some and press Submit ticked.": "Kumbukumbu hukaguliwa kabla ya kuwasilishwa kwa yale ambayo NACTVET ingehoji. Waombaji wenye dosari huzuiwa hadi zirekebishwe. Wasilisha wote walio tayari, mwombaji mmoja kwa kitufe cha Wasilisha kwenye mstari wake, au weka alama kwa baadhi kisha bonyeza Wasilisha waliowekewa alama."
+"Records are checked before submission for what NACTVET would query. Applicants with issues are held back until they are fixed. Submit all who are ready, one applicant with Submit on its row, or tick some and press Submit ticked.": "Kumbukumbu hukaguliwa kabla ya kuwasilishwa kwa yale ambayo NACTVET ingehoji. Waombaji wenye dosari huzuiwa hadi zirekebishwe. Wasilisha wote walio tayari, mwombaji mmoja kwa kitufe cha Wasilisha kwenye mstari wake, au weka alama kwa baadhi kisha bonyeza Wasilisha waliowekewa alama.",
+"Fill in": "Jaza",
+"Address (e.g. P.O. Box 123)": "Anwani (mf. S.L.P. 123)",
+"NACTVET refuses an upload (405 \"Check mandatory field\") unless the applicant's email, address and next of kin are all given. Fill in what is missing from the applicant's form, or call the applicant.": "NACTVET inakataa upakiaji (405 \"Check mandatory field\") isipokuwa barua pepe, anwani na taarifa za ndugu wa karibu wa mwombaji zote zimejazwa. Jaza kilichokosekana kutoka fomu ya mwombaji, au mpigie mwombaji."
 }

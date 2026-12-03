@@ -94,15 +94,15 @@ public final class NactvetTemplate {
         }
         m.put("teaching_qualification_necta", teaching);
         m.put("email_address", nz(b.email()));
-        m.put("mobile_number", nz(c.phone()));
+        m.put("mobile_number", phone(c.phone()));
         m.put("address", nz(b.address()));
         m.put("region", nz(b.region()));
         m.put("district", nz(b.district()));
-        m.put("nationality", nz(c.nationality()));
+        m.put("nationality", nationality(c.nationality()));
         m.put("next_kin_name", nz(b.nextOfKinName()));
         m.put("next_kin_address", nz(b.nextOfKinAddress()));
         m.put("next_kin_email_address", nz(b.nextOfKinEmail()));
-        m.put("next_kin_phone", nz(b.nextOfKinPhone()));
+        m.put("next_kin_phone", phone(b.nextOfKinPhone()));
         m.put("next_kin_region", nz(b.nextOfKinRegion()));
         m.put("next_kin_relation", nz(b.nextOfKinRelation()));
         return m;
@@ -145,6 +145,23 @@ public final class NactvetTemplate {
         String i = nz(index);
         String[] parts = i.split("/");
         return parts.length >= 3 && parts[parts.length - 1].trim().matches("\\d{4}") ? Integer.valueOf(parts[parts.length - 1].trim()) : null;
+    }
+
+    /** b151: a phone as NACTVET's sample writes it, 0 and nine digits ({@code 255764864712} is {@code 0764864712}). */
+    public static String phone(String p) {
+        String d = nz(p).replaceAll("[^0-9]", "");
+        if (d.length() == 12 && d.startsWith("255")) return "0" + d.substring(3);
+        if (d.length() == 9) return "0" + d;
+        return d.isEmpty() ? "" : d;
+    }
+
+    /** b151: Tanzania as NACTVET's sample writes it ("Tanzanian"); any other nationality as it is. */
+    public static String nationality(String n) {
+        String x = nz(n);
+        return switch (x.toUpperCase(Locale.ROOT)) {
+            case "TANZANIA", "TANZANIAN", "TZ", "TZA", "MTANZANIA" -> "Tanzanian";
+            default -> x;
+        };
     }
 
     /** M or F as NACTVET writes it: Male or Female. */

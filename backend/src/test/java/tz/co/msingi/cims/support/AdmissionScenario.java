@@ -70,9 +70,13 @@ public class AdmissionScenario {
     }
 
     private Long finish(String token) throws Exception {
+        // b151: with the contacts and next of kin NACTVET's upload needs
+        String mail = java.util.UUID.randomUUID().toString().substring(0, 8);
         call(put("/api/applicant/profile"), token, """
                 {"firstName":"Test","surname":"Applicant","sex":"F","dateOfBirth":"2006-01-01","nationality":"Tanzanian",
-                 "region":"Dodoma","nextOfKinName":"Parent","nextOfKinPhone":"0713000111"}""").andExpect(status().isOk());
+                 "email":"a%s@example.tz","region":"Dodoma","district":"Dodoma CBD","postalAddress":"P.O. Box 1",
+                 "nextOfKinName":"Parent","nextOfKinPhone":"0713000111","nextOfKinRelation":"Father","nextOfKinEmail":"k%s@example.tz",
+                 "nextOfKinAddress":"P.O. Box 1","nextOfKinRegion":"Dodoma"}""".formatted(mail, mail)).andExpect(status().isOk());
         long appId = body(call(post("/api/applicant/applications"), token, "{\"windowId\":" + inst.windowId() + "}")).get("id").asLong();
         call(put("/api/applicant/applications/" + appId + "/choices"), token, "{\"windowProgrammeIds\":[" + inst.windowProgrammeId() + "]}")
                 .andExpect(status().isOk());

@@ -8,7 +8,7 @@ import UndoIcon from '@mui/icons-material/Undo';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import {
   Alert, Box, Button, Card, CardContent, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton,
-  LinearProgress, Radio, RadioGroup, Stack, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField,
+  LinearProgress, MenuItem, Radio, RadioGroup, Stack, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField,
   Tooltip, Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
@@ -63,6 +63,7 @@ export default function VerificationPage() {
   const [paymentRef, setPaymentRef] = useState('');
   // b150: one applicant, those ticked, or (null) every applicant who is ready
   const [ticked, setTicked] = useState<number[]>([]);
+  const [filling, setFilling] = useState<number | null>(null);   // b151: completing the contacts NACTVET needs
   const [chosen, setChosen] = useState<number[] | null>(null);
   const openSubmit = (ids: number[] | null) => { submit.reset(); setChosen(ids); setSubmitOpen(true); };
   const submit = useMutation({
@@ -230,6 +231,9 @@ export default function VerificationPage() {
                     {r.issues.length === 0
                       ? <Chip size="small" color="success" label="Ready" />
                       : <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap">{r.issues.map((i) => <Chip key={i} size="small" color="warning" variant="outlined" label={i} />)}</Stack>}
+                    {office && r.issues.some((i) => i.startsWith('Missing for NACTVET:')) && (
+                      <Button size="small" sx={{ mt: 0.5 }} onClick={() => setFilling(r.applicationId)}>Fill in</Button>
+                    )}
                   </TableCell>
                   {office && (
                     <TableCell align="right">
@@ -352,6 +356,9 @@ export default function VerificationPage() {
           <ApplicantTable rows={rejected} columns={['ref', 'name', 'programme', 'index', 'reason']} />
         </Section>
       )}
+
+      {filling != null && <ContactsDialog applicationId={filling} onClose={() => setFilling(null)}
+        onSaved={(name) => { setFilling(null); setNotice(`${name}'s contacts saved.`); refresh(); }} />}
 
       {/* submit */}
       <Dialog open={submitOpen} onClose={() => setSubmitOpen(false)} maxWidth="sm" fullWidth>
@@ -572,4 +579,59 @@ function intakeLabel(ref?: string): string {
   const m = INTAKE_REF.exec(ref ?? '');
   if (!m) return ref ?? '';
   return `${m[2].charAt(0)}${m[2].slice(1).toLowerCase()} ${m[1]}`;
+}
+
+interface Contacts {
+  applicantName: string; email?: string | null; address?: string | null; region?: string | null; district?: string | null;
+  nextOfKinName?: string | null; nextOfKinAddress?: string | null; nextOfKinEmail?: string | null; nextOfKinPhone?: string | null;
+  nextOfKinRegion?: string | null; nextOfKinRelation?: string | null;
+}
+const CONTACT_FIELDS: { key: keyof Omit<Contacts, 'applicantName'>; label: string; type?: string }[] = [
+  { key: 'email', label: 'Email', type: 'email' }, { key: 'address', label: 'Address (e.g. P.O. Box 123)' },
+  { key: 'region', label: 'Region' }, { key: 'district', label: 'District' },
+  { key: 'nextOfKinName', label: "Next of kin's name" }, { key: 'nextOfKinRelation', label: 'Relationship' },
+  { key: 'nextOfKinPhone', label: "Next of kin's phone" }, { key: 'nextOfKinEmail', label: "Next of kin's email", type: 'email' },
+  { key: 'nextOfKinAddress', label: "Next of kin's address" }, { key: 'nextOfKinRegion', label: "Next of kin's region" },
+];
+const RELATIONS = ['Father', 'Mother', 'Guardian', 'Spouse', 'Brother', 'Sister', 'Uncle', 'Aunt', 'Grandfather', 'Grandmother', 'Son', 'Daughter', 'Relative', 'Other'];
+
+/** b151: the office completes the contacts and next of kin NACTVET's upload requires, from the applicant's form or a call. */
+function ContactsDialog({ applicationId, onClose, onSaved }: { applicationId: number; onClose: () => void; onSaved: (name: string) => void }) {
+  const path = `/api/admission/applications/${applicationId}/nactvet-contacts`;
+  const q = useQuery({ queryKey: ['staff', 'nactvet-contacts', applicationId], queryFn: () => api<Contacts>(path, staff) });
+  const [v, setV] = useState<Partial<Contacts>>({});
+  const value = (k: keyof Contacts) => (v[k] ?? q.data?.[k] ?? '') as string;
+  const save = useMutation({ mutationFn: () => api<Contacts>(path, { ...staff, method: 'PUT', body: v }), onSuccess: (c) => onSaved(c.applicantName) });
+  return (
+    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>{`Contacts for NACTVET${q.data ? `: ${q.data.applicantName}` : ''}`}</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          NACTVET refuses an upload (405 &quot;Check mandatory field&quot;) unless the applicant&apos;s email, address and next of kin are all given. Fill in what is missing from the applicant&apos;s form, or call the applicant.
+        </Typography>
+        <ErrorAlert error={q.error ?? save.error} />
+        {q.isLoading ? <Loading /> : (
+          <Grid container spacing={1.5}>
+            {CONTACT_FIELDS.map((f) => (
+              <Grid key={f.key} size={{ xs: 12, sm: 6 }}>
+                {f.key === 'nextOfKinRelation' ? (
+                  <TextField select fullWidth size="small" label={f.label} value={value(f.key)} error={!value(f.key)}
+                    onChange={(e) => setV({ ...v, [f.key]: e.target.value })}>
+                    {RELATIONS.map((r) => <MenuItem key={r} value={r}>{r}</MenuItem>)}
+                  </TextField>
+                ) : (
+                  <TextField fullWidth size="small" type={f.type} label={f.label} value={value(f.key)} error={!value(f.key)}
+                    onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
+                )}
+              </Grid>
+            ))}
+          </Grid>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="contained" disabled={save.isPending || !Object.keys(v).length} onClick={() => save.mutate()}>Save</Button>
+      </DialogActions>
+    </Dialog>
+  );
 }

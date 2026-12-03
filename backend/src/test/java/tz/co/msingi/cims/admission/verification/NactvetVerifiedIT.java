@@ -334,6 +334,9 @@ class NactvetVerifiedIT {
     void approvedApplicantsNactvetHasNotRegisteredAreRegisteredBySvidOnceTheirParticularsAreComplete() throws Exception {
         String y = String.valueOf(Year.now().getValue());
         AdmissionScenario.Applicant a = s.apply("S0101/0001");
+        // the applicant gave no email or next of kin's details (the scenario fills them since b151)
+        db(() -> jdbc.update("update applicants set email = null, next_of_kin_email = null, next_of_kin_relation = null, next_of_kin_address = null, "
+                + "next_of_kin_region = null where id = (select applicant_id from applications where id = ?)", a.applicationId()));
         db(() -> jdbc.update("update programmes set nactvet_programme_id = ? where id = ?", PROGRAMME, inst.programmeId()));
         jdbc.update("insert into nactvet_institutions (nactvet_key, nactvet_id, code, name, tenant_id) values (?, ?, ?, 'This college', ?)",
                 me, me, tenant, inst.tenant().getId());

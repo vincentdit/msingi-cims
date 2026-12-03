@@ -123,6 +123,20 @@ public class VerificationController {
                 .body(("﻿" + csv).getBytes(StandardCharsets.UTF_8));
     }
 
+    @Operation(summary = "b151: the contacts and next of kin NACTVET needs, as CIMS has them")
+    @GetMapping("/applications/{applicationId}/nactvet-contacts")
+    @PreAuthorize(OFFICE)
+    public VerificationService.Contacts contacts(@PathVariable Long applicationId) {
+        return service.contacts(applicationId);
+    }
+
+    @Operation(summary = "b151: complete the contacts and next of kin NACTVET needs (an empty field keeps what CIMS has)")
+    @PutMapping("/applications/{applicationId}/nactvet-contacts")
+    @PreAuthorize(OFFICE)
+    public VerificationService.Contacts saveContacts(@PathVariable Long applicationId, @RequestBody VerificationService.Contacts c) {
+        return service.saveContacts(applicationId, c);
+    }
+
     @Operation(summary = "Record how a NACTVET query was resolved; the applicant is included in the next submission")
     @PostMapping("/applications/{applicationId}/resolve-query")
     @PreAuthorize(OFFICE)

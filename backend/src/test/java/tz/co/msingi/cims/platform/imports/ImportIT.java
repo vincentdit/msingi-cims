@@ -197,6 +197,11 @@ class ImportIT {
         String sms = db(() -> jdbc.queryForObject("select body from messages where template_code = 'EXTERNAL_SELECTION'", String.class));
         assertThat(sms).contains(": you are selected for IT (").doesNotContain("Certificate").endsWith("with your Form Four index no.").doesNotContain("OTHER");
 
+        // b151: the office fills in the contacts NACTVET requires (an imported list does not carry them)
+        db(() -> jdbc.update("update applicants set email = 'x@example.tz', postal_address = 'P.O. Box 1', region = coalesce(region, 'Dodoma'), "
+                + "district = coalesce(district, 'Dodoma CBD'), next_of_kin_name = coalesce(next_of_kin_name, 'Parent'), next_of_kin_address = 'P.O. Box 1', "
+                + "next_of_kin_email = 'k@example.tz', next_of_kin_phone = coalesce(next_of_kin_phone, '255713000111'), next_of_kin_region = 'Dodoma', "
+                + "next_of_kin_relation = 'Father'"));
         // NACTVET verification takes them like any selected applicant
         long batch = s.body(s.call(post("/api/admission/windows/" + inst.windowId() + "/nactvet-submissions"), officer, "{\"channel\":\"API\",\"paymentReference\":\"991100223344\"}")
                 .andExpect(status().isOk())).get("id").asLong();
@@ -454,6 +459,11 @@ class ImportIT {
         assertThat(juma.get("reasons").asString()).contains("NACTVET has no NTA award NS4387/0000/2023");
         long jumaApp = juma.get("applicationId").asLong();
 
+        // b151: the office fills in the contacts NACTVET requires (an imported list does not carry them)
+        db(() -> jdbc.update("update applicants set email = 'x@example.tz', postal_address = 'P.O. Box 1', region = coalesce(region, 'Dodoma'), "
+                + "district = coalesce(district, 'Dodoma CBD'), next_of_kin_name = coalesce(next_of_kin_name, 'Parent'), next_of_kin_address = 'P.O. Box 1', "
+                + "next_of_kin_email = 'k@example.tz', next_of_kin_phone = coalesce(next_of_kin_phone, '255713000111'), next_of_kin_region = 'Dodoma', "
+                + "next_of_kin_relation = 'Father'"));
         // only the eligible one goes to NACTVET; the other shows why
         JsonNode overview = s.body(s.call(get("/api/admission/windows/" + inst.windowId() + "/verification"), officer, null).andExpect(status().isOk()));
         assertThat(overview.get("ready").toString()).contains("Not eligible");

@@ -521,6 +521,8 @@ public class VerificationService {
         if (ap.getSex() == null) out.add("Sex not stated");
         if (ap.getDateOfBirth() == null) out.add("Date of birth missing");
         if (blank(ap.getNationality())) out.add("Nationality missing");
+        List<String> missing = missingContacts(ap);
+        if (!missing.isEmpty()) out.add(MISSING_PREFIX + String.join(", ", missing));
         if (a.getSelectedWindowProgramme() == null) {
             out.add("No selected programme");
         } else if (nactvetId(a.getSelectedWindowProgramme().getProgramme()) == null) {
@@ -533,6 +535,97 @@ public class VerificationService {
             out.add("Not eligible: " + (blank(a.getEligibilityReasons()) ? "see Selected by other bodies" : a.getEligibilityReasons()));
         }
         return out;
+    }
+
+    /** b151: how the missing-contacts issue starts (the page offers Fill in on it). */
+    static final String MISSING_PREFIX = "Missing for NACTVET: ";
+
+    /**
+     * b151: NACTVET's upload answers 405 "Check mandatory field" unless the contacts and next of kin are filled in (tested with
+     * Postman: the same applicant was accepted once the email, the next of kin's email and the relationship were filled). Every
+     * contact field NACTVET's sample fills is checked here.
+     */
+    static List<String> missingContacts(Applicant ap) {
+        List<String> m = new ArrayList<>();
+        if (blank(ap.getEmail())) m.add("email");
+        if (blank(ap.getPostalAddress())) m.add("address");
+        if (blank(ap.getRegion())) m.add("region");
+        if (blank(ap.getDistrict())) m.add("district");
+        if (blank(ap.getNextOfKinName())) m.add("next of kin's name");
+        if (blank(ap.getNextOfKinAddress())) m.add("next of kin's address");
+        if (blank(ap.getNextOfKinEmail())) m.add("next of kin's email");
+        if (blank(ap.getNextOfKinPhone())) m.add("next of kin's phone");
+        if (blank(ap.getNextOfKinRegion())) m.add("next of kin's region");
+        if (blank(ap.getNextOfKinRelation())) m.add("next of kin's relationship");
+        return m;
+    }
+
+    public record Contacts(String applicantName, String email, String address, String region, String district, String nextOfKinName,
+                           String nextOfKinAddress, String nextOfKinEmail, String nextOfKinPhone, String nextOfKinRegion, String nextOfKinRelation) {
+    }
+
+    /** b151: the contacts NACTVET needs, as CIMS has them, for the office to complete. */
+    @Transactional(readOnly = true)
+    public Contacts contacts(Long applicationId) {
+        Applicant ap = requireApplication(applicationId).getApplicant();
+        return new Contacts(ap.fullName(), ap.getEmail(), ap.getPostalAddress(), ap.getRegion(), ap.getDistrict(), ap.getNextOfKinName(),
+                ap.getNextOfKinAddress(), ap.getNextOfKinEmail(), ap.getNextOfKinPhone(), ap.getNextOfKinRegion(), ap.getNextOfKinRelation());
+    }
+
+    /** b151: the office completes the contacts NACTVET needs (from the applicant's form or a phone call), before submitting. */
+    @Transactional
+    public Contacts saveContacts(Long applicationId, Contacts c) {
+        Application app = requireApplication(applicationId);
+        if (app.getStatus() != Status.SELECTED && app.getStatus() != Status.QUERIED) {
+            throw new BusinessRuleException("NOT_AWAITING_SUBMISSION", "Only applicants waiting to be submitted to NACTVET can be completed here");
+        }
+        Applicant ap = app.getApplicant();
+        String email = clean(c.email(), 120), kinEmail = clean(c.nextOfKinEmail(), 120);
+        for (String e : new String[]{email, kinEmail}) {
+            if (e != null && !e.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+                throw new BusinessRuleException("INVALID_EMAIL", "Enter a valid email address: " + e);
+            }
+        }
+        String kinPhone = clean(c.nextOfKinPhone(), 20);
+        if (kinPhone != null) {
+            try {
+                kinPhone = tz.co.msingi.cims.admission.service.PhoneNumbers.normalise(kinPhone);
+            } catch (RuntimeException ex) {
+                throw new BusinessRuleException("INVALID_PHONE", "Enter the next of kin's phone as 07XXXXXXXX or 2557XXXXXXXX");
+            }
+        }
+        List<String> changed = new ArrayList<>();
+        changed.addAll(set(email, ap.getEmail(), ap::setEmail, "email"));
+        changed.addAll(set(clean(c.address(), 200), ap.getPostalAddress(), ap::setPostalAddress, "address"));
+        changed.addAll(set(clean(c.region(), 60), ap.getRegion(), ap::setRegion, "region"));
+        changed.addAll(set(clean(c.district(), 60), ap.getDistrict(), ap::setDistrict, "district"));
+        changed.addAll(set(clean(c.nextOfKinName(), 120), ap.getNextOfKinName(), ap::setNextOfKinName, "nextOfKinName"));
+        changed.addAll(set(clean(c.nextOfKinAddress(), 200), ap.getNextOfKinAddress(), ap::setNextOfKinAddress, "nextOfKinAddress"));
+        changed.addAll(set(kinEmail, ap.getNextOfKinEmail(), ap::setNextOfKinEmail, "nextOfKinEmail"));
+        changed.addAll(set(kinPhone, ap.getNextOfKinPhone(), ap::setNextOfKinPhone, "nextOfKinPhone"));
+        changed.addAll(set(clean(c.nextOfKinRegion(), 60), ap.getNextOfKinRegion(), ap::setNextOfKinRegion, "nextOfKinRegion"));
+        changed.addAll(set(clean(c.nextOfKinRelation(), 40), ap.getNextOfKinRelation(), ap::setNextOfKinRelation, "nextOfKinRelation"));
+        if (!changed.isEmpty()) {
+            audit.record("NACTVET_CONTACTS_COMPLETED", "Application", applicationId, Map.of("fields", String.join(", ", changed)));
+        }
+        return contacts(applicationId);
+    }
+
+    private static String clean(String v, int max) {
+        if (v == null || v.isBlank()) return null;
+        String t = v.trim().replaceAll("\\s+", " ");
+        return t.length() > max ? t.substring(0, max) : t;
+    }
+
+    /** Sets a field the office filled in; an empty value leaves what CIMS has. */
+    private static List<String> set(String value, String old, java.util.function.Consumer<String> setter, String name) {
+        if (value == null || value.equals(old)) return List.of();
+        setter.accept(value);
+        return List.of(name);
+    }
+
+    private Application requireApplication(Long applicationId) {
+        return applications.findById(applicationId).orElseThrow(() -> new NotFoundException("Application", applicationId));
     }
 
     /** NACTVET's programme id in full (as NOAS sends it), or null when CIMS does not know it whole. */
