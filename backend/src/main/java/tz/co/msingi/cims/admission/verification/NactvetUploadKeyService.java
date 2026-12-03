@@ -29,38 +29,63 @@ public class NactvetUploadKeyService {
     public record KeyStatus(boolean set, String last4, String setByName, OffsetDateTime setAt) {
     }
 
+    /** b165: what a key is for: uploading applicants, or checking the verification fee's balance. */
+    public enum Purpose { UPLOAD, PAYMENT }
+
     @Transactional(readOnly = true)
     public KeyStatus status() {
-        return jdbc.query("select last4, set_by_name, set_at from nactvet_upload_keys",
-                        (rs, i) -> new KeyStatus(true, rs.getString(1), rs.getString(2), rs.getObject(3, OffsetDateTime.class)))
+        return status(Purpose.UPLOAD);
+    }
+
+    @Transactional(readOnly = true)
+    public KeyStatus status(Purpose purpose) {
+        return jdbc.query("select last4, set_by_name, set_at from nactvet_upload_keys where purpose = ?",
+                        (rs, i) -> new KeyStatus(true, rs.getString(1), rs.getString(2), rs.getObject(3, OffsetDateTime.class)), purpose.name())
                 .stream().findFirst().orElse(new KeyStatus(false, null, null, null));
     }
 
     @Transactional
     public KeyStatus save(String key) {
+        return save(Purpose.UPLOAD, key);
+    }
+
+    @Transactional
+    public KeyStatus save(Purpose purpose, String key) {
         String k = key == null ? "" : key.trim();
         if (k.length() < 8 || k.length() > 200 || !k.matches("[\\x21-\\x7E]+")) {
             throw new BusinessRuleException("INVALID_KEY", "Paste the key exactly as NACTVET gave it: 8 to 200 characters, no spaces");
         }
         jdbc.update("""
-                insert into nactvet_upload_keys (tenant_id, key_encrypted, last4, set_by_name) values (?, ?, ?, ?)
-                on conflict (tenant_id) do update set key_encrypted = excluded.key_encrypted, last4 = excluded.last4,
+                insert into nactvet_upload_keys (tenant_id, purpose, key_encrypted, last4, set_by_name) values (?, ?, ?, ?, ?)
+                on conflict (tenant_id, purpose) do update set key_encrypted = excluded.key_encrypted, last4 = excluded.last4,
                   set_by_name = excluded.set_by_name, set_at = now()""",
-                TenantContext.require().id(), cipher.encrypt(k), k.substring(k.length() - 4), CurrentUser.name());
-        audit.record("NACTVET_UPLOAD_KEY_SET", "NactvetUploadKey", TenantContext.require().id(), Map.of("last4", k.substring(k.length() - 4)));
-        return status();
+                TenantContext.require().id(), purpose.name(), cipher.encrypt(k), k.substring(k.length() - 4), CurrentUser.name());
+        audit.record("NACTVET_" + purpose.name() + "_KEY_SET", "NactvetUploadKey", TenantContext.require().id(), Map.of("last4", k.substring(k.length() - 4)));
+        return status(purpose);
     }
 
     @Transactional
     public KeyStatus clear() {
-        int n = jdbc.update("delete from nactvet_upload_keys");
-        if (n > 0) audit.record("NACTVET_UPLOAD_KEY_REMOVED", "NactvetUploadKey", TenantContext.require().id(), Map.of());
-        return status();
+        return clear(Purpose.UPLOAD);
+    }
+
+    @Transactional
+    public KeyStatus clear(Purpose purpose) {
+        int n = jdbc.update("delete from nactvet_upload_keys where purpose = ?", purpose.name());
+        if (n > 0) audit.record("NACTVET_" + purpose.name() + "_KEY_REMOVED", "NactvetUploadKey", TenantContext.require().id(), Map.of());
+        return status(purpose);
     }
 
     /** The key itself, for the upload (current tenant), or null when the institution has none. */
     @Transactional(readOnly = true)
     public String current() {
-        return jdbc.queryForList("select key_encrypted from nactvet_upload_keys", String.class).stream().findFirst().map(cipher::decrypt).orElse(null);
+        return current(Purpose.UPLOAD);
+    }
+
+    /** b165: the key for a purpose (current tenant), or null when the institution has none. */
+    @Transactional(readOnly = true)
+    public String current(Purpose purpose) {
+        return jdbc.queryForList("select key_encrypted from nactvet_upload_keys where purpose = ?", String.class, purpose.name()).stream().findFirst()
+                .map(cipher::decrypt).orElse(null);
     }
 }

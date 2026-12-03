@@ -78,10 +78,22 @@ class VerificationIT {
                 .andReturn().getResponse().getContentAsString();
         assertThat(shown).doesNotContain("a1b2c3d4");
         assertThat(s.call(get("/api/admission/nactvet-upload-key"), officer, null).andReturn().getResponse().getContentAsString()).doesNotContain("a1b2c3d4");
-        String stored = TenantContext.callAs(s.inst.info(), () -> tx.execute(t -> jdbc.queryForObject("select key_encrypted from nactvet_upload_keys", String.class)));
+        String stored = TenantContext.callAs(s.inst.info(), () -> tx.execute(t -> jdbc.queryForObject("select key_encrypted from nactvet_upload_keys where purpose = 'UPLOAD'", String.class)));
         assertThat(stored).doesNotContain("a1b2c3d4");
         String key = TenantContext.callAs(s.inst.info(), () -> tx.execute(t -> keys.current()));
         assertThat(key).isEqualTo("a1b2c3d4e5f6college9876");
+        // b165: the payment key, kept apart from the upload key; the balance is checked by the Admissions Office
+        var put = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/admission/nactvet-payment-key");
+        s.call(get("/api/admission/nactvet-payment-key"), officer, null).andExpect(jsonPath("$.set").value(false));
+        s.call(put, chair, "{\"key\":\"pay0key0college5555\"}").andExpect(status().isForbidden());
+        assertThat(s.call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/admission/nactvet-payment-key"), admin,
+                "{\"key\":\"pay0key0college5555\"}").andExpect(jsonPath("$.last4").value("5555")).andReturn().getResponse().getContentAsString()).doesNotContain("pay0key0");
+        String payKey = TenantContext.callAs(s.inst.info(), () -> tx.execute(t -> keys.current(NactvetUploadKeyService.Purpose.PAYMENT)));
+        assertThat(payKey).isEqualTo("pay0key0college5555");
+        String upKey = TenantContext.callAs(s.inst.info(), () -> tx.execute(t -> keys.current()));
+        assertThat(upKey).isEqualTo("a1b2c3d4e5f6college9876");   // the upload key unchanged
+        s.call(get("/api/admission/nactvet-payment-balance?reference=926306503150382"), officer, null).andExpect(jsonPath("$.found").value(true));
+        s.call(get("/api/admission/nactvet-payment-balance?reference=926306503150382"), chair, null).andExpect(status().isForbidden());
         // b146: what Submit by API sends, without the key
         String preview = s.call(get("/api/admission/windows/" + s.inst.windowId() + "/nactvet-upload-preview?paymentReference=99"), officer, null)
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();

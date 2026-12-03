@@ -14,7 +14,7 @@ import {
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import { LettersBatch } from './LettersBatch';
-import { NactvetUploadKeyCard, useUploadKey } from './NactvetUploadKey';
+import { BalanceResult, NactvetPaymentKeyCard, NactvetUploadKeyCard, PaymentBalanceCard, useBalanceCheck, useUploadKey } from './NactvetUploadKey';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
@@ -256,6 +256,8 @@ export default function VerificationPage() {
       {tab === 'submissions' && (
         <Stack spacing={3}>
           <NactvetUploadKeyCard canEdit={roles.includes(ROLES.ADMIN)} />
+          <NactvetPaymentKeyCard canEdit={roles.includes(ROLES.ADMIN)} />
+          <PaymentBalanceCard />
           <Section empty={!d.submissions.length} emptyText="Nothing has been submitted to NACTVET for this window yet.">
             <Table size="small">
               <TableHead><TableRow><TableCell>Batch</TableCell><TableCell>Submitted</TableCell><TableCell>Outcomes</TableCell><TableCell>Status</TableCell><TableCell align="right">Actions</TableCell></TableRow></TableHead>
@@ -708,44 +710,17 @@ function ContactsWorkbook({ windowId, missing, onLoaded }: { windowId: string; m
   );
 }
 
-interface Balance {
-  reference: string; found: boolean; message?: string | null; paid?: number | null; used?: number | null; balance?: number | null;
-  applicants?: number | null; details: Record<string, string>;
-}
-const tzs = (n?: number | null) => (n == null ? '—' : `TZS ${Number(n).toLocaleString('en-US')}`);
-
 /** b163: what is left of the verification fee paid under the payment reference, as NACTVET says. */
 function PaymentBalance({ reference, sending }: { reference: string; sending: number }) {
-  const check = useMutation({ mutationFn: () => api<Balance>(`/api/admission/nactvet-payment-balance?reference=${encodeURIComponent(reference)}`, staff) });
+  const check = useBalanceCheck(reference);
   useEffect(() => { check.reset(); }, [reference]); // eslint-disable-line react-hooks/exhaustive-deps
-  const b = check.data;
   return (
     <Box sx={{ ml: 4, mb: 2 }}>
       <Button size="small" variant="outlined" disabled={!reference || check.isPending} onClick={() => check.mutate()}>
         {check.isPending ? 'Asking NACTVET…' : 'Check balance at NACTVET'}
       </Button>
       <ErrorAlert error={check.error} />
-      {b && !b.found && <Alert severity="warning" sx={{ mt: 1 }}>{`NACTVET does not know payment reference ${b.reference}${b.message ? `: ${b.message}` : ''}. Check the control number.`}</Alert>}
-      {b && b.found && (
-        <Alert severity={b.balance != null && Number(b.balance) <= 0 ? 'error' : 'info'} sx={{ mt: 1 }}>
-          <Typography variant="body2" fontWeight={600}>{`Balance at NACTVET: ${b.balance == null ? '—' : Number(b.balance).toLocaleString('en-US')}`}</Typography>
-          {b.balance != null && Number(b.balance) <= 0 && (
-            <Typography variant="body2">Nothing is left under this payment reference: NACTVET will refuse the upload. Pay NACTVET&apos;s verification fee for these applicants (a new control number), then submit with that reference.</Typography>
-          )}
-          {(b.paid != null || b.used != null || b.applicants != null) && (
-            <Typography variant="body2">{[b.paid != null ? `Paid ${tzs(b.paid)}` : null, b.used != null ? `used ${tzs(b.used)}` : null,
-              b.applicants != null ? `enough for ${b.applicants} more applicant(s)` : null].filter(Boolean).join(' · ')}</Typography>
-          )}
-          {b.applicants != null && b.applicants < sending && (
-            <Typography variant="body2" sx={{ mt: 0.5 }}>{`That is fewer than the ${sending} you are about to send: tick that many, or pay the rest to NACTVET first.`}</Typography>
-          )}
-          {Object.keys(b.details).length > 0 && (
-            <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
-              {`NACTVET's answer: ${Object.entries(b.details).map(([k, v]) => `${k.replace(/^data\./, '').replace(/_/g, ' ')}: ${v}`).join(' · ')}`}
-            </Typography>
-          )}
-        </Alert>
-      )}
+      {check.data && <BalanceResult b={check.data} sending={sending} />}
     </Box>
   );
 }

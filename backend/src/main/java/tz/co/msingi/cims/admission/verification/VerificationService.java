@@ -548,7 +548,9 @@ public class VerificationService {
     /** What is left of the verification fee paid under a payment reference, as NACTVET says, asked with the college's upload key. */
     public NactvetGateway.PaymentBalance paymentBalance(String reference) {
         if (reference == null || reference.isBlank()) throw new BusinessRuleException("PAYMENT_REF_REQUIRED", "Enter the payment reference (control number).");
-        NactvetGateway.PaymentBalance b = nactvet.paymentBalance(reference.trim(), uploadKeys.current());
+        // b165: the college's payment key; without it, its upload key
+        String key = uploadKeys.current(NactvetUploadKeyService.Purpose.PAYMENT);
+        NactvetGateway.PaymentBalance b = nactvet.paymentBalance(reference.trim(), key != null ? key : uploadKeys.current());
         audit.record("NACTVET_PAYMENT_BALANCE_CHECKED", "NactvetPayment", null,
                 Map.of("reference", reference.trim(), "found", b.found(), "balance", b.balance() == null ? "" : b.balance().toPlainString()));
         return b;

@@ -76,6 +76,27 @@ public class VerificationController {
         return uploadKey.clear();
     }
 
+    @Operation(summary = "b165: whether the college's NACTVET payment key (for checking the verification fee's balance) is set")
+    @GetMapping("/nactvet-payment-key")
+    @PreAuthorize(READ)
+    public NactvetUploadKeyService.KeyStatus paymentKey() {
+        return uploadKey.status(NactvetUploadKeyService.Purpose.PAYMENT);
+    }
+
+    @Operation(summary = "b165: set the college's NACTVET payment key (kept encrypted, never shown again)")
+    @PutMapping("/nactvet-payment-key")
+    @PreAuthorize("hasRole('INSTITUTION_ADMIN')")
+    public NactvetUploadKeyService.KeyStatus setPaymentKey(@RequestBody UploadKeyRequest req) {
+        return uploadKey.save(NactvetUploadKeyService.Purpose.PAYMENT, req.key());
+    }
+
+    @Operation(summary = "b165: remove the college's NACTVET payment key")
+    @DeleteMapping("/nactvet-payment-key")
+    @PreAuthorize("hasRole('INSTITUTION_ADMIN')")
+    public NactvetUploadKeyService.KeyStatus removePaymentKey() {
+        return uploadKey.clear(NactvetUploadKeyService.Purpose.PAYMENT);
+    }
+
     @Operation(summary = "Verification overview: applicants ready to submit, submissions, outcomes and offers")
     @GetMapping("/windows/{windowId}/verification")
     @PreAuthorize(READ)
