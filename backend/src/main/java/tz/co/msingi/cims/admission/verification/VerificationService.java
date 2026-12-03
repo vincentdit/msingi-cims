@@ -79,6 +79,7 @@ public class VerificationService {
     private final AuditService audit;
     private final tz.co.msingi.cims.academic.curriculum.NactvetCurriculumImporter curricula;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final tz.co.msingi.cims.reference.GeographyService geography;
 
     // ------------------------------------------------------------------ queries
 
@@ -540,6 +541,85 @@ public class VerificationService {
         return out;
     }
 
+    // ------------------------------------------------------------------ b157: the contacts workbook
+
+    /** An applicant waiting to be submitted, for the contacts workbook: what NACTVET still needs, and any other issue. */
+    public record ContactRow(Long applicationId, String referenceNo, String applicantName, String phone, String programme, String index,
+                             Contacts contacts, List<String> missing, List<String> otherIssues) {
+    }
+
+    /** One row read back from the workbook: the application reference and what the office filled in. */
+    public record FilledRow(int rowNo, String referenceNo, Contacts contacts) {
+    }
+
+    public record RowProblem(int rowNo, String referenceNo, String applicantName, String problem) {
+    }
+
+    public record ContactsImport(int rows, int updated, int unchanged, int nowReady, int stillMissing, List<RowProblem> problems) {
+    }
+
+    /** The applicants of the window waiting to be submitted (or queried), those missing contacts first unless all are asked for. */
+    @Transactional(readOnly = true)
+    public List<ContactRow> contactRows(Long windowId, boolean all) {
+        requireWindow(windowId);
+        Tenant tenant = currentTenant();
+        List<Application> apps = applications.findByWindowIdAndStatusInOrderByReferenceNoAsc(windowId, Set.of(Status.SELECTED, Status.QUERIED));
+        Map<Long, ApplicantQualification> cseeQ = csee(qualificationsOf(apps));
+        Map<Long, String> index = new HashMap<>();
+        cseeQ.forEach((k, q) -> index.put(k, q.getIndexNumber()));
+        List<ContactRow> out = new ArrayList<>();
+        for (Application a : apps) {
+            Applicant ap = a.getApplicant();
+            List<String> missing = missingContacts(ap);
+            if (!all && missing.isEmpty()) continue;
+            List<String> other = issues(a, index, tenant).stream().filter(i -> !i.startsWith(MISSING_PREFIX)).toList();
+            ApplicantQualification q = cseeQ.get(ap.getId());
+            out.add(new ContactRow(a.getId(), a.getReferenceNo(), ap.fullName(), ap.getPhone(), programmeName(a),
+                    q == null ? null : NactvetTemplate.withYear(q.getIndexNumber(), year(q)),
+                    new Contacts(ap.fullName(), ap.getEmail(), ap.getPostalAddress(), ap.getRegion(), ap.getDistrict(), ap.getNextOfKinName(),
+                            ap.getNextOfKinAddress(), ap.getNextOfKinEmail(), ap.getNextOfKinPhone(), ap.getNextOfKinRegion(), ap.getNextOfKinRelation()),
+                    missing, other));
+        }
+        return out;
+    }
+
+    /**
+     * Applies the filled-in workbook: each row by its application reference, only applicants of this window still waiting to be
+     * submitted. A row with a wrong value is left as it was and reported with the reason; the others are saved.
+     */
+    @Transactional
+    public ContactsImport importContacts(Long windowId, List<FilledRow> rows) {
+        requireWindow(windowId);
+        Map<String, Application> byRef = new HashMap<>();
+        applications.findByWindowIdAndStatusInOrderByReferenceNoAsc(windowId, Set.of(Status.SELECTED, Status.QUERIED))
+                .forEach(a -> byRef.put(a.getReferenceNo().trim().toUpperCase(Locale.ROOT), a));
+        int updated = 0, unchanged = 0, ready = 0, still = 0;
+        List<RowProblem> problems = new ArrayList<>();
+        for (FilledRow r : rows) {
+            Application a = r.referenceNo() == null ? null : byRef.get(r.referenceNo().trim().toUpperCase(Locale.ROOT));
+            if (a == null) {
+                problems.add(new RowProblem(r.rowNo(), r.referenceNo(), null, "Not an applicant of this window waiting to be submitted (already sent, or the reference was changed)"));
+                continue;
+            }
+            Applicant ap = a.getApplicant();
+            try {
+                List<String> changed = applyContacts(ap, r.contacts());
+                if (changed.isEmpty()) unchanged++;
+                else {
+                    updated++;
+                    audit.record("NACTVET_CONTACTS_COMPLETED", "Application", a.getId(), Map.of("fields", String.join(", ", changed), "by", "workbook"));
+                }
+                if (missingContacts(ap).isEmpty()) ready++;
+                else still++;
+            } catch (BusinessRuleException e) {
+                problems.add(new RowProblem(r.rowNo(), a.getReferenceNo(), ap.fullName(), e.getMessage()));
+            }
+        }
+        audit.record("NACTVET_CONTACTS_WORKBOOK_LOADED", "AdmissionWindow", windowId,
+                Map.of("rows", rows.size(), "updated", updated, "problems", problems.size()));
+        return new ContactsImport(rows.size(), updated, unchanged, ready, still, problems);
+    }
+
     /** b151: how the missing-contacts issue starts (the page offers Fill in on it). */
     static final String MISSING_PREFIX = "Missing for NACTVET: ";
 
@@ -581,7 +661,18 @@ public class VerificationService {
         if (app.getStatus() != Status.SELECTED && app.getStatus() != Status.QUERIED) {
             throw new BusinessRuleException("NOT_AWAITING_SUBMISSION", "Only applicants waiting to be submitted to NACTVET can be completed here");
         }
-        Applicant ap = app.getApplicant();
+        List<String> changed = applyContacts(app.getApplicant(), c);
+        if (!changed.isEmpty()) {
+            audit.record("NACTVET_CONTACTS_COMPLETED", "Application", applicationId, Map.of("fields", String.join(", ", changed)));
+        }
+        return contacts(applicationId);
+    }
+
+    /**
+     * b157: checks the contacts the office filled in (the dialog or the workbook) and sets them on the applicant; an empty value
+     * keeps what CIMS has. Everything is checked before anything is set, so a wrong value changes nothing. Returns what changed.
+     */
+    List<String> applyContacts(Applicant ap, Contacts c) {
         String email = clean(c.email(), 120), kinEmail = clean(c.nextOfKinEmail(), 120);
         // b153: say which field is wrong (a name typed, or imported, into an email field)
         if (email != null && !isEmail(email)) {
@@ -595,24 +686,45 @@ public class VerificationService {
             try {
                 kinPhone = tz.co.msingi.cims.admission.service.PhoneNumbers.normalise(kinPhone);
             } catch (RuntimeException ex) {
-                throw new BusinessRuleException("INVALID_PHONE", "Enter the next of kin's phone as 07XXXXXXXX or 2557XXXXXXXX");
+                throw new BusinessRuleException("INVALID_PHONE", "Next of kin's phone: \"" + kinPhone + "\" is not a phone number (07XXXXXXXX or 2557XXXXXXXX)");
             }
+        }
+        String region = region(clean(c.region(), 60), "Region");
+        String district = district(clean(c.district(), 60), region != null ? region : ap.getRegion());
+        String kinRegion = region(clean(c.nextOfKinRegion(), 60), "Next of kin's region");
+        String relation = clean(c.nextOfKinRelation(), 40);
+        if (relation != null) {
+            String r = relation;
+            relation = tz.co.msingi.cims.reference.ProfileOptions.RELATIONSHIPS.stream().filter(x -> x.equalsIgnoreCase(r)).findFirst()
+                    .orElseThrow(() -> new BusinessRuleException("INVALID_RELATIONSHIP", "Relationship: \"" + r + "\" is not one of "
+                            + String.join(", ", tz.co.msingi.cims.reference.ProfileOptions.RELATIONSHIPS)));
         }
         List<String> changed = new ArrayList<>();
         changed.addAll(set(email, ap.getEmail(), ap::setEmail, "email"));
         changed.addAll(set(clean(c.address(), 200), ap.getPostalAddress(), ap::setPostalAddress, "address"));
-        changed.addAll(set(clean(c.region(), 60), ap.getRegion(), ap::setRegion, "region"));
-        changed.addAll(set(clean(c.district(), 60), ap.getDistrict(), ap::setDistrict, "district"));
+        changed.addAll(set(region, ap.getRegion(), ap::setRegion, "region"));
+        changed.addAll(set(district, ap.getDistrict(), ap::setDistrict, "district"));
         changed.addAll(set(clean(c.nextOfKinName(), 120), ap.getNextOfKinName(), ap::setNextOfKinName, "nextOfKinName"));
         changed.addAll(set(clean(c.nextOfKinAddress(), 200), ap.getNextOfKinAddress(), ap::setNextOfKinAddress, "nextOfKinAddress"));
         changed.addAll(set(kinEmail, ap.getNextOfKinEmail(), ap::setNextOfKinEmail, "nextOfKinEmail"));
         changed.addAll(set(kinPhone, ap.getNextOfKinPhone(), ap::setNextOfKinPhone, "nextOfKinPhone"));
-        changed.addAll(set(clean(c.nextOfKinRegion(), 60), ap.getNextOfKinRegion(), ap::setNextOfKinRegion, "nextOfKinRegion"));
-        changed.addAll(set(clean(c.nextOfKinRelation(), 40), ap.getNextOfKinRelation(), ap::setNextOfKinRelation, "nextOfKinRelation"));
-        if (!changed.isEmpty()) {
-            audit.record("NACTVET_CONTACTS_COMPLETED", "Application", applicationId, Map.of("fields", String.join(", ", changed)));
-        }
-        return contacts(applicationId);
+        changed.addAll(set(kinRegion, ap.getNextOfKinRegion(), ap::setNextOfKinRegion, "nextOfKinRegion"));
+        changed.addAll(set(relation, ap.getNextOfKinRelation(), ap::setNextOfKinRelation, "nextOfKinRelation"));
+        return changed;
+    }
+
+    /** A region of Tanzania as the address lists write it; with the lists not loaded, as typed. */
+    private String region(String value, String field) {
+        if (value == null || !geography.loaded()) return value;
+        return geography.region(value).orElseThrow(() -> new BusinessRuleException("INVALID_REGION", field + ": \"" + value + "\" is not a region of Tanzania"));
+    }
+
+    /** A district of the region as the address lists write it; with the region unknown or the lists not loaded, as typed. */
+    private String district(String value, String region) {
+        if (value == null || region == null || !geography.loaded() || geography.region(region).isEmpty()) return value;
+        List<String> options = geography.districts(geography.region(region).get());
+        return tz.co.msingi.cims.reference.GeographyService.match(options, value).orElseThrow(() -> new BusinessRuleException("INVALID_DISTRICT",
+                "District: \"" + value + "\" is not a district of " + region + " (" + String.join(", ", options) + ")"));
     }
 
     static boolean isEmail(String e) {

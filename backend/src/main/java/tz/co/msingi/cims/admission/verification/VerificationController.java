@@ -41,6 +41,7 @@ public class VerificationController {
     private static final String OFFICE = "hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER')";
 
     private final VerificationService service;
+    private final NactvetContactsWorkbook workbook;
     private final NactvetUploadKeyService uploadKey;
 
     public record UploadKeyRequest(String key) {
@@ -121,6 +122,25 @@ public class VerificationController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + name + "\"")
                 .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
                 .body(("﻿" + csv).getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Operation(summary = "b157: the contacts NACTVET needs, for the applicants waiting to be submitted, as a coloured workbook to fill in")
+    @GetMapping("/windows/{windowId}/nactvet-contacts.xlsx")
+    @PreAuthorize(OFFICE)
+    public ResponseEntity<byte[]> contactsWorkbook(@PathVariable Long windowId, @RequestParam(defaultValue = "false") boolean all) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"nactvet-contacts-" + windowId + ".xlsx\"")
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(workbook.download(windowId, all));
+    }
+
+    @Operation(summary = "b157: load the filled-in contacts workbook; rows with a wrong value are reported and left as they were")
+    @PostMapping(value = "/windows/{windowId}/nactvet-contacts", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize(OFFICE)
+    public VerificationService.ContactsImport loadContacts(@PathVariable Long windowId,
+                                                           @org.springframework.web.bind.annotation.RequestPart("file") org.springframework.web.multipart.MultipartFile file) {
+        return workbook.load(windowId, file);
     }
 
     @Operation(summary = "b151: the contacts and next of kin NACTVET needs, as CIMS has them")

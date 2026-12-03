@@ -18,7 +18,7 @@ import { NactvetUploadKeyCard, useUploadKey } from './NactvetUploadKey';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
-import { api, download, formatDate, formatDateTime } from '../../api/client';
+import { api, download, formatDate, formatDateTime, uploadForm } from '../../api/client';
 import type {
   AdmissionWindow, NactvetSubmission, OutcomeResult, VerificationApplicantRow, VerificationOverview,
 } from '../../api/types';
@@ -202,6 +202,7 @@ export default function VerificationPage() {
       {tab === 'ready' && (
         <Section empty={!d.ready.length} emptyText="No approved selections are waiting. Applicants appear here after the Admissions Committee approves a selection round."
           intro={`Records are checked before submission for what NACTVET would query. Applicants with issues are held back until they are fixed.${office ? ' Submit all who are ready, one applicant with Submit on its row, or tick some and press Submit ticked.' : ''}`}>
+          {office && <ContactsWorkbook windowId={id!} missing={d.ready.filter((r) => r.issues.some((i) => i.startsWith('Missing for NACTVET:'))).length} onLoaded={refresh} />}
           <Table size="small">
             <TableHead><TableRow>
               {office && (
@@ -662,5 +663,64 @@ function Issue({ text }: { text: string }) {
           : <> {m[2]}</>)}
       </Typography>
     </Box>
+  );
+}
+
+interface ContactsImport {
+  rows: number; updated: number; unchanged: number; nowReady: number; stillMissing: number;
+  problems: { rowNo: number; referenceNo?: string | null; applicantName?: string | null; problem: string }[];
+}
+
+/**
+ * b157: the contacts NACTVET needs for all applicants at once: download a coloured workbook (empty cells NACTVET needs in red),
+ * fill in the gaps, load it back. Rows with a wrong value are listed and left as they were.
+ */
+function ContactsWorkbook({ windowId, missing, onLoaded }: { windowId: string; missing: number; onLoaded: () => void }) {
+  const [error, setError] = useState<unknown>(null);
+  const [result, setResult] = useState<ContactsImport | null>(null);
+  const load = useMutation({
+    mutationFn: (f: File) => { const form = new FormData(); form.append('file', f); return uploadForm<ContactsImport>(`/api/admission/windows/${windowId}/nactvet-contacts`, 'staff', form, 'POST'); },
+    onSuccess: (r) => { setResult(r); onLoaded(); },
+  });
+  const get = (all: boolean) => {
+    setError(null);
+    download(`/api/admission/windows/${windowId}/nactvet-contacts.xlsx${all ? '?all=true' : ''}`, 'staff', all ? 'nactvet-contacts-all.xlsx' : 'nactvet-contacts-to-fill.xlsx').catch(setError);
+  };
+  return (
+    <Card variant="outlined" sx={{ mb: 2, borderColor: missing ? 'warning.main' : undefined }}>
+      <CardContent>
+        <Typography fontWeight={700}>{missing ? `${missing} applicant(s) miss contacts NACTVET needs` : 'Contacts for NACTVET'}</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          Fill them in for everyone at once: download the workbook (the empty cells NACTVET needs are red, and turn white once filled), complete it, and load it back. CIMS saves each row by its application reference.
+        </Typography>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+          <Button variant="contained" startIcon={<DownloadIcon />} onClick={() => get(false)} disabled={!missing}>Download workbook to fill</Button>
+          <Button variant="outlined" component="label" startIcon={<UploadFileIcon />} disabled={load.isPending}>
+            Load filled workbook
+            <input hidden type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setResult(null); load.mutate(f); } }} />
+          </Button>
+          <Button size="small" onClick={() => get(true)}>All applicants waiting</Button>
+        </Stack>
+        {load.isPending && <LinearProgress sx={{ mt: 1.5 }} />}
+        <ErrorAlert error={error ?? load.error} />
+        {result && (
+          <Alert severity={result.problems.length ? 'warning' : 'success'} sx={{ mt: 1.5 }} onClose={() => setResult(null)}>
+            {`${result.rows} row(s) read: ${result.updated} updated, ${result.unchanged} unchanged. ${result.nowReady} now have all NACTVET needs`
+              + `${result.stillMissing ? `, ${result.stillMissing} still miss something` : ''}.`}
+            {result.problems.length > 0 && (
+              <>
+                <Typography variant="body2" sx={{ mt: 1, fontWeight: 600 }}>{`Not saved (${result.problems.length}): correct these rows and load the workbook again.`}</Typography>
+                <Box component="ul" sx={{ m: 0, pl: 2.5, maxHeight: 240, overflowY: 'auto' }}>
+                  {result.problems.map((p) => (
+                    <li key={`${p.rowNo}-${p.referenceNo}`}><Typography variant="body2">{`Row ${p.rowNo}${p.referenceNo ? ` (${p.referenceNo}${p.applicantName ? `, ${p.applicantName}` : ''})` : ''}: ${p.problem}`}</Typography></li>
+                  ))}
+                </Box>
+              </>
+            )}
+          </Alert>
+        )}
+      </CardContent>
+    </Card>
   );
 }

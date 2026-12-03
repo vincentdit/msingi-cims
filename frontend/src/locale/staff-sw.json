@@ -7099,5 +7099,10 @@
 "Nothing needs attention": "Hakuna linalohitaji usikivu",
 "Nothing needs attention.": "Hakuna linalohitaji usikivu.",
 "Off target": "Mbali na lengo",
-"The dot shows each figure against that college's own target: green on target, amber close, red off target, hollow no target. The group's column adds up counts and amounts; rates are not added.": "Kitone kinaonyesha kila takwimu dhidi ya lengo la chuo hicho: kijani limefikiwa, njano karibu, nyekundu mbali, tupu hakuna lengo. Safu ya kundi inajumlisha idadi na kiasi; viwango havijumlishwi."
+"The dot shows each figure against that college's own target: green on target, amber close, red off target, hollow no target. The group's column adds up counts and amounts; rates are not added.": "Kitone kinaonyesha kila takwimu dhidi ya lengo la chuo hicho: kijani limefikiwa, njano karibu, nyekundu mbali, tupu hakuna lengo. Safu ya kundi inajumlisha idadi na kiasi; viwango havijumlishwi.",
+"Contacts for NACTVET": "Mawasiliano kwa NACTVET",
+"Fill them in for everyone at once: download the workbook (the empty cells NACTVET needs are red, and turn white once filled), complete it, and load it back. CIMS saves each row by its application reference.": "Yajaze kwa wote kwa mara moja: pakua kitabu cha Excel (visanduku vitupu vinavyohitajika na NACTVET ni vyekundu, na huwa vyeupe vikijazwa), kikamilishe, kisha kipakie tena. CIMS huhifadhi kila mstari kwa namba ya maombi.",
+"Download workbook to fill": "Pakua kitabu cha kujaza",
+"Load filled workbook": "Pakia kitabu kilichojazwa",
+"All applicants waiting": "Waombaji wote wanaosubiri"
 }

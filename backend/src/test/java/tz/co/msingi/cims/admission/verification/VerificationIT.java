@@ -289,6 +289,55 @@ class VerificationIT {
     }
 
     @Test
+    void theOfficeFillsTheContactsOfAllApplicantsInOneWorkbook() throws Exception {
+        Applicant a = s.apply("S0101/0001");
+        Applicant b = s.applyEligibleEndingIn(5, 200);
+        s.selectAndApprove(officer, chair);
+        // neither gave an email, address or next of kin's address and relationship
+        TenantContext.callAs(s.inst.info(), () -> tx.execute(x -> jdbc.update(
+                "update applicants set email = null, postal_address = null, next_of_kin_address = null, next_of_kin_relation = null")));
+        String w = "/api/admission/windows/" + s.inst.windowId();
+        s.call(get(w + "/nactvet-contacts.xlsx"), s.staffToken("viewer"), null).andExpect(status().isForbidden());
+        byte[] xlsx = s.call(get(w + "/nactvet-contacts.xlsx"), officer, null).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        org.apache.poi.ss.usermodel.Workbook wb = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(xlsx));
+        org.apache.poi.ss.usermodel.Sheet sh = wb.getSheet("Contacts for NACTVET");
+        assertThat(sh.getRow(3).getCell(0).getStringCellValue()).isEqualTo("Application Ref");
+        assertThat(sh.getLastRowNum()).isEqualTo(5);   // two applicants
+        assertThat(sh.getRow(4).getCell(5).getStringCellValue()).isEqualTo("email, address, next of kin's address, next of kin's relationship");
+        assertThat(sh.getRow(4).getCell(9).getStringCellValue()).isEqualTo("Dodoma");   // what CIMS has
+        assertThat(sh.getRow(4).getCell(13).getStringCellValue()).isEqualTo("0713000111");   // the phone as 07...
+
+        // the office fills in the first row; the second has a name where the email goes
+        org.apache.poi.ss.usermodel.Row r1 = sh.getRow(4), r2 = sh.getRow(5);
+        r1.getCell(7).setCellValue("asha@example.tz");
+        r1.getCell(8).setCellValue("P.O. Box 45");
+        r1.getCell(12).setCellValue("mother");
+        r1.getCell(15).setCellValue("P.O. Box 45");
+        r2.getCell(7).setCellValue("JUMA ALLY");
+        r2.getCell(8).setCellValue("P.O. Box 9");
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        wb.write(out);
+        String ref1 = r1.getCell(0).getStringCellValue(), ref2 = r2.getCell(0).getStringCellValue();
+
+        org.springframework.mock.web.MockMultipartFile file = new org.springframework.mock.web.MockMultipartFile("file", "contacts.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", out.toByteArray());
+        JsonNode res = s.body(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(w + "/nactvet-contacts").file(file)
+                .header("Authorization", "Bearer " + officer).header("X-Tenant", s.tenant)).andExpect(status().isOk()));
+        assertThat(res.get("rows").asInt()).isEqualTo(2);
+        assertThat(res.get("updated").asInt()).isEqualTo(1);
+        assertThat(res.get("nowReady").asInt()).isEqualTo(1);
+        assertThat(res.at("/problems/0/referenceNo").asString()).isEqualTo(ref2);
+        assertThat(res.at("/problems/0/problem").asString()).startsWith("Email: \"JUMA ALLY\" is not an email address");
+        JsonNode ready = overview().get("ready");
+        for (JsonNode x : ready) {
+            if (x.get("referenceNo").asString().equals(ref1)) assertThat(x.get("issues")).isEmpty();
+            else assertThat(x.get("issues").get(0).asString()).startsWith("Missing for NACTVET: email, address");   // nothing of the wrong row saved
+        }
+        assertThat(s.body(s.call(get("/api/admission/applications/" + (ref1.equals(app(a).get("referenceNo").asString()) ? a : b).applicationId()
+                + "/nactvet-contacts"), officer, null)).get("nextOfKinRelation").asString()).isEqualTo("Mother");
+    }
+
+    @Test
     void aPendingBatchIsWithdrawnAndSentByTheOtherMethod() throws Exception {
         Applicant a = s.apply("S0101/0001");
         s.selectAndApprove(officer, chair);
