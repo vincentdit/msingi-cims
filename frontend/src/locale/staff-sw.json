@@ -7106,5 +7106,14 @@
 "Load filled workbook": "Pakia kitabu kilichojazwa",
 "All applicants waiting": "Waombaji wote wanaosubiri",
 "CSEE index / year": "Namba ya mtihani CSEE / mwaka",
-"no year": "hakuna mwaka"
+"no year": "hakuna mwaka",
+"Waiting for a sign-off or an action": "Yanasubiri kuidhinishwa au hatua",
+"Hover over a step to see who signs it off; click it to open the page where it is done.": "Weka kielekezi juu ya hatua kuona nani anaidhinisha; bofya kufungua ukurasa inapofanyika.",
+"On their way to becoming students, or waiting for Registry": "Wanaoelekea kuwa wanafunzi, au wanaosubiri Usajili",
+"Applicants on their way to becoming students, and registrations": "Waombaji wanaoelekea kuwa wanafunzi, na usajili",
+"Results, curricula, transfers, payments and more, by who must sign them off. Hover over a name to see the role.": "Matokeo, mitaala, uhamisho, malipo na mengineyo, kwa anayepaswa kuyaidhinisha. Weka kielekezi juu ya jina kuona wadhifa.",
+"Nothing is waiting for a sign-off.": "Hakuna kinachosubiri kuidhinishwa.",
+"How many": "Ngapi",
+"Since": "Tangu",
+"No one holds this role yet": "Hakuna mwenye wadhifa huu bado"
 }

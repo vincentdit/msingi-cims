@@ -1,3 +1,4 @@
+import { WaitingStrip, useRegistrationsWaiting } from '../../components/WaitingFor';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
 import {
   Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, MenuItem, Stack, Table,
@@ -60,6 +61,7 @@ export default function SemesterRegistrationsPage() {
             {semesters.data.map((x) => <MenuItem key={x.id} value={x.id}>{x.name} · {x.academicYear}</MenuItem>)}
           </TextField>
         )} />
+      <RegistrationsWaiting />
       <ErrorAlert error={semesters.error ?? summary.error ?? list.error ?? approveAll.error} />
       {semesters.data && !semesters.data.length && (
         <Alert severity="info" action={<Button color="inherit" size="small" component={StaffLink} to="/staff/calendar" sx={{ whiteSpace: 'nowrap' }}>Set up semesters</Button>}>
@@ -212,4 +214,10 @@ function RegistrationDialog({ reg, canDecide, onClose, onDone }: { reg: Semester
       </DialogActions>
     </Dialog>
   );
+}
+
+/** b160: registrations waiting for Registry's approval, and who approves them. */
+function RegistrationsWaiting() {
+  const r = useRegistrationsWaiting();
+  return r && r.count ? <WaitingStrip title="Waiting for approval" stages={[r]} /> : null;
 }

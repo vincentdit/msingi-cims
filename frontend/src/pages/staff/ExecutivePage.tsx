@@ -7,6 +7,8 @@ import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { Responsible, WaitingStrip, type Person, type Pipeline, type Stage } from '../../components/WaitingFor';
+import Tooltip from '@mui/material/Tooltip';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
@@ -69,7 +71,7 @@ export default function ExecutivePage() {
         )}
       </Stack>
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }} variant="scrollable">
-        <Tab label="Key figures" /><Tab label={`Needs attention${d?.attention.length ? ` (${d.attention.length})` : ''}`} /><Tab label="Targets" /><Tab label="Reports and briefing" /><Tab label="Suggestions" />
+        <Tab label="Key figures" /><Tab label={`Needs attention${d?.attention.length ? ` (${d.attention.length})` : ''}`} /><Tab label="Targets" /><Tab label="Reports and briefing" /><Tab label="Suggestions" /><Tab label="Waiting for sign-off" />
       </Tabs>
       <ErrorAlert error={q.error} />
       {q.isLoading && <Loading />}
@@ -78,6 +80,7 @@ export default function ExecutivePage() {
       {d && tab === 2 && <Targets d={d} />}
       {d && tab === 3 && <Reports d={d} />}
       {d && tab === 4 && <ExecSuggestions canAnswer={d.canSetTargets} />}
+      {d && tab === 5 && <ExecSignoffs />}
     </Box>
   );
 }
@@ -341,6 +344,59 @@ function ExecSuggestions({ canAnswer }: { canAnswer: boolean }) {
           <Button variant="contained" disabled={answer.isPending || (next === 'ANSWERED' && !text.trim())} onClick={() => answer.mutate()}>Save</Button>
         </DialogActions>
       </Dialog>
+    </Stack>
+  );
+}
+
+interface SignoffGroup { kind: string; label: string; responsible: string; count: number; people: Person[]; since?: string | null; link: string; examples: string[] }
+interface College { groups: SignoffGroup[]; total: number; admissions: Pipeline; registrations: Stage }
+
+/** b160: everything in the college waiting for a sign-off: how many, who gives it (by name), since when, and where. */
+function ExecSignoffs() {
+  const q = useQuery({ queryKey: ['executive', 'signoffs'], queryFn: () => api<College>('/api/executive/signoffs', staff) });
+  const c = q.data;
+  const steps = c ? [...c.admissions.stages, ...(c.registrations.count ? [c.registrations] : [])] : [];
+  return (
+    <Stack spacing={2}>
+      <ErrorAlert error={q.error} />
+      {q.isLoading && <Loading />}
+      {c && steps.length > 0 && <WaitingStrip title="Applicants on their way to becoming students, and registrations" stages={steps} />}
+      {c && (
+        <Card>
+          <CardContent sx={{ pb: 0 }}>
+            <Typography variant="h6">{`Decisions waiting for a sign-off (${c.total})`}</Typography>
+            <Typography variant="body2" color="text.secondary">Results, curricula, transfers, payments and more, by who must sign them off. Hover over a name to see the role.</Typography>
+          </CardContent>
+          {c.groups.length === 0 ? <CardContent><Typography color="text.secondary">Nothing is waiting for a sign-off.</Typography></CardContent> : (
+            <TableContainer>
+              <Table size="small">
+                <TableHead><TableRow><TableCell>Waiting</TableCell><TableCell align="right">How many</TableCell><TableCell>Signed off by</TableCell><TableCell>Since</TableCell><TableCell /></TableRow></TableHead>
+                <TableBody>
+                  {c.groups.map((g) => (
+                    <TableRow key={g.kind}>
+                      <TableCell>
+                        <Typography variant="body2" fontWeight={600}>{g.label}</Typography>
+                        <Typography variant="caption" color="text.secondary">{g.examples.join(' · ')}{g.count > g.examples.length ? ' …' : ''}</Typography>
+                      </TableCell>
+                      <TableCell align="right">{g.count}</TableCell>
+                      <TableCell>
+                        <Tooltip arrow title={<Responsible responsible={g.responsible} people={g.people} since={g.since} />}>
+                          <Box>
+                            <Typography variant="body2">{g.responsible}</Typography>
+                            <Typography variant="caption" color="text.secondary">{g.people.length ? g.people.map((p) => p.name).join(', ') : 'No one holds this role yet'}</Typography>
+                          </Box>
+                        </Tooltip>
+                      </TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{g.since ? formatDate(g.since) : '—'}</TableCell>
+                      <TableCell align="right"><Button size="small" component={StaffLink} to={g.link}>Open</Button></TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </Card>
+      )}
     </Stack>
   );
 }

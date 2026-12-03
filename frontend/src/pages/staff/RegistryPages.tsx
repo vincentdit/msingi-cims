@@ -1,3 +1,4 @@
+import { AdmissionsWaiting, useRegistrationsWaiting } from '../../components/WaitingFor';
 import EarlierResults from '../../components/EarlierResults';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import BadgeIcon from '@mui/icons-material/Badge';
@@ -260,6 +261,7 @@ export function StudentsPage() {
           <Button variant="outlined" startIcon={<NumbersIcon />} onClick={() => setNumbering(true)}>Numbering</Button>
         </Stack>} />
       <ErrorAlert error={list.error ?? dlError} />
+      <StudentsWaiting />
       {stats.data && (
         <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mb: 2 }}>
           {STATUSES.filter((s) => stats.data[s]).map((s) => (
@@ -622,4 +624,10 @@ function Field({ label, value }: { label: string; value?: string | null }) {
       <Typography component="dd" sx={{ m: 0, mb: { xs: 1, sm: 0 } }}>{value || '—'}</Typography>
     </Box>
   );
+}
+
+/** b160: applicants on their way to becoming students, and registrations waiting for Registry: who signs each step off. */
+function StudentsWaiting() {
+  const registrations = useRegistrationsWaiting();
+  return <AdmissionsWaiting title="On their way to becoming students, or waiting for Registry" extra={registrations} />;
 }

@@ -70,6 +70,21 @@ public class ApprovalsService {
             this.label = label;
             this.body = body;
         }
+
+        /** b160: the roles that sign this kind off (the people shown as responsible). */
+        public java.util.List<Role> signers() {
+            return switch (body) {
+                case "Academic Committee", "Deputy Principal (Academic)" -> List.of(Role.DEPUTY_PRINCIPAL_ACADEMIC, Role.INSTITUTION_ADMIN);
+                case "Governing Board", "Administrator" -> List.of(Role.INSTITUTION_ADMIN);
+                case "Head of Department" -> List.of(Role.HEAD_OF_DEPARTMENT);
+                case "Department Board" -> List.of(Role.HEAD_OF_DEPARTMENT, Role.EXAMINATIONS_OFFICER);
+                case "Examinations Office" -> List.of(Role.EXAMINATIONS_OFFICER, Role.INSTITUTION_ADMIN);
+                case "Bursar" -> List.of(Role.BURSAR, Role.INSTITUTION_ADMIN);
+                case "Principal" -> List.of(Role.PRINCIPAL, Role.INSTITUTION_ADMIN);
+                case "Bursar or Principal" -> List.of(Role.BURSAR, Role.PRINCIPAL, Role.INSTITUTION_ADMIN);
+                default -> List.of(Role.INSTITUTION_ADMIN);
+            };
+        }
     }
 
     public record Item(String kind, String label, String body, Long id, String title, String detail, String submittedBy,
@@ -81,12 +96,24 @@ public class ApprovalsService {
 
     @Transactional(readOnly = true)
     public Inbox inbox() {
-        Set<Role> roles = roles();
         Long me = CurrentUser.id().orElse(-1L);
+        Set<Role> roles = roles();
+        return inbox(roles, me, headedDepartments(me, roles));
+    }
+
+    /**
+     * b160: everything waiting for a sign-off in the college, whoever must give it (the Executive page's view): the same list as
+     * every approver's inbox together, without anyone's own items set apart.
+     */
+    @Transactional(readOnly = true)
+    public Inbox everything() {
+        return inbox(java.util.EnumSet.allOf(Role.class), -1L, new Departments(true, Set.of()));
+    }
+
+    private Inbox inbox(Set<Role> roles, Long me, Departments hod) {
         boolean committee = roles.contains(Role.INSTITUTION_ADMIN) || roles.contains(Role.DEPUTY_PRINCIPAL_ACADEMIC);
         boolean admin = roles.contains(Role.INSTITUTION_ADMIN);
         boolean examsOffice = admin || roles.contains(Role.EXAMINATIONS_OFFICER);
-        Departments hod = headedDepartments(me, roles);
         MapSqlParameterSource p = new MapSqlParameterSource("me", me);
         List<Item> out = new ArrayList<>();
 

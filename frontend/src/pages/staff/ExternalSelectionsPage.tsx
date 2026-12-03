@@ -1,3 +1,4 @@
+import { AdmissionsWaiting } from '../../components/WaitingFor';
 import { IndexNo, IssueNote } from '../../components/IndexNo';
 import CheckCircleIcon from '@mui/icons-material/CheckCircleOutline';
 import DownloadIcon from '@mui/icons-material/Download';
@@ -127,6 +128,7 @@ export default function ExternalSelectionsPage() {
         subtitle="Applicants selected by TAMISEMI, the Ministry of Health or a sponsor. Before they go to NACTVET, CIMS reads their results from NECTA and their earlier awards from NACTVET and tests them against the programme's entry requirements: only eligible ones are sent to NACTVET. Correct the qualifications of those not eligible and check them again." />
       <ErrorAlert error={windows.error ?? list.error ?? checkAll.error ?? fixError} />
       {windows.data && <NoPublishedWindow windows={windows.data} />}
+      {windowId && <AdmissionsWaiting windowId={windowId} />}
       <Card sx={{ mb: 2.5 }}>
         <CardContent>
           <Grid container spacing={1.5} alignItems="center">

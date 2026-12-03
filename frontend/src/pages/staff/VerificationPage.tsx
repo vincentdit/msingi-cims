@@ -1,3 +1,4 @@
+import { AdmissionsWaiting } from '../../components/WaitingFor';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import AutorenewIcon from '@mui/icons-material/Autorenew';
 import BlockIcon from '@mui/icons-material/Block';
@@ -175,6 +176,7 @@ export default function VerificationPage() {
           </Tooltip>
         ) : <Chip label="View only: the admissions office submits to NACTVET" variant="outlined" />}
       />
+      <AdmissionsWaiting windowId={id} />
       {busy && <LinearProgress sx={{ mb: 2 }} />}
       <ErrorAlert error={submit.error ?? fetchOutcomes.error ?? resolve.error ?? issueLetters.error ?? dlError ?? ov.error} />
       {notice && <Alert severity="success" onClose={() => setNotice(null)} sx={{ mb: 2 }}>{notice}</Alert>}

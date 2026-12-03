@@ -1,0 +1,167 @@
+package tz.co.msingi.cims.approvals;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tz.co.msingi.cims.platform.security.Role;
+import tz.co.msingi.cims.platform.users.RoleCatalog;
+
+import java.time.OffsetDateTime;
+import java.util.*;
+
+/**
+ * b160: who is waiting for whom. The steps an applicant goes through to become a student - each with how many wait at it, the
+ * sign-off or action they wait for, and the people who give it (by name and role) - and the students' semester registrations
+ * waiting for Registry; for the Executive page, everything in the college waiting for a sign-off, grouped, with the people.
+ */
+@Service
+@RequiredArgsConstructor
+public class SignoffService {
+
+    private final JdbcTemplate jdbc;
+    private final ApprovalsService approvals;
+
+    /** A person who can give the sign-off. */
+    public record Person(String name, String role) {
+    }
+
+    /**
+     * A step with people waiting at it: what they wait for, who gives it (the body, and the people by name), since when the oldest
+     * has waited, and the page where it is done. {@code external} when the step is not the college's (NACTVET, the applicant).
+     */
+    public record Stage(String key, String label, long count, String waitingFor, String responsible, List<Person> people, boolean external,
+                        OffsetDateTime since, String link) {
+    }
+
+    public record Pipeline(List<Stage> stages, long waiting) {
+    }
+
+    /** One kind of college sign-off with how many wait, who gives it, and the oldest. */
+    public record Group(String kind, String label, String responsible, long count, List<Person> people, OffsetDateTime since, String link,
+                        List<String> examples) {
+    }
+
+    public record College(List<Group> groups, long total, Pipeline admissions, Stage registrations) {
+    }
+
+    // ------------------------------------------------------------------ admissions: applicant to student
+
+    @Transactional(readOnly = true)
+    public Pipeline admissions(Long windowId) {
+        List<Object> w = windowId == null ? List.of() : List.of(windowId);
+        String win = windowId == null ? "" : " and a.window_id = ?";
+        String winR = windowId == null ? "" : " and r.window_id = ?";
+        String winB = windowId == null ? "" : " and b.window_id = ?";
+        String link = windowId == null ? "/staff/windows" : "/staff/windows/" + windowId;
+        List<Stage> out = new ArrayList<>();
+
+        Object[] sel = one("""
+                select count(*), min(r.proposed_at), min(r.window_id) from selection_rounds r join selections s on s.round_id = r.id
+                where r.status = 'PROPOSED' and s.status = 'SELECTED'""" + winR, w);
+        add(out, "SELECTION", "Selection to approve", sel, "The Academic Committee to approve the proposed selection round",
+                "Academic Committee (Deputy Principal (Academic) or the administrator; not the person who proposed it)",
+                List.of(Role.DEPUTY_PRINCIPAL_ACADEMIC, Role.INSTITUTION_ADMIN), false,
+                sel[2] == null ? link : "/staff/windows/" + sel[2] + "/selection");
+
+        Object[] imp = one("""
+                select coalesce(sum(jsonb_array_length(b.rows)), 0), min(b.uploaded_at), null from import_batches b
+                where b.kind = 'SELECTIONS' and b.status = 'VALIDATED'""" + winB, w);
+        add(out, "IMPORT", "Selections file to sign off", imp, "A second person to sign off the uploaded selections file (TAMISEMI, Ministry of Health, sponsors)",
+                "Admissions Officer or the administrator (not the person who uploaded it)", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN), false,
+                "/staff/imports");
+
+        Object[] notEligible = one("""
+                select count(*), min(a.updated_at), null from applications a where a.status = 'SELECTED' and a.eligibility_check = 'NOT_ELIGIBLE'""" + win, w);
+        add(out, "NOT_ELIGIBLE", "Selected by other bodies, not eligible", notEligible, "The Admissions Office to correct their qualifications and check again",
+                "Admissions Office", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN), false, "/staff/external-selections");
+
+        Object[] ready = one("""
+                select count(*), min(a.updated_at), null from applications a where a.status = 'SELECTED'
+                and coalesce(a.eligibility_check, 'ELIGIBLE') <> 'NOT_ELIGIBLE'""" + win, w);
+        add(out, "SUBMIT", "To submit to NACTVET", ready, "The Admissions Office to submit them to NACTVET for verification",
+                "Admissions Office", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN), false, link + "/verification");
+
+        Object[] queried = one("select count(*), min(a.updated_at), null from applications a where a.status = 'QUERIED'" + win, w);
+        add(out, "QUERIED", "Queried by NACTVET", queried, "The Admissions Office to answer NACTVET's query and submit again",
+                "Admissions Office", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN), false, link + "/verification");
+
+        Object[] atNactvet = one("select count(*), min(a.updated_at), null from applications a where a.status = 'PENDING_VERIFICATION'" + win, w);
+        add(out, "NACTVET", "At NACTVET", atNactvet, "NACTVET to verify them; the Admissions Office fetches the outcomes",
+                "NACTVET (followed up by the Admissions Office)", List.of(Role.ADMISSIONS_OFFICER), true, link + "/verification");
+
+        Object[] offered = one("select count(*), min(a.updated_at), null from applications a where a.status = 'OFFERED'" + win, w);
+        add(out, "OFFER", "Offer open", offered, "The applicant to accept the offer in the applicant portal", "The applicants", List.of(), true,
+                link + "/verification");
+
+        Object[] handover = one("""
+                select count(*), min(a.offer_responded_at), null from applications a where a.status = 'ACCEPTED'
+                and not exists (select 1 from students s where s.application_id = a.id)""" + win, w);
+        add(out, "HANDOVER", "Accepted, to hand over to Registry", handover, "Registry to hand them over: each becomes a student with a registration number",
+                "Registry (Registrar or the administrator)", List.of(Role.REGISTRAR, Role.INSTITUTION_ADMIN), false,
+                windowId == null ? "/staff/windows" : link + "/handover");
+
+        return new Pipeline(out, out.stream().mapToLong(Stage::count).sum());
+    }
+
+    // ------------------------------------------------------------------ students: semester registration
+
+    @Transactional(readOnly = true)
+    public Stage registrations() {
+        Object[] r = one("select count(*), min(submitted_at), null from semester_registrations where status = 'SUBMITTED'", List.of());
+        long n = ((Number) r[0]).longValue();
+        return new Stage("REGISTRATION", "Semester registrations to approve", n, "Registry to approve the students' semester registrations",
+                "Registry (Registrar or the administrator)", n == 0 ? List.of() : people(List.of(Role.REGISTRAR, Role.INSTITUTION_ADMIN)), false,
+                (OffsetDateTime) r[1], "/staff/semester-registrations");
+    }
+
+    // ------------------------------------------------------------------ the college
+
+    @Transactional(readOnly = true)
+    public College college() {
+        Map<String, List<ApprovalsService.Item>> byKind = new LinkedHashMap<>();
+        for (ApprovalsService.Item i : approvals.everything().items()) byKind.computeIfAbsent(i.kind(), k -> new ArrayList<>()).add(i);
+        List<Group> groups = new ArrayList<>();
+        byKind.forEach((k, items) -> {
+            ApprovalsService.Kind kind = ApprovalsService.Kind.valueOf(k);
+            OffsetDateTime since = items.stream().map(ApprovalsService.Item::submittedAt).filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null);
+            String link = items.stream().map(ApprovalsService.Item::link).distinct().count() == 1 ? items.get(0).link() : "/staff/approvals";
+            groups.add(new Group(k, kind.label, kind.body, items.size(), people(kind.signers()), since, link,
+                    items.stream().limit(5).map(ApprovalsService.Item::title).toList()));
+        });
+        groups.sort(Comparator.comparing(Group::since, Comparator.nullsLast(Comparator.naturalOrder())));
+        return new College(groups, groups.stream().mapToLong(Group::count).sum(), admissions(null), registrations());
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private void add(List<Stage> out, String key, String label, Object[] r, String waitingFor, String responsible, List<Role> roles,
+                     boolean external, String link) {
+        long n = r[0] == null ? 0 : ((Number) r[0]).longValue();
+        if (n == 0) return;
+        out.add(new Stage(key, label, n, waitingFor, responsible, people(roles), external, (OffsetDateTime) r[1], link));
+    }
+
+    private Object[] one(String sql, List<Object> args) {
+        return jdbc.query(sql, rs -> {
+            rs.next();
+            return new Object[]{rs.getObject(1), rs.getObject(2, OffsetDateTime.class), rs.getObject(3)};
+        }, args.toArray());
+    }
+
+    /** The active staff who hold the roles, by name, each with the role they give it in (the first of the list they hold). */
+    List<Person> people(List<Role> roles) {
+        if (roles.isEmpty()) return List.of();
+        Map<String, Person> out = new LinkedHashMap<>();
+        for (Role role : roles) {
+            jdbc.query("""
+                    select u.full_name from user_accounts u join user_roles r on r.user_id = u.id
+                    where u.user_type = 'STAFF' and u.status = 'ACTIVE' and r.role = ? order by u.full_name""",
+                    rs -> {
+                        String name = rs.getString(1);
+                        out.putIfAbsent(name, new Person(name, RoleCatalog.of(role).label()));
+                    }, role.name());
+        }
+        return List.copyOf(out.values());
+    }
+}
