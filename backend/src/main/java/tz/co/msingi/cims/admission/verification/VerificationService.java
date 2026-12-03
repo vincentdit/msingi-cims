@@ -550,13 +550,13 @@ public class VerificationService {
      */
     static List<String> missingContacts(Applicant ap) {
         List<String> m = new ArrayList<>();
-        if (blank(ap.getEmail())) m.add("email");
+        if (!isEmail(ap.getEmail())) m.add(blank(ap.getEmail()) ? "email" : "email (not an email address)");
         if (blank(ap.getPostalAddress())) m.add("address");
         if (blank(ap.getRegion())) m.add("region");
         if (blank(ap.getDistrict())) m.add("district");
         if (blank(ap.getNextOfKinName())) m.add("next of kin's name");
         if (blank(ap.getNextOfKinAddress())) m.add("next of kin's address");
-        if (blank(ap.getNextOfKinEmail())) m.add("next of kin's email");
+        if (!isEmail(ap.getNextOfKinEmail())) m.add(blank(ap.getNextOfKinEmail()) ? "next of kin's email" : "next of kin's email (not an email address)");
         if (blank(ap.getNextOfKinPhone())) m.add("next of kin's phone");
         if (blank(ap.getNextOfKinRegion())) m.add("next of kin's region");
         if (blank(ap.getNextOfKinRelation())) m.add("next of kin's relationship");
@@ -584,10 +584,12 @@ public class VerificationService {
         }
         Applicant ap = app.getApplicant();
         String email = clean(c.email(), 120), kinEmail = clean(c.nextOfKinEmail(), 120);
-        for (String e : new String[]{email, kinEmail}) {
-            if (e != null && !e.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
-                throw new BusinessRuleException("INVALID_EMAIL", "Enter a valid email address: " + e);
-            }
+        // b153: say which field is wrong (a name typed, or imported, into an email field)
+        if (email != null && !isEmail(email)) {
+            throw new BusinessRuleException("INVALID_EMAIL", "Email: \"" + email + "\" is not an email address (like name@example.com)");
+        }
+        if (kinEmail != null && !isEmail(kinEmail)) {
+            throw new BusinessRuleException("INVALID_EMAIL", "Next of kin's email: \"" + kinEmail + "\" is not an email address (like name@example.com)");
         }
         String kinPhone = clean(c.nextOfKinPhone(), 20);
         if (kinPhone != null) {
@@ -612,6 +614,10 @@ public class VerificationService {
             audit.record("NACTVET_CONTACTS_COMPLETED", "Application", applicationId, Map.of("fields", String.join(", ", changed)));
         }
         return contacts(applicationId);
+    }
+
+    static boolean isEmail(String e) {
+        return e != null && e.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     }
 
     private static String clean(String v, int max) {

@@ -273,7 +273,14 @@ class VerificationIT {
         s.call(get(path), s.staffToken("viewer"), null).andExpect(status().isForbidden());
         JsonNode c = s.body(s.call(get(path), officer, null).andExpect(status().isOk()));
         assertThat(c.get("region").asString()).isEqualTo("Dodoma");
-        s.call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path), officer, "{\"nextOfKinEmail\":\"not-an-email\"}").andExpect(jsonPath("$.code").value("INVALID_EMAIL"));
+        s.call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path), officer, "{\"nextOfKinEmail\":\"AMOSI MICHAEL\"}").andExpect(jsonPath("$.code").value("INVALID_EMAIL"))
+                .andExpect(jsonPath("$.detail").value("Next of kin's email: \"AMOSI MICHAEL\" is not an email address (like name@example.com)"));
+        // b153: a name brought in where the email goes is not an email for NACTVET either
+        TenantContext.callAs(s.inst.info(), () -> tx.execute(x -> jdbc.update(
+                "update applicants set email = 'AMOSI MICHAEL' where id = (select applicant_id from applications where id = ?)", a.applicationId())));
+        assertThat(overview().get("ready").get(0).get("issues").get(0).asString()).startsWith("Missing for NACTVET: email (not an email address), ");
+        TenantContext.callAs(s.inst.info(), () -> tx.execute(x -> jdbc.update(
+                "update applicants set email = 'a@example.tz' where id = (select applicant_id from applications where id = ?)", a.applicationId())));
         c = s.body(s.call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path), officer, "{\"nextOfKinEmail\":\"kin@example.tz\",\"nextOfKinRelation\":\"Brother\"}").andExpect(status().isOk()));
         assertThat(c.get("nextOfKinRelation").asString()).isEqualTo("Brother");
         assertThat(c.get("region").asString()).isEqualTo("Dodoma");   // an empty field keeps what CIMS has

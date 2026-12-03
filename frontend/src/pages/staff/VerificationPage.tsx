@@ -594,6 +594,7 @@ const CONTACT_FIELDS: { key: keyof Omit<Contacts, 'applicantName'>; label: strin
   { key: 'nextOfKinPhone', label: "Next of kin's phone" }, { key: 'nextOfKinEmail', label: "Next of kin's email", type: 'email' },
   { key: 'nextOfKinAddress', label: "Next of kin's address" }, { key: 'nextOfKinRegion', label: "Next of kin's region" },
 ];
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const RELATIONS = ['Father', 'Mother', 'Guardian', 'Spouse', 'Brother', 'Sister', 'Uncle', 'Aunt', 'Grandfather', 'Grandmother', 'Son', 'Daughter', 'Relative', 'Other'];
 
 /** b151: the office completes the contacts and next of kin NACTVET's upload requires, from the applicant's form or a call. */
@@ -603,6 +604,9 @@ function ContactsDialog({ applicationId, onClose, onSaved }: { applicationId: nu
   const [v, setV] = useState<Partial<Contacts>>({});
   const value = (k: keyof Contacts) => (v[k] ?? q.data?.[k] ?? '') as string;
   const save = useMutation({ mutationFn: () => api<Contacts>(path, { ...staff, method: 'PUT', body: v }), onSuccess: (c) => onSaved(c.applicantName) });
+  // b153: say at the field when an email box holds something else (a name typed in, or brought in by an import)
+  const badEmail = (k: keyof Contacts) => (k === 'email' || k === 'nextOfKinEmail') && !!value(k).trim() && !EMAIL.test(value(k).trim());
+  const sendingBad = (['email', 'nextOfKinEmail'] as const).some((k) => v[k] !== undefined && badEmail(k));
   return (
     <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>{`Contacts for NACTVET${q.data ? `: ${q.data.applicantName}` : ''}`}</DialogTitle>
@@ -621,7 +625,9 @@ function ContactsDialog({ applicationId, onClose, onSaved }: { applicationId: nu
                     {RELATIONS.map((r) => <MenuItem key={r} value={r}>{r}</MenuItem>)}
                   </TextField>
                 ) : (
-                  <TextField fullWidth size="small" type={f.type} label={f.label} value={value(f.key)} error={!value(f.key)}
+                  <TextField fullWidth size="small" type={f.type === 'email' ? 'text' : f.type} label={f.label} value={value(f.key)}
+                    error={!value(f.key) || badEmail(f.key)}
+                    helperText={badEmail(f.key) ? 'Not an email address. Enter one like name@example.com.' : !value(f.key) ? 'Needed by NACTVET' : undefined}
                     onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
                 )}
               </Grid>
@@ -631,7 +637,7 @@ function ContactsDialog({ applicationId, onClose, onSaved }: { applicationId: nu
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" disabled={save.isPending || !Object.keys(v).length} onClick={() => save.mutate()}>Save</Button>
+        <Button variant="contained" disabled={save.isPending || !Object.keys(v).length || sendingBad} onClick={() => save.mutate()}>Save</Button>
       </DialogActions>
     </Dialog>
   );
