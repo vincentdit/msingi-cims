@@ -174,6 +174,60 @@ class ImportIT {
         s.call(post("/api/student/invoices/" + opening + "/control-number"), studentToken, null).andExpect(status().isOk());
     }
 
+    /** A copy of BTCIT as a programme from NACTVET's catalogue, with CIMS's own N code and NACTVET's (shared) category code. */
+    private void nactvetProgramme(String code, String name, String nactvetId, String category) {
+        db(() -> {
+            List<String> cols = jdbc.queryForList("select column_name from information_schema.columns where table_name = 'programmes' and column_name <> 'id'"
+                    + " and is_generated = 'NEVER' and identity_generation is null order by ordinal_position", String.class);
+            String list = String.join(", ", cols);
+            String pick = cols.stream().map(c -> switch (c) {
+                case "code" -> "'" + code + "'";
+                case "name" -> "'" + name + "'";
+                case "nactvet_programme_id" -> "'" + nactvetId + "'";
+                case "nactvet_category_code" -> "'" + category + "'";
+                default -> c;
+            }).collect(java.util.stream.Collectors.joining(", "));
+            jdbc.update("insert into programmes (" + list + ") select " + pick + " from programmes where code = 'BTCIT'");
+            tz.co.msingi.cims.common.ProgrammeCodes.forget();
+            return null;
+        });
+    }
+
+    @Test
+    void studentsFromNactvetKeepTheirProgrammeWhenNactvetGivesSeveralTheSameCategoryCode() throws Exception {
+        // NACTVET gives two of the college's programmes category code TC0008 (b167, TEAPCT)
+        nactvetProgramme("NA1B2C3D", "Technician Certificate in Accountancy", "a1b2c3d4e5f60718", "TC0008");
+        nactvetProgramme("NA1B2C3E", "Technician Certificate in Procurement", "a1b2c3e5f6071829", "TC0008");
+        String head = "registration_no,first_name,middle_name,surname,sex,date_of_birth,programme_code,entry_year,intake_code,year_of_study,status,nactvet_reg_no\n";
+
+        // as the NACTVET number scan writes it: CIMS's code. The file is kept as uploaded, so it still passes when it is signed off.
+        String fromNactvet = head + "NS0001/0001/2026,Judith,,Malongo,F,1999-01-01,NA1B2C3D,2026/2027,SEPTEMBER,1,ACTIVE,NS0001/0001/2026\n"
+                + "NS0001/0002/2026,Pius,,Sulle,M,1999-01-01,NA1B2C3E,2026/2027,SEPTEMBER,1,ACTIVE,NS0001/0002/2026\n";
+        JsonNode b = s.body(upload(registrar, "STUDENTS", "NACTVET 2026-2027 SEPT.csv", fromNactvet.getBytes(StandardCharsets.UTF_8), null)
+                .andExpect(status().isCreated()));
+        assertThat(b.get("errorRows").asInt()).isZero();
+        long id = b.get("id").asLong();
+        assertThat(db(() -> jdbc.queryForObject("select coalesce(rows -> 1 ->> 'programme_code', rows -> 1 ->> 'programmecode') from import_batches where id = ?", String.class, id))).isEqualTo("NA1B2C3E");
+        assertThat(b.toString()).doesNotContain("NA1B2C3");                     // people still see NACTVET's code
+        s.call(post("/api/imports/batches/" + id + "/apply"), admin, null).andExpect(jsonPath("$.status").value("APPLIED"));
+        assertThat(db(() -> jdbc.queryForList("select p.code from students s join programmes p on p.id = s.programme_id order by s.registration_no", String.class)))
+                .containsExactly("NA1B2C3D", "NA1B2C3E");
+
+        // a file that carries NACTVET's category code: the NACTVET registration number settles the programme from NACTVET's own list
+        db(() -> {
+            Long scan = jdbc.queryForObject("insert into nactvet_number_scans (tenant_id, academic_year, intake, status, started_by_name)"
+                    + " values (cims_current_tenant(), '2026/2027', 'SEPTEMBER', 'DONE', 'test') returning id", Long.class);
+            jdbc.update("insert into nactvet_number_lines (tenant_id, scan_id, outcome, nactvet_reg_no, nactvet_programme_id) values"
+                    + " (cims_current_tenant(), ?, 'NOT_IN_CIMS', 'NS0001/0003/2026', 'a1b2c3e5f6071829')", scan);
+            return null;
+        });
+        String byCategory = head + "NS0001/0003/2026,Faith,,Mwita,F,2006-04-08,TC0008,2026/2027,SEPTEMBER,1,ACTIVE,NS0001/0003/2026\n"
+                + "NS0001/0004/2026,Adolf,,Venance,M,1999-01-01,TC0008,2026/2027,SEPTEMBER,1,ACTIVE,NS0001/0004/2026\n";
+        JsonNode c = s.body(upload(registrar, "STUDENTS", "students.csv", byCategory.getBytes(StandardCharsets.UTF_8), null).andExpect(status().isCreated()));
+        assertThat(c.get("errorRows").asInt()).isEqualTo(1);                   // the second: NACTVET's list does not have it
+        assertThat(c.get("errors").toString()).contains("\"row\":3", "give the programme's name or its NACTVET programme ID instead").doesNotContain("\"row\":2");
+    }
+
     @Test
     void studentsSelectedByTamisemiJoinTheWindowAsSelectedAndGoOnToVerification() throws Exception {
         String file = """

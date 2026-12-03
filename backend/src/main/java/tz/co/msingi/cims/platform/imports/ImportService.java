@@ -147,7 +147,7 @@ public class ImportService {
                 insert into import_batches (tenant_id, batch_no, kind, file_name, total_rows, error_rows, rows, errors, notes, window_id,
                   external_body, uploaded_by_id, uploaded_by_name)
                 values (cims_current_tenant(), ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb, ?, ?, ?, ?) returning id""", Long.class,
-                no, kind.name(), clean(fileName), raw.size(), errorRows, json(raw), json(c.errors()), json(c.notes()), windowId,
+                no, kind.name(), clean(fileName), raw.size(), errorRows, stored(raw), json(c.errors()), json(c.notes()), windowId,
                 kind == Kind.SELECTIONS ? externalBody : null, CurrentUser.id().orElse(null), CurrentUser.name());
         if (kind == Kind.SELECTIONS && checkEligibility) jdbc.update("update import_batches set check_eligibility = true where id = ?", id);
         audit.record("IMPORT_CHECKED", "ImportBatch", id, Map.of("kind", kind.name(), "rows", raw.size(), "errorRows", errorRows));
@@ -313,6 +313,21 @@ public class ImportService {
     private <T> T parse(String s, TypeReference<T> t) {
         try {
             return mapper.readValue(s, t);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * The rows exactly as uploaded. CIMS's JSON answers show NACTVET's category code in place of CIMS's programme code (b99); kept
+     * through that mapper, a stored file read again at sign-off could no longer tell apart programmes sharing a category code
+     * (TC0008, OD0008), and every such row failed at sign-off although it passed at upload.
+     */
+    private static final ObjectMapper ROWS = new ObjectMapper();
+
+    private static String stored(Object o) {
+        try {
+            return ROWS.writeValueAsString(o);
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

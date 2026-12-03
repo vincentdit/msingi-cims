@@ -788,10 +788,41 @@ class ImportValidator {
         List<String> byCategory = jdbc.queryForList("select p.code from programmes p where upper(btrim(p.nactvet_category_code)) = upper(btrim(?))" + in,
                 String.class, v);
         if (byCategory.size() == 1) return byCategory.get(0);
+        if (byCategory.size() > 1) {
+            String chosen = oneOf(byCategory, r);
+            if (chosen != null) return chosen;
+        }
         c.err(line, col, byCategory.size() > 1
-                ? "Several programmes have NACTVET category code " + v + ": give the programme's name instead"
+                ? "Several programmes have NACTVET category code " + v + ": give the programme's name or its NACTVET programme ID instead"
                 : windowId == null ? "No programme with this code or name" : "This programme is not offered in the window");
         return v;
+    }
+
+    /**
+     * NACTVET gives several programmes of a college the same category code (TC0008, OD0008). The row's other columns settle which one
+     * is meant: a programme name or NACTVET programme ID column, or the student's NACTVET registration number - the programme NACTVET's
+     * own list of the college's students gives it (the NACTVET number scan the file came from), else that of the CIMS student with it.
+     */
+    private String oneOf(List<String> candidates, Map<String, String> r) {
+        for (String key : List.of("programmename", "nactvetprogrammeid", "programmeid")) {
+            String v = r.get(key);
+            if (v == null || v.isBlank()) continue;
+            List<String> m = jdbc.queryForList("select p.code from programmes p where lower(btrim(p.name)) = lower(btrim(?)) or lower(p.nactvet_programme_id) = lower(btrim(?))",
+                    String.class, v, v).stream().filter(candidates::contains).distinct().toList();
+            if (m.size() == 1) return m.get(0);
+        }
+        for (String key : List.of("nactvetregno", "nactvetregistrationno", "registrationno")) {
+            String v = r.get(key);
+            if (v == null || v.isBlank()) continue;
+            String no = v.trim();
+            List<String> m = jdbc.queryForList("select p.code from nactvet_number_lines l join programmes p on lower(p.nactvet_programme_id) = lower(l.nactvet_programme_id)"
+                    + " where upper(l.nactvet_reg_no) = upper(?) order by l.id desc", String.class, no).stream().filter(candidates::contains).distinct().toList();
+            if (m.size() == 1) return m.get(0);
+            m = jdbc.queryForList("select p.code from students s join programmes p on p.id = s.programme_id where upper(s.nactvet_reg_no) = upper(?) or upper(s.registration_no) = upper(?)",
+                    String.class, no, no).stream().filter(candidates::contains).distinct().toList();
+            if (m.size() == 1) return m.get(0);
+        }
+        return null;
     }
 
     private String lookup(Ctx c, int line, Map<String, String> r, String key, String col, String sql, String message) {
