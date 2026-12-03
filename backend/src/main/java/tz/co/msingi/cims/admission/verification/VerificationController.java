@@ -111,6 +111,13 @@ public class VerificationController {
         return service.submit(windowId, req.channel(), req.paymentReference(), req.applicationIds());
     }
 
+    @Operation(summary = "How far the submission to NACTVET running for this window has got, in per cent (b169)")
+    @GetMapping("/windows/{windowId}/nactvet-submit-progress")
+    @PreAuthorize(OFFICE)
+    public SubmitProgress.Progress submitProgress(@PathVariable Long windowId) {
+        return service.submitProgress(windowId);
+    }
+
     @Operation(summary = "Take NACTVET's verification for the selected applicants NACTVET has already verified and approved (b168)")
     @PostMapping("/windows/{windowId}/nactvet-verification-taken")
     @PreAuthorize(OFFICE)

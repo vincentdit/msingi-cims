@@ -394,7 +394,7 @@ export default function VerificationPage() {
             {chosen && readyCount > chosen.length && <> The other {readyCount - chosen.length} ready applicant(s) wait for a later submission.</>}
           </Typography>
           <RadioGroup value={channel} onChange={(e) => setChannel(e.target.value as 'API' | 'FILE')}>
-            <FormControlLabel value="API" control={<Radio />} label={<Box><Typography>Send through the NACTVET API</Typography><Typography variant="body2" color="text.secondary">Uploaded one programme at a time. Outcomes are fetched from NACTVET from the Submissions tab.</Typography></Box>} sx={{ mb: 1, alignItems: 'flex-start' }} />
+            <FormControlLabel value="API" control={<Radio />} label={<Box><Typography>Send through the NACTVET API</Typography><Typography variant="body2" color="text.secondary">Uploaded one programme at a time, in parts of up to 20, with the progress shown in per cent. Outcomes are fetched from NACTVET from the Submissions tab.</Typography></Box>} sx={{ mb: 1, alignItems: 'flex-start' }} />
             {channel === 'API' && (
               <TextField label="Payment reference of the NACTVET verification fee" required size="small" sx={{ ml: 4, mb: 2, width: 'calc(100% - 32px)' }} value={paymentRef}
                 onChange={(e) => setPaymentRef(e.target.value)} inputProps={{ maxLength: 60 }}
@@ -406,6 +406,7 @@ export default function VerificationPage() {
               : <Alert severity="warning" sx={{ ml: 4, mb: 2 }}>The college&apos;s NACTVET upload key is not set, so NACTVET will refuse the upload. The administrator enters it under the Submissions tab.</Alert>)}
             <FormControlLabel value="FILE" control={<Radio />} label={<Box><Typography>Prepare a file to upload to NACTVET</Typography><Typography variant="body2" color="text.secondary">Download the file in NACTVET's template, upload it on the NACTVET portal, then import their outcome file.</Typography></Box>} sx={{ alignItems: 'flex-start' }} />
           </RadioGroup>
+          {submit.isPending && channel === 'API' && <SubmitProgressBar windowId={id!} total={sending} />}
           <ErrorAlert error={submit.error} />
           {channel === 'API' && !!submit.error && (
             <Typography variant="body2" sx={{ mt: 1.5 }}>
@@ -418,8 +419,9 @@ export default function VerificationPage() {
           )}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setSubmitOpen(false)}>Cancel</Button>
-          <Button variant="contained" startIcon={<SendIcon />} disabled={submit.isPending || (channel === 'API' && !paymentRef.trim())} onClick={() => submit.mutate()}>Submit {sending}</Button>
+          <Button disabled={submit.isPending} onClick={() => setSubmitOpen(false)}>Cancel</Button>
+          <Button variant="contained" startIcon={<SendIcon />} disabled={submit.isPending || (channel === 'API' && !paymentRef.trim())} onClick={() => submit.mutate()}>
+            {submit.isPending ? 'Submitting…' : `Submit ${sending}`}</Button>
         </DialogActions>
       </Dialog>
 
@@ -737,6 +739,32 @@ function PaymentBalance({ reference, sending }: { reference: string; sending: nu
       </Button>
       <ErrorAlert error={check.error} />
       {check.data && <BalanceResult b={check.data} sending={sending} />}
+    </Box>
+  );
+}
+
+type SubmitProgressInfo = { active: boolean; sent: number; total: number; percent: number; part: number; parts: number; programme: string | null; startedAt: string | null };
+
+/** b169: how far the upload to NACTVET has got, in per cent, while CIMS sends one programme (in parts of up to 20) after another. */
+function SubmitProgressBar({ windowId, total }: { windowId: string; total: number }) {
+  const p = useQuery({
+    queryKey: ['nactvet-submit-progress', windowId],
+    queryFn: () => api<SubmitProgressInfo>(`/api/admission/windows/${windowId}/nactvet-submit-progress`, staff),
+    refetchInterval: 1000,
+  });
+  const d = p.data;
+  const percent = d?.active ? d.percent : 0;
+  return (
+    <Box sx={{ mt: 2, mb: 1 }} aria-live="polite">
+      <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mb: 0.5 }}>
+        <Typography variant="subtitle2">Sending to NACTVET… {percent}%</Typography>
+        <Typography variant="body2" color="text.secondary">
+          {d?.active ? `${d.sent} of ${d.total} applicant(s) sent · part ${d.part} of ${d.parts}` : `Preparing ${total} applicant(s)…`}
+        </Typography>
+      </Stack>
+      <LinearProgress variant={d?.active ? 'determinate' : 'indeterminate'} value={percent} sx={{ height: 8, borderRadius: 4 }} />
+      {d?.active && d.programme && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Now: {d.programme}</Typography>}
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>Keep this page open until it finishes.</Typography>
     </Box>
   );
 }

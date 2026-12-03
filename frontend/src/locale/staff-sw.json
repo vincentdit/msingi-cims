@@ -7135,5 +7135,8 @@
 "Nothing is left under this payment reference: NACTVET will refuse the upload. Pay NACTVET's verification fee for these applicants (a new payment reference), then submit with that reference.": "Hakuna kilichobaki chini ya namba hii ya kumbukumbu ya malipo: NACTVET itakataa upakiaji. Lipa ada ya uhakiki ya NACTVET kwa waombaji hawa (namba mpya ya kumbukumbu ya malipo), kisha wasilisha kwa namba hiyo.",
 "The payment reference of NACTVET's verification fee. NACTVET needs it with every upload.": "Namba ya kumbukumbu ya malipo ya ada ya uhakiki ya NACTVET. NACTVET inaihitaji kila upakiaji.",
   "Verified by NACTVET already": "Wamethibitishwa na NACTVET tayari",
-  "The Admissions Office to take NACTVET's verification (no new submission)": "Ofisi ya Udahili ichukue uthibitisho wa NACTVET (bila kuwasilisha upya)"
+  "The Admissions Office to take NACTVET's verification (no new submission)": "Ofisi ya Udahili ichukue uthibitisho wa NACTVET (bila kuwasilisha upya)",
+  "Keep this page open until it finishes.": "Usifunge ukurasa huu hadi ikamilike.",
+  "Submitting…": "Inawasilisha…",
+  "Uploaded one programme at a time, in parts of up to 20, with the progress shown in per cent. Outcomes are fetched from NACTVET from the Submissions tab.": "Hupakiwa programu moja baada ya nyingine, kwa sehemu za hadi waombaji 20, maendeleo yakionyeshwa kwa asilimia. Matokeo yanaletwa kutoka NACTVET katika kichupo cha Mawasilisho."
 }

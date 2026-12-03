@@ -295,6 +295,9 @@ class VerificationIT {
         // Submit all sends only B; A is taken: verified with its SVID and offered, with nothing sent
         JsonNode sent = s.body(submit("FILE").andExpect(status().isOk()));
         assertThat(sent.get("total").asInt()).isEqualTo(1);
+        // b169: no submission running now
+        s.call(get("/api/admission/windows/" + s.inst.windowId() + "/nactvet-submit-progress"), officer, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
         s.call(post("/api/admission/windows/" + s.inst.windowId() + "/nactvet-verification-taken"), s.staffToken("viewer"), null).andExpect(status().isForbidden());
         s.call(post("/api/admission/windows/" + s.inst.windowId() + "/nactvet-verification-taken"), officer, null)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.offered").value(1));

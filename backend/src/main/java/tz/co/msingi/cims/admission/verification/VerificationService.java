@@ -74,6 +74,7 @@ public class VerificationService {
     private final NactvetGateway nactvet;
     private final NactvetUploadKeyService uploadKeys;
     private final OfferService offers;
+    private final SubmitProgress progress;
     private final AdmissionLetterRepository letters;
     private final Messaging messaging;
     private final AuditService audit;
@@ -225,19 +226,36 @@ public class VerificationService {
             sent = new ArrayList<>();
             List<String> answers = new ArrayList<>();
             NactvetUnavailableException firstFailure = null;
-            for (Map.Entry<String, List<Application>> e : byProgramme.entrySet()) {
-                var programme = e.getValue().get(0).getSelectedWindowProgramme().getProgramme();
-                NactvetGateway.Heading heading = new NactvetGateway.Heading(intake, e.getKey(), year,
-                        String.valueOf(programme.getAwardLevel()), payment, institutionId, uploadKey);
-                List<Candidate> group = e.getValue().stream().map(a -> candidate(a, csee.get(a.getApplicant().getId()),
-                        index.get(a.getApplicant().getId()), a.getVerificationRemarks(), quals.get(a.getApplicant().getId()), e.getKey())).toList();
-                try {
-                    answers.add(e.getKey() + ": " + nactvet.upload(heading, group));
-                    sent.addAll(e.getValue());
-                } catch (NactvetUnavailableException ex) {
-                    if (firstFailure == null) firstFailure = ex;
-                    notSent.add(programme.getName() + " (" + e.getValue().size() + "): " + ex.getMessage());
+            // b169: each programme goes up in parts of at most UPLOAD_PART applicants, and the office sees the progress in per cent
+            List<List<Application>> parts = new ArrayList<>();
+            byProgramme.values().forEach(list -> {
+                for (int i = 0; i < list.size(); i += UPLOAD_PART) parts.add(list.subList(i, Math.min(list.size(), i + UPLOAD_PART)));
+            });
+            Long tenantId = tenant.getId();
+            progress.start(tenantId, windowId, valid.size(), parts.size());
+            int upTo = 0, partNo = 0;
+            try {
+                for (List<Application> part : parts) {
+                    partNo++;
+                    var programme = part.get(0).getSelectedWindowProgramme().getProgramme();
+                    String programmeId = nactvetId(programme);
+                    progress.at(tenantId, windowId, upTo, partNo, programme.getName());
+                    NactvetGateway.Heading heading = new NactvetGateway.Heading(intake, programmeId, year,
+                            String.valueOf(programme.getAwardLevel()), payment, institutionId, uploadKey);
+                    List<Candidate> group = part.stream().map(a -> candidate(a, csee.get(a.getApplicant().getId()),
+                            index.get(a.getApplicant().getId()), a.getVerificationRemarks(), quals.get(a.getApplicant().getId()), programmeId)).toList();
+                    try {
+                        answers.add(programmeId + ": " + nactvet.upload(heading, group));
+                        sent.addAll(part);
+                    } catch (NactvetUnavailableException ex) {
+                        if (firstFailure == null) firstFailure = ex;
+                        notSent.add(programme.getName() + " (" + part.size() + "): " + ex.getMessage());
+                    }
+                    upTo += part.size();
+                    progress.at(tenantId, windowId, upTo, partNo, programme.getName());
                 }
+            } finally {
+                progress.finish(tenantId, windowId);
             }
             if (sent.isEmpty()) throw firstFailure;
             sub.setExternalRef(year + "/" + intake);
@@ -273,6 +291,11 @@ public class VerificationService {
         audit.record("NACTVET_SUBMITTED", "NactvetSubmission", sub.getId(), details);
         SubmissionView v = submissionView(sub);
         return notSent.isEmpty() ? v : withNotSent(v, notSent);
+    }
+
+    /** b169: how far the submission running for this window has got (nothing when none is running). */
+    public SubmitProgress.Progress submitProgress(Long windowId) {
+        return progress.of(TenantContext.currentTenantIdOrNull(), windowId);
     }
 
     /** Fetches outcomes of an API submission from NACTVET (BP-04 step 2). */
@@ -644,6 +667,8 @@ public class VerificationService {
     /** b151: how the missing-contacts issue starts (the page offers Fill in on it). */
     static final String MISSING_PREFIX = "Missing for NACTVET: ";
     static final String ALREADY_PREFIX = "Already verified by NACTVET";
+    /** b169: applicants sent to NACTVET in one upload at most; a programme with more goes up in parts. */
+    static final int UPLOAD_PART = 20;
 
     /** An applicant NACTVET has already verified and approved for this window's year and intake (from Pull from NACTVET). */
     record Verified(String svid, boolean multiple) {
