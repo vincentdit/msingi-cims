@@ -339,6 +339,15 @@ export default function VerificationPage() {
             <FormControlLabel value="FILE" control={<Radio />} label={<Box><Typography>Prepare a file to upload to NACTVET</Typography><Typography variant="body2" color="text.secondary">Download the file in NACTVET's template, upload it on the NACTVET portal, then import their outcome file.</Typography></Box>} sx={{ alignItems: 'flex-start' }} />
           </RadioGroup>
           <ErrorAlert error={submit.error} />
+          {channel === 'API' && !!submit.error && (
+            <Typography variant="body2" sx={{ mt: 1.5 }}>
+              To find what NACTVET refuses, {' '}
+              <Button size="small" startIcon={<DownloadIcon />} sx={{ verticalAlign: 'baseline' }}
+                onClick={() => download(`/api/admission/windows/${id}/nactvet-upload-preview?paymentReference=${encodeURIComponent(paymentRef.trim())}`, 'staff', 'nactvet-upload.json')}>
+                download what CIMS sends</Button>
+              {' '}(one entry per programme, without the key) and try one programme or one applicant in Postman.
+            </Typography>
+          )}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setSubmitOpen(false)}>Cancel</Button>

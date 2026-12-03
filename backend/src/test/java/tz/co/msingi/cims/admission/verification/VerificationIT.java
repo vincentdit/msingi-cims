@@ -82,6 +82,11 @@ class VerificationIT {
         assertThat(stored).doesNotContain("a1b2c3d4");
         String key = TenantContext.callAs(s.inst.info(), () -> tx.execute(t -> keys.current()));
         assertThat(key).isEqualTo("a1b2c3d4e5f6college9876");
+        // b146: what Submit by API sends, without the key
+        String preview = s.call(get("/api/admission/windows/" + s.inst.windowId() + "/nactvet-upload-preview?paymentReference=99"), officer, null)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(preview).doesNotContain("a1b2c3d4");
+        s.call(get("/api/admission/windows/" + s.inst.windowId() + "/nactvet-upload-preview"), chair, null).andExpect(status().isForbidden());
         s.call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/admission/nactvet-upload-key"), admin, null)
                 .andExpect(jsonPath("$.set").value(false));
     }
@@ -102,6 +107,13 @@ class VerificationIT {
 
         // submit by API: NACTVET needs the payment reference of the verification fee with every upload
         submit("API", null).andExpect(jsonPath("$.code").value("PAYMENT_REFERENCE_REQUIRED"));
+        // b146: exactly what the upload sends, one programme per entry, the key left for the user to paste in
+        JsonNode preview = s.body(s.call(get("/api/admission/windows/" + s.inst.windowId() + "/nactvet-upload-preview?paymentReference=PAY-1"), officer, null));
+        assertThat(preview.get(0).get("applicants").asInt()).isEqualTo(4);
+        JsonNode heading = preview.get(0).at("/body/0/heading");
+        assertThat(heading.get("authorization").asString()).isEqualTo("PASTE THE COLLEGE'S UPLOAD KEY");
+        assertThat(heading.get("payment_reference_number").asString()).isEqualTo("PAY-1");
+        assertThat(preview.get(0).at("/body/0/students")).hasSize(4);
         JsonNode batch = s.body(submit("API").andExpect(status().isOk()));
         long batchId = batch.get("id").asLong();
         assertThat(batch.get("batchNo").asInt()).isEqualTo(1);

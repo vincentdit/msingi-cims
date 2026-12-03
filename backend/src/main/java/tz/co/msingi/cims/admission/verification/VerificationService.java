@@ -109,6 +109,41 @@ public class VerificationService {
                 window.getJoiningInstructions() != null, lettersPending, ready, submissionViews(windowId), rows);
     }
 
+    // ------------------------------------------------------------------ b146: what an API submission sends
+
+    /**
+     * Exactly what Submit by API would send NACTVET, one programme per entry, with the key left out (to paste in when testing
+     * with Postman): to find which programme or applicant NACTVET refuses when it answers a whole upload with an error.
+     */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> uploadPreview(Long windowId, String paymentReference) {
+        AdmissionWindow window = requireWindow(windowId);
+        Tenant tenant = currentTenant();
+        String payment = blank(paymentReference) ? "" : paymentReference.trim();
+        List<Application> selected = applications.findByWindowIdAndStatusInOrderByReferenceNoAsc(windowId, Set.of(Status.SELECTED));
+        Map<Long, List<ApplicantQualification>> quals = qualificationsOf(selected);
+        Map<Long, ApplicantQualification> csee = csee(quals);
+        Map<Long, String> index = new HashMap<>();
+        csee.forEach((k, q) -> index.put(k, q.getIndexNumber()));
+        List<Application> valid = selected.stream().filter(a -> issues(a, index, tenant).isEmpty()).toList();
+        String year = applicationYear(window), intake = nactvetIntake(window);
+        Map<String, List<Application>> byProgramme = new LinkedHashMap<>();
+        valid.forEach(a -> byProgramme.computeIfAbsent(nactvetId(a.getSelectedWindowProgramme().getProgramme()), k -> new ArrayList<>()).add(a));
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map.Entry<String, List<Application>> e : byProgramme.entrySet()) {
+            var programme = e.getValue().get(0).getSelectedWindowProgramme().getProgramme();
+            NactvetGateway.Heading heading = new NactvetGateway.Heading(intake, e.getKey(), year, String.valueOf(programme.getAwardLevel()), payment);
+            List<Candidate> group = e.getValue().stream().map(a -> candidate(a, csee.get(a.getApplicant().getId()),
+                    index.get(a.getApplicant().getId()), a.getVerificationRemarks(), quals.get(a.getApplicant().getId()), e.getKey())).toList();
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("programme", programme.getName());
+            one.put("applicants", group.size());
+            one.put("body", List.of(tz.co.msingi.cims.integration.nactvet.NactvetTemplate.batch(heading, group, "PASTE THE COLLEGE'S UPLOAD KEY")));
+            out.add(one);
+        }
+        return out;
+    }
+
     // ------------------------------------------------------------------ commands
 
     /**

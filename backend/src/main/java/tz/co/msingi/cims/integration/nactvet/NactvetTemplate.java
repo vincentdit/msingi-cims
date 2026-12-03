@@ -47,6 +47,21 @@ public final class NactvetTemplate {
     private NactvetTemplate() {
     }
 
+    /** b146: one programme's upload as api/upload takes it (the list sent wraps it): the heading, then each applicant's particulars. */
+    public static Map<String, Object> batch(NactvetGateway.Heading heading, List<Candidate> candidates, String authorization) {
+        Map<String, Object> h = new LinkedHashMap<>();
+        h.put("authorization", authorization);
+        h.put("intake", heading.intake());
+        h.put("programme_id", heading.programmeId());
+        h.put("application_year", heading.applicationYear());
+        h.put("level", heading.level());
+        h.put("payment_reference_number", heading.paymentReference());
+        Map<String, Object> batch = new LinkedHashMap<>();
+        batch.put("heading", h);
+        batch.put("students", candidates.stream().map(c -> Map.of("particulars", particulars(c))).toList());
+        return batch;
+    }
+
     /** One applicant's particulars as the upload API takes them, every field present (empty when unknown), in {@link #PARTICULARS} order. */
     public static Map<String, Object> particulars(Candidate c) {
         Background b = c.background() == null ? Background.NONE : c.background();

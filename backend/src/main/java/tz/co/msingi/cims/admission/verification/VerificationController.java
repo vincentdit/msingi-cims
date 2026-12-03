@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import java.util.Map;
+import java.util.List;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -42,6 +44,13 @@ public class VerificationController {
     private final NactvetUploadKeyService uploadKey;
 
     public record UploadKeyRequest(String key) {
+    }
+
+    @Operation(summary = "b146: exactly what Submit by API would send NACTVET, one programme per entry, without the key")
+    @GetMapping("/windows/{windowId}/nactvet-upload-preview")
+    @PreAuthorize(OFFICE)
+    public List<Map<String, Object>> uploadPreview(@PathVariable Long windowId, @RequestParam(required = false) String paymentReference) {
+        return service.uploadPreview(windowId, paymentReference);
     }
 
     @Operation(summary = "b145: whether the institution's own NACTVET upload key is set (never the key itself)")

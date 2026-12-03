@@ -104,17 +104,9 @@ public class LiveNactvetGateway implements NactvetGateway {
 
     @Override
     public String upload(Heading heading, List<Candidate> candidates) {
-        Map<String, Object> h = new LinkedHashMap<>();
         // b145: the heading NACTVET accepts - the institution's own upload key as "authorization", without api_code or institution_id
-        h.put("authorization", heading.uploadKey() != null && !heading.uploadKey().isBlank() ? heading.uploadKey().trim() : authorization);
-        h.put("intake", heading.intake());
-        h.put("programme_id", heading.programmeId());
-        h.put("application_year", heading.applicationYear());
-        h.put("level", heading.level());
-        h.put("payment_reference_number", heading.paymentReference());
-        Map<String, Object> batch = new LinkedHashMap<>();
-        batch.put("heading", h);
-        batch.put("students", candidates.stream().map(c -> Map.of("particulars", NactvetTemplate.particulars(c))).toList());
+        Map<String, Object> batch = NactvetTemplate.batch(heading, candidates,
+                heading.uploadKey() != null && !heading.uploadKey().isBlank() ? heading.uploadKey().trim() : authorization);
         String what = "upload of " + candidates.size() + " applicant(s) for programme " + heading.programmeId();
 
         String raw;
