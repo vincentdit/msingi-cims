@@ -16,8 +16,10 @@ public final class VerificationDtos {
     /**
      * @param paymentReference API only: the payment reference (control number) of the verification fee paid to NACTVET,
      *                         sent in the heading of every programme upload
+     * @param applicationIds   b150: only these applicants (one, or those ticked); empty sends every applicant who is ready
      */
-    public record SubmitRequest(@NotNull NactvetSubmission.Channel channel, @Size(max = 60) String paymentReference) {
+    public record SubmitRequest(@NotNull NactvetSubmission.Channel channel, @Size(max = 60) String paymentReference,
+                                @Size(max = 2000) java.util.List<Long> applicationIds) {
     }
 
     /** Why a batch is withdrawn, e.g. "To send by API instead of the file". */

@@ -49,8 +49,9 @@ public class VerificationController {
     @Operation(summary = "b146: exactly what Submit by API would send NACTVET, one programme per entry, without the key")
     @GetMapping("/windows/{windowId}/nactvet-upload-preview")
     @PreAuthorize(OFFICE)
-    public List<Map<String, Object>> uploadPreview(@PathVariable Long windowId, @RequestParam(required = false) String paymentReference) {
-        return service.uploadPreview(windowId, paymentReference);
+    public List<Map<String, Object>> uploadPreview(@PathVariable Long windowId, @RequestParam(required = false) String paymentReference,
+                                                   @RequestParam(required = false) List<Long> applicationIds) {
+        return service.uploadPreview(windowId, paymentReference, applicationIds);
     }
 
     @Operation(summary = "b145: whether the institution's own NACTVET upload key is set (never the key itself)")
@@ -85,7 +86,7 @@ public class VerificationController {
     @PostMapping("/windows/{windowId}/nactvet-submissions")
     @PreAuthorize(OFFICE)
     public SubmissionView submit(@PathVariable Long windowId, @Valid @RequestBody SubmitRequest req) {
-        return service.submit(windowId, req.channel(), req.paymentReference());
+        return service.submit(windowId, req.channel(), req.paymentReference(), req.applicationIds());
     }
 
     @Operation(summary = "Withdraw a batch NACTVET has answered for none of its applicants; they go back to Ready to submit")

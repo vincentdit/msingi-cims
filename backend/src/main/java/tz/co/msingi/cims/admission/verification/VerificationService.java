@@ -40,6 +40,8 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -112,11 +114,33 @@ public class VerificationService {
     // ------------------------------------------------------------------ b146: what an API submission sends
 
     /**
+     * b150: the applicants to send - every one that is ready, or only those asked for (one applicant, or those ticked). Each asked
+     * for must be selected in this window and ready; otherwise nothing is sent and the office is told who and why.
+     */
+    private List<Application> chosen(List<Application> ready, List<Application> selected, List<Long> applicationIds) {
+        if (applicationIds == null || applicationIds.isEmpty()) return ready;
+        Set<Long> asked = new LinkedHashSet<>(applicationIds);
+        Set<Long> readyIds = new HashSet<>();
+        ready.forEach(a -> readyIds.add(a.getId()));
+        Set<Long> selectedIds = new HashSet<>();
+        selected.forEach(a -> selectedIds.add(a.getId()));
+        List<String> notReady = selected.stream().filter(a -> asked.contains(a.getId()) && !readyIds.contains(a.getId()))
+                .map(a -> a.getReferenceNo() + " " + a.getApplicant().fullName()).toList();
+        if (!notReady.isEmpty()) {
+            throw new BusinessRuleException("NOT_READY", "Not ready to submit (fix the issues shown first): " + String.join("; ", notReady));
+        }
+        if (asked.stream().anyMatch(i -> !selectedIds.contains(i))) {
+            throw new BusinessRuleException("NOT_AWAITING_SUBMISSION", "One or more of the applicants chosen are no longer waiting to be submitted. Refresh the page.");
+        }
+        return ready.stream().filter(a -> asked.contains(a.getId())).toList();
+    }
+
+    /**
      * Exactly what Submit by API would send NACTVET, one programme per entry, with the key left out (to paste in when testing
      * with Postman): to find which programme or applicant NACTVET refuses when it answers a whole upload with an error.
      */
     @Transactional(readOnly = true)
-    public List<Map<String, Object>> uploadPreview(Long windowId, String paymentReference) {
+    public List<Map<String, Object>> uploadPreview(Long windowId, String paymentReference, List<Long> applicationIds) {
         AdmissionWindow window = requireWindow(windowId);
         Tenant tenant = currentTenant();
         String payment = blank(paymentReference) ? "" : paymentReference.trim();
@@ -125,7 +149,7 @@ public class VerificationService {
         Map<Long, ApplicantQualification> csee = csee(quals);
         Map<Long, String> index = new HashMap<>();
         csee.forEach((k, q) -> index.put(k, q.getIndexNumber()));
-        List<Application> valid = selected.stream().filter(a -> issues(a, index, tenant).isEmpty()).toList();
+        List<Application> valid = chosen(selected.stream().filter(a -> issues(a, index, tenant).isEmpty()).toList(), selected, applicationIds);
         String year = applicationYear(window), intake = nactvetIntake(window);
         Map<String, List<Application>> byProgramme = new LinkedHashMap<>();
         valid.forEach(a -> byProgramme.computeIfAbsent(nactvetId(a.getSelectedWindowProgramme().getProgramme()), k -> new ArrayList<>()).add(a));
@@ -152,7 +176,7 @@ public class VerificationService {
      * programme NACTVET refuses stays selected (listed in {@code notSent}) while the others go ahead.
      */
     @Transactional
-    public SubmissionView submit(Long windowId, NactvetSubmission.Channel channel, String paymentReference) {
+    public SubmissionView submit(Long windowId, NactvetSubmission.Channel channel, String paymentReference, List<Long> applicationIds) {
         AdmissionWindow window = requireWindow(windowId);
         Tenant tenant = currentTenant();
         if (blank(tenant.getNactvetRegNo())) {
@@ -169,7 +193,7 @@ public class VerificationService {
         Map<Long, ApplicantQualification> csee = csee(quals);
         Map<Long, String> index = new HashMap<>();
         csee.forEach((k, q) -> index.put(k, q.getIndexNumber()));
-        List<Application> valid = selected.stream().filter(a -> issues(a, index, tenant).isEmpty()).toList();
+        List<Application> valid = chosen(selected.stream().filter(a -> issues(a, index, tenant).isEmpty()).toList(), selected, applicationIds);
         if (valid.isEmpty()) {
             throw new BusinessRuleException("NOTHING_TO_SUBMIT", selected.isEmpty()
                     ? "There are no selected applicants awaiting NACTVET verification"

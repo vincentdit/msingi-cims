@@ -230,6 +230,33 @@ class VerificationIT {
     }
 
     @Test
+    void oneApplicantOrThoseTickedAreSubmittedAndTheRestWait() throws Exception {
+        Applicant a = s.apply("S0101/0001");
+        Applicant b = s.applyEligibleEndingIn(5, 200);
+        Applicant c = s.applyEligibleEndingIn(3, 100);
+        s.selectAndApprove(officer, chair);
+        long idA = a.applicationId(), idB = b.applicationId(), idC = c.applicationId();
+        String path = "/api/admission/windows/" + s.inst.windowId() + "/nactvet-submissions";
+        // what one applicant's upload would be
+        JsonNode preview = s.body(s.call(get("/api/admission/windows/" + s.inst.windowId() + "/nactvet-upload-preview?paymentReference=P&applicationIds=" + idA), officer, null));
+        assertThat(preview.get(0).get("applicants").asInt()).isEqualTo(1);
+        // one applicant
+        JsonNode one = s.body(s.call(post(path), officer, "{\"channel\":\"API\",\"paymentReference\":\"991100223344\",\"applicationIds\":[" + idA + "]}")
+                .andExpect(status().isOk()));
+        assertThat(one.get("total").asInt()).isEqualTo(1);
+        assertThat(statusOf(a)).isEqualTo("PENDING_VERIFICATION");
+        assertThat(statusOf(b)).isEqualTo("SELECTED");
+        // one already sent cannot be chosen again
+        s.call(post(path), officer, "{\"channel\":\"FILE\",\"applicationIds\":[" + idA + "," + idB + "]}")
+                .andExpect(jsonPath("$.code").value("NOT_AWAITING_SUBMISSION"));
+        // those ticked
+        JsonNode two = s.body(s.call(post(path), officer, "{\"channel\":\"FILE\",\"applicationIds\":[" + idB + "," + idC + "]}").andExpect(status().isOk()));
+        assertThat(two.get("total").asInt()).isEqualTo(2);
+        assertThat(two.get("batchNo").asInt()).isEqualTo(2);
+        submit("FILE").andExpect(jsonPath("$.code").value("NOTHING_TO_SUBMIT"));
+    }
+
+    @Test
     void aPendingBatchIsWithdrawnAndSentByTheOtherMethod() throws Exception {
         Applicant a = s.apply("S0101/0001");
         s.selectAndApprove(officer, chair);

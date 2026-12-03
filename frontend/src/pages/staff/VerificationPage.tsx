@@ -7,7 +7,7 @@ import SendIcon from '@mui/icons-material/Send';
 import UndoIcon from '@mui/icons-material/Undo';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton,
+  Alert, Box, Button, Card, CardContent, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton,
   LinearProgress, Radio, RadioGroup, Stack, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField,
   Tooltip, Typography,
 } from '@mui/material';
@@ -61,11 +61,16 @@ export default function VerificationPage() {
   const [submitOpen, setSubmitOpen] = useState(false);
   const [channel, setChannel] = useState<'API' | 'FILE'>('API');
   const [paymentRef, setPaymentRef] = useState('');
+  // b150: one applicant, those ticked, or (null) every applicant who is ready
+  const [ticked, setTicked] = useState<number[]>([]);
+  const [chosen, setChosen] = useState<number[] | null>(null);
+  const openSubmit = (ids: number[] | null) => { submit.reset(); setChosen(ids); setSubmitOpen(true); };
   const submit = useMutation({
     mutationFn: () => api<NactvetSubmission>(`/api/admission/windows/${id}/nactvet-submissions`, { method: 'POST', ...staff,
-      body: { channel, paymentReference: channel === 'API' ? paymentRef.trim() : undefined } }),
+      body: { channel, paymentReference: channel === 'API' ? paymentRef.trim() : undefined, applicationIds: chosen ?? undefined } }),
     onSuccess: (s) => {
       setSubmitOpen(false);
+      setTicked([]);
       setNotice(`Batch ${s.batchNo} submitted with ${s.total} applicant(s)` + (s.channel === 'FILE'
         ? '. Download the file and upload it to NACTVET, then import their outcome file here.'
         : `. Uploaded to NACTVET for the ${intakeLabel(s.externalRef)} intake. Fetch outcomes when NACTVET has processed it.`)
@@ -131,6 +136,11 @@ export default function VerificationPage() {
 
   const readyCount = d.ready.filter((r) => r.issues.length === 0).length;
   const blockedCount = d.ready.length - readyCount;
+  const readyIds = d.ready.filter((r) => r.issues.length === 0).map((r) => r.applicationId);
+  const tickedNow = ticked.filter((t) => readyIds.includes(t));
+  const sending = chosen ? chosen.length : readyCount;
+  const previewUrl = () => `/api/admission/windows/${id}/nactvet-upload-preview?paymentReference=${encodeURIComponent(paymentRef.trim())}`
+    + (chosen ? `&applicationIds=${chosen.join(',')}` : '');
   const queries = d.applicants.filter((a) => a.status === 'QUERIED');
   const offers = d.applicants.filter((a) => OFFER_STATUSES.includes(a.status));
   const rejected = d.applicants.filter((a) => a.status === 'NACTVET_REJECTED');
@@ -155,8 +165,9 @@ export default function VerificationPage() {
         action={office ? (
           <Tooltip title={readyCount ? '' : 'No selected applicant is ready to submit'}>
             <span>
-              <Button variant="contained" startIcon={<SendIcon />} disabled={!readyCount || busy} onClick={() => setSubmitOpen(true)} sx={{ whiteSpace: 'nowrap' }}>
-                Submit to NACTVET{readyCount ? ` (${readyCount})` : ''}
+              <Button variant="contained" startIcon={<SendIcon />} disabled={!readyCount || busy} sx={{ whiteSpace: 'nowrap' }}
+                onClick={() => openSubmit(tickedNow.length ? tickedNow : null)}>
+                {tickedNow.length ? `Submit ticked (${tickedNow.length})` : `Submit all to NACTVET${readyCount ? ` (${readyCount})` : ''}`}
               </Button>
             </span>
           </Tooltip>
@@ -188,12 +199,29 @@ export default function VerificationPage() {
 
       {tab === 'ready' && (
         <Section empty={!d.ready.length} emptyText="No approved selections are waiting. Applicants appear here after the Admissions Committee approves a selection round."
-          intro="Records are checked before submission for what NACTVET would query. Applicants with issues are held back until they are fixed.">
+          intro={`Records are checked before submission for what NACTVET would query. Applicants with issues are held back until they are fixed.${office ? ' Submit all who are ready, one applicant with Submit on its row, or tick some and press Submit ticked.' : ''}`}>
           <Table size="small">
-            <TableHead><TableRow><TableCell>Reference</TableCell><TableCell>Applicant</TableCell><TableCell>Programme</TableCell><TableCell>CSEE index</TableCell><TableCell>Check</TableCell></TableRow></TableHead>
+            <TableHead><TableRow>
+              {office && (
+                <TableCell padding="checkbox">
+                  <Checkbox size="small" disabled={!readyIds.length} checked={!!readyIds.length && tickedNow.length === readyIds.length}
+                    indeterminate={tickedNow.length > 0 && tickedNow.length < readyIds.length}
+                    onChange={(e) => setTicked(e.target.checked ? readyIds : [])} inputProps={{ 'aria-label': 'Tick all who are ready' }} />
+                </TableCell>
+              )}
+              <TableCell>Reference</TableCell><TableCell>Applicant</TableCell><TableCell>Programme</TableCell><TableCell>CSEE index</TableCell><TableCell>Check</TableCell>
+              {office && <TableCell />}
+            </TableRow></TableHead>
             <TableBody>
               {d.ready.map((r) => (
-                <TableRow key={r.applicationId}>
+                <TableRow key={r.applicationId} selected={tickedNow.includes(r.applicationId)}>
+                  {office && (
+                    <TableCell padding="checkbox">
+                      <Checkbox size="small" disabled={r.issues.length > 0} checked={tickedNow.includes(r.applicationId)}
+                        onChange={(e) => setTicked(e.target.checked ? [...tickedNow, r.applicationId] : tickedNow.filter((t) => t !== r.applicationId))}
+                        inputProps={{ 'aria-label': `Tick ${r.referenceNo}` }} />
+                    </TableCell>
+                  )}
                   <TableCell>{r.referenceNo}</TableCell>
                   <TableCell>{r.applicantName}{r.remarks && <Typography variant="caption" display="block" color="text.secondary">Resubmission: {r.remarks}</Typography>}</TableCell>
                   <TableCell>{r.programmeName}</TableCell>
@@ -203,6 +231,13 @@ export default function VerificationPage() {
                       ? <Chip size="small" color="success" label="Ready" />
                       : <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap">{r.issues.map((i) => <Chip key={i} size="small" color="warning" variant="outlined" label={i} />)}</Stack>}
                   </TableCell>
+                  {office && (
+                    <TableCell align="right">
+                      {r.issues.length === 0 && (
+                        <Button size="small" startIcon={<SendIcon />} disabled={busy} onClick={() => openSubmit([r.applicationId])}>Submit</Button>
+                      )}
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
@@ -323,8 +358,11 @@ export default function VerificationPage() {
         <DialogTitle>Submit to NACTVET</DialogTitle>
         <DialogContent>
           <Typography sx={{ mb: 2 }}>
-            <strong>{readyCount}</strong> applicant(s) will be submitted under {d.institutionNactvetNo}.
-            {blockedCount > 0 && <> {blockedCount} with issues will be held back.</>}
+            {chosen?.length === 1
+              ? <>{d.ready.find((r) => r.applicationId === chosen[0])?.applicantName} ({d.ready.find((r) => r.applicationId === chosen[0])?.referenceNo}) will be submitted under {d.institutionNactvetNo}.</>
+              : <><strong>{sending}</strong> applicant(s) will be submitted under {d.institutionNactvetNo}.</>}
+            {!chosen && blockedCount > 0 && <> {blockedCount} with issues will be held back.</>}
+            {chosen && readyCount > chosen.length && <> The other {readyCount - chosen.length} ready applicant(s) wait for a later submission.</>}
           </Typography>
           <RadioGroup value={channel} onChange={(e) => setChannel(e.target.value as 'API' | 'FILE')}>
             <FormControlLabel value="API" control={<Radio />} label={<Box><Typography>Send through the NACTVET API</Typography><Typography variant="body2" color="text.secondary">Uploaded one programme at a time. Outcomes are fetched from NACTVET from the Submissions tab.</Typography></Box>} sx={{ mb: 1, alignItems: 'flex-start' }} />
@@ -343,7 +381,7 @@ export default function VerificationPage() {
             <Typography variant="body2" sx={{ mt: 1.5 }}>
               To find what NACTVET refuses, {' '}
               <Button size="small" startIcon={<DownloadIcon />} sx={{ verticalAlign: 'baseline' }}
-                onClick={() => download(`/api/admission/windows/${id}/nactvet-upload-preview?paymentReference=${encodeURIComponent(paymentRef.trim())}`, 'staff', 'nactvet-upload.json')}>
+                onClick={() => download(previewUrl(), 'staff', 'nactvet-upload.json')}>
                 download what CIMS sends</Button>
               {' '}(one entry per programme, without the key) and try one programme or one applicant in Postman.
             </Typography>
@@ -351,7 +389,7 @@ export default function VerificationPage() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setSubmitOpen(false)}>Cancel</Button>
-          <Button variant="contained" startIcon={<SendIcon />} disabled={submit.isPending || (channel === 'API' && !paymentRef.trim())} onClick={() => submit.mutate()}>Submit {readyCount}</Button>
+          <Button variant="contained" startIcon={<SendIcon />} disabled={submit.isPending || (channel === 'API' && !paymentRef.trim())} onClick={() => submit.mutate()}>Submit {sending}</Button>
         </DialogActions>
       </Dialog>
 
