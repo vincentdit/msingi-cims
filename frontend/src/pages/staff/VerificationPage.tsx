@@ -728,8 +728,14 @@ function PaymentBalance({ reference, sending }: { reference: string; sending: nu
       {b && !b.found && <Alert severity="warning" sx={{ mt: 1 }}>{`NACTVET does not know payment reference ${b.reference}${b.message ? `: ${b.message}` : ''}. Check the control number.`}</Alert>}
       {b && b.found && (
         <Alert severity={b.balance != null && Number(b.balance) <= 0 ? 'error' : 'info'} sx={{ mt: 1 }}>
-          <Typography variant="body2" fontWeight={600}>{`Balance at NACTVET: ${tzs(b.balance)}`}</Typography>
-          <Typography variant="body2">{`Paid ${tzs(b.paid)} · used ${tzs(b.used)}${b.applicants != null ? ` · enough for ${b.applicants} more applicant(s)` : ''}`}</Typography>
+          <Typography variant="body2" fontWeight={600}>{`Balance at NACTVET: ${b.balance == null ? '—' : Number(b.balance).toLocaleString('en-US')}`}</Typography>
+          {b.balance != null && Number(b.balance) <= 0 && (
+            <Typography variant="body2">Nothing is left under this payment reference: NACTVET will refuse the upload. Pay NACTVET&apos;s verification fee for these applicants (a new control number), then submit with that reference.</Typography>
+          )}
+          {(b.paid != null || b.used != null || b.applicants != null) && (
+            <Typography variant="body2">{[b.paid != null ? `Paid ${tzs(b.paid)}` : null, b.used != null ? `used ${tzs(b.used)}` : null,
+              b.applicants != null ? `enough for ${b.applicants} more applicant(s)` : null].filter(Boolean).join(' · ')}</Typography>
+          )}
           {b.applicants != null && b.applicants < sending && (
             <Typography variant="body2" sx={{ mt: 0.5 }}>{`That is fewer than the ${sending} you are about to send: tick that many, or pay the rest to NACTVET first.`}</Typography>
           )}
