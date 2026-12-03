@@ -591,7 +591,7 @@ const CONTACT_FIELDS: { key: keyof Omit<Contacts, 'applicantName'>; label: strin
   { key: 'email', label: 'Email', type: 'email' }, { key: 'address', label: 'Address (e.g. P.O. Box 123)' },
   { key: 'region', label: 'Region' }, { key: 'district', label: 'District' },
   { key: 'nextOfKinName', label: "Next of kin's name" }, { key: 'nextOfKinRelation', label: 'Relationship' },
-  { key: 'nextOfKinPhone', label: "Next of kin's phone" }, { key: 'nextOfKinEmail', label: "Next of kin's email", type: 'email' },
+  { key: 'nextOfKinPhone', label: "Next of kin's phone" }, { key: 'nextOfKinEmail', label: "Next of kin's email (optional)", type: 'email' },
   { key: 'nextOfKinAddress', label: "Next of kin's address" }, { key: 'nextOfKinRegion', label: "Next of kin's region" },
 ];
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -612,7 +612,7 @@ function ContactsDialog({ applicationId, onClose, onSaved }: { applicationId: nu
       <DialogTitle>{`Contacts for NACTVET${q.data ? `: ${q.data.applicantName}` : ''}`}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          NACTVET refuses an upload (405 &quot;Check mandatory field&quot;) unless the applicant&apos;s email, address and next of kin are all given. Fill in what is missing from the applicant&apos;s form, or call the applicant.
+          NACTVET refuses an upload (405 &quot;Check mandatory field&quot;) unless the applicant&apos;s email, address and next of kin are given (the next of kin&apos;s email is optional). Fill in what is missing from the applicant&apos;s form, or call the applicant.
         </Typography>
         <ErrorAlert error={q.error ?? save.error} />
         {q.isLoading ? <Loading /> : (
@@ -626,8 +626,8 @@ function ContactsDialog({ applicationId, onClose, onSaved }: { applicationId: nu
                   </TextField>
                 ) : (
                   <TextField fullWidth size="small" type={f.type === 'email' ? 'text' : f.type} label={f.label} value={value(f.key)}
-                    error={!value(f.key) || badEmail(f.key)}
-                    helperText={badEmail(f.key) ? 'Not an email address. Enter one like name@example.com.' : !value(f.key) ? 'Needed by NACTVET' : undefined}
+                    error={(!value(f.key) && f.key !== 'nextOfKinEmail') || badEmail(f.key)}
+                    helperText={badEmail(f.key) ? 'Not an email address. Enter one like name@example.com.' : f.key === 'nextOfKinEmail' ? 'Optional' : !value(f.key) ? 'Needed by NACTVET' : undefined}
                     onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
                 )}
               </Grid>

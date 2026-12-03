@@ -546,7 +546,7 @@ public class VerificationService {
     /**
      * b151: NACTVET's upload answers 405 "Check mandatory field" unless the contacts and next of kin are filled in (tested with
      * Postman: the same applicant was accepted once the email, the next of kin's email and the relationship were filled). Every
-     * contact field NACTVET's sample fills is checked here.
+     * contact field NACTVET's sample fills is checked here, except (b154) the next of kin's email, which is optional.
      */
     static List<String> missingContacts(Applicant ap) {
         List<String> m = new ArrayList<>();
@@ -556,7 +556,6 @@ public class VerificationService {
         if (blank(ap.getDistrict())) m.add("district");
         if (blank(ap.getNextOfKinName())) m.add("next of kin's name");
         if (blank(ap.getNextOfKinAddress())) m.add("next of kin's address");
-        if (!isEmail(ap.getNextOfKinEmail())) m.add(blank(ap.getNextOfKinEmail()) ? "next of kin's email" : "next of kin's email (not an email address)");
         if (blank(ap.getNextOfKinPhone())) m.add("next of kin's phone");
         if (blank(ap.getNextOfKinRegion())) m.add("next of kin's region");
         if (blank(ap.getNextOfKinRelation())) m.add("next of kin's relationship");
@@ -724,7 +723,8 @@ public class VerificationService {
                 nta4.map(ApplicantQualification::getIndexNumber).orElse(null), nta4.map(VerificationService::year).orElse(null),
                 nta5.map(ApplicantQualification::getIndexNumber).orElse(null), nta5.map(VerificationService::year).orElse(null),
                 ap.getEmail(), ap.getPostalAddress(), ap.getRegion(), ap.getDistrict(),
-                ap.getNextOfKinName(), ap.getNextOfKinAddress(), ap.getNextOfKinEmail(), ap.getNextOfKinPhone(),
+                // b154: the next of kin's email is optional; one that is not an email address (a name) is sent empty
+                ap.getNextOfKinName(), ap.getNextOfKinAddress(), isEmail(ap.getNextOfKinEmail()) ? ap.getNextOfKinEmail().trim() : null, ap.getNextOfKinPhone(),
                 ap.getNextOfKinRegion(), ap.getNextOfKinRelation(),
                 others(quals, ApplicantQualification.Type.CSEE, form4.orElse(null)), others(quals, ApplicantQualification.Type.ACSEE, acsee.orElse(null)),
                 teaching);

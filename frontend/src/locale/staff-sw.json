@@ -7060,5 +7060,7 @@
 "Address (e.g. P.O. Box 123)": "Anwani (mf. S.L.P. 123)",
 "NACTVET refuses an upload (405 \"Check mandatory field\") unless the applicant's email, address and next of kin are all given. Fill in what is missing from the applicant's form, or call the applicant.": "NACTVET inakataa upakiaji (405 \"Check mandatory field\") isipokuwa barua pepe, anwani na taarifa za ndugu wa karibu wa mwombaji zote zimejazwa. Jaza kilichokosekana kutoka fomu ya mwombaji, au mpigie mwombaji.",
 "Not an email address. Enter one like name@example.com.": "Hii si barua pepe. Andika kama jina@mfano.com.",
-"Needed by NACTVET": "Inahitajika na NACTVET"
+"Needed by NACTVET": "Inahitajika na NACTVET",
+"NACTVET refuses an upload (405 \"Check mandatory field\") unless the applicant's email, address and next of kin are given (the next of kin's email is optional). Fill in what is missing from the applicant's form, or call the applicant.": "NACTVET inakataa upakiaji (405 \"Check mandatory field\") isipokuwa barua pepe, anwani na taarifa za ndugu wa karibu wa mwombaji zimejazwa (barua pepe ya ndugu wa karibu si lazima). Jaza kilichokosekana kutoka fomu ya mwombaji, au mpigie mwombaji.",
+"Next of kin's email (optional)": "Barua pepe ya ndugu wa karibu (si lazima)"
 }
