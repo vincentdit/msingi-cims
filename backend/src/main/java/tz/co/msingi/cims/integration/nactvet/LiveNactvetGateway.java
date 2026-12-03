@@ -59,6 +59,7 @@ public class LiveNactvetGateway implements NactvetGateway {
     private final int pageSize;
     private final int maxPages;
     private final boolean mockCodes;
+    private final String paymentPath;
 
     public LiveNactvetGateway(@Value("${cims.nactvet.verification.base-url}") String baseUrl,
                               @Value("${cims.nactvet.verification.upload-path}") String uploadPath,
@@ -71,7 +72,8 @@ public class LiveNactvetGateway implements NactvetGateway {
                               @Value("${cims.nactvet.verification.mock-codes:false}") boolean mockCodes,
                               @Value("${cims.nactvet.verification.connect-timeout-seconds:10}") int connectTimeout,
                               @Value("${cims.nactvet.verification.read-timeout-seconds:60}") int readTimeout,
-                              @Value("${cims.nactvet.awards.prefer-ip:}") String preferIp) {
+                              @Value("${cims.nactvet.awards.prefer-ip:}") String preferIp,
+                              @Value("${cims.nactvet.verification.payment-path:/nacteapi/index.php/api/payment}") String paymentPath) {
         if (authorization == null || authorization.isBlank() || apiCode == null || apiCode.isBlank()) {
             throw new IllegalStateException("cims.nactvet.mode=live needs the NACTVET authorization and API code "
                     + "(CIMS_NACTVET_VERIFICATION_AUTHORIZATION and CIMS_NACTVET_VERIFICATION_API_CODE, or NACTE_AUTHORIZATION and NACTE_API_CODE)");
@@ -90,6 +92,7 @@ public class LiveNactvetGateway implements NactvetGateway {
         factory.setReadTimeout(Duration.ofSeconds(readTimeout));
         this.http = tz.co.msingi.cims.common.web.Json2Http.builder().baseUrl(baseUrl).requestFactory(factory).build();
         this.uploadPath = uploadPath;
+        this.paymentPath = paymentPath;
         this.feedbackPath = feedbackPath;
         this.confirmPath = confirmPath;
         this.authorization = authorization;
@@ -124,6 +127,81 @@ public class LiveNactvetGateway implements NactvetGateway {
         if (code != null && !NactvetCodes.isSuccess(code)) throw refusal(what, code, text(body, "message", "error", "description"));
         log.info("NACTVET verification: {} accepted", what);
         return raw == null || raw.isBlank() ? "Accepted" : raw.trim();
+    }
+
+    // ------------------------------------------------------------------ b163: the verification fee's balance
+
+    @Override
+    public PaymentBalance paymentBalance(String reference, String uploadKey) {
+        String ref = reference == null ? "" : reference.trim();
+        if (!ref.matches("[A-Za-z0-9-]{4,40}")) return new PaymentBalance(ref, false, "Not a payment reference", null, null, null, null, Map.of());
+        String key = uploadKey != null && !uploadKey.isBlank() ? uploadKey.trim() : authorization;
+        String raw;
+        try {
+            // the key is part of NACTVET's path: it is never logged
+            raw = http.get().uri(paymentPath + "/{reference}/{key}", ref, key).accept(MediaType.APPLICATION_JSON).retrieve().body(String.class);
+        } catch (RestClientResponseException e) {
+            JsonNode n = parse(e.getResponseBodyAsString());
+            if (e.getStatusCode().value() >= 500 && (n == null || code(n) == null)) {
+                throw new NactvetUnavailableException("NACTVET could not be reached. Please try again in a few minutes.", e);
+            }
+            String m = n == null ? null : text(n, "message", "error", "description");
+            log.warn("NACTVET payment balance for {} refused: HTTP {} {}", ref, e.getStatusCode().value(), m);
+            return new PaymentBalance(ref, false, m != null ? m : "NACTVET answered HTTP " + e.getStatusCode().value(), null, null, null, null, Map.of());
+        } catch (Exception e) {
+            log.warn("NACTVET payment balance for {} failed: {}", ref, e.getMessage());
+            throw new NactvetUnavailableException("NACTVET could not be reached. Please try again in a few minutes.", e);
+        }
+        PaymentBalance b = readBalance(ref, parse(raw));
+        log.info("NACTVET payment balance for {}: found {}, balance {}", ref, b.found(), b.balance());
+        return b;
+    }
+
+    /** NACTVET's answer read by the names of its fields; any field with a key or authorization in its name is left out. */
+    static PaymentBalance readBalance(String ref, JsonNode root) {
+        if (root == null) return new PaymentBalance(ref, false, "NACTVET returned an empty or unreadable answer", null, null, null, null, Map.of());
+        JsonNode n = root.isArray() ? (root.isEmpty() ? root : root.get(0)) : root;
+        Integer code = code(n);
+        String message = text(n, "message", "error", "description", "status");
+        java.util.Map<String, String> details = new java.util.LinkedHashMap<>();
+        flatten(n, "", details);
+        if (code != null && !NactvetCodes.isSuccess(code)) {
+            return new PaymentBalance(ref, false, message != null ? message : NactvetCodes.describe(code), null, null, null, null, details);
+        }
+        java.math.BigDecimal paid = amount(details, "paid_amount", "amount_paid", "paid", "amount", "total_amount", "total");
+        java.math.BigDecimal used = amount(details, "used_amount", "amount_used", "used", "utilized", "utilised", "spent", "consumed");
+        java.math.BigDecimal balance = amount(details, "balance", "remaining_balance", "remaining_amount", "remaining", "available");
+        if (balance == null && paid != null && used != null) balance = paid.subtract(used);
+        java.math.BigDecimal applicantsLeft = amount(details, "remaining_applicants", "applicants_remaining", "remaining_students", "students_remaining");
+        boolean found = paid != null || used != null || balance != null || !details.isEmpty() && code != null;
+        return new PaymentBalance(ref, found, message, paid, used, balance, applicantsLeft == null ? null : applicantsLeft.intValue(), details);
+    }
+
+    private static void flatten(JsonNode n, String prefix, java.util.Map<String, String> out) {
+        if (n == null || out.size() > 40) return;
+        if (n.isObject()) {
+            for (var e : n.properties()) {
+                String k = (prefix.isEmpty() ? "" : prefix + ".") + e.getKey();
+                String lower = e.getKey().toLowerCase(java.util.Locale.ROOT);
+                if (lower.contains("key") || lower.contains("authori") || lower.contains("token") || lower.contains("password")) continue;
+                if (e.getValue().isValueNode()) out.put(k, e.getValue().asString());
+                else flatten(e.getValue().isArray() && !e.getValue().isEmpty() ? e.getValue().get(0) : e.getValue(), k, out);
+            }
+        }
+    }
+
+    /** The first of the named fields (at any depth, by the last part of its name) that holds a number. */
+    private static java.math.BigDecimal amount(java.util.Map<String, String> details, String... names) {
+        for (String name : names) {
+            for (var e : details.entrySet()) {
+                String k = e.getKey().toLowerCase(java.util.Locale.ROOT);
+                String last = k.contains(".") ? k.substring(k.lastIndexOf('.') + 1) : k;
+                if (!last.equals(name)) continue;
+                String v = e.getValue() == null ? "" : e.getValue().replace(",", "").replaceAll("(?i)tzs|tsh", "").trim();
+                if (v.matches("-?\\d+(\\.\\d+)?")) return new java.math.BigDecimal(v);
+            }
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------ feedback
@@ -391,6 +469,11 @@ public class LiveNactvetGateway implements NactvetGateway {
 
     private static NactvetUnavailableException refusal(String what, int code, String message) {
         log.warn("NACTVET verification {} refused: code {} {}", what, code, message);
+        if (message != null && message.toUpperCase(java.util.Locale.ROOT).contains("INSUFFICIENT PAYMENT")) {
+            // b163: the fee paid under the payment reference does not cover the applicants sent
+            return new NactvetUnavailableException("NACTVET says the verification fee paid under this payment reference does not cover the applicants "
+                    + "sent (" + message.trim() + "). Check the balance, pay the rest to NACTVET, or submit fewer applicants.", null);
+        }
         if (NactvetCodes.isCredentialProblem(code)) {
             return new NactvetUnavailableException("NACTVET refused the institution's credentials (code " + code + ": "
                     + NactvetCodes.describe(code) + "). Ask the administrator to check the NACTVET settings.", null);

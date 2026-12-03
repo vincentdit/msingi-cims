@@ -86,7 +86,8 @@ public final class NactvetEntryRules {
             else if (t.matches(".*HOLDERS? OF (A |AN )?TECHNICIAN CERTIFICATE.*")) awards.add("NTA5");
             else if (t.matches(".*HOLDERS? OF (AN )?ORDINARY DIPLOMA.*")) awards.add("NTA6");
         }
-        Matcher nva = Pattern.compile("NVA ?LEVEL ?(III|II|I|3|2|1)\\b|TRADE TEST ?(GRADE)? ?(I|1)\\b").matcher(t);
+        // b163: "NVA Level III", "NVA III", "(NVA III)", "National Vocational Award Level III", "Trade Test Grade I"
+        Matcher nva = Pattern.compile("(?:NVA|NATIONAL VOCATIONAL AWARD)\\)? ?\\(?(?:LEVEL )?(III|II|I|3|2|1)\\b|TRADE TEST ?(GRADE)? ?(I|1)\\b").matcher(t);
         while (nva.find()) {
             String l = nva.group(1) != null ? nva.group(1) : "3";
             awards.add("NVA" + switch (l) { case "III", "3" -> 3; case "II", "2" -> 2; default -> 1; });

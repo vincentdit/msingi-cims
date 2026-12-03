@@ -141,6 +141,8 @@ cims:
       upload-path: ${CIMS_NACTVET_UPLOAD_PATH:/nacteapi/index.php/api/upload}
       feedback-path: ${CIMS_NACTVET_FEEDBACK_PATH:/nacteapi/index.php/api-out-service/verifiedresultsall}
       confirm-path: ${CIMS_NACTVET_CONFIRM_PATH:/nacteapi/index.php/api-out-service/admissionconfirmation}
+      # b163: the verification fee balance: {payment-path}/{reference}/{upload key}
+      payment-path: ${CIMS_NACTVET_PAYMENT_PATH:/nacteapi/index.php/api/payment}
       feedback-page-size: ${CIMS_NACTVET_FEEDBACK_PAGE_SIZE:500}
       # b137: ask verifiedresultsall for this college's applicants only (institution_id in the request); false asks for the whole
       # country's pages, as NOAS does. Either way CIMS keeps only the rows of the college's own NACTVET ids.

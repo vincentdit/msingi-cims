@@ -68,7 +68,7 @@ class LiveNactvetGatewayTest {
 
     LiveNactvetGateway gateway(boolean mockCodes) {
         return new LiveNactvetGateway("http://127.0.0.1:" + server.getAddress().getPort(), UPLOAD, FEEDBACK, CONFIRM,
-                "token", "API-1", 3, 10, mockCodes, 2, 5, "");
+                "token", "API-1", 3, 10, mockCodes, 2, 5, "", "/api/payment");
     }
 
     static Candidate candidate(String ref, String index, String firstName, LocalDate dob) {
@@ -315,7 +315,29 @@ class LiveNactvetGatewayTest {
 
     @Test
     void refusesToStartWithoutCredentials() {
-        assertThatThrownBy(() -> new LiveNactvetGateway("http://localhost:1", "/u", "/f", "/c", "", "API", 500, 10, false, 1, 1, ""))
+        assertThatThrownBy(() -> new LiveNactvetGateway("http://localhost:1", "/u", "/f", "/c", "", "API", 500, 10, false, 1, 1, "", "/p"))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void theVerificationFeesBalanceIsReadFromNactvetsAnswer() {
+        // b163: GET api/payment/{reference}/{key}; the amounts by the names of NACTVET's fields; the key never shown
+        answers.put("/api/payment/926306503150382/K-1766", "{\"code\":200,\"message\":\"Success\",\"data\":{\"payment_reference\":\"926306503150382\","
+                + "\"amount\":\"500,000\",\"used_amount\":\"420000\",\"balance\":\"80000\",\"key\":\"K-1766\"}}");
+        var b = gateway.paymentBalance("926306503150382", "K-1766");
+        assertThat(b.found()).isTrue();
+        assertThat(b.paid()).isEqualByComparingTo("500000");
+        assertThat(b.used()).isEqualByComparingTo("420000");
+        assertThat(b.balance()).isEqualByComparingTo("80000");
+        assertThat(b.details()).containsEntry("data.payment_reference", "926306503150382").doesNotContainKey("data.key");
+        // the balance worked out when NACTVET gives only what was paid and used
+        answers.put("/api/payment/111122223333/K-1766", "[{\"paid\":1000,\"used\":250}]");
+        assertThat(gateway.paymentBalance("111122223333", "K-1766").balance()).isEqualByComparingTo("750");
+        // a reference NACTVET does not know
+        answers.put("/api/payment/999988887777/K-1766", "{\"code\":303,\"message\":\"Payment reference not found\"}");
+        var none = gateway.paymentBalance("999988887777", "K-1766");
+        assertThat(none.found()).isFalse();
+        assertThat(none.message()).isEqualTo("Payment reference not found");
+        assertThat(gateway.paymentBalance("12 ab", "K-1766").found()).isFalse();
     }
 }

@@ -34,6 +34,10 @@ class NactvetEntryRulesTest {
                 .isEqualTo("NTA Level 4 holders: PRIOR_AWARDNTA4 | ");
         assertThat(routes("CSEE with four passes or NVA Level III"))
                 .isEqualTo("Form Four (CSEE): CSEE_MIN_PASSES=4/D | NVA Level 3 holders: PRIOR_AWARDNVA3 | ");
+        // b163: as NACTVET writes it for TEAPCT's ICT certificate
+        assertThat(routes("Holders of Certificate of Secondary Education Examination (CSEE) with four (4) Passes in non-religious Subjects or Holders of "
+                + "National Vocational Award (NVA III) with Certificate of Secondary Education Examination (CSEE)."))
+                .isEqualTo("Form Four (CSEE): CSEE_MIN_PASSES=4/D | NVA Level 3 holders: PRIOR_AWARDNVA3 | ");
         assertThat(routes("ACSEE with one principal pass and one subsidiary")).isEqualTo("Form Six (ACSEE): ACSEE_MIN_PRINCIPAL_PASSES=1/E | ");
         assertThat(routes("Holders of Grade IIIA Teacher Certificate with CSEE")).contains("Grade IIIA teacher certificate: TEACHER_AWARD");
         // the text itself is what applicants read

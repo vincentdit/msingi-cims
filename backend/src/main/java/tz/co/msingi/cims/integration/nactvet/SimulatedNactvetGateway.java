@@ -44,6 +44,16 @@ public class SimulatedNactvetGateway implements NactvetGateway {
         return "{\"code\":200,\"message\":\"Simulated: received " + candidates.size() + " applicant(s)\"}";
     }
 
+    /** Simulated: a reference ending in 0 is unknown; 9 has 10,000 left; others have 1,000,000 left of 2,000,000. */
+    @Override
+    public PaymentBalance paymentBalance(String reference, String uploadKey) {
+        String r = reference == null ? "" : reference.trim();
+        if (r.isEmpty() || r.endsWith("0")) return new PaymentBalance(r, false, "Simulated: unknown payment reference", null, null, null, null, java.util.Map.of());
+        java.math.BigDecimal paid = new java.math.BigDecimal("2000000"), left = r.endsWith("9") ? new java.math.BigDecimal("10000") : new java.math.BigDecimal("1000000");
+        return new PaymentBalance(r, true, "Simulated", paid, paid.subtract(left), left, null,
+                java.util.Map.of("amount", paid.toPlainString(), "balance", left.toPlainString()));
+    }
+
     @Override
     public List<Outcome> fetchOutcomes(String applicationYear, String intake, Collection<Candidate> submitted, java.util.Set<String> institutionIds) {
         List<Outcome> out = new ArrayList<>();

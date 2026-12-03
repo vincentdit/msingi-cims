@@ -124,6 +124,13 @@ public class VerificationController {
                 .body(("﻿" + csv).getBytes(StandardCharsets.UTF_8));
     }
 
+    @Operation(summary = "b163: what is left of the NACTVET verification fee paid under a payment reference (control number)")
+    @GetMapping("/nactvet-payment-balance")
+    @PreAuthorize(OFFICE)
+    public tz.co.msingi.cims.integration.nactvet.NactvetGateway.PaymentBalance paymentBalance(@RequestParam String reference) {
+        return service.paymentBalance(reference);
+    }
+
     @Operation(summary = "b157: the contacts NACTVET needs, for the applicants waiting to be submitted, as a coloured workbook to fill in")
     @GetMapping("/windows/{windowId}/nactvet-contacts.xlsx")
     @PreAuthorize(OFFICE)

@@ -16,7 +16,7 @@ import Grid from '@mui/material/Grid2';
 import { LettersBatch } from './LettersBatch';
 import { NactvetUploadKeyCard, useUploadKey } from './NactvetUploadKey';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { api, download, formatDate, formatDateTime, uploadForm } from '../../api/client';
 import type {
@@ -382,6 +382,7 @@ export default function VerificationPage() {
                 onChange={(e) => setPaymentRef(e.target.value)} inputProps={{ maxLength: 60 }}
                 helperText="The control number you paid NACTVET's verification fee with. NACTVET needs it with every upload." />
             )}
+            {channel === 'API' && <PaymentBalance reference={paymentRef.trim()} sending={sending} />}
             {channel === 'API' && uploadKey.data && (uploadKey.data.set
               ? <Typography variant="body2" color="text.secondary" sx={{ ml: 4, mb: 2 }}>{`Sent with the college's NACTVET upload key ending in ${uploadKey.data.last4}.`}</Typography>
               : <Alert severity="warning" sx={{ ml: 4, mb: 2 }}>The college&apos;s NACTVET upload key is not set, so NACTVET will refuse the upload. The administrator enters it under the Submissions tab.</Alert>)}
@@ -704,5 +705,41 @@ function ContactsWorkbook({ windowId, missing, onLoaded }: { windowId: string; m
         )}
       </CardContent>
     </Card>
+  );
+}
+
+interface Balance {
+  reference: string; found: boolean; message?: string | null; paid?: number | null; used?: number | null; balance?: number | null;
+  applicants?: number | null; details: Record<string, string>;
+}
+const tzs = (n?: number | null) => (n == null ? '—' : `TZS ${Number(n).toLocaleString('en-US')}`);
+
+/** b163: what is left of the verification fee paid under the payment reference, as NACTVET says. */
+function PaymentBalance({ reference, sending }: { reference: string; sending: number }) {
+  const check = useMutation({ mutationFn: () => api<Balance>(`/api/admission/nactvet-payment-balance?reference=${encodeURIComponent(reference)}`, staff) });
+  useEffect(() => { check.reset(); }, [reference]); // eslint-disable-line react-hooks/exhaustive-deps
+  const b = check.data;
+  return (
+    <Box sx={{ ml: 4, mb: 2 }}>
+      <Button size="small" variant="outlined" disabled={!reference || check.isPending} onClick={() => check.mutate()}>
+        {check.isPending ? 'Asking NACTVET…' : 'Check balance at NACTVET'}
+      </Button>
+      <ErrorAlert error={check.error} />
+      {b && !b.found && <Alert severity="warning" sx={{ mt: 1 }}>{`NACTVET does not know payment reference ${b.reference}${b.message ? `: ${b.message}` : ''}. Check the control number.`}</Alert>}
+      {b && b.found && (
+        <Alert severity={b.balance != null && Number(b.balance) <= 0 ? 'error' : 'info'} sx={{ mt: 1 }}>
+          <Typography variant="body2" fontWeight={600}>{`Balance at NACTVET: ${tzs(b.balance)}`}</Typography>
+          <Typography variant="body2">{`Paid ${tzs(b.paid)} · used ${tzs(b.used)}${b.applicants != null ? ` · enough for ${b.applicants} more applicant(s)` : ''}`}</Typography>
+          {b.applicants != null && b.applicants < sending && (
+            <Typography variant="body2" sx={{ mt: 0.5 }}>{`That is fewer than the ${sending} you are about to send: tick that many, or pay the rest to NACTVET first.`}</Typography>
+          )}
+          {Object.keys(b.details).length > 0 && (
+            <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+              {`NACTVET's answer: ${Object.entries(b.details).map(([k, v]) => `${k.replace(/^data\./, '').replace(/_/g, ' ')}: ${v}`).join(' · ')}`}
+            </Typography>
+          )}
+        </Alert>
+      )}
+    </Box>
   );
 }

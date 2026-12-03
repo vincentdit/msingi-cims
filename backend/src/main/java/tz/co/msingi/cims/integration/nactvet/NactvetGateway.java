@@ -18,6 +18,22 @@ import java.util.Optional;
  */
 public interface NactvetGateway {
 
+    /**
+     * b163: what is left of the verification fee paid under a payment reference (control number), as NACTVET's
+     * {@code api/payment/{reference}/{key}} answers: what was paid, what was used, the balance, and NACTVET's other fields as they come.
+     *
+     * @param uploadKey the institution's own NACTVET upload key; null: the shared key
+     */
+    PaymentBalance paymentBalance(String reference, String uploadKey);
+
+    /**
+     * NACTVET's answer about a payment reference. {@code found} false when NACTVET does not know it (its message says why). The amounts
+     * are read from NACTVET's fields by their names; {@code details} keeps every plain field it gave, for the office to read.
+     */
+    record PaymentBalance(String reference, boolean found, String message, java.math.BigDecimal paid, java.math.BigDecimal used,
+                          java.math.BigDecimal balance, Integer applicants, java.util.Map<String, String> details) {
+    }
+
     /** Uploads one programme's applicants under one heading. Returns NACTVET's answer, kept with the batch. */
     String upload(Heading heading, List<Candidate> candidates);
 
