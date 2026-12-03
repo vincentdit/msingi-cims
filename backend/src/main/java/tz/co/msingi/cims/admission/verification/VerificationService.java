@@ -293,6 +293,29 @@ public class VerificationService {
         return notSent.isEmpty() ? v : withNotSent(v, notSent);
     }
 
+    /**
+     * b170: the selected applicants of a window as the Ready to submit tab sorts them, so the waiting strip and the counts agree with
+     * it: {ready to submit, to fix first}. Those NACTVET has already verified and those not eligible are counted apart.
+     */
+    @Transactional(readOnly = true)
+    public int[] readiness(Long windowId) {
+        AdmissionWindow window = requireWindow(windowId);
+        Tenant tenant = currentTenant();
+        List<Application> selected = applications.findByWindowIdAndStatusInOrderByReferenceNoAsc(windowId, Set.of(Status.SELECTED));
+        if (selected.isEmpty()) return new int[]{0, 0};
+        Map<Long, ApplicantQualification> csee = csee(qualificationsOf(selected));
+        Map<Long, String> index = new HashMap<>();
+        csee.forEach((k, q) -> index.put(k, q.getIndexNumber()));
+        Map<Long, Verified> done = verifiedAtNactvet(window, selected);
+        int ready = 0, fix = 0;
+        for (Application a : selected) {
+            if (done.containsKey(a.getId()) || "NOT_ELIGIBLE".equals(a.getEligibilityCheck())) continue;
+            if (issues(a, index, tenant, done).isEmpty()) ready++;
+            else fix++;
+        }
+        return new int[]{ready, fix};
+    }
+
     /** b169: how far the submission running for this window has got (nothing when none is running). */
     public SubmitProgress.Progress submitProgress(Long windowId) {
         return progress.of(TenantContext.currentTenantIdOrNull(), windowId);
@@ -713,6 +736,15 @@ public class VerificationService {
         for (Application a : selected) {
             Verified v = done.get(a.getId());
             if (v == null) continue;
+            if ("NOT_ELIGIBLE".equals(a.getEligibilityCheck())) {
+                // b170: NACTVET's verification settles what CIMS's own eligibility check had found
+                a.setEligibilityCheck("ELIGIBLE");
+                String why = "Verified and approved by NACTVET" + (v.svid() == null ? "" : " (SVID " + v.svid() + ")")
+                        + "; CIMS had found: " + (a.getEligibilityReasons() == null ? "-" : a.getEligibilityReasons());
+                a.setEligibilityReasons(why.length() > 2000 ? why.substring(0, 2000) : why);
+                a.setEligibilityCheckedAt(OffsetDateTime.now());
+                a.setEligibilityCheckedBy("NACTVET");
+            }
             offers.issue(a, v.svid(), v.multiple(), institution);
             n++;
         }

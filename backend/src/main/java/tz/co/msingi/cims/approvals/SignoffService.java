@@ -21,9 +21,10 @@ public class SignoffService {
 
     private final JdbcTemplate jdbc;
     private final ApprovalsService approvals;
+    private final tz.co.msingi.cims.admission.verification.VerificationService verification;
 
     /** b168: a selected applicant NACTVET has already verified and approved for the window's year: taken, not submitted again. */
-    private static final String VERIFIED = " " + """
+    static final String VERIFIED = " " + """
             exists (select 1 from nactvet_verified_applicants v join admission_windows aw on aw.id = a.window_id
                     join academic_years ay on ay.id = aw.academic_year_id join intakes it on it.id = aw.intake_id
                     where v.outcome = 'VERIFIED' and v.academic_year = to_char(ay.start_date + case when it.start_month > 0
@@ -89,10 +90,22 @@ public class SignoffService {
         add(out, "TAKE", "Verified by NACTVET already", take, "The Admissions Office to take NACTVET's verification (no new submission)",
                 "Admissions Office", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN), false, link + "/verification");
 
-        Object[] ready = one("""
+        // b170: sorted as the Ready to submit tab sorts them, so the strip agrees with what Submit sends
+        Object[] eligible = one("""
                 select count(*), min(a.updated_at), null from applications a where a.status = 'SELECTED'
                 and coalesce(a.eligibility_check, 'ELIGIBLE') <> 'NOT_ELIGIBLE' and not """ + VERIFIED + win, w);
-        add(out, "SUBMIT", "To submit to NACTVET", ready, "The Admissions Office to submit them to NACTVET for verification",
+        long readyN = 0, fixN = 0;
+        List<Long> windows = windowId != null ? List.of(windowId)
+                : jdbc.queryForList("select distinct window_id from applications where status = 'SELECTED'", Long.class);
+        for (Long id : windows) {
+            int[] r = verification.readiness(id);
+            readyN += r[0];
+            fixN += r[1];
+        }
+        add(out, "FIX", "To fix before NACTVET", new Object[]{fixN, eligible[1], null},
+                "The Admissions Office to complete what NACTVET would query (shown on each row of Ready to submit)",
+                "Admissions Office", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN), false, link + "/verification");
+        add(out, "SUBMIT", "To submit to NACTVET", new Object[]{readyN, eligible[1], null}, "The Admissions Office to submit them to NACTVET for verification",
                 "Admissions Office", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN), false, link + "/verification");
 
         Object[] queried = one("select count(*), min(a.updated_at), null from applications a where a.status = 'QUERIED'" + win, w);

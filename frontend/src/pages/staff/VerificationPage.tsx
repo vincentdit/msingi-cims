@@ -144,6 +144,12 @@ export default function VerificationPage() {
 
   const readyCount = d.ready.filter((r) => r.issues.length === 0).length;
   const blockedCount = d.ready.length - readyCount;
+  // b170: why those waiting are not sent, as the waiting strip sorts them
+  const alreadyCount = d.ready.filter((r) => r.issues.some((i) => i.startsWith('Already verified by NACTVET'))).length;
+  const notEligibleCount = d.ready.filter((r) => !r.issues.some((i) => i.startsWith('Already verified by NACTVET')) && r.issues.some((i) => i.startsWith('Not eligible'))).length;
+  const toFixCount = blockedCount - alreadyCount - notEligibleCount;
+  const waitingHint = [readyCount ? `${readyCount} ready` : '', alreadyCount ? `${alreadyCount} already verified by NACTVET` : '',
+    notEligibleCount ? `${notEligibleCount} not eligible` : '', toFixCount ? `${toFixCount} to fix` : ''].filter(Boolean).join(' · ');
   const readyIds = d.ready.filter((r) => r.issues.length === 0).map((r) => r.applicationId);
   const tickedNow = ticked.filter((t) => readyIds.includes(t));
   const sending = chosen ? chosen.length : readyCount;
@@ -188,7 +194,7 @@ export default function VerificationPage() {
       {!d.institutionNactvetNo && <Alert severity="warning" sx={{ mb: 2 }}>The institution's NACTVET registration number is not set, so nothing can be submitted. Ask the system administrator to set it.</Alert>}
 
       <Grid container spacing={1.5} sx={{ mb: 3 }}>
-        <Stat label="Awaiting submission" value={d.counts.SELECTED} hint={blockedCount ? `${blockedCount} need fixing` : undefined} />
+        <Stat label="Awaiting submission" value={d.counts.SELECTED} hint={waitingHint || undefined} />
         <Stat label="At NACTVET" value={d.counts.PENDING_VERIFICATION} />
         <Stat label="Queried" value={d.counts.QUERIED} tone={d.counts.QUERIED ? 'warning' : undefined} />
         <Stat label="Not verified" value={d.counts.NACTVET_REJECTED} />
@@ -234,7 +240,7 @@ export default function VerificationPage() {
               {office && <TableCell />}
             </TableRow></TableHead>
             <TableBody>
-              {d.ready.map((r) => (
+              {[...d.ready].sort((x, y) => readyOrder(x.issues) - readyOrder(y.issues)).map((r) => (
                 <TableRow key={r.applicationId} selected={tickedNow.includes(r.applicationId)}>
                   {office && (
                     <TableCell padding="checkbox">
@@ -767,4 +773,12 @@ function SubmitProgressBar({ windowId, total }: { windowId: string; total: numbe
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>Keep this page open until it finishes.</Typography>
     </Box>
   );
+}
+
+/** b170: ready first, then those to fix, then those not eligible, then those NACTVET has already verified. */
+function readyOrder(issues: string[]): number {
+  if (issues.length === 0) return 0;
+  if (issues.some((i) => i.startsWith('Already verified by NACTVET'))) return 3;
+  if (issues.some((i) => i.startsWith('Not eligible'))) return 2;
+  return 1;
 }

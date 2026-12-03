@@ -268,6 +268,11 @@ class VerificationIT {
         submit("FILE").andExpect(jsonPath("$.code").value("NOTHING_TO_SUBMIT"));
     }
 
+    private static long stageCount(JsonNode pipeline, String key) {
+        for (JsonNode x : pipeline.get("stages")) if (key.equals(x.get("key").asString())) return x.get("count").asLong();
+        return 0;
+    }
+
     @Test
     void anApplicantNactvetHasAlreadyVerifiedIsTakenNotSubmittedAgain() throws Exception {
         Applicant a = s.apply("S0101/0001");
@@ -289,8 +294,15 @@ class VerificationIT {
         JsonNode rowA = null;
         for (JsonNode r : ready) if (r.get("applicationId").asLong() == a.applicationId()) rowA = r;
         assertThat(rowA.get("issues").get(0).asString()).startsWith("Already verified by NACTVET (SVID SVID-777)");
-        JsonNode steps = s.body(s.call(get("/api/signoffs/admissions"), officer, null).andExpect(status().isOk()));
-        assertThat(steps.toString()).contains("Verified by NACTVET already");
+        // b170: CIMS's own check had found A not eligible; NACTVET's verification settles it
+        Integer marked = TenantContext.callAs(s.inst.info(), () -> tx.execute(x -> jdbc.update(
+                "update applications set eligibility_check = 'NOT_ELIGIBLE', eligibility_reasons = 'Fewer passes than the programme needs' where id = ?", a.applicationId())));
+        assertThat(marked).isEqualTo(1);
+        JsonNode steps = s.body(s.call(get("/api/signoffs/admissions?windowId=" + s.inst.windowId()), officer, null).andExpect(status().isOk()));
+        assertThat(stageCount(steps, "TAKE")).isEqualTo(1);
+        assertThat(stageCount(steps, "SUBMIT")).isEqualTo(1);              // B, as Submit all would send
+        assertThat(stageCount(steps, "NOT_ELIGIBLE")).isZero();            // A is counted once, as verified by NACTVET
+        assertThat(stageCount(steps, "FIX")).isZero();
 
         // Submit all sends only B; A is taken: verified with its SVID and offered, with nothing sent
         JsonNode sent = s.body(submit("FILE").andExpect(status().isOk()));
@@ -306,6 +318,9 @@ class VerificationIT {
         String svid = TenantContext.callAs(s.inst.info(), () -> tx.execute(x -> jdbc.queryForObject(
                 "select nactvet_verification_no from applications where id = ?", String.class, a.applicationId())));
         assertThat(svid).isEqualTo("SVID-777");
+        String eligibility = TenantContext.callAs(s.inst.info(), () -> tx.execute(x -> jdbc.queryForObject(
+                "select eligibility_check || ' / ' || eligibility_reasons from applications where id = ?", String.class, a.applicationId())));
+        assertThat(eligibility).startsWith("ELIGIBLE / Verified and approved by NACTVET (SVID SVID-777); CIMS had found: Fewer passes");
         s.call(post("/api/admission/windows/" + s.inst.windowId() + "/nactvet-verification-taken"), officer, null)
                 .andExpect(jsonPath("$.code").value("NONE_VERIFIED"));
     }

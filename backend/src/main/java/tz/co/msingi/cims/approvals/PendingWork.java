@@ -107,7 +107,8 @@ public class PendingWork {
         if (any(roles, Role.INSTITUTION_ADMIN, Role.ADMISSIONS_OFFICER)) {
             safe("externalSelections", () -> {
                 put(out, "externalSelections", jdbc.queryForObject("""
-                        select count(*) from applications where eligibility_check = 'NOT_ELIGIBLE' and status not in ('WITHDRAWN', 'NOT_SELECTED')""",
+                        select count(*) from applications a where a.eligibility_check = 'NOT_ELIGIBLE' and a.status not in ('WITHDRAWN', 'NOT_SELECTED')
+                          and not (a.status = 'SELECTED' and """ + SignoffService.VERIFIED.strip() + ")",
                         Integer.class), " not eligible: correct their qualifications");
                 return null;
             });
