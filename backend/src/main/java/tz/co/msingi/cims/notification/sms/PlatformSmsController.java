@@ -25,6 +25,13 @@ public class PlatformSmsController {
 
     private final SmsProviderService providers;
     private final SenderNameService senderNames;
+    private final InstitutionSmsAccountService ownAccounts;
+
+    @Operation(summary = "Institutions that send through their own SMS account (b174); the others use Msingi's")
+    @GetMapping("/own-accounts")
+    public List<InstitutionSmsAccountService.AccountRow> ownAccounts() {
+        return ownAccounts.all();
+    }
 
     @GetMapping("/provider")
     public SmsProviderService.View provider() {

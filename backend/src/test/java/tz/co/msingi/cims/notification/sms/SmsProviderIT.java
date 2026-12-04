@@ -176,6 +176,82 @@ class SmsProviderIT {
                 .isEqualTo("No SMS provider is switched on in the Msingi console");
     }
 
+    @Autowired tz.co.msingi.cims.notification.Messaging messaging;
+    @Autowired tz.co.msingi.cims.notification.MessageDispatcher dispatcher;
+
+    String own(boolean active, String token) {
+        return "{\"provider\":\"NEXTSMS\",\"environment\":\"SANDBOX\",\"active\":" + active + ",\"fields\":{"
+                + (token == null ? "" : "\"apiToken\":\"" + token + "\"") + "},\"baseUrl\":\"" + provider.base + "\",\"senderId\":\"TEAPCT\"}";
+    }
+
+    @Test
+    void anInstitutionWithItsOwnSmsAccountSendsThroughItOtherwiseThroughMsingis() throws Exception {
+        String registrar;
+        data.staff(inst.tenant(), "registrar", Role.REGISTRAR);
+        registrar = s.staffToken("registrar");
+        long limit = dispatcher.creditLimit();
+        try {
+            // ---- by default Msingi's account
+            s.call(get("/api/messaging/sms-account"), admin, null).andExpect(jsonPath("$.ownAccount").value(false));
+            s.call(get("/api/messaging/overview"), admin, null).andExpect(jsonPath("$.smsAccount").value("MSINGI"));
+            s.call(get("/api/messaging/sms-account"), registrar, null).andExpect(status().isForbidden());
+
+            // ---- the Institution Admin sets up the college's own NextSMS account (the secret is never shown again)
+            s.call(put("/api/messaging/sms-account"), admin, own(true, null)).andExpect(jsonPath("$.code").value("SMS_PROVIDER_INCOMPLETE"));
+            s.call(put("/api/messaging/sms-account"), registrar, own(true, "own-secret")).andExpect(status().isForbidden());
+            JsonNode v = s.body(s.call(put("/api/messaging/sms-account"), admin, own(true, "own-secret")).andExpect(status().isOk()));
+            assertThat(v.toString()).doesNotContain("own-secret");
+            assertThat(v.get("ownAccount").asBoolean()).isTrue();
+            assertThat(v.get("fields").get(0).get("set").asBoolean()).isTrue();
+            String notify = v.get("notifyUrl").asString();
+            assertThat(notify).startsWith("https://app.cims.ac.tz/api/integrations/sms/nextsms/");
+            s.call(put("/api/messaging/sms-account"), admin, own(true, null)).andExpect(jsonPath("$.ownAccount").value(true));   // kept without retyping
+            provider.answers.put("/api/v2/balance", "{\"sms_balance\":800}");
+            s.call(post("/api/messaging/sms-account/test"), admin, null).andExpect(jsonPath("$.lastTestOk").value(true))
+                    .andExpect(jsonPath("$.lastTestNote").value("NextSMS accepted your credentials. Balance: 800 SMS."));
+            assertThat(provider.last()).contains("Authorization=Bearer own-secret");
+            s.call(get("/api/messaging/overview"), admin, null).andExpect(jsonPath("$.smsAccount").value("OWN"))
+                    .andExpect(jsonPath("$.ownProvider").value("NextSMS")).andExpect(jsonPath("$.effectiveSender").value("TEAPCT"));
+
+            // ---- messages go through it under the college's name, using no bundle and no credit from Msingi
+            TenantContext.runAs(inst.info(), () -> {
+                Long onCredit = tx.execute(x -> messageRepo.chargedParts());
+                dispatcher.creditLimit(-(onCredit == null ? 0 : onCredit) - 1);   // through Msingi this message would wait for a bundle
+            });
+            provider.answers.put("/api/sms/v2/test/text/single", "{\"messages\":[{\"status\":{\"groupName\":\"PENDING\"},\"messageId\":\"OWN-1\"}]}");
+            TenantContext.runAs(inst.info(), () -> messaging.event("EXTERNAL_SELECTION", "0754000141",
+                    java.util.Map.of("programme", "Welding", "organisation", "", "referenceNo", "R1")));
+            var m = db(() -> messageRepo.findAll().stream().filter(x -> x.getPhone().endsWith("754000141")).findFirst().orElseThrow());
+            assertThat(m.getStatus()).isEqualTo(tz.co.msingi.cims.notification.Message.Status.SENT);
+            assertThat(m.isOwnAccount()).isTrue();
+            assertThat(m.getChargedParts()).isZero();
+            assertThat(provider.last()).contains("Authorization=Bearer own-secret", "\"from\":\"TEAPCT\"");
+            s.call(post("/api/messaging/campaigns/preview"), admin,
+                    "{\"title\":\"T\",\"body\":\"Hello\",\"audience\":{\"group\":\"PHONES\",\"phones\":\"0754000142\"}}")
+                    .andExpect(jsonPath("$.enoughBalance").value(true));   // bulk messages need no bundle either
+
+            // ---- the provider posts its report to the college's own address
+            String report = "{\"results\":[{\"messageId\":\"OWN-1\",\"to\":\"255754000141\",\"status\":{\"groupName\":\"DELIVERED\"}}]}";
+            String path = notify.substring(notify.indexOf("/api/"));
+            mvc.perform(post(path).contentType("application/json").content(report)).andExpect(status().isOk()).andExpect(jsonPath("$.applied").value(1));
+            assertThat(db(() -> jdbc.queryForObject("select status from messages where id = ?", String.class, m.getId()))).isEqualTo("DELIVERED");
+
+            // ---- Msingi sees which colleges use their own account (no secrets)
+            JsonNode rows = s.body(p(get("/api/platform/sms/own-accounts"), null).andExpect(status().isOk()));
+            assertThat(rows.toString()).contains("\"senderId\":\"TEAPCT\"").doesNotContain("own-secret");
+
+            // ---- back to Msingi's account
+            s.call(post("/api/messaging/sms-account/use-msingi"), admin, null).andExpect(jsonPath("$.ownAccount").value(false));
+            s.call(get("/api/messaging/overview"), admin, null).andExpect(jsonPath("$.smsAccount").value("MSINGI"));
+            s.call(post("/api/messaging/campaigns/preview"), admin,
+                    "{\"title\":\"T\",\"body\":\"Hello\",\"audience\":{\"group\":\"PHONES\",\"phones\":\"0754000142\"}}")
+                    .andExpect(jsonPath("$.enoughBalance").value(false));
+        } finally {
+            dispatcher.creditLimit(limit);
+            jdbc.update("delete from institution_sms_accounts where tenant_id = ?", inst.tenant().getId());
+        }
+    }
+
     @Autowired SmsBalanceJob balanceJob;
 
     @Test

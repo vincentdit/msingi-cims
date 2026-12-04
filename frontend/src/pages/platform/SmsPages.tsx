@@ -36,6 +36,7 @@ export function SmsPage() {
       <PageTitle title="SMS and email" subtitle="The SMS provider Msingi sends every institution's messages through, each institution's sender name, and the mail server." />
       <Stack spacing={3}>
         <ProviderCard />
+        <OwnAccountsCard />
         <SenderNamesCard />
         <EmailCard />
       </Stack>
@@ -169,6 +170,40 @@ function ProviderCard() {
         </DialogActions>
       </Dialog>
     </>
+  );
+}
+
+interface OwnAccountRow {
+  tenantId: number; institution: string; institutionCode: string; provider: string; senderId: string; active: boolean; lastTestOk?: boolean | null;
+  updatedByName?: string | null; updatedAt?: string | null;
+}
+
+/** b174: colleges that send through their own SMS provider account; every other college uses Msingi's. */
+function OwnAccountsCard() {
+  const q = useQuery({ queryKey: ['platform', 'sms', 'own-accounts'], queryFn: () => api<OwnAccountRow[]>('/api/platform/sms/own-accounts', platform) });
+  return (
+    <Card><CardContent>
+      <Typography variant="h6" gutterBottom>Colleges with their own SMS account</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+        A college that has its own account with NextSMS or Beem can switch to it on its Messages page (Institution Admin): its messages then go
+        through that account under its own sender name and use no bundle from Msingi. Every other college uses Msingi's account above.
+      </Typography>
+      <ErrorAlert error={q.error} />
+      {q.isLoading ? <Loading /> : !q.data?.length ? <Typography color="text.secondary">None: every college sends through Msingi's account.</Typography> : (
+        <Table size="small">
+          <TableHead><TableRow><TableCell>College</TableCell><TableCell>Provider</TableCell><TableCell>Sender name</TableCell><TableCell>In use</TableCell><TableCell>Last test</TableCell><TableCell>Changed</TableCell></TableRow></TableHead>
+          <TableBody>{q.data.map((r) => (
+            <TableRow key={r.tenantId}>
+              <TableCell>{r.institutionCode} <Typography variant="caption" color="text.secondary">{r.institution}</Typography></TableCell>
+              <TableCell>{r.provider}</TableCell><TableCell>{r.senderId}</TableCell>
+              <TableCell><Chip size="small" color={r.active ? 'success' : 'default'} label={r.active ? 'Own account' : 'Back on Msingi\'s'} /></TableCell>
+              <TableCell>{r.lastTestOk == null ? '—' : r.lastTestOk ? 'Passed' : 'Failed'}</TableCell>
+              <TableCell>{formatDateTime(r.updatedAt ?? undefined)}</TableCell>
+            </TableRow>
+          ))}</TableBody>
+        </Table>
+      )}
+    </CardContent></Card>
   );
 }
 

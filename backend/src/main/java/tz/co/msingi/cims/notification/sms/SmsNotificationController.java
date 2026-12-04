@@ -31,6 +31,7 @@ import java.util.Map;
 public class SmsNotificationController {
 
     private final SmsProviderService providers;
+    private final InstitutionSmsAccountService ownAccounts;
     private final MessageDispatcher dispatcher;
     private final TenantRepository tenants;
     private final JdbcTemplate jdbc;
@@ -44,8 +45,12 @@ public class SmsNotificationController {
         } catch (IllegalArgumentException e) {
             return ResponseEntity.notFound().build();
         }
+        // Msingi's address, or (b174) the address of an institution's own account, whose reports only touch that institution's messages
+        Long only = null;
         if (!providers.tokenMatches(p, token)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("status", "REJECTED", "reason", "unknown address"));
+            var t = ownAccounts.tenantForToken(p, token);
+            if (t.isEmpty()) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("status", "REJECTED", "reason", "unknown address"));
+            only = t.get();
         }
         List<SmsProviderClient.Report> reports = providers.client(p).parseNotification(body == null ? "" : body);
         int applied = 0, unknown = 0;
@@ -57,6 +62,10 @@ public class SmsNotificationController {
                 continue;
             }
             Long tenantId = ((Number) rows.get(0).get("tenant_id")).longValue();
+            if (only != null && !only.equals(tenantId)) {
+                unknown++;
+                continue;
+            }
             Long messageId = ((Number) rows.get(0).get("message_id")).longValue();
             var tenant = tenants.findById(tenantId);
             if (tenant.isEmpty()) continue;

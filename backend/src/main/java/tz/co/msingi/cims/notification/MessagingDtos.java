@@ -41,7 +41,7 @@ public final class MessagingDtos {
                            long balance, boolean lowBalance, List<CountRow> thisMonthByStatus, List<CountRow> thisMonthByKind,
                            BigDecimal thisMonthCost, Double deliveryRate, List<TopupView> topups, String gatewayMode,
                            String senderStatus, String senderNote, String effectiveSender, long creditLimit, long waitingForBundle,
-                           boolean eventSmsEnabled, long unsent) {
+                           boolean eventSmsEnabled, long unsent, String smsAccount, String ownProvider, String ownSender) {
     }
 
     /** b173: the messages to discard; none listed means every message not sent yet. */

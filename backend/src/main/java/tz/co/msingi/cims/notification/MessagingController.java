@@ -51,6 +51,7 @@ public class MessagingController {
     private final MessagingAdminService admin;
     private final CampaignService campaigns;
     private final MessageDispatcher dispatcher;
+    private final tz.co.msingi.cims.notification.sms.InstitutionSmsAccountService ownAccounts;
     private final TenantRepository tenants;
     private final ObjectMapper mapper;
     @Value("${cims.sms.callback-secret:change-me}")
@@ -124,6 +125,48 @@ public class MessagingController {
                                  @RequestParam(required = false) String phone, @RequestParam(required = false) Long campaignId,
                                  @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size) {
         return tz.co.msingi.cims.common.web.PageResponse.of(admin.log(status, kind, phone, campaignId, page, size), m -> m);
+    }
+
+    // ------------------------------------------------------------------ b174: the institution's own SMS account
+
+    @GetMapping("/api/messaging/sms-account")
+    @PreAuthorize(ADMIN)
+    public tz.co.msingi.cims.notification.sms.InstitutionSmsAccountService.View smsAccount() {
+        return ownAccounts.view();
+    }
+
+    @Operation(summary = "Sets up the institution's own SMS provider account (switched on: its messages go through it, not Msingi's)")
+    @PutMapping("/api/messaging/sms-account")
+    @PreAuthorize(ADMIN)
+    public tz.co.msingi.cims.notification.sms.InstitutionSmsAccountService.View saveSmsAccount(
+            @Valid @RequestBody tz.co.msingi.cims.notification.sms.InstitutionSmsAccountService.SaveRequest req) {
+        return ownAccounts.save(req);
+    }
+
+    @Operation(summary = "Back to Msingi's SMS account (the institution's own is switched off, its details kept)")
+    @PostMapping("/api/messaging/sms-account/use-msingi")
+    @PreAuthorize(ADMIN)
+    public tz.co.msingi.cims.notification.sms.InstitutionSmsAccountService.View useMsingi() {
+        return ownAccounts.useMsingi();
+    }
+
+    @PostMapping("/api/messaging/sms-account/test")
+    @PreAuthorize(ADMIN)
+    public tz.co.msingi.cims.notification.sms.InstitutionSmsAccountService.View testSmsAccount() {
+        return ownAccounts.test();
+    }
+
+    @PostMapping("/api/messaging/sms-account/test-sms")
+    @PreAuthorize(ADMIN)
+    public tz.co.msingi.cims.notification.sms.InstitutionSmsAccountService.View testSms(
+            @Valid @RequestBody tz.co.msingi.cims.notification.sms.InstitutionSmsAccountService.TestSms req) {
+        return ownAccounts.sendTest(req);
+    }
+
+    @PostMapping("/api/messaging/sms-account/notify-address")
+    @PreAuthorize(ADMIN)
+    public tz.co.msingi.cims.notification.sms.InstitutionSmsAccountService.View newNotifyAddress() {
+        return ownAccounts.newNotifyAddress();
     }
 
     @Operation(summary = "Discards messages not sent yet (all of them, or the ids given); they are never sent and release their SMS")

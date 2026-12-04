@@ -51,6 +51,9 @@ public class Message extends BaseEntity {
     @Column(nullable = false)
     private int chargedParts;
     private String providerRef;
+    /** b174: sent through the institution's own SMS account (false: Msingi's); such a message uses no bundle or credit. */
+    @Column(nullable = false)
+    private boolean ownAccount;
     private String error;
     @Column(nullable = false)
     private OffsetDateTime queuedAt;

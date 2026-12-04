@@ -51,6 +51,7 @@ public class CampaignService {
             "APPLICANTS", List.of("firstName", "fullName", "referenceNo", "programme"),
             "PHONES", List.of());
 
+    private final tz.co.msingi.cims.notification.sms.InstitutionSmsAccountService ownAccounts;
     private final Messaging messaging;
     private final MessageRepository messages;
     private final MessageCampaignRepository campaigns;
@@ -86,7 +87,8 @@ public class CampaignService {
         MessagingSettings s = messaging.settings();
         long balance = admin.balance();
         return new CampaignPreview(r.label(), r.recipients().size(), r.noPhone(), r.duplicates(), r.invalid().stream().limit(20).toList(), allowed,
-                samples, parts, s.getPricePerSms(), s.getPricePerSms().multiply(BigDecimal.valueOf(parts)), balance, balance >= parts, unicode);
+                samples, parts, s.getPricePerSms(), s.getPricePerSms().multiply(BigDecimal.valueOf(parts)), balance,
+                balance >= parts || ownAccounts.active().isPresent(), unicode);   // b174: the institution's own account needs no bundle
     }
 
     @Transactional
@@ -143,7 +145,7 @@ public class CampaignService {
         if (failed.isEmpty()) throw new BusinessRuleException("NOTHING_TO_RESEND", "No message of this send has failed");
         int parts = failed.stream().mapToInt(Message::getParts).sum();
         long balance = admin.balance();
-        if (balance < parts) throw new BusinessRuleException("INSUFFICIENT_SMS_BALANCE", "Resending needs " + parts + " SMS but the bundle has " + balance + " left");
+        if (balance < parts && ownAccounts.active().isEmpty()) throw new BusinessRuleException("INSUFFICIENT_SMS_BALANCE", "Resending needs " + parts + " SMS but the bundle has " + balance + " left");
         for (Message m : failed) {
             m.setStatus(Message.Status.QUEUED);
             m.setAttempts((short) 0);

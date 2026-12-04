@@ -871,6 +871,10 @@ export interface MessagingOverview {
   /** b173: automatic (event) SMS switched on or off by the Institution Admin, and messages not sent yet that can be discarded */
   eventSmsEnabled: boolean;
   unsent: number;
+  /** b174: OWN when the institution sends through its own SMS provider account, MSINGI (the default) otherwise */
+  smsAccount: 'MSINGI' | 'OWN';
+  ownProvider?: string | null;
+  ownSender?: string | null;
 }
 
 export interface DiscardResult { discarded: number; smsReleased: number; overview: MessagingOverview }

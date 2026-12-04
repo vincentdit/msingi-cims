@@ -46,6 +46,7 @@ public class MessagingAdminService {
     private final SenderNameService senderNames;
     private final tz.co.msingi.cims.notification.sms.SmsProviderService providers;
     private final AuditService audit;
+    private final tz.co.msingi.cims.notification.sms.InstitutionSmsAccountService ownAccounts;
     @Value("${cims.sms.mode:simulated}")
     private String gatewayMode;
     /** Whether messages the simulated gateway "sends" use the bundle (true in tests; on a server they cost nothing). */
@@ -80,14 +81,17 @@ public class MessagingAdminService {
         long reported = byStatus.stream().filter(r -> r.key().equals("DELIVERED") || r.key().equals("FAILED")).mapToLong(CountRow::messages).sum();
         long purchased = topups.totalUnits(), used = used();
         var sender = senderNames.current(s.getSenderId());
+        var own = ownAccounts.active();
         return new Overview(s.getDefaultLanguage(), s.getSenderId(), s.getPricePerSms(), s.getLowBalanceWarning(), purchased, used,
                 purchased - used, purchased - used < s.getLowBalanceWarning(), byStatus, byKind,
                 s.getPricePerSms().multiply(BigDecimal.valueOf(parts)),
                 reported == 0 ? null : BigDecimal.valueOf(100.0 * delivered / reported).setScale(1, RoundingMode.HALF_UP).doubleValue(),
                 topups.findAllByOrderByRecordedAtDesc().stream().map(MessagingAdminService::topupView).toList(), gatewayMode,
                 sender.map(SenderNameService.SenderName::status).orElse(null), sender.map(SenderNameService.SenderName::note).orElse(null),
-                senderNames.effective(s.getSenderId(), providers.defaultSender()), creditLimit, messages.waitingForBundle(),
-                s.isEventSmsEnabled(), messages.unsentCount());
+                own.map(tz.co.msingi.cims.notification.sms.InstitutionSmsAccountService.Own::senderId)
+                        .orElseGet(() -> senderNames.effective(s.getSenderId(), providers.defaultSender())), creditLimit, messages.waitingForBundle(),
+                s.isEventSmsEnabled(), messages.unsentCount(), own.isPresent() ? "OWN" : "MSINGI",
+                own.map(x -> x.account().provider().label()).orElse(null), own.map(tz.co.msingi.cims.notification.sms.InstitutionSmsAccountService.Own::senderId).orElse(null));
     }
 
     @Transactional

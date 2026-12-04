@@ -19,6 +19,7 @@ import type {
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle, humanise } from '../../components/common';
 import { BuySmsDialog } from './BuySmsDialog';
+import { SmsAccountDialog } from './SmsAccountDialog';
 import { EmailTab } from './EmailPages';
 
 const staff = { realm: 'staff' as const };
@@ -87,10 +88,12 @@ function OverviewTab() {
   const [topup, setTopup] = useState(false);
   const [settings, setSettings] = useState(false);
   const [discard, setDiscard] = useState(false);
+  const [account, setAccount] = useState(false);
   const o = q.data;
   if (q.isLoading) return <Loading />;
   if (!o) return <ErrorAlert error={q.error} />;
   const count = (rows: { key: string; messages: number }[], key: string) => rows.find((r) => r.key === key)?.messages ?? 0;
+  const own = o.smsAccount === 'OWN';
   const monthMessages = o.thisMonthByStatus.filter((r) => r.key !== 'DISCARDED').reduce((n, r) => n + r.messages, 0);
   const discardButton = isAdmin && o.unsent > 0
     && <Button color="inherit" size="small" startIcon={<DeleteSweepIcon />} onClick={() => setDiscard(true)} sx={{ whiteSpace: 'nowrap' }}>Discard unsent</Button>;
@@ -99,13 +102,15 @@ function OverviewTab() {
       {o.gatewayMode === 'simulated' && <Alert severity="info">Development mode: messages are written to the server log instead of being sent. Numbers ending in 000 simulate an unreachable phone; 999 a number the gateway refuses.</Alert>}
       {o.senderStatus === 'REJECTED' && <Alert severity="warning">The sender name {o.senderId} was not approved{o.senderNote ? `: ${o.senderNote}` : ''}. Choose another under Settings; messages go out as {o.effectiveSender} meanwhile.</Alert>}
       {!o.eventSmsEnabled && <Alert severity="warning">Automatic SMS are switched off: confirmations, admission news and reminders are not sent by SMS (emails still go to verified addresses). Verification codes still go out. Switch them on under Settings.</Alert>}
-      {o.waitingForBundle > 0 && <Alert severity="error" icon={<WarningIcon />} action={discardButton}>{`The ${o.creditLimit.toLocaleString()} SMS of credit are used up: ${o.waitingForBundle.toLocaleString()} automatic message(s) are waiting and go out as soon as a bundle is bought. Verification codes still go out.`}</Alert>}
-      {o.balance < 0 && o.waitingForBundle === 0 && <Alert severity="error" icon={<WarningIcon />}>{`${(-o.balance).toLocaleString()} SMS were sent on credit: automatic messages (confirmations, codes, admission news) keep going out without a bundle, up to ${o.creditLimit.toLocaleString()} SMS, and these come off the next bundle bought. Bulk messages need a bundle.`}</Alert>}
-      {o.lowBalance && o.balance >= 0 && <Alert severity="warning" icon={<WarningIcon />}>The SMS bundle is low ({o.balance.toLocaleString()} SMS left). Event messages keep going out, but bulk messages need enough balance.</Alert>}
+      {own && <Alert severity="info">{`Messages go through your own ${o.ownProvider} account under the sender name ${o.ownSender}: no SMS bundle from Msingi is needed. Keep that account topped up with your provider.`}</Alert>}
+      {!own && o.waitingForBundle > 0 && <Alert severity="error" icon={<WarningIcon />} action={discardButton}>{`The ${o.creditLimit.toLocaleString()} SMS of credit are used up: ${o.waitingForBundle.toLocaleString()} automatic message(s) are waiting and go out as soon as a bundle is bought. Verification codes still go out.`}</Alert>}
+      {!own && -o.balance >= o.creditLimit && o.waitingForBundle === 0 && <Alert severity="error" icon={<WarningIcon />}>{`${(-o.balance).toLocaleString()} SMS were sent on credit: the ${o.creditLimit.toLocaleString()} SMS of credit are used up, so new automatic messages wait until a bundle is bought (or discard them). Verification codes still go out.`}</Alert>}
+      {!own && o.balance < 0 && -o.balance < o.creditLimit && o.waitingForBundle === 0 && <Alert severity="error" icon={<WarningIcon />}>{`${(-o.balance).toLocaleString()} SMS were sent on credit: automatic messages (confirmations, codes, admission news) keep going out without a bundle, up to ${o.creditLimit.toLocaleString()} SMS, and these come off the next bundle bought. Bulk messages need a bundle.`}</Alert>}
+      {!own && o.lowBalance && o.balance >= 0 && <Alert severity="warning" icon={<WarningIcon />}>The SMS bundle is low ({o.balance.toLocaleString()} SMS left). Event messages keep going out, but bulk messages need enough balance.</Alert>}
       {o.waitingForBundle === 0 && o.unsent > 0 && isAdmin && <Alert severity="info" action={discardButton}>{`${o.unsent.toLocaleString()} message(s) have not gone out yet.`}</Alert>}
       <Grid container spacing={1.5}>
-        <Tile label={o.balance < 0 ? 'SMS sent on credit' : 'SMS bundle balance'} value={Math.abs(o.balance).toLocaleString()} tone={o.balance <= 0 ? 'error' : o.lowBalance ? 'warning' : 'success'}
-          action={canBuy && <Button size="small" startIcon={<AddIcon />} onClick={() => setTopup(true)}>Buy SMS</Button>} />
+        {own ? <Tile label="Sent through" value={`Own ${o.ownProvider}`} /> : <Tile label={o.balance < 0 ? 'SMS sent on credit' : 'SMS bundle balance'} value={Math.abs(o.balance).toLocaleString()} tone={o.balance <= 0 ? 'error' : o.lowBalance ? 'warning' : 'success'}
+          action={canBuy && <Button size="small" startIcon={<AddIcon />} onClick={() => setTopup(true)}>Buy SMS</Button>}/>}
         <Tile label="Messages this month" value={monthMessages.toLocaleString()} />
         <Tile label="Cost this month" value={formatTzs(o.thisMonthCost)} />
         <Tile label="Delivered" value={o.deliveryRate != null ? `${o.deliveryRate}%` : '—'} />
@@ -132,6 +137,12 @@ function OverviewTab() {
               {isAdmin && <Button size="small" startIcon={<EditIcon />} onClick={() => setSettings(true)}>Change</Button>}
             </Stack>
             <Table size="small"><TableBody>
+              <TableRow><TableCell>SMS account</TableCell><TableCell>
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                  <span>{own ? `Own account (${o.ownProvider})` : 'Msingi Technologies (default)'}</span>
+                  {isAdmin && <Button size="small" onClick={() => setAccount(true)}>{own ? 'Change' : 'Use our own'}</Button>}
+                </Stack>
+              </TableCell></TableRow>
               <TableRow><TableCell>Automatic SMS</TableCell><TableCell><Chip size="small" color={o.eventSmsEnabled ? 'success' : 'warning'} label={o.eventSmsEnabled ? 'On' : 'Off'} /></TableCell></TableRow>
               <TableRow><TableCell>Language of event messages</TableCell><TableCell>{o.defaultLanguage === 'SW' ? 'Kiswahili' : 'English'}</TableCell></TableRow>
               <TableRow><TableCell>Sender name</TableCell><TableCell>
@@ -168,6 +179,7 @@ function OverviewTab() {
       {topup && <BuySmsDialog onClose={() => setTopup(false)} />}
       {settings && <SettingsDialog o={o} onClose={() => setSettings(false)} />}
       {discard && <DiscardDialog count={o.unsent} onClose={() => setDiscard(false)} />}
+      {account && <SmsAccountDialog onClose={() => setAccount(false)} />}
     </Stack>
   );
 }

@@ -57,6 +57,10 @@ public class MessageDispatcher {
     private final SmsGateway gateway;
     private final tz.co.msingi.cims.notification.sms.SenderNameService senderNames;
     private final tz.co.msingi.cims.notification.sms.SmsProviderService providers;
+    private final tz.co.msingi.cims.notification.sms.InstitutionSmsAccountService ownAccounts;
+    /** b174: institutions whose own SMS account ran out of credit, and until when their sending pauses (Msingi's account is not affected). */
+    private final java.util.Map<Long, java.time.Instant> ownPausedUntil = new java.util.concurrent.ConcurrentHashMap<>();
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final TransactionTemplate newTx;
     private final boolean async;
     private final ExecutorService executor = Executors.newFixedThreadPool(2, r -> {
@@ -69,8 +73,12 @@ public class MessageDispatcher {
                              PlatformTransactionManager txManager, @Value("${cims.sms.async:true}") boolean async, JobLock jobLock,
                              tz.co.msingi.cims.notification.sms.SenderNameService senderNames,
                              tz.co.msingi.cims.notification.sms.SmsProviderService providers,
-                             MessagingRepositories.SmsTopupRepository topups) {
+                             MessagingRepositories.SmsTopupRepository topups,
+                             tz.co.msingi.cims.notification.sms.InstitutionSmsAccountService ownAccounts,
+                             org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.topups = topups;
+        this.ownAccounts = ownAccounts;
         this.senderNames = senderNames;
         this.providers = providers;
         this.jobLock = jobLock;
@@ -124,8 +132,10 @@ public class MessageDispatcher {
     void deliver(Long id) {
         Message m = messages.findById(id).orElse(null);
         if (m == null || m.getStatus() != Message.Status.QUEUED) return;
-        if (paused()) return;   // the provider's account is out of credit: the message waits
-        if (m.getKind() == Message.Kind.EVENT && overCreditLimit(m.getParts())) {
+        boolean own = ownAccounts.active().isPresent();
+        if (own ? ownPaused() : paused()) return;   // the account in use is out of credit: the message waits
+        // b174: through the institution's own account no bundle or credit from Msingi is used
+        if (!own && m.getKind() == Message.Kind.EVENT && overCreditLimit(m.getParts())) {
             String why = String.format(java.util.Locale.ENGLISH, WAITING_FOR_BUNDLE, creditLimit);
             if (!why.equals(m.getError())) m.setError(why);   // it waits, queued, without using an attempt
             return;
@@ -145,6 +155,9 @@ public class MessageDispatcher {
     }
 
     private SmsGateway.Result send(Message m, String body) {
+        var own = ownAccounts.active();
+        m.setOwnAccount(own.isPresent());
+        if (own.isPresent()) return sendOwn(m, body, own.get());
         // the institution's own name once TCRA and the networks have approved it, Msingi's until then
         String sender = senderNames.effective(settings.findFirstBy().map(MessagingSettings::getSenderId).orElse(null), providers.defaultSender());
         try {
@@ -155,10 +168,33 @@ public class MessageDispatcher {
         }
     }
 
+    /** b174: through the institution's own account, under the sender name registered on it. */
+    private SmsGateway.Result sendOwn(Message m, String body, tz.co.msingi.cims.notification.sms.InstitutionSmsAccountService.Own own) {
+        var a = own.account();
+        try {
+            var s = providers.client(a.provider()).send(a, m.getPhone(), body, own.senderId(), m.getTenantId() + "-" + m.getId(), m.getId());
+            if (!s.accepted()) return new SmsGateway.Result(false, null, "Refused by your " + a.provider().label() + " account: " + s.error(), null);
+            if (s.providerRef() != null) {
+                jdbc.update("insert into sms_provider_refs (provider, provider_ref, tenant_id, message_id) values (?, ?, ?, ?) on conflict do nothing",
+                        a.provider().name(), s.providerRef(), m.getTenantId(), m.getId());
+            }
+            return new SmsGateway.Result(true, s.providerRef(), null, null);
+        } catch (RuntimeException e) {
+            log.warn("SMS error on institution {}'s own account for message {}: {}", m.getTenantId(), m.getId(), e.getMessage());
+            return new SmsGateway.Result(false, null, "Your " + a.provider().label() + " account: " + e.getMessage(), null);
+        }
+    }
+
+    private boolean ownPaused() {
+        Long t = TenantContext.currentTenantIdOrNull();
+        java.time.Instant until = t == null ? null : ownPausedUntil.get(t);
+        return until != null && java.time.Instant.now().isBefore(until);
+    }
+
     private void apply(Message m, SmsGateway.Result r) {
         if (r.accepted()) {
             m.setStatus(Message.Status.SENT);
-            m.setChargedParts(m.getChargedParts() + m.getParts());
+            if (!m.isOwnAccount()) m.setChargedParts(m.getChargedParts() + m.getParts());   // the institution's own account: nothing from Msingi
             m.setProviderRef(r.providerRef());
             m.setSentAt(OffsetDateTime.now());
             m.setError(null);
@@ -168,6 +204,10 @@ public class MessageDispatcher {
             if (outOfCredit(r.error())) {
                 // not the message's fault: it keeps its attempts and waits until the account is topped up
                 m.setAttempts((short) Math.max(0, m.getAttempts() - 1));
+                if (m.isOwnAccount()) {   // the institution's own account: only its own messages wait
+                    ownPausedUntil.put(m.getTenantId(), java.time.Instant.now().plus(CREDIT_PAUSE));
+                    return;
+                }
                 if (!paused()) log.warn("The SMS provider's account is out of credit: sending pauses for {} minutes and queued messages wait. Top up the account.",
                         CREDIT_PAUSE.toMinutes());
                 pausedUntil = java.time.Instant.now().plus(CREDIT_PAUSE);
@@ -187,7 +227,7 @@ public class MessageDispatcher {
         return creditLimit;
     }
 
-    void creditLimit(long limit) {
+    public void creditLimit(long limit) {   // for tests
         this.creditLimit = limit;
     }
 
@@ -297,7 +337,20 @@ public class MessageDispatcher {
         if (sent == null) return;
         for (Message m : sent) {
             if (m.getProviderRef() == null) continue;
-            gateway.status(m.getProviderRef(), m.getPhone()).ifPresent(r -> newTx.executeWithoutResult(s ->
+            java.util.Optional<SmsGateway.DeliveryReport> report;
+            if (m.isOwnAccount()) {
+                var a = ownAccounts.any();
+                if (a.isEmpty()) continue;
+                try {
+                    report = providers.client(a.get().provider()).status(a.get(), m.getProviderRef(), m.getPhone())
+                            .map(x -> new SmsGateway.DeliveryReport(null, m.getProviderRef(), x.status(), x.error()));
+                } catch (RuntimeException e) {
+                    continue;
+                }
+            } else {
+                report = gateway.status(m.getProviderRef(), m.getPhone());
+            }
+            report.ifPresent(r -> newTx.executeWithoutResult(s ->
                     messages.findById(m.getId()).ifPresent(fresh -> applyReport(fresh, r))));
         }
     }
