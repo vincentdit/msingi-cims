@@ -1,11 +1,12 @@
 import BadgeIcon from '@mui/icons-material/Badge';
+import DownloadIcon from '@mui/icons-material/Download';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
 import PrintIcon from '@mui/icons-material/Print';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Link, MenuItem, Stack, Tab, Table,
+  Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, Link, MenuItem, Stack, Tab, Table,
   TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Typography,
 } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -43,6 +44,7 @@ interface CardView {
 
 interface IdCardSummary { hasPhoto: boolean; photoUpdatedAt?: string; canIssue: boolean; issueBlocker?: string; current?: CardView; history: CardView[] }
 
+interface BulkPhotoResult { saved: number; notSaved: number; files: { file: string; registrationNo?: string; name?: string; saved: boolean; message?: string }[] }
 interface BatchPreview { ready: number; withoutPhoto: number; alreadyCarded: number; missingPhoto: string[] }
 
 export const CHANGE_LABEL: Record<ChangeType, string> = {
@@ -383,7 +385,7 @@ export function StudentIdCard({ studentId, regNo }: { studentId: number; regNo: 
                   {c && <Button size="small" color="error" onClick={() => { revoke.reset(); setDialog('revoke'); }}>Revoke</Button>}
                 </Stack>
               )}
-              {isRegistry && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>Passport-style photo, JPEG or PNG, upright, at least 200 pixels wide, up to 2 MB.</Typography>}
+              {isRegistry && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>Passport-style photo, JPEG or PNG, at least 200 pixels wide, up to 12 MB. Large or wide photos are made smaller and cropped to fit the card.</Typography>}
             </Box>
           </Stack>
         )}
@@ -442,6 +444,44 @@ export function IdCardBatchDialog({ open, onClose, programmes }: { open: boolean
       { programmeId, yearOfStudy: year || null }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['staff', 'id-card-batch'] }); qc.invalidateQueries({ queryKey: ['staff', 'student'] }); },
   });
+  // b187: photos for many students at once, each file named with the registration number
+  const [uploaded, setUploaded] = useState<BulkPhotoResult | null>(null);
+  const photosUp = useMutation({
+    mutationFn: async (files: File[]) => {
+      const all: BulkPhotoResult = { saved: 0, notSaved: 0, files: [] };
+      let part: File[] = [];
+      let size = 0;
+      const send = async () => {
+        if (!part.length) return;
+        const fd = new FormData();
+        part.forEach((f) => fd.append('files', f, f.name));
+        const r = await uploadForm<BulkPhotoResult>('/api/registry/photos', 'staff', fd, 'POST');
+        all.saved += r.saved; all.notSaved += r.notSaved; all.files.push(...r.files);
+        part = []; size = 0;
+      };
+      for (const f of files) {
+        if (f.size > 12 * 1024 * 1024) { all.notSaved++; all.files.push({ file: f.name, saved: false, message: 'Larger than 12 MB' }); continue; }
+        if (part.length >= 15 || size + f.size > 18 * 1024 * 1024) await send();
+        part.push(f); size += f.size;
+      }
+      await send();
+      return all;
+    },
+    onSuccess: (r) => { setUploaded(r); qc.invalidateQueries({ queryKey: ['staff', 'id-card-batch'] }); qc.invalidateQueries({ queryKey: ['staff', 'student'] }); },
+  });
+  const missingCsv = () => {
+    const rows = (p?.missingPhoto ?? []).map((m) => {
+      const i = m.indexOf(' ');
+      const reg = i > 0 ? m.slice(0, i) : m;
+      return [reg, i > 0 ? m.slice(i + 1) : '', `${reg.replace(/[\\/]/g, '_')}.jpg`];
+    });
+    const csv = [['Registration no.', 'Name', 'Photo file name'], ...rows].map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
+    a.download = `students-without-photo-${code}${year ? `-year-${year}` : ''}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>Print ID cards for a class</DialogTitle>
@@ -469,6 +509,30 @@ export function IdCardBatchDialog({ open, onClose, programmes }: { open: boolean
                 {p.withoutPhoto} {p.withoutPhoto === 1 ? 'student needs' : 'students need'} a photo first:
                 <Box component="ul" sx={{ m: 0, pl: 2.5 }}>{p.missingPhoto.slice(0, 8).map((m) => <li key={m}>{m}</li>)}</Box>
                 {p.missingPhoto.length > 8 && <>and {p.withoutPhoto - 8} more</>}
+                <Typography variant="body2" sx={{ mt: 1 }}>
+                  Upload their photos all at once: name each photo file with the student's registration number, with _ or - in place of /
+                  (for example NS4855_0034_2022.jpg), then select them all. Large or wide photos are made smaller and cropped to fit the card.
+                </Typography>
+                <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+                  <Button size="small" variant="contained" color="inherit" component="label" startIcon={<PhotoCameraIcon />} disabled={photosUp.isPending}>
+                    {photosUp.isPending ? 'Uploading…' : 'Upload photos'}
+                    <input hidden type="file" multiple accept="image/jpeg,image/png"
+                      onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) { setUploaded(null); photosUp.mutate(f); } }} />
+                  </Button>
+                  <Button size="small" color="inherit" startIcon={<DownloadIcon />} onClick={missingCsv}>List with file names (CSV)</Button>
+                </Stack>
+              </Alert>
+            )}
+            {photosUp.isPending && <LinearProgress sx={{ mt: 1.5 }} />}
+            <ErrorAlert error={photosUp.error} />
+            {uploaded && (
+              <Alert severity={uploaded.notSaved ? 'warning' : 'success'} sx={{ mt: 1.5 }} onClose={() => setUploaded(null)}>
+                {uploaded.saved} {uploaded.saved === 1 ? 'photo' : 'photos'} saved{uploaded.notSaved ? `, ${uploaded.notSaved} not saved:` : '.'}
+                {uploaded.notSaved > 0 && (
+                  <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+                    {uploaded.files.filter((f) => !f.saved).slice(0, 10).map((f) => <li key={f.file}><b>{f.file}</b>: {f.message}</li>)}
+                  </Box>
+                )}
               </Alert>
             )}
             {issue.isSuccess && <Alert severity="success" sx={{ mt: 1.5 }}>Cards issued and downloaded.</Alert>}

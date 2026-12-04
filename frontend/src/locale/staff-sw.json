@@ -7216,5 +7216,9 @@
 "From this record": "Kutoka kwenye kumbukumbu hii",
 "Used before at this college ({0} times)": "Imetumika awali chuoni hapa (mara {0})",
 "Common remark": "Maelezo ya kawaida",
-"Suggestions worked out by CIMS from this record and from remarks used before at this college. Click to use one, then edit.": "Mapendekezo yaliyoandaliwa na CIMS kutoka kwenye kumbukumbu hii na maelezo yaliyotumika awali chuoni hapa. Bofya moja kuitumia, kisha hariri."
+"Suggestions worked out by CIMS from this record and from remarks used before at this college. Click to use one, then edit.": "Mapendekezo yaliyoandaliwa na CIMS kutoka kwenye kumbukumbu hii na maelezo yaliyotumika awali chuoni hapa. Bofya moja kuitumia, kisha hariri.",
+"Passport-style photo, JPEG or PNG, at least 200 pixels wide, up to 12 MB. Large or wide photos are made smaller and cropped to fit the card.": "Picha ya pasipoti, JPEG au PNG, angalau pikseli 200 kwa upana, hadi MB 12. Picha kubwa au pana hupunguzwa na kukatwa ili itoshe kwenye kitambulisho.",
+"Upload their photos all at once: name each photo file with the student's registration number, with _ or - in place of / (for example NS4855_0034_2022.jpg), then select them all. Large or wide photos are made smaller and cropped to fit the card.": "Pakia picha zao zote kwa pamoja: ipe kila faili ya picha jina la namba ya usajili ya mwanafunzi, ukitumia _ au - badala ya / (mfano NS4855_0034_2022.jpg), kisha zichague zote. Picha kubwa au pana hupunguzwa na kukatwa ili zitoshe kwenye kitambulisho.",
+"Upload photos": "Pakia picha",
+"List with file names (CSV)": "Orodha na majina ya faili (CSV)"
 }

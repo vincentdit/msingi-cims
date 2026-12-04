@@ -198,7 +198,6 @@ class RegistrarIT {
         // photos: JPEG/PNG, upright, big enough; only Registry uploads
         s.call(photo(studentA, png(300, 400)), hodIct, null).andExpect(status().isForbidden());
         s.call(photo(studentA, png(120, 160)), registrar, null).andExpect(jsonPath("$.code").value("PHOTO_TOO_SMALL"));
-        s.call(photo(studentA, png(600, 300)), registrar, null).andExpect(jsonPath("$.code").value("PHOTO_LANDSCAPE"));
         s.call(photo(studentA, "not an image".getBytes()), registrar, null).andExpect(jsonPath("$.code").value("PHOTO_TYPE"));
         s.call(photo(studentA, png(300, 400)), registrar, null).andExpect(jsonPath("$.hasPhoto").value(true)).andExpect(jsonPath("$.canIssue").value(true));
         s.call(get("/api/registry/students/" + studentA + "/photo"), hodIct, null).andExpect(header().string("Content-Type", "image/png"));
@@ -227,7 +226,27 @@ class RegistrarIT {
         s.call(get("/api/registry/id-cards/batch?programmeId=" + inst.programmeId()), registrar, null)
                 .andExpect(jsonPath("$.ready").value(0)).andExpect(jsonPath("$.withoutPhoto").value(1)).andExpect(jsonPath("$.alreadyCarded").value(1));
         s.call(post("/api/registry/id-cards/batch"), registrar, "{\"programmeId\":" + inst.programmeId() + "}").andExpect(jsonPath("$.code").value("NOTHING_TO_ISSUE"));
-        s.call(photo(studentB, png(300, 400)), registrar, null).andExpect(status().isOk());
+        // b187: photos for many students at once, named with the registration number; a wide photo is cropped upright
+        String regB = s.body(s.call(get("/api/registry/students/" + studentB), registrar, null)).at("/summary/registrationNo").asString();
+        java.util.function.Supplier<MockMultipartHttpServletRequestBuilder> bulk = () -> {
+            MockMultipartHttpServletRequestBuilder m = multipart("/api/registry/photos");
+            try {
+                m.file(new MockMultipartFile("files", regB.replace('/', '_') + " (1).jpg", "image/png", png(800, 400)));
+                m.file(new MockMultipartFile("files", "NOBODY_0001_2020.jpg", "image/png", png(300, 400)));
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            return m;
+        };
+        s.call(bulk.get(), hodIct, null).andExpect(status().isForbidden());
+        JsonNode up = s.body(s.call(bulk.get(), registrar, null).andExpect(status().isOk()));
+        assertThat(up.get("saved").asInt()).isEqualTo(1);
+        assertThat(up.at("/files/0/registrationNo").asString()).isEqualTo(regB);
+        assertThat(up.at("/files/1/saved").asBoolean()).isFalse();
+        byte[] stored = s.call(get("/api/registry/students/" + studentB + "/photo"), registrar, null)
+                .andExpect(header().string("Content-Type", "image/jpeg")).andReturn().getResponse().getContentAsByteArray();
+        BufferedImage cropped = ImageIO.read(new java.io.ByteArrayInputStream(stored));
+        assertThat(cropped.getHeight()).isGreaterThan(cropped.getWidth());
         pdf = s.call(post("/api/registry/id-cards/batch"), registrar, "{\"programmeId\":" + inst.programmeId() + "}")
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
         assertThat(new String(pdf, 0, 5)).isEqualTo("%PDF-");

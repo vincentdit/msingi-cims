@@ -60,6 +60,15 @@ public class IdCardController {
         return service.uploadPhoto(id, file.getBytes());
     }
 
+    @Operation(summary = "Photos for many students at once (b187): each file named with the registration number, e.g. NS4855_0034_2022.jpg")
+    @PostMapping(value = "/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize(REGISTRY)
+    public IdCardService.BulkPhotoResult uploadPhotos(@RequestPart("files") java.util.List<MultipartFile> files) throws IOException {
+        java.util.List<IdCardService.PhotoFile> list = new java.util.ArrayList<>();
+        for (MultipartFile f : files) list.add(new IdCardService.PhotoFile(f.getOriginalFilename(), f.getBytes()));
+        return service.uploadPhotos(list);
+    }
+
     @Operation(summary = "Issue an ID card, or a replacement (reason required) when the student already has a valid one")
     @PostMapping("/students/{id}/id-card")
     @PreAuthorize(REGISTRY)

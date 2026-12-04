@@ -49,6 +49,11 @@ import java.util.Set;
 public class IdCardService {
 
     public static final int MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+    /** b187: a photo up to this size is taken and made smaller (phone photos); the stored photo stays within MAX_PHOTO_BYTES. */
+    public static final int MAX_UPLOAD_BYTES = 12 * 1024 * 1024;
+    /** b187: the stored photo's height at most, enough for a card printed at 300 dpi. */
+    static final int STORED_HEIGHT = 900;
+    public static final int MAX_BULK_FILES = 300;
     public static final int MIN_PHOTO_PX = 200;
     private static final ZoneId ZONE = ZoneId.of("Africa/Dar_es_Salaam");
     private static final int MAX_BATCH = 500;
@@ -75,26 +80,65 @@ public class IdCardService {
     @Transactional
     public IdCardSummary uploadPhoto(Long studentId, byte[] bytes) {
         Student s = student(studentId);
-        if (bytes == null || bytes.length == 0) throw new BusinessRuleException("PHOTO_EMPTY", "Choose a photo to upload.");
-        if (bytes.length > MAX_PHOTO_BYTES) {
-            throw new BusinessRuleException("PHOTO_TOO_LARGE", "The photo is larger than 2 MB. Save it smaller and try again.");
+        store(s, bytes);
+        return summary(studentId);
+    }
+
+    public record PhotoFile(String name, byte[] bytes) {
+    }
+
+    public record PhotoResult(String file, String registrationNo, String name, boolean saved, String message) {
+    }
+
+    public record BulkPhotoResult(int saved, int notSaved, List<PhotoResult> files) {
+    }
+
+    /**
+     * b187: photos for many students at once. Each file is named with the student's registration number (slashes replaced, e.g.
+     * NS4855_0034_2022.jpg or NS4855-0034-2022.jpg); a photo that is too large or wider than tall is made smaller and cropped
+     * to an upright card photo. Each file is saved or refused on its own.
+     */
+    @Transactional
+    public BulkPhotoResult uploadPhotos(List<PhotoFile> files) {
+        if (files == null || files.isEmpty()) throw new BusinessRuleException("PHOTO_EMPTY", "Choose the photos to upload.");
+        if (files.size() > MAX_BULK_FILES) throw new BusinessRuleException("TOO_MANY_FILES", "Upload at most " + MAX_BULK_FILES + " photos at a time.");
+        List<PhotoResult> out = new ArrayList<>();
+        int saved = 0;
+        for (PhotoFile f : files) {
+            String name = f.name() == null ? "" : f.name().replaceAll("^.*[/\\\\]", "");
+            String key = registrationKey(name);
+            List<Student> found = key.isEmpty() ? List.of() : students.findByRegistrationKey(key);
+            if (found.size() != 1) {
+                out.add(new PhotoResult(name, null, null, false, found.isEmpty()
+                        ? "No student has this registration number; name the file with it, e.g. NS4855_0034_2022.jpg"
+                        : "More than one student matches this name"));
+                continue;
+            }
+            Student s = found.get(0);
+            try {
+                scope.requireStudent(s.getProgramme().getId(), s.getCampusId());
+                store(s, f.bytes());
+                saved++;
+                out.add(new PhotoResult(name, s.getRegistrationNo(), s.fullName(), true, null));
+            } catch (BusinessRuleException | org.springframework.security.access.AccessDeniedException e) {
+                out.add(new PhotoResult(name, s.getRegistrationNo(), s.fullName(), false, e.getMessage()));
+            }
         }
+        audit.record("STUDENT_PHOTOS_UPLOADED", "Student", null, Map.of("files", files.size(), "saved", saved));
+        return new BulkPhotoResult(saved, files.size() - saved, out);
+    }
+
+    /** The registration number in a file name: its letters and digits, upper case, without the extension. */
+    static String registrationKey(String fileName) {
+        String stem = fileName.replaceFirst("\\.[A-Za-z]{3,4}$", "");
+        stem = stem.replaceFirst("\\s*\\(\\d+\\)$", "");   // "NS4855_0034_2022 (1).jpg", a copy made by Windows
+        return stem.replaceAll("[^A-Za-z0-9]", "").toUpperCase(java.util.Locale.ROOT);
+    }
+
+    private void store(Student s, byte[] bytes) {
+        Long studentId = s.getId();
+        bytes = prepare(bytes);
         String type = sniff(bytes);
-        if (type == null) throw new BusinessRuleException("PHOTO_TYPE", "Upload a JPEG or PNG photo.");
-        BufferedImage img;
-        try {
-            img = ImageIO.read(new ByteArrayInputStream(bytes));
-        } catch (IOException e) {
-            img = null;
-        }
-        if (img == null) throw new BusinessRuleException("PHOTO_UNREADABLE", "The photo could not be read. Try saving it again as JPEG.");
-        if (img.getWidth() < MIN_PHOTO_PX || img.getHeight() < MIN_PHOTO_PX) {
-            throw new BusinessRuleException("PHOTO_TOO_SMALL", "The photo is " + img.getWidth() + "×" + img.getHeight()
-                    + " pixels; use one at least " + MIN_PHOTO_PX + " pixels each way so the card prints clearly.");
-        }
-        if (img.getWidth() > img.getHeight() * 1.1) {
-            throw new BusinessRuleException("PHOTO_LANDSCAPE", "Use an upright passport-style photo (taller than it is wide).");
-        }
         StudentPhoto p = photos.findByStudentId(studentId).orElseGet(StudentPhoto::new);
         boolean replaced = p.getId() != null;
         p.setStudentId(studentId);
@@ -105,7 +149,60 @@ public class IdCardService {
         photos.saveAndFlush(p);
         audit.record(replaced ? "STUDENT_PHOTO_REPLACED" : "STUDENT_PHOTO_UPLOADED", "Student", s.getId(),
                 Map.of("registrationNo", String.valueOf(s.getRegistrationNo()), "bytes", bytes.length));
-        return summary(studentId);
+    }
+
+    /**
+     * Checks the photo and makes it fit for a card (b187): a large photo is made smaller, one wider than tall is cropped to an
+     * upright 3:4 photo from its centre. A small or unreadable photo is refused.
+     */
+    static byte[] prepare(byte[] bytes) {
+        if (bytes == null || bytes.length == 0) throw new BusinessRuleException("PHOTO_EMPTY", "Choose a photo to upload.");
+        if (bytes.length > MAX_UPLOAD_BYTES) {
+            throw new BusinessRuleException("PHOTO_TOO_LARGE", "The photo is larger than 12 MB. Save it smaller and try again.");
+        }
+        if (sniff(bytes) == null) throw new BusinessRuleException("PHOTO_TYPE", "Upload a JPEG or PNG photo.");
+        BufferedImage img;
+        try {
+            img = ImageIO.read(new ByteArrayInputStream(bytes));
+        } catch (IOException | RuntimeException e) {
+            img = null;
+        }
+        if (img == null) throw new BusinessRuleException("PHOTO_UNREADABLE", "The photo could not be read. Try saving it again as JPEG.");
+        if (img.getWidth() < MIN_PHOTO_PX || img.getHeight() < MIN_PHOTO_PX) {
+            throw new BusinessRuleException("PHOTO_TOO_SMALL", "The photo is " + img.getWidth() + "×" + img.getHeight()
+                    + " pixels; use one at least " + MIN_PHOTO_PX + " pixels each way so the card prints clearly.");
+        }
+        boolean landscape = img.getWidth() > img.getHeight() * 1.1;
+        if (!landscape && bytes.length <= MAX_PHOTO_BYTES && img.getHeight() <= STORED_HEIGHT * 2) return bytes;
+        if (landscape) {
+            int w = Math.max(1, img.getHeight() * 3 / 4);
+            img = img.getSubimage((img.getWidth() - w) / 2, 0, w, img.getHeight());
+        }
+        double scale = Math.min(1.0, (double) STORED_HEIGHT / img.getHeight());
+        int w = Math.max(1, (int) Math.round(img.getWidth() * scale)), h = Math.max(1, (int) Math.round(img.getHeight() * scale));
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = out.createGraphics();
+        g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.setColor(java.awt.Color.WHITE);
+        g.fillRect(0, 0, w, h);
+        g.drawImage(img, 0, 0, w, h, null);
+        g.dispose();
+        try {
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
+            javax.imageio.ImageWriteParam param = writer.getDefaultWriteParam();
+            param.setCompressionMode(javax.imageio.ImageWriteParam.MODE_EXPLICIT);
+            param.setCompressionQuality(0.88f);
+            try (javax.imageio.stream.ImageOutputStream ios = ImageIO.createImageOutputStream(bo)) {
+                writer.setOutput(ios);
+                writer.write(null, new javax.imageio.IIOImage(out, null, null), param);
+            } finally {
+                writer.dispose();
+            }
+            return bo.toByteArray();
+        } catch (IOException e) {
+            throw new BusinessRuleException("PHOTO_UNREADABLE", "The photo could not be prepared. Try saving it again as JPEG.");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -177,7 +274,7 @@ public class IdCardService {
     public BatchPreview batchPreview(Long programmeId, Short yearOfStudy) {
         Batch b = batch(programmeId, yearOfStudy);
         return new BatchPreview(b.ready.size(), b.noPhoto.size(), b.carded,
-                b.noPhoto.stream().limit(50).map(x -> x.getRegistrationNo() + " " + x.fullName()).toList());
+                b.noPhoto.stream().limit(MAX_BATCH).map(x -> x.getRegistrationNo() + " " + x.fullName()).toList());
     }
 
     /** Issues cards to every active student of the programme (and year) who has a photo and no valid card, and prints them together. */
