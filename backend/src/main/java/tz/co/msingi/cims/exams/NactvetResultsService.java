@@ -51,6 +51,7 @@ public class NactvetResultsService {
     private final tz.co.msingi.cims.integration.nactvet.NactvetSubmissionClient api;
     private final tz.co.msingi.cims.integration.settings.IntegrationSettingsService settings;
     private final tz.co.msingi.cims.integration.nactvet.NactvetExamsClient examsApi;
+    private final tz.co.msingi.cims.admission.verification.NactvetUploadKeyService keys;
     private final tz.co.msingi.cims.academic.curriculum.NactvetCurriculumImporter curricula;
     private final RegulationService regulations;
     private static final tools.jackson.databind.ObjectMapper JSON = new tools.jackson.databind.ObjectMapper();
@@ -259,8 +260,10 @@ public class NactvetResultsService {
         Map<Long, String> regNos = students.findAllById(lines.stream().map(ResultSheetService.UploadLine::studentId).distinct().toList()).stream()
                 .collect(Collectors.toMap(Student::getId, st -> st.nactvetNumber() == null ? "" : st.nactvetNumber()));
         Plan plan = plan(s.getRound(), lines, regNos);
-        var listed = examsApi.candidates(pid, year, semester, level, intake);
-        var heading = new tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Heading(pid, level, semester, year, intake, attendance, CurrentUser.name());
+        // b177: with the college's own NACTVET key (the one it uploads applicants with), as NACTVET refuses the shared one for uploads
+        String own = keys.current();
+        var listed = examsApi.candidates(pid, year, semester, level, intake, own);
+        var heading = new tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Heading(pid, level, semester, year, intake, attendance, CurrentUser.name(), own);
         return new Prepared(s, heading, plan, listed);
     }
 

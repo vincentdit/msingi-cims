@@ -35,7 +35,7 @@ public class IntegrationLogQuery {
             Map.entry(ExternalSystem.NACTVET_MARKS, "NACTVET CA components and SE results"),
             Map.entry(ExternalSystem.NACTVET_ENROLMENT, "NACTVET enrolled students"),
             Map.entry(ExternalSystem.NACTVET_STUDENTS, "NACTVET student registration, status and GPA"),
-            Map.entry(ExternalSystem.NACTVET_SUBMISSION, "NACTVET registration and results"),
+            Map.entry(ExternalSystem.NACTVET_SUBMISSION, "NACTVET results upload (NTA examinations)"),
             Map.entry(ExternalSystem.GEPG, "GePG payments"),
             Map.entry(ExternalSystem.COLLECTION, "Mobile money and bank collection"),
             Map.entry(ExternalSystem.SMS, "SMS gateway"),
@@ -188,7 +188,8 @@ public class IntegrationLogQuery {
             case GEPG -> null;
             case COLLECTION -> tz.co.msingi.cims.finance.collection.CollectionGateway.class;
             case SMS -> SmsGateway.class;
-            case NACTVET_SUBMISSION -> tz.co.msingi.cims.integration.nactvet.NactvetSubmissionClient.class;
+            // b177: results go to NACTVET's exams service; students are registered through the student services (NACTVET_STUDENTS)
+            case NACTVET_SUBMISSION -> tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.class;
             case HESLB -> tz.co.msingi.cims.integration.heslb.HeslbClient.class;
             case NIDA -> tz.co.msingi.cims.integration.nida.NidaClient.class;
             case MUSE -> tz.co.msingi.cims.integration.muse.MuseClient.class;

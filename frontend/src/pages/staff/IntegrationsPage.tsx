@@ -459,11 +459,14 @@ function NactvetTab() {
             {o.withoutVerification > 0 && <Typography color="warning.main">{o.withoutVerification} without a NACTVET verification number: they are left out until they have one.</Typography>}
           </Grid>
           <Grid size={{ xs: 12, md: 6 }}>
-            <Button variant="contained" disabled={o.waiting === 0 || submit.isPending} onClick={() => submit.mutate()}>Send to NACTVET</Button>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-              Active students who entered this year and are not yet registered. Each counts as registered once their NACTVET registration number is
-              known: get the numbers on Students › NACTVET numbers, then Check now.
-            </Typography>
+            {/* b177: registration goes through NACTVET's student service (registerstudent), on the NACTVET verification page; this older
+                exchange is kept for the batches already sent */}
+            <Alert severity="info">
+              Students are registered with NACTVET from <strong>Admissions › NACTVET verification</strong>: in the year and intake, click
+              <strong> Check</strong>, complete the particulars of those who need them, then <strong>Register</strong>. NACTVET gives each its
+              registration number at once. The batches below are those sent here before.
+            </Alert>
+            <StaffLink to="/staff/nactvet-verified"><Button variant="contained" sx={{ mt: 1 }}>Open NACTVET verification</Button></StaffLink>
           </Grid>
         </Grid>
         {sentNow && (

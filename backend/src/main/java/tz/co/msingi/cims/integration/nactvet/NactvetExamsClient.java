@@ -39,8 +39,18 @@ public interface NactvetExamsClient {
      * @param intake SEPT or MARCH
      * @param attendance the share of classes attended, 0.75 for 75%
      * @param uploadUser the name of the person uploading
+     * @param key b177: the institution's own NACTVET key (its upload key); null for the key the server is configured with
      */
-    record Heading(String programmeId, String level, String semester, int academicYear, String intake, String attendance, String uploadUser) {
+    record Heading(String programmeId, String level, String semester, int academicYear, String intake, String attendance, String uploadUser,
+                   String key) {
+        public Heading(String programmeId, String level, String semester, int academicYear, String intake, String attendance, String uploadUser) {
+            this(programmeId, level, semester, academicYear, intake, attendance, uploadUser, null);
+        }
+
+        @Override
+        public String toString() {   // never the key
+            return "Heading[" + programmeId + " NTA" + level + " " + semester + " " + academicYear + " " + intake + "]";
+        }
     }
 
     /** One module's marks, each out of its weight (CA out of 40, SE out of 60, say); CA is left out of SE-only uploads. */
@@ -58,4 +68,9 @@ public interface NactvetExamsClient {
 
     /** The registration numbers NACTVET lists as candidates of the class, or empty when NACTVET could not say. */
     Optional<Set<String>> candidates(String programmeId, int academicYear, String semester, String level, String intake);
+
+    /** b177: the candidates asked with the institution's own key (null: the server's). */
+    default Optional<Set<String>> candidates(String programmeId, int academicYear, String semester, String level, String intake, String key) {
+        return candidates(programmeId, academicYear, semester, level, intake);
+    }
 }

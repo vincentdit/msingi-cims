@@ -7189,5 +7189,12 @@
 "Student {0}": "Mwanafunzi {0}",
 "Applicant {0}": "Mwombaji {0}",
 "Missing: {0}": "Vinakosekana: {0}",
-"Multiple selection: {0}": "Amechaguliwa zaidi ya mara moja: {0}"
+"Multiple selection: {0}": "Amechaguliwa zaidi ya mara moja: {0}",
+"NACTVET results upload (NTA examinations)": "Kupakia matokeo NACTVET (mitihani ya NTA)",
+"Students are registered with NACTVET from": "Wanafunzi husajiliwa NACTVET kupitia",
+"Admissions › NACTVET verification": "Udahili › Uhakiki wa NACTVET",
+": in the year and intake, click": ": kwenye mwaka na muhula wa kujiunga, bofya",
+", complete the particulars of those who need them, then": ", kamilisha taarifa za wanaozihitaji, kisha",
+". NACTVET gives each its registration number at once. The batches below are those sent here before.": ". NACTVET humpa kila mmoja namba yake ya usajili papo hapo. Makundi yaliyo chini ni yale yaliyotumwa hapa awali.",
+"Open NACTVET verification": "Fungua uhakiki wa NACTVET"
 }

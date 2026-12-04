@@ -37,7 +37,7 @@ public class LiveNactvetExamsClient implements NactvetExamsClient {
                                   @Value("${cims.nactvet.awards.authorization:}") String institutionKey,
                                   @Value("${cims.nactvet.awards.prefer-ip:}") String preferIp) {
         if (key == null || key.isBlank()) key = institutionKey;
-        if (key == null || key.isBlank()) throw new IllegalStateException("cims.nactvet.exams.mode=live needs the institution's NACTVET key");
+        // b177: each institution sends with its own NACTVET upload key; the server's key is only the fallback
         String host;
         try {
             host = new URI(baseUrl).getHost();
@@ -55,6 +55,7 @@ public class LiveNactvetExamsClient implements NactvetExamsClient {
 
     @Override
     public Answer upload(Upload kind, Heading h, List<Student> students) {
+        String key = keyFor(h.key());
         Map<String, Object> heading = new LinkedHashMap<>();
         heading.put("authorization", key);
         heading.put("programme_id", h.programmeId());
@@ -103,6 +104,25 @@ public class LiveNactvetExamsClient implements NactvetExamsClient {
 
     @Override
     public Optional<Set<String>> candidates(String programmeId, int academicYear, String semester, String level, String intake) {
+        return candidates(programmeId, academicYear, semester, level, intake, null);
+    }
+
+    /** The institution's own key when it has one, else the server's; neither: NACTVET cannot be asked. */
+    private String keyFor(String own) {
+        if (own != null && !own.isBlank()) return own.trim();
+        if (key != null && !key.isBlank()) return key;
+        throw new NactvetUnavailableException("This college has no NACTVET key to send results with: the Institution Admin enters it under "
+                + "Admissions › NACTVET verification & offers › Submissions (NACTVET upload key).", null);
+    }
+
+    @Override
+    public Optional<Set<String>> candidates(String programmeId, int academicYear, String semester, String level, String intake, String own) {
+        String key;
+        try {
+            key = keyFor(own);
+        } catch (NactvetUnavailableException e) {
+            return Optional.empty();
+        }
         String params = programmeId + "-" + academicYear + "-" + semester + "-" + level + "-" + intake;
         try {
             JsonNode root = http.get().uri(base + "/candidates/{key}/{params}", key, params).accept(MediaType.APPLICATION_JSON)
