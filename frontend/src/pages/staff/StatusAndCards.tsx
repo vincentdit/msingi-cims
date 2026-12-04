@@ -42,10 +42,12 @@ interface CardView {
   issuedByName: string; issuedAt: string; endedReason?: string; endedAt?: string;
 }
 
-interface IdCardSummary { hasPhoto: boolean; photoUpdatedAt?: string; canIssue: boolean; issueBlocker?: string; current?: CardView; history: CardView[] }
+interface PhotoState { status: 'PENDING' | 'VERIFIED' | 'REJECTED'; uploadedBy: 'STAFF' | 'STUDENT'; uploadedByName: string; uploadedAt?: string;
+  verifiedByName?: string; verifiedAt?: string; reviewNote?: string }
+interface IdCardSummary { hasPhoto: boolean; photoUpdatedAt?: string; canIssue: boolean; issueBlocker?: string; current?: CardView; history: CardView[]; photo?: PhotoState }
 
 interface BulkPhotoResult { saved: number; notSaved: number; files: { file: string; registrationNo?: string; name?: string; saved: boolean; message?: string }[] }
-interface BatchPreview { ready: number; withoutPhoto: number; alreadyCarded: number; missingPhoto: string[] }
+interface BatchPreview { ready: number; withoutPhoto: number; alreadyCarded: number; missingPhoto: string[]; awaitingVerification: number; unverified: string[] }
 
 export const CHANGE_LABEL: Record<ChangeType, string> = {
   POSTPONEMENT: 'Postponement of studies', RESUMPTION: 'Resumption of studies', SUSPENSION: 'Suspension',
@@ -320,7 +322,7 @@ export function StudentIdCard({ studentId, regNo }: { studentId: number; regNo: 
   const q = useQuery({ queryKey: key, queryFn: () => api<IdCardSummary>(`/api/registry/students/${studentId}/id-card`, staff) });
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
-  const [dialog, setDialog] = useState<'reissue' | 'revoke' | null>(null);
+  const [dialog, setDialog] = useState<'reissue' | 'revoke' | 'verify' | 'reject' | 'unlock' | null>(null);
   const [reason, setReason] = useState('');
   const d = q.data;
 
@@ -345,6 +347,12 @@ export function StudentIdCard({ studentId, regNo }: { studentId: number; regNo: 
     mutationFn: () => api<IdCardSummary>(`/api/registry/students/${studentId}/id-cards/${d!.current!.id}/revoke`, { method: 'POST', ...staff, body: { reason } }),
     onSuccess: done,
   });
+  // b188: the photo is checked against the student in person; verified, it is locked
+  const review = useMutation({
+    mutationFn: (what: 'verify' | 'reject' | 'unlock') => api<IdCardSummary>(`/api/registry/students/${studentId}/photo/${what}`,
+      { method: 'POST', ...staff, body: what === 'verify' ? undefined : { note: reason } }),
+    onSuccess: done,
+  });
   const print = useMutation({ mutationFn: () => download(`/api/registry/students/${studentId}/id-card.pdf`, 'staff', `id-card-${regNo.replace(/[^A-Za-z0-9]+/g, '-')}.pdf`) });
   const c = d?.current;
 
@@ -352,7 +360,7 @@ export function StudentIdCard({ studentId, regNo }: { studentId: number; regNo: 
     <Card sx={{ mb: 2.5 }}>
       <CardContent>
         <Typography variant="h6" sx={{ mb: 1.5 }}>Photo and ID card</Typography>
-        <ErrorAlert error={q.error ?? upload.error ?? issue.error ?? print.error} />
+        <ErrorAlert error={q.error ?? upload.error ?? issue.error ?? print.error ?? (dialog ? null : review.error)} />
         {d && (
           <Stack direction="row" spacing={2} alignItems="flex-start">
             <Box sx={{ width: 96, height: 120, flexShrink: 0, border: 1, borderColor: 'divider', borderRadius: 1, overflow: 'hidden', bgcolor: 'action.hover',
@@ -361,6 +369,19 @@ export function StudentIdCard({ studentId, regNo }: { studentId: number; regNo: 
                 : <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center', px: 1 }}>No photo</Typography>}
             </Box>
             <Box sx={{ flex: 1, minWidth: 0 }}>
+              {d.photo && (
+                <Box sx={{ mb: 1 }}>
+                  <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                    <Chip size="small" color={d.photo.status === 'VERIFIED' ? 'success' : d.photo.status === 'REJECTED' ? 'error' : 'warning'}
+                      label={d.photo.status === 'VERIFIED' ? 'Photo verified · locked' : d.photo.status === 'REJECTED' ? 'Photo not accepted' : 'Photo waiting for verification'} />
+                    <Typography variant="caption" color="text.secondary">
+                      {d.photo.uploadedBy === 'STUDENT' ? 'Uploaded by the student' : `Uploaded by ${d.photo.uploadedByName}`}{d.photo.uploadedAt ? ` · ${formatDateTime(d.photo.uploadedAt)}` : ''}
+                    </Typography>
+                  </Stack>
+                  {d.photo.status === 'VERIFIED' && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>Verified in person by {d.photo.verifiedByName}{d.photo.verifiedAt ? ` on ${formatDateTime(d.photo.verifiedAt)}` : ''}</Typography>}
+                  {d.photo.reviewNote && d.photo.status !== 'VERIFIED' && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{d.photo.reviewNote}</Typography>}
+                </Box>
+              )}
               {c ? (
                 <>
                   <Stack direction="row" spacing={1} alignItems="center"><Chip size="small" color="success" label="Valid card" />
@@ -376,9 +397,15 @@ export function StudentIdCard({ studentId, regNo }: { studentId: number; regNo: 
                 <Stack direction="row" spacing={1} sx={{ mt: 1.5 }} flexWrap="wrap" useFlexGap>
                   <input ref={file} type="file" accept="image/jpeg,image/png" hidden
                     onChange={(e) => { const f = e.target.files?.[0]; if (f) upload.mutate(f); e.target.value = ''; }} />
-                  <Button size="small" variant="outlined" startIcon={<PhotoCameraIcon />} disabled={upload.isPending} onClick={() => file.current?.click()}>
-                    {d.hasPhoto ? 'Replace photo' : 'Upload photo'}
-                  </Button>
+                  {d.photo?.status !== 'VERIFIED' && (
+                    <Button size="small" variant="outlined" startIcon={<PhotoCameraIcon />} disabled={upload.isPending} onClick={() => file.current?.click()}>
+                      {d.hasPhoto ? 'Replace photo' : 'Upload photo'}
+                    </Button>
+                  )}
+                  {d.photo?.status === 'PENDING' && <Button size="small" variant="contained" color="success" startIcon={<CheckIcon />}
+                    onClick={() => { review.reset(); setDialog('verify'); }}>Verify photo</Button>}
+                  {d.photo?.status === 'PENDING' && <Button size="small" color="error" onClick={() => { review.reset(); setReason(''); setDialog('reject'); }}>Not accepted</Button>}
+                  {d.photo?.status === 'VERIFIED' && <Button size="small" onClick={() => { review.reset(); setReason(''); setDialog('unlock'); }}>Unlock photo</Button>}
                   {!c && <Button size="small" variant="contained" startIcon={<BadgeIcon />} disabled={!d.canIssue || issue.isPending} onClick={() => issue.mutate(undefined)}>Issue card</Button>}
                   {c && <Button size="small" variant="contained" startIcon={<PrintIcon />} disabled={print.isPending} onClick={() => print.mutate()}>Print card</Button>}
                   {c && <Button size="small" disabled={!d.canIssue} onClick={() => { issue.reset(); setDialog('reissue'); }}>Replace</Button>}
@@ -400,7 +427,42 @@ export function StudentIdCard({ studentId, regNo }: { studentId: number; regNo: 
           </Box>
         )}
       </CardContent>
-      <Dialog open={dialog !== null} onClose={() => setDialog(null)} maxWidth="xs" fullWidth>
+      <Dialog open={dialog === 'verify' || dialog === 'reject' || dialog === 'unlock'} onClose={() => setDialog(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>{dialog === 'verify' ? 'Verify the photo' : dialog === 'reject' ? 'Photo not accepted' : 'Unlock the verified photo'}</DialogTitle>
+        <DialogContent>
+          {dialog === 'verify' && (
+            <Stack spacing={1.5} alignItems="center">
+              {photoUrl && <img src={photoUrl} alt="Student" style={{ width: 150, height: 190, objectFit: 'cover', borderRadius: 4 }} />}
+              <Typography variant="body2">
+                Confirm only with <b>{regNo}</b> in front of you: the photo is of this student, recent, facing the camera on a plain light background.
+                Once verified the photo is locked and cannot be changed by the student or by staff.
+              </Typography>
+            </Stack>
+          )}
+          {dialog === 'reject' && (
+            <>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>The student sees the reason on the student portal and uploads a new photo.</Typography>
+              <RemarkField field="registry.photo-reject" label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)} inputProps={{ maxLength: 300 }} />
+            </>
+          )}
+          {dialog === 'unlock' && (
+            <>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Only when the verified photo is wrong (for example verified for the wrong student). The reason is kept in the audit trail and the photo must be verified again.</Typography>
+              <RemarkField field="registry.photo-unlock" label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)} inputProps={{ maxLength: 300 }} />
+            </>
+          )}
+          <ErrorAlert error={review.error} />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDialog(null)}>Cancel</Button>
+          <Button variant="contained" color={dialog === 'verify' ? 'success' : dialog === 'reject' ? 'error' : 'primary'}
+            disabled={review.isPending || (dialog !== 'verify' && reason.trim().length < 5)}
+            onClick={() => review.mutate(dialog as 'verify' | 'reject' | 'unlock')}>
+            {dialog === 'verify' ? 'I have seen the student: verify' : dialog === 'reject' ? 'Not accepted' : 'Unlock'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog open={dialog === 'reissue' || dialog === 'revoke'} onClose={() => setDialog(null)} maxWidth="xs" fullWidth>
         <DialogTitle>{dialog === 'reissue' ? 'Replace the ID card' : 'Revoke the ID card'}</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
@@ -487,8 +549,8 @@ export function IdCardBatchDialog({ open, onClose, programmes }: { open: boolean
       <DialogTitle>Print ID cards for a class</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Cards are issued to registered (active) students who have a photo and no valid card, and downloaded as one PDF at card size (85.6 × 54 mm,
-          front and back) for the card printer.
+          Cards are issued to registered (active) students whose photo has been verified in person and who have no valid card, and downloaded as one
+          PDF at card size (85.6 × 54 mm, front and back) for the card printer.
         </Typography>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
           <TextField select label="Programme" value={programmeId} onChange={(e) => setProgrammeId(Number(e.target.value))} fullWidth>
@@ -521,6 +583,14 @@ export function IdCardBatchDialog({ open, onClose, programmes }: { open: boolean
                   </Button>
                   <Button size="small" color="inherit" startIcon={<DownloadIcon />} onClick={missingCsv}>List with file names (CSV)</Button>
                 </Stack>
+              </Alert>
+            )}
+            {p.awaitingVerification > 0 && (
+              <Alert severity="info" sx={{ mt: 1.5 }}>
+                {p.awaitingVerification} {p.awaitingVerification === 1 ? 'student has a photo' : 'students have photos'} waiting to be verified in person
+                (on each student's page, Photo and ID card › Verify photo):
+                <Box component="ul" sx={{ m: 0, pl: 2.5 }}>{p.unverified.slice(0, 8).map((m) => <li key={m}>{m}</li>)}</Box>
+                {p.unverified.length > 8 && <>and {p.awaitingVerification - 8} more</>}
               </Alert>
             )}
             {photosUp.isPending && <LinearProgress sx={{ mt: 1.5 }} />}

@@ -53,11 +53,32 @@ public class IdCardController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.parseMediaType(p.getContentType())).body(p.getData());
     }
 
-    @Operation(summary = "Upload or replace a student's passport-style photo (JPEG or PNG, up to 2 MB)")
+    @Operation(summary = "Upload or replace a student's passport-style photo (JPEG or PNG, up to 12 MB); refused once verified")
     @PutMapping(value = "/students/{id}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize(REGISTRY)
     public IdCardSummary uploadPhoto(@PathVariable Long id, @RequestPart("file") MultipartFile file) throws IOException {
         return service.uploadPhoto(id, file.getBytes());
+    }
+
+    @Operation(summary = "Verify the photo after seeing the student in person (b188): the photo is locked")
+    @PostMapping("/students/{id}/photo/verify")
+    @PreAuthorize(REGISTRY)
+    public IdCardSummary verifyPhoto(@PathVariable Long id) {
+        return service.verifyPhoto(id);
+    }
+
+    @Operation(summary = "Do not accept the photo; the student is asked for a new one with the reason")
+    @PostMapping("/students/{id}/photo/reject")
+    @PreAuthorize(REGISTRY)
+    public IdCardSummary rejectPhoto(@PathVariable Long id, @Valid @RequestBody IdCardDtos.ReviewRequest req) {
+        return service.rejectPhoto(id, req.note());
+    }
+
+    @Operation(summary = "Unlock a verified photo, with the reason (Registrar)")
+    @PostMapping("/students/{id}/photo/unlock")
+    @PreAuthorize(REGISTRY)
+    public IdCardSummary unlockPhoto(@PathVariable Long id, @Valid @RequestBody IdCardDtos.ReviewRequest req) {
+        return service.unlockPhoto(id, req.note());
     }
 
     @Operation(summary = "Photos for many students at once (b187): each file named with the registration number, e.g. NS4855_0034_2022.jpg")
@@ -101,7 +122,7 @@ public class IdCardController {
         return pdf(service.issueBatch(req.programmeId(), req.yearOfStudy()));
     }
 
-    private static ResponseEntity<byte[]> pdf(IdCardService.Download d) {
+    static ResponseEntity<byte[]> pdf(IdCardService.Download d) {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(d.filename()).build().toString())
                 .cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PDF).body(d.content());

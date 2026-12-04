@@ -37,17 +37,20 @@ class StudentPortalIT {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired TestData data;
+    @Autowired org.springframework.transaction.support.TransactionTemplate tx;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     AdmissionScenario s;
     String officer, chair, registrar, bursar, accountant, viewer;
     Applicant a, b;
     String aPhone, aRegNo, bRegNo;
     long aStudentId;
+    TestData.Institution inst;
 
     @BeforeEach
     void setUp() throws Exception {
         String tenant = "P" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
-        TestData.Institution inst = data.institution(tenant, BigDecimal.ZERO);
+        inst = data.institution(tenant, BigDecimal.ZERO);
         data.staff(inst.tenant(), "chair", Role.DEPUTY_PRINCIPAL_ACADEMIC);
         data.staff(inst.tenant(), "registrar", Role.REGISTRAR);
         data.staff(inst.tenant(), "bursar", Role.BURSAR);
@@ -84,6 +87,46 @@ class StudentPortalIT {
             }
         }
         assertThat(aRegNo).isNotNull();
+    }
+
+    @Test
+    void studentsUploadTheirPhotoRegistryVerifiesItInPersonAndTheStudentPrintsTheValidCard() throws Exception {
+        String token = studentToken(aRegNo);
+        s.call(get("/api/student/id-card"), token, null).andExpect(jsonPath("$.canUpload").value(true)).andExpect(jsonPath("$.photo").doesNotExist())
+                .andExpect(jsonPath("$.canPrint").value(false));
+        s.call(studentPhoto(png(300, 400)), token, null)
+                .andExpect(jsonPath("$.photo.status").value("PENDING")).andExpect(jsonPath("$.photo.uploadedBy").value("STUDENT"));
+        s.call(get("/api/student/photo"), token, null).andExpect(status().isOk());
+        // a new photo replaces it while it waits; Registry sees it, checks the student in person and verifies it: locked for good
+        s.call(studentPhoto(png(320, 420)), token, null).andExpect(status().isOk());
+        s.call(post("/api/registry/students/" + aStudentId + "/photo/verify"), registrar, null).andExpect(jsonPath("$.photo.uploadedBy").value("STUDENT"));
+        s.call(get("/api/student/id-card"), token, null).andExpect(jsonPath("$.canUpload").value(false)).andExpect(jsonPath("$.photo.status").value("VERIFIED"));
+        s.call(studentPhoto(png(300, 400)), token, null).andExpect(jsonPath("$.code").value("PHOTO_LOCKED"));
+        s.call(get("/api/student/id-card.pdf"), token, null).andExpect(jsonPath("$.code").value("CANNOT_PRINT"));
+
+        // the card issued from the verified photo: the student prints it while it is valid
+        tz.co.msingi.cims.platform.tenancy.TenantContext.runAs(inst.info(), () -> tx.executeWithoutResult(st ->
+                jdbc.update("update students set status = 'ACTIVE' where id = ?", aStudentId)));
+        s.call(post("/api/registry/students/" + aStudentId + "/id-card"), registrar, null).andExpect(jsonPath("$.current.status").value("VALID"));
+        byte[] pdf = s.call(get("/api/student/id-card.pdf"), token, null).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        assertThat(new String(pdf, 0, 5)).isEqualTo("%PDF-");
+        // unlocked by the Registrar with a reason: the student can upload again
+        s.call(post("/api/registry/students/" + aStudentId + "/photo/unlock"), registrar, "{\"note\":\"Verified for the wrong student\"}")
+                .andExpect(jsonPath("$.photo.status").value("PENDING"));
+        s.call(get("/api/student/id-card"), token, null).andExpect(jsonPath("$.canUpload").value(true));
+    }
+
+    static byte[] png(int w, int h) throws Exception {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", out);
+        return out.toByteArray();
+    }
+
+    org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder studentPhoto(byte[] bytes) {
+        var b = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/student/photo");
+        b.file(new org.springframework.mock.web.MockMultipartFile("file", "me.png", "image/png", bytes));
+        b.with(r -> { r.setMethod("PUT"); return r; });
+        return b;
     }
 
     @Test

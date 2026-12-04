@@ -7220,5 +7220,17 @@
 "Passport-style photo, JPEG or PNG, at least 200 pixels wide, up to 12 MB. Large or wide photos are made smaller and cropped to fit the card.": "Picha ya pasipoti, JPEG au PNG, angalau pikseli 200 kwa upana, hadi MB 12. Picha kubwa au pana hupunguzwa na kukatwa ili itoshe kwenye kitambulisho.",
 "Upload their photos all at once: name each photo file with the student's registration number, with _ or - in place of / (for example NS4855_0034_2022.jpg), then select them all. Large or wide photos are made smaller and cropped to fit the card.": "Pakia picha zao zote kwa pamoja: ipe kila faili ya picha jina la namba ya usajili ya mwanafunzi, ukitumia _ au - badala ya / (mfano NS4855_0034_2022.jpg), kisha zichague zote. Picha kubwa au pana hupunguzwa na kukatwa ili zitoshe kwenye kitambulisho.",
 "Upload photos": "Pakia picha",
-"List with file names (CSV)": "Orodha na majina ya faili (CSV)"
+"List with file names (CSV)": "Orodha na majina ya faili (CSV)",
+"Photo verified · locked": "Picha imehakikiwa · imefungwa",
+"Photo not accepted": "Picha haijakubaliwa",
+"Photo waiting for verification": "Picha inasubiri kuhakikiwa",
+"Uploaded by the student": "Imepakiwa na mwanafunzi",
+"Verify photo": "Hakiki picha",
+"Unlock photo": "Fungua picha",
+"Verify the photo": "Hakiki picha",
+"Unlock the verified photo": "Fungua picha iliyohakikiwa",
+"I have seen the student: verify": "Nimemwona mwanafunzi: hakiki",
+"The student sees the reason on the student portal and uploads a new photo.": "Mwanafunzi ataona sababu kwenye tovuti ya mwanafunzi na kupakia picha mpya.",
+"Only when the verified photo is wrong (for example verified for the wrong student). The reason is kept in the audit trail and the photo must be verified again.": "Pale tu picha iliyohakikiwa si sahihi (mfano ilihakikiwa kwa mwanafunzi mwingine). Sababu huhifadhiwa kwenye kumbukumbu za ukaguzi na picha lazima ihakikiwe upya.",
+"Verify the photo against the student in person first": "Kwanza hakiki picha ukiwa na mwanafunzi ana kwa ana"
 }

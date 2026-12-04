@@ -30,6 +30,15 @@ final class RemarkTemplates {
                     "Medical grounds; supporting letter from a registered medical officer attached.",
                     "Family or social problems; letter from the parent or guardian attached.",
                     "Did not report for the semester without permission.")),
+            Map.entry("registry.photo-reject", List.of(
+                    "Not a passport-style photo: face the camera straight, head and shoulders only.",
+                    "Background not plain: use a white or light-blue background.",
+                    "Wearing a cap, hat or sunglasses.",
+                    "Too dark or blurred; take it again in good light.",
+                    "The photo is not of the student.")),
+            Map.entry("registry.photo-unlock", List.of(
+                    "Verified for the wrong student by mistake.",
+                    "The student's appearance has changed a lot; a new photo is needed.")),
             Map.entry("registry.card", List.of(
                     "Card lost; loss report attached.",
                     "Card damaged.",

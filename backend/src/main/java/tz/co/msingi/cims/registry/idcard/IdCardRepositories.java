@@ -21,6 +21,9 @@ public final class IdCardRepositories {
 
         @Query("select p.studentId from StudentPhoto p where p.studentId in :ids")
         Set<Long> studentsWithPhoto(Collection<Long> ids);
+
+        @Query("select p.studentId from StudentPhoto p where p.studentId in :ids and p.status = 'VERIFIED'")
+        Set<Long> studentsWithVerifiedPhoto(Collection<Long> ids);
     }
 
     public interface IdCardRepository extends JpaRepository<IdCard, Long> {

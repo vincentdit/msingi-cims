@@ -23,6 +23,8 @@ import tz.co.msingi.cims.registry.idcard.IdCardDtos.BatchPreview;
 import tz.co.msingi.cims.registry.idcard.IdCardDtos.CardView;
 import tz.co.msingi.cims.registry.idcard.IdCardDtos.IdCardSummary;
 import tz.co.msingi.cims.registry.idcard.IdCardDtos.IdCardVerification;
+import tz.co.msingi.cims.registry.idcard.IdCardDtos.MyIdCard;
+import tz.co.msingi.cims.registry.idcard.IdCardDtos.PhotoState;
 import tz.co.msingi.cims.registry.idcard.IdCardRepositories.IdCardRepository;
 import tz.co.msingi.cims.registry.idcard.IdCardRepositories.StudentPhotoRepository;
 
@@ -80,7 +82,7 @@ public class IdCardService {
     @Transactional
     public IdCardSummary uploadPhoto(Long studentId, byte[] bytes) {
         Student s = student(studentId);
-        store(s, bytes);
+        store(s, bytes, "STAFF");
         return summary(studentId);
     }
 
@@ -117,7 +119,7 @@ public class IdCardService {
             Student s = found.get(0);
             try {
                 scope.requireStudent(s.getProgramme().getId(), s.getCampusId());
-                store(s, f.bytes());
+                store(s, f.bytes(), "STAFF");
                 saved++;
                 out.add(new PhotoResult(name, s.getRegistrationNo(), s.fullName(), true, null));
             } catch (BusinessRuleException | org.springframework.security.access.AccessDeniedException e) {
@@ -135,12 +137,21 @@ public class IdCardService {
         return stem.replaceAll("[^A-Za-z0-9]", "").toUpperCase(java.util.Locale.ROOT);
     }
 
-    private void store(Student s, byte[] bytes) {
+    private void store(Student s, byte[] bytes, String by) {
         Long studentId = s.getId();
+        StudentPhoto p = photos.findByStudentId(studentId).orElseGet(StudentPhoto::new);
+        if (p.isVerified()) {
+            throw new BusinessRuleException("PHOTO_LOCKED", "This photo was verified by Registry and is locked; it cannot be changed.");
+        }
         bytes = prepare(bytes);
         String type = sniff(bytes);
-        StudentPhoto p = photos.findByStudentId(studentId).orElseGet(StudentPhoto::new);
         boolean replaced = p.getId() != null;
+        // b188: a new photo waits for Registry to compare it with the student in person
+        p.setStatus("PENDING");
+        p.setUploadedBy(by);
+        p.setVerifiedByName(null);
+        p.setVerifiedAt(null);
+        p.setReviewNote(null);
         p.setStudentId(studentId);
         p.setContentType(type);
         p.setData(bytes);
@@ -221,9 +232,108 @@ public class IdCardService {
         CardView current = history.stream().filter(c -> c.status().equals("VALID")).findFirst().orElse(null);
         String blocker = s.getStatus() != Student.Status.ACTIVE
                 ? "Cards are issued to active students; this student is " + s.getStatus().name().toLowerCase()
-                : photo.isEmpty() ? "Upload the student's photo first" : null;
+                : photo.isEmpty() ? "Upload the student's photo first"
+                : !photo.get().isVerified() ? "Verify the photo against the student in person first" : null;
         return new IdCardSummary(photo.isPresent(), photo.map(p -> String.valueOf(p.getVersion())).orElse(null), blocker == null, blocker,
-                current, history);
+                current, history, photo.map(IdCardService::state).orElse(null));
+    }
+
+    static PhotoState state(StudentPhoto p) {
+        return new PhotoState(p.getStatus(), p.getUploadedBy(), p.getUploadedByName(), p.getUpdatedAt(), p.getVerifiedByName(), p.getVerifiedAt(),
+                p.getReviewNote());
+    }
+
+    // ------------------------------------------------------------------ photo verification (b188)
+
+    /** Registry has seen the student in person and the photo is of them: the photo is locked. */
+    @Transactional
+    public IdCardSummary verifyPhoto(Long studentId) {
+        Student s = student(studentId);
+        StudentPhoto p = photos.findByStudentId(studentId).orElseThrow(() -> new BusinessRuleException("NO_PHOTO", "There is no photo to verify."));
+        if (p.isVerified()) throw new BusinessRuleException("ALREADY_VERIFIED", "The photo is already verified.");
+        p.setStatus("VERIFIED");
+        p.setVerifiedByName(CurrentUser.name());
+        p.setVerifiedAt(OffsetDateTime.now());
+        p.setReviewNote(null);
+        photos.saveAndFlush(p);
+        audit.record("STUDENT_PHOTO_VERIFIED", "Student", s.getId(), Map.of("registrationNo", s.getRegistrationNo(), "uploadedBy", p.getUploadedBy()));
+        return summary(studentId);
+    }
+
+    /** The photo is not of the student or does not meet the rules: returned with the reason, for a new one. */
+    @Transactional
+    public IdCardSummary rejectPhoto(Long studentId, String note) {
+        Student s = student(studentId);
+        if (note == null || note.isBlank()) throw new BusinessRuleException("REASON_REQUIRED", "Say why the photo is not accepted, so the student can take a new one.");
+        StudentPhoto p = photos.findByStudentId(studentId).orElseThrow(() -> new BusinessRuleException("NO_PHOTO", "There is no photo to check."));
+        if (p.isVerified()) throw new BusinessRuleException("PHOTO_LOCKED", "This photo was verified and is locked.");
+        p.setStatus("REJECTED");
+        p.setReviewNote(note.trim());
+        photos.saveAndFlush(p);
+        audit.record("STUDENT_PHOTO_REJECTED", "Student", s.getId(), Map.of("registrationNo", s.getRegistrationNo(), "reason", note.trim()));
+        return summary(studentId);
+    }
+
+    /** Unlocks a verified photo (e.g. verified for the wrong student), with the reason kept in the audit trail. */
+    @Transactional
+    public IdCardSummary unlockPhoto(Long studentId, String note) {
+        Student s = student(studentId);
+        if (note == null || note.trim().length() < 5) throw new BusinessRuleException("REASON_REQUIRED", "Give the reason for unlocking the verified photo.");
+        StudentPhoto p = photos.findByStudentId(studentId).orElseThrow(() -> new BusinessRuleException("NO_PHOTO", "There is no photo."));
+        if (!p.isVerified()) throw new BusinessRuleException("NOT_VERIFIED", "The photo is not verified, so it is not locked.");
+        p.setStatus("PENDING");
+        p.setReviewNote("Unlocked: " + note.trim());
+        p.setVerifiedByName(null);
+        p.setVerifiedAt(null);
+        photos.saveAndFlush(p);
+        audit.record("STUDENT_PHOTO_UNLOCKED", "Student", s.getId(), Map.of("registrationNo", s.getRegistrationNo(), "reason", note.trim()));
+        return summary(studentId);
+    }
+
+    // ------------------------------------------------------------------ the student's own (student portal, b188)
+
+    @Transactional(readOnly = true)
+    public MyIdCard mine() {
+        Student s = me();
+        Optional<StudentPhoto> photo = photos.findByStudentId(s.getId());
+        CardView card = cards.findByStudentIdAndStatus(s.getId(), IdCard.Status.VALID).map(IdCardService::view).orElse(null);
+        String printBlocker = card == null ? "Registry has not issued your ID card yet."
+                : s.getStatus() != Student.Status.ACTIVE ? "Your ID card can be printed while you are a registered student."
+                : card.validUntil().isBefore(LocalDate.now(ZONE)) ? "Your ID card expired on " + card.validUntil() + "; ask Registry for a new one."
+                : null;
+        boolean ended = Set.of(Student.Status.DISCONTINUED, Student.Status.WITHDRAWN, Student.Status.DECEASED, Student.Status.GRADUATED, Student.Status.COMPLETED).contains(s.getStatus());
+        return new MyIdCard(photo.map(IdCardService::state).orElse(null), !ended && photo.map(p -> !p.isVerified()).orElse(true), card,
+                printBlocker == null, printBlocker);
+    }
+
+    @Transactional
+    public MyIdCard uploadMine(byte[] bytes) {
+        Student s = me();
+        if (!mine().canUpload()) {
+            throw new BusinessRuleException("PHOTO_LOCKED", "Your photo was verified by Registry and is locked; it cannot be changed.");
+        }
+        store(s, bytes, "STUDENT");
+        return mine();
+    }
+
+    @Transactional(readOnly = true)
+    public StudentPhoto myPhoto() {
+        return photos.findByStudentId(me().getId()).orElseThrow(() -> new NotFoundException("You have not uploaded a photo yet"));
+    }
+
+    /** The student prints their own card while it is valid. */
+    @Transactional
+    public Download myPdf() {
+        Student s = me();
+        MyIdCard m = mine();
+        if (!m.canPrint()) throw new BusinessRuleException("CANNOT_PRINT", m.printBlocker());
+        IdCard c = cards.findByStudentIdAndStatus(s.getId(), IdCard.Status.VALID).orElseThrow();
+        audit.record("ID_CARD_PRINTED_BY_STUDENT", "Student", s.getId(), details(c, null));
+        return new Download("id-card-" + safe(c.getCardNo()) + ".pdf", IdCardRenderer.pdf(List.of(printable(c)), tenant(), principal.marks()));
+    }
+
+    private Student me() {
+        return students.findByUserId(CurrentUser.requireId()).orElseThrow(() -> new NotFoundException("No student record is linked to this account"));
     }
 
     /** Issues a card, or a replacement (with a reason) when the student already has a valid one. */
@@ -274,7 +384,8 @@ public class IdCardService {
     public BatchPreview batchPreview(Long programmeId, Short yearOfStudy) {
         Batch b = batch(programmeId, yearOfStudy);
         return new BatchPreview(b.ready.size(), b.noPhoto.size(), b.carded,
-                b.noPhoto.stream().limit(MAX_BATCH).map(x -> x.getRegistrationNo() + " " + x.fullName()).toList());
+                b.noPhoto.stream().limit(MAX_BATCH).map(x -> x.getRegistrationNo() + " " + x.fullName()).toList(), b.unverified.size(),
+                b.unverified.stream().limit(MAX_BATCH).map(x -> x.getRegistrationNo() + " " + x.fullName()).toList());
     }
 
     /** Issues cards to every active student of the programme (and year) who has a photo and no valid card, and prints them together. */
@@ -284,8 +395,9 @@ public class IdCardService {
         Batch b = batch(programmeId, yearOfStudy);
         if (b.ready.isEmpty()) {
             throw new BusinessRuleException("NOTHING_TO_ISSUE", b.noPhoto.isEmpty()
-                    ? "Every active student in this group already has a valid card"
-                    : "No student in this group is ready: " + b.noPhoto.size() + " still need a photo");
+                    && b.unverified.isEmpty() ? "Every active student in this group already has a valid card"
+                    : "No student in this group is ready: " + b.noPhoto.size() + " still need a photo, " + b.unverified.size()
+                    + " a photo verified in person");
         }
         if (b.ready.size() > MAX_BATCH) {
             throw new BusinessRuleException("BATCH_TOO_LARGE", "Issue at most " + MAX_BATCH + " cards at a time; choose a year of study");
@@ -314,7 +426,7 @@ public class IdCardService {
 
     // ------------------------------------------------------------------ helpers
 
-    private record Batch(List<Student> ready, List<Student> noPhoto, int carded) {
+    private record Batch(List<Student> ready, List<Student> noPhoto, int carded, List<Student> unverified) {
     }
 
     private Batch batch(Long programmeId, Short yearOfStudy) {
@@ -324,12 +436,13 @@ public class IdCardService {
         List<Long> ids = active.stream().map(Student::getId).toList();
         Set<Long> carded = ids.isEmpty() ? Set.of() : cards.studentsWithValidCard(ids);
         Set<Long> withPhoto = ids.isEmpty() ? Set.of() : photos.studentsWithPhoto(ids);
-        List<Student> ready = new ArrayList<>(), noPhoto = new ArrayList<>();
+        Set<Long> verified = ids.isEmpty() ? Set.of() : photos.studentsWithVerifiedPhoto(ids);
+        List<Student> ready = new ArrayList<>(), noPhoto = new ArrayList<>(), unverified = new ArrayList<>();
         for (Student s : active) {
             if (carded.contains(s.getId())) continue;
-            (withPhoto.contains(s.getId()) ? ready : noPhoto).add(s);
+            (verified.contains(s.getId()) ? ready : withPhoto.contains(s.getId()) ? unverified : noPhoto).add(s);
         }
-        return new Batch(ready, noPhoto, carded.size());
+        return new Batch(ready, noPhoto, carded.size(), unverified);
     }
 
     private IdCard issueFor(Student s, IdCard replacing, String reason) {
@@ -337,8 +450,12 @@ public class IdCardService {
             throw new BusinessRuleException("NOT_ACTIVE", "Cards are issued to active students; " + s.getRegistrationNo() + " is "
                     + s.getStatus().name().toLowerCase());
         }
-        if (!photos.existsByStudentId(s.getId())) {
+        Optional<StudentPhoto> photo = photos.findByStudentId(s.getId());
+        if (photo.isEmpty()) {
             throw new BusinessRuleException("PHOTO_REQUIRED", "Upload the student's photo before issuing a card");
+        }
+        if (!photo.get().isVerified()) {
+            throw new BusinessRuleException("PHOTO_NOT_VERIFIED", "Verify " + s.getRegistrationNo() + "'s photo against the student in person before issuing a card");
         }
         if (replacing != null) {
             end(replacing, IdCard.Status.REPLACED, "Replaced: " + reason.trim());

@@ -30,6 +30,7 @@ import StudentTransferCard from './StudentTransferCard';
 import PrivacyCard from '../../components/PrivacyCard';
 import AlumniCard from '../../components/AlumniCard';
 import NinCard from '../../components/NinCard';
+import StudentIdCardCard from './StudentIdCardCard';
 import HealthCoverCard from '../../components/HealthCoverCard';
 import { PasswordField } from '../../components/PasswordFields';
 import { InstallAppCard } from '../../components/AppInstall';
@@ -496,6 +497,8 @@ export function StudentProfilePage() {
           <Typography variant="caption" color="text.secondary">{t('student.readOnlyNote')}</Typography>
         </CardContent>
       </Card>
+
+      <StudentIdCardCard />
 
       {GROUPS.map((g) => (
         <Card key={g.key} sx={{ borderRadius: 3 }}>

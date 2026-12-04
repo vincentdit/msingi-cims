@@ -28,4 +28,23 @@ public class StudentPhoto extends BaseEntity {
 
     @Column(nullable = false)
     private String uploadedByName;
+
+    /** b188: PENDING until Registry has seen the student in person; a VERIFIED photo is locked; a REJECTED one is replaced by a new one. */
+    @Column(nullable = false)
+    private String status = "PENDING";
+
+    /** STAFF or STUDENT (uploaded on the student portal). */
+    @Column(nullable = false)
+    private String uploadedBy = "STAFF";
+
+    private String verifiedByName;
+
+    private java.time.OffsetDateTime verifiedAt;
+
+    /** Why Registry did not accept the photo, or why a verified photo was unlocked. */
+    private String reviewNote;
+
+    public boolean isVerified() {
+        return "VERIFIED".equals(status);
+    }
 }

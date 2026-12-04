@@ -158,6 +158,7 @@ class RegistrarIT {
     @Test
     void aFutureWithdrawalIsAppliedOnItsDateAndRevokesTheCard() throws Exception {
         s.call(photo(studentB, png(300, 400)), registrar, null).andExpect(status().isOk());
+        s.call(post("/api/registry/students/" + studentB + "/photo/verify"), registrar, null).andExpect(status().isOk());
         s.call(post("/api/registry/students/" + studentB + "/id-card"), registrar, null).andExpect(jsonPath("$.current.status").value("VALID"));
 
         String withdraw = "{\"type\":\"WITHDRAWAL\",\"reason\":\"Student letter of withdrawal\",\"effectiveDate\":\"" + TODAY.plusDays(3) + "\"}";
@@ -199,7 +200,18 @@ class RegistrarIT {
         s.call(photo(studentA, png(300, 400)), hodIct, null).andExpect(status().isForbidden());
         s.call(photo(studentA, png(120, 160)), registrar, null).andExpect(jsonPath("$.code").value("PHOTO_TOO_SMALL"));
         s.call(photo(studentA, "not an image".getBytes()), registrar, null).andExpect(jsonPath("$.code").value("PHOTO_TYPE"));
-        s.call(photo(studentA, png(300, 400)), registrar, null).andExpect(jsonPath("$.hasPhoto").value(true)).andExpect(jsonPath("$.canIssue").value(true));
+        s.call(photo(studentA, png(300, 400)), registrar, null).andExpect(jsonPath("$.hasPhoto").value(true)).andExpect(jsonPath("$.canIssue").value(false))
+                .andExpect(jsonPath("$.photo.status").value("PENDING"));
+        // b188: no card until Registry has checked the photo against the student in person; then the photo is locked
+        s.call(post("/api/registry/students/" + studentA + "/id-card"), registrar, null).andExpect(jsonPath("$.code").value("PHOTO_NOT_VERIFIED"));
+        s.call(post("/api/registry/students/" + studentA + "/photo/reject"), registrar, "{\"note\":\"\"}").andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        s.call(post("/api/registry/students/" + studentA + "/photo/reject"), registrar, "{\"note\":\"Wearing a cap\"}")
+                .andExpect(jsonPath("$.photo.status").value("REJECTED")).andExpect(jsonPath("$.photo.reviewNote").value("Wearing a cap"));
+        s.call(photo(studentA, png(300, 400)), registrar, null).andExpect(jsonPath("$.photo.status").value("PENDING"));
+        s.call(post("/api/registry/students/" + studentA + "/photo/verify"), hodIct, null).andExpect(status().isForbidden());
+        s.call(post("/api/registry/students/" + studentA + "/photo/verify"), registrar, null)
+                .andExpect(jsonPath("$.photo.status").value("VERIFIED")).andExpect(jsonPath("$.canIssue").value(true));
+        s.call(photo(studentA, png(300, 400)), registrar, null).andExpect(jsonPath("$.code").value("PHOTO_LOCKED"));
         s.call(get("/api/registry/students/" + studentA + "/photo"), hodIct, null).andExpect(header().string("Content-Type", "image/png"));
 
         // issue, print, then reissue (reason required): the old card is superseded
@@ -247,6 +259,9 @@ class RegistrarIT {
                 .andExpect(header().string("Content-Type", "image/jpeg")).andReturn().getResponse().getContentAsByteArray();
         BufferedImage cropped = ImageIO.read(new java.io.ByteArrayInputStream(stored));
         assertThat(cropped.getHeight()).isGreaterThan(cropped.getWidth());
+        s.call(get("/api/registry/id-cards/batch?programmeId=" + inst.programmeId()), registrar, null)
+                .andExpect(jsonPath("$.ready").value(0)).andExpect(jsonPath("$.awaitingVerification").value(1));
+        s.call(post("/api/registry/students/" + studentB + "/photo/verify"), registrar, null).andExpect(status().isOk());
         pdf = s.call(post("/api/registry/id-cards/batch"), registrar, "{\"programmeId\":" + inst.programmeId() + "}")
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
         assertThat(new String(pdf, 0, 5)).isEqualTo("%PDF-");
