@@ -15,6 +15,7 @@ import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
 import { JobTitleField } from '../../components/JobTitleField';
 import { pcode } from '../../components/programmeCodes';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 const STATUS: Record<StaffUser['status'], { label: string; color: 'success' | 'default' | 'error' | 'warning' }> = {
@@ -222,7 +223,7 @@ function UserDialog({ user, roles, readOnly, onClose, onIssued }: {
         {confirmDisable && (
           <Alert severity="warning" sx={{ mt: 2 }}>
             {user?.fullName} will be signed out and unable to sign in until the account is enabled again.
-            <TextField size="small" fullWidth label="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} sx={{ mt: 1, bgcolor: 'background.paper' }} />
+            <RemarkField field="users.reason" size="small" fullWidth label="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} sx={{ mt: 1, bgcolor: 'background.paper' }} />
           </Alert>
         )}
         <Box sx={{ mt: 2 }}><ErrorAlert error={error} /></Box>

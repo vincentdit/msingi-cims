@@ -1,5 +1,6 @@
 import type { Problem } from './types';
 import { inOfflineView, readOffline, saveOffline } from './offline';
+import { learnRemarks } from './remarks';
 
 /**
  * Minimal API client.
@@ -77,6 +78,8 @@ export async function api<T>(path: string, options: { method?: string; body?: un
     throw e;
   });
   if (offlineCopy) saveOffline(path, data);
+  // b186: remarks that went out with a saved staff form are remembered for suggestions
+  if (options.realm === 'staff' && (options.method ?? 'GET') !== 'GET') learnRemarks(path, options.body);
   return data;
 }
 

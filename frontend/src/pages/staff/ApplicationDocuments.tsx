@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { api, formatDateTime, privateImageUrl } from '../../api/client';
 import { ErrorAlert } from '../../components/common';
 import { sizeLabel, type AppDocument } from '../applicant/DocumentsStep';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 interface DocType { id: number; code: string; name: string; description?: string; required: boolean; maxKb: number; sortOrder: number; uploads: number }
@@ -120,7 +121,7 @@ export function ApplicationDocumentsSection({ applicationId, onChange }: { appli
         <DialogTitle>Not accepted: {rejecting?.name}</DialogTitle>
         <DialogContent>
           <Typography variant="body2" sx={{ mb: 1.5 }}>The applicant gets an SMS with your reason and can upload it again.</Typography>
-          <TextField fullWidth label="Reason" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. The scan is not readable" />
+          <RemarkField field="admission.document-reject" fullWidth label="Reason" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. The scan is not readable" />
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setRejecting(null)}>Cancel</Button>

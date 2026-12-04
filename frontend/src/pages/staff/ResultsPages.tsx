@@ -22,6 +22,7 @@ import { useRoles, useSemesterChoice } from './MarksPages';
 import { StaffLink } from '../../components/StaffLink';
 import NactvetGpaDialog from './NactvetGpaDialog';
 import { pcode } from '../../components/programmeCodes';
+import { RemarkField } from '../../components/RemarkField';
 
 interface NactvetPreview {
   programmeId: string; level: string; semester: string; academicYear: number; intake: string; attendance: string; candidatesChecked: boolean;
@@ -386,7 +387,7 @@ function NactvetCard({ sheet, onChange }: { sheet: ResultSheet; onChange: (s: Re
           <DialogContent>
             <Stack spacing={2} sx={{ mt: 1 }}>
               <TextField label="NACTVET reference (if given)" value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} />
-              <TextField label="Note" multiline minRows={2} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="e.g. Uploaded on the NACTVET results portal" />
+              <RemarkField field="results.upload" label="Note" multiline minRows={2} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="e.g. Uploaded on the NACTVET results portal" />
             </Stack>
           </DialogContent>
           <DialogActions><Button onClick={() => setForm(null)}>Cancel</Button><Button variant="contained" onClick={() => submit.mutate()} disabled={submit.isPending}>Save</Button></DialogActions>
@@ -468,7 +469,7 @@ function DecisionDialog({ sheetId, row, onClose, onDone }: { sheetId: number; ro
         <TextField select fullWidth label="Committee decision" value={decision} onChange={(e) => setDecision(e.target.value as Decision)}>
           {DECISIONS.map((d) => <MenuItem key={d} value={d}>{DECISION_LABEL[d]}</MenuItem>)}
         </TextField>
-        {differs && <TextField fullWidth multiline minRows={2} sx={{ mt: 2 }} label="Reason (recorded in the audit log)" value={reason} onChange={(e) => setReason(e.target.value)} />}
+        {differs && <RemarkField field="results.change" fullWidth multiline minRows={2} sx={{ mt: 2 }} label="Reason (recorded in the audit log)" value={reason} onChange={(e) => setReason(e.target.value)} />}
         <ErrorAlert error={m.error} />
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={(differs && !reason.trim()) || m.isPending} onClick={() => m.mutate()}>Save</Button></DialogActions>
@@ -656,7 +657,7 @@ function RegulationDialog({ form: initial, onClose, onSaved }: { form: RegForm; 
           ))}
         </Stack>
         <Button startIcon={<AddIcon />} size="small" onClick={() => setF({ ...f, classifications: [...f.classifications, { name: '', minGpa: 0, maxGpa: 0 }] })}>Add class</Button>
-        <TextField fullWidth multiline minRows={2} size="small" sx={{ mt: 2 }} label="Notes (e.g. approval reference)" value={f.notes ?? ''} onChange={(e) => setF({ ...f, notes: e.target.value })} />
+        <RemarkField field="results.notes" fullWidth multiline minRows={2} size="small" sx={{ mt: 2 }} label="Notes (e.g. approval reference)" value={f.notes ?? ''} onChange={(e) => setF({ ...f, notes: e.target.value })} />
         <ErrorAlert error={save.error} />
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={save.isPending || !f.name.trim() || !f.effectiveYearId} onClick={() => save.mutate()}>Save</Button></DialogActions>

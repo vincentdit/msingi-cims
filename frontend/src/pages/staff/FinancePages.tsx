@@ -22,6 +22,7 @@ import PaymentMethodsTab from './PaymentMethodsTab';
 import { NamedListTab, useCategories } from './StructurePages';
 import ReconciliationTab from './ReconciliationTab';
 import { IntakeSelect } from '../../components/YearIntakeFilter';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 const CATEGORIES = ['TUITION', 'REGISTRATION', 'EXAMINATION', 'ACCOMMODATION', 'CAUTION', 'STUDENT_UNION', 'OTHER'];
@@ -270,7 +271,7 @@ function StructuresTab() {
             })}
             <Button size="small" startIcon={<AddIcon />} onClick={() => setForm({ ...form, lines: [...form.lines, { feeItemId: '', amount: '', foreignAmount: '', instalment: '1' }] })}>Add item</Button>
             <Typography sx={{ mt: 1.5 }}>Total (Tanzanian students): <strong>{formatTzs(form.lines.reduce((t, l) => t + (Number(l.amount) || 0), 0))}</strong></Typography>
-            <TextField label="Notes" fullWidth sx={{ mt: 2 }} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} inputProps={{ maxLength: 500 }} />
+            <RemarkField field="finance.notes" label="Notes" fullWidth sx={{ mt: 2 }} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} inputProps={{ maxLength: 500 }} />
             <Box sx={{ mt: 2 }}><ErrorAlert error={save.error} /></Box>
           </DialogContent>
         )}

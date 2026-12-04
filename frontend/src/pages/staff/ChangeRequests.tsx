@@ -1,7 +1,7 @@
 import FactCheckIcon from '@mui/icons-material/FactCheckOutlined';
 import {
   Alert, Badge, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Tab, Table, TableBody,
-  TableCell, TableHead, TableRow, Tabs, TextField, Typography,
+  TableCell, TableHead, TableRow, Tabs, Typography,
 } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -9,6 +9,7 @@ import { api, formatDateTime } from '../../api/client';
 import type { ChangeRequest } from '../../api/types';
 import { ErrorAlert, Loading } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 
@@ -102,7 +103,7 @@ function ChangeRequestsDialog({ canDecide, onClose }: { canDecide: boolean; onCl
         <DialogTitle>Reject request from {rejecting?.studentName}</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>The reason is sent to the student by SMS and shown on the portal.</Typography>
-          <TextField autoFocus multiline minRows={2} label="Reason" value={note} onChange={(e) => setNote(e.target.value)} inputProps={{ maxLength: 500 }} />
+          <RemarkField field="registry.change-request-reject" autoFocus multiline minRows={2} label="Reason" value={note} onChange={(e) => setNote(e.target.value)} inputProps={{ maxLength: 500 }} />
           <ErrorAlert error={reject.error} />
         </DialogContent>
         <DialogActions>

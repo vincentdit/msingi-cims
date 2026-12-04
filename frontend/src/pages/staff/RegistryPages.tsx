@@ -39,6 +39,7 @@ import FamilyLinksCard from './FamilyLinksCard';
 import { pcode } from '../../components/programmeCodes';
 import { IntakeSelect, YearSelect } from '../../components/YearIntakeFilter';
 import { maskRegistration, registrationError } from '../../components/qualificationRules';
+import { RemarkField } from '../../components/RemarkField';
 const staff = { realm: 'staff' as const };
 const REGISTRY_ROLES = ['INSTITUTION_ADMIN', 'REGISTRAR'];
 
@@ -435,7 +436,7 @@ export function StudentDetailPage() {
                           control={<Checkbox checked={x.verified} onChange={(e) => setDocs(docs.map((y, j) => (j === i ? { ...y, verified: e.target.checked } : y)))} />} />
                       ))}
                     </Stack>
-                    <TextField label="Remarks" fullWidth multiline minRows={2} sx={{ mt: 1 }} value={remarks} disabled={!canRegister}
+                    <RemarkField field="registry.first-registration" context={{ seen: docs.filter((x) => x.verified).map((x) => x.item), missing: docs.filter((x) => !x.verified).map((x) => x.item) }} label="Remarks" fullWidth multiline minRows={2} sx={{ mt: 1 }} value={remarks} disabled={!canRegister}
                       onChange={(e) => setRemarks(e.target.value)} inputProps={{ maxLength: 500 }} />
                     <ErrorAlert error={save.error ?? approve.error} />
                     {canRegister && (

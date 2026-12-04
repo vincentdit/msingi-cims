@@ -15,6 +15,7 @@ import { api, formatDate, formatDateTime, formatTzs } from '../../api/client';
 import { ErrorAlert, Loading, PageTitle, LinkRow } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
 import { pcode } from '../../components/programmeCodes';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 
@@ -332,7 +333,7 @@ function MarkDialog({ a, onClose, onDone }: { a: Appeal; onClose: () => void; on
             helperText={remark ? 'A remark keeps the coursework' : undefined} />
           <TextField label={`SE (of ${n1(a.seWeight)})`} type="number" value={se} onChange={(e) => setSe(e.target.value)} required autoFocus />
         </Stack>
-        <TextField label="Comment on the marking" required fullWidth multiline minRows={2} sx={{ mt: 2 }} value={comment} onChange={(e) => setComment(e.target.value)} inputProps={{ maxLength: 1000 }} />
+        <RemarkField field="exams.marking" label="Comment on the marking" required fullWidth multiline minRows={2} sx={{ mt: 2 }} value={comment} onChange={(e) => setComment(e.target.value)} inputProps={{ maxLength: 1000 }} />
         <ErrorAlert error={m.error} />
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={se === '' || !comment.trim() || m.isPending} onClick={() => m.mutate()}>Save marks</Button></DialogActions>

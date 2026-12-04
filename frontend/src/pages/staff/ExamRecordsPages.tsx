@@ -11,6 +11,7 @@ import type { AcademicDocumentView, Amendment, StudentModuleRecord } from '../..
 import { Clamp, ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles } from './MarksPages';
 import { StaffLink } from '../../components/StaffLink';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 const num = (n?: number | null) => (n == null ? '—' : Number(n).toLocaleString('en-GB', { maximumFractionDigits: 2 }));
@@ -207,7 +208,7 @@ function AmendDialog({ r, onClose, onDone }: { r: StudentModuleRecord; onClose: 
         <Grid container spacing={2}>
           <Grid size={6}><TextField fullWidth type="number" label="Corrected CA total" value={f.caTotal} onChange={(e) => setF({ ...f, caTotal: e.target.value })} /></Grid>
           <Grid size={6}><TextField fullWidth type="number" label="Corrected SE total" value={f.seTotal} onChange={(e) => setF({ ...f, seTotal: e.target.value })} /></Grid>
-          <Grid size={12}><TextField fullWidth multiline minRows={2} label="Reason" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })}
+          <Grid size={12}><RemarkField field="exams.record-correction" fullWidth multiline minRows={2} label="Reason" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })}
             placeholder="e.g. Marks of the second script were not added" /></Grid>
           <Grid size={12}><TextField fullWidth label="Evidence reference (optional)" value={f.evidenceRef} onChange={(e) => setF({ ...f, evidenceRef: e.target.value })} placeholder="e.g. script number, minute" /></Grid>
         </Grid>

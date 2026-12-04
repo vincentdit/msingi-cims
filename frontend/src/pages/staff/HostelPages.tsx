@@ -18,6 +18,7 @@ import type {
 import { ErrorAlert, Loading, PageTitle, humanise } from '../../components/common';
 import { useRoles } from './MarksPages';
 import { pcode } from '../../components/programmeCodes';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 const WARDENS = ['INSTITUTION_ADMIN', 'HOSTEL_WARDEN'];
@@ -304,7 +305,7 @@ function MoveDialog({ a, canMove, others, onClose, onDone }: {
               </Card>
             ))}
           </Stack>
-          <TextField fullWidth label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} sx={{ mt: 2 }} required
+          <RemarkField field="hostel.reason" fullWidth label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} sx={{ mt: 2 }} required
             slotProps={{ htmlInput: { maxLength: 500 } }} helperText="Kept with both students' records, e.g. Both asked to share with classmates" />
         </>}
         {canMove && mode === 'move' && <>
@@ -327,7 +328,7 @@ function MoveDialog({ a, canMove, others, onClose, onDone }: {
               </Card>
             ))}
           </Stack>
-          <TextField fullWidth label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} sx={{ mt: 2 }} required
+          <RemarkField field="hostel.move" fullWidth label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} sx={{ mt: 2 }} required
             slotProps={{ htmlInput: { maxLength: 500 } }} helperText="Kept with the move, e.g. Asked for a single room on medical advice" />
         </>}
         {!!history.data?.length && <>

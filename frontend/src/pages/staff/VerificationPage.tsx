@@ -27,6 +27,7 @@ import { ROLES } from '../../auth/access';
 import { useSession } from '../../auth/session';
 import { StaffLink } from '../../components/StaffLink';
 import { IndexNo, IssueNote } from '../../components/IndexNo';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 const OFFER_STATUSES = ['OFFERED', 'ACCEPTED', 'DECLINED', 'OFFER_LAPSED'];
@@ -448,7 +449,7 @@ export default function VerificationPage() {
               ? 'If you already uploaded this file on NACTVET\'s site, remove it there too, or NACTVET will see the applicants twice.'
               : 'NACTVET already received this upload. Ask NACTVET to remove it before sending the applicants again, or they will be there twice.'}
           </Alert>
-          <TextField fullWidth required label="Reason" value={withdrawReason} onChange={(e) => setWithdrawReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 300 } }} />
+          <RemarkField field="admission.withdraw" fullWidth required label="Reason" value={withdrawReason} onChange={(e) => setWithdrawReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 300 } }} />
           <ErrorAlert error={withdraw.error} />
         </DialogContent>
         <DialogActions>
@@ -497,7 +498,7 @@ export default function VerificationPage() {
                 ? 'A new edition with a new verification code is issued from the current applicant record and joining instructions. The current edition will verify as superseded.'
                 : 'The letter is issued from the current applicant record and joining instructions.'}
           </Typography>
-          <TextField label="Reason (recorded in the audit trail)" fullWidth multiline minRows={2} value={letterReason}
+          <RemarkField field="admission.letter" label="Reason (recorded in the audit trail)" fullWidth multiline minRows={2} value={letterReason}
             onChange={(e) => setLetterReason(e.target.value)} inputProps={{ maxLength: 300 }} autoFocus />
           <ErrorAlert error={changeLetter.error} />
         </DialogContent>
@@ -514,7 +515,7 @@ export default function VerificationPage() {
         <DialogContent>
           <Typography sx={{ mb: 1 }}><strong>{resolving?.applicantName}</strong> · {resolving?.referenceNo}</Typography>
           <Alert severity="warning" sx={{ mb: 2 }}>{resolving?.reason}</Alert>
-          <TextField label="What was corrected (recorded with the resubmission; correct the record itself before resubmitting)" fullWidth multiline minRows={2} value={remarks}
+          <RemarkField field="admission.query-resolve" label="What was corrected (recorded with the resubmission; correct the record itself before resubmitting)" fullWidth multiline minRows={2} value={remarks}
             onChange={(e) => setRemarks(e.target.value)} inputProps={{ maxLength: 300 }} helperText={`${remarks.length}/300`} autoFocus />
           <ErrorAlert error={resolve.error} />
         </DialogContent>

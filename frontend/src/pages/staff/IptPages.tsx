@@ -15,6 +15,7 @@ import type {
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles } from './MarksPages';
 import { pcode } from '../../components/programmeCodes';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 const COORD = ['INSTITUTION_ADMIN', 'IPT_COORDINATOR'];
@@ -274,7 +275,7 @@ function PlacementDialog({ id, onClose }: { id: number; onClose: () => void }) {
                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
                   <Autocomplete sx={{ minWidth: 240 }} options={sups.data ?? []} value={sup} onChange={(_, x) => setSup(x)} getOptionLabel={(o) => o.fullName}
                     renderInput={(p) => <TextField {...p} size="small" label="Institution supervisor" />} />
-                  <TextField size="small" fullWidth label="Note (required to decline)" value={note} onChange={(e) => setNote(e.target.value)} />
+                  <RemarkField field="ipt.decline" size="small" fullWidth label="Note (required to decline)" value={note} onChange={(e) => setNote(e.target.value)} />
                 </Stack>
                 <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ mt: 1.5 }}>
                   <Button color="error" onClick={() => decide.mutate(false)} disabled={decide.isPending || !note.trim()}>Decline</Button>

@@ -7212,5 +7212,9 @@
 "Other information": "Taarifa nyingine",
 "Add a document": "Ongeza nyaraka",
 "{0} applicant(s) who accepted their place are waiting for their admission letter. Set the joining instructions for this window first (Admission window › Joining instructions), then issue the letters here.": "Waombaji {0} waliokubali nafasi wanasubiri barua zao za kujiunga. Kwanza weka maelekezo ya kujiunga ya dirisha hili (Dirisha la udahili › Maelekezo ya kujiunga), kisha toa barua hapa.",
-"{0} while NACTVET verifies": "{0} wakati NACTVET ikihakiki"
+"{0} while NACTVET verifies": "{0} wakati NACTVET ikihakiki",
+"From this record": "Kutoka kwenye kumbukumbu hii",
+"Used before at this college ({0} times)": "Imetumika awali chuoni hapa (mara {0})",
+"Common remark": "Maelezo ya kawaida",
+"Suggestions worked out by CIMS from this record and from remarks used before at this college. Click to use one, then edit.": "Mapendekezo yaliyoandaliwa na CIMS kutoka kwenye kumbukumbu hii na maelezo yaliyotumika awali chuoni hapa. Bofya moja kuitumia, kisha hariri."
 }

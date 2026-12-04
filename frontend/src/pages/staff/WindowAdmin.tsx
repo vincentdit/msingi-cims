@@ -12,6 +12,7 @@ import { useSession } from '../../auth/session';
 import { ErrorAlert } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
 import { useGepg } from '../../components/HowToPay';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 /** Who may publish, open, close and reopen admission windows. */
@@ -208,7 +209,7 @@ function ActionDialog({ win, action, onClose }: { win: AdmissionWindow; action: 
                   {stats.data.submitted} submitted. {pending ? `${pending} applicant${pending === 1 ? ' has' : 's have'} started but not submitted (${stats.data.paymentPending} waiting for the fee) and will not be able to submit.` : 'Nobody has an unfinished application.'}
                 </Alert>
               )}
-              <TextField label="Reason (kept in the window's record)" value={reason} onChange={(e) => setReason(e.target.value)} multiline minRows={2} autoFocus />
+              <RemarkField field="admission.window-close" label="Reason (kept in the window's record)" value={reason} onChange={(e) => setReason(e.target.value)} multiline minRows={2} autoFocus />
               {win.state === 'OPEN' && pending > 0 && (
                 <FormControlLabel control={<Checkbox checked={notify} onChange={(e) => setNotify(e.target.checked)} />} label={`Tell the ${pending} by SMS, with the reason`} />
               )}
@@ -219,7 +220,7 @@ function ActionDialog({ win, action, onClose }: { win: AdmissionWindow; action: 
               <Typography>Applications will be taken again from now until the new closing date. This is not possible once selection has started.</Typography>
               <TextField type="datetime-local" label="New closing date" value={closesAt} onChange={(e) => setClosesAt(e.target.value)} error={!futureClose}
                 helperText={futureClose ? ' ' : 'Choose a time in the future'} slotProps={{ inputLabel: { shrink: true } }} />
-              <TextField label="Reason (kept in the window's record)" value={reason} onChange={(e) => setReason(e.target.value)} multiline minRows={2} />
+              <RemarkField field="admission.window-extend" label="Reason (kept in the window's record)" value={reason} onChange={(e) => setReason(e.target.value)} multiline minRows={2} />
               {pending > 0 && <FormControlLabel control={<Checkbox checked={notify} onChange={(e) => setNotify(e.target.checked)} />} label={`Tell the ${pending} applicant${pending === 1 ? '' : 's'} with unfinished applications by SMS`} />}
             </>
           )}

@@ -16,6 +16,7 @@ import { tr } from '../../locale/ui';
 import { OFFERING_STAGE, useRoles, useSemesterChoice } from './MarksPages';
 import { StaffLink } from '../../components/StaffLink';
 import { pcode } from '../../components/programmeCodes';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 const pct = (n?: number | null) => (n == null ? '—' : `${Number(n).toLocaleString('en-GB', { maximumFractionDigits: 1 })}%`);
@@ -303,7 +304,7 @@ function AskDialog({ offeringId, line, onClose, onDone }: { offeringId: number; 
       <DialogTitle>Exemption for {line.registrationNo} · {line.name}</DialogTitle>
       <DialogContent>
         <Box component="ul" sx={{ mt: 0, pl: 2 }}>{line.reasons.map((r) => <li key={r}><Typography variant="body2">{r}</Typography></li>)}</Box>
-        <TextField fullWidth multiline minRows={3} label="Reason" value={reason} onChange={(e) => setReason(e.target.value)}
+        <RemarkField field="exams.exemption" fullWidth multiline minRows={3} label="Reason" value={reason} onChange={(e) => setReason(e.target.value)}
           helperText="E.g. the medical or other evidence seen. Someone else in academic management decides." slotProps={{ htmlInput: { maxLength: 1000 } }} />
         <ErrorAlert error={m.error} />
       </DialogContent>

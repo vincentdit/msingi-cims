@@ -14,6 +14,7 @@ import { useRoles } from './MarksPages';
 import { useCategories } from './StructurePages';
 import { StaffLink } from '../../components/StaffLink';
 import { pcode } from '../../components/programmeCodes';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 const REGISTRY = ['INSTITUTION_ADMIN', 'REGISTRAR'];
@@ -201,7 +202,7 @@ function TransferDialog({ studentId, options, onClose, onDone }: { studentId: nu
             <MenuItem value="">{changesProgramme ? 'Year 1' : `Year ${options.yearOfStudy}`}</MenuItem>
             {Array.from({ length: p?.years ?? 1 }, (_, i) => i + 1).map((y) => <MenuItem key={y} value={String(y)}>Year {y}</MenuItem>)}
           </TextField>
-          <TextField label="Reason" required multiline minRows={2} value={reason} onChange={(e) => setReason(e.target.value)} inputProps={{ maxLength: 1000 }} />
+          <RemarkField field="registry.transfer" label="Reason" required multiline minRows={2} value={reason} onChange={(e) => setReason(e.target.value)} inputProps={{ maxLength: 1000 }} />
         </Stack>
         <ErrorAlert error={submit.error} />
       </DialogContent>

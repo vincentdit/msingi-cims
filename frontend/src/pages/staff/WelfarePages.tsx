@@ -11,6 +11,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { api, formatDate, formatDateTime, formatTzs } from '../../api/client';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles } from './MarksPages';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 const READ = ['INSTITUTION_ADMIN', 'DEAN_OF_STUDENTS', 'MANAGEMENT_VIEWER', 'AUDITOR'];
@@ -275,7 +276,7 @@ function DecisionDialog({ title, withFinding, appeal, onClose, onSave, busy }: {
               <TextField select label="Appeal" value={f.result} onChange={(e) => setF({ ...f, result: e.target.value })}>
                 <MenuItem value="UPHELD">Not allowed: the decision stands</MenuItem><MenuItem value="VARIED">Allowed in part: change the penalty</MenuItem>
                 <MenuItem value="SET_ASIDE">Allowed: set the decision aside</MenuItem></TextField>
-              <TextField label="Reasons" multiline minRows={2} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
+              <RemarkField field="welfare.reasons" label="Reasons" multiline minRows={2} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
             </>
           )}
           {needsOutcome && (

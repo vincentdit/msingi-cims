@@ -13,6 +13,7 @@ import { api, download, formatDate, formatDateTime, formatTzs } from '../../api/
 import type { Reconciliation, ReconciliationItem, ReconciliationMonth } from '../../api/types';
 import { ErrorAlert, Loading } from '../../components/common';
 import { useInstitution } from '../../components/InstitutionContext';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 
@@ -128,7 +129,7 @@ function MonthView({ month, setMonth, canWork, isBursar, onOpen, onImport }: {
             You confirm that collections of <strong>{m && formatTzs(m.collected)}</strong> agree with {gepg ? 'GePG' : 'the statements'} for every day of the month.
             The sign-off is recorded with your name and cannot be undone.
           </Typography>
-          <TextField fullWidth multiline minRows={2} label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Agrees with the bank statement" />
+          <RemarkField field="finance.reconciliation" fullWidth multiline minRows={2} label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Agrees with the bank statement" />
           <ErrorAlert error={sign.error} />
         </DialogContent>
         <DialogActions>

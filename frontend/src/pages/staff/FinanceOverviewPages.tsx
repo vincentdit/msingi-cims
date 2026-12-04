@@ -24,6 +24,7 @@ import { useRoles } from './MarksPages';
 import { StaffLink } from '../../components/StaffLink';
 import { useGepg } from '../../components/HowToPay';
 import { pcode } from '../../components/programmeCodes';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 const BURSAR = ['INSTITUTION_ADMIN', 'BURSAR'];
@@ -876,7 +877,7 @@ function AdjustmentDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
               )}
               {!byScheme && <TextField size="small" type="number" label="Amount (TZS)" value={amount} onChange={(e) => setAmount(e.target.value)}
                 helperText={max != null ? `At most ${formatTzs(max)}` : undefined} error={max != null && Number(amount) > max} />}
-              <TextField size="small" multiline minRows={2} label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+              <RemarkField field="finance.reason" size="small" multiline minRows={2} label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
               <TextField size="small" label="Evidence" placeholder="e.g. board minute, letter reference" value={evidence} onChange={(e) => setEvidence(e.target.value)} />
             </>
           )}

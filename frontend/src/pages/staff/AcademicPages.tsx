@@ -21,6 +21,7 @@ import { ErrorAlert, Loading, PageTitle, humanise, statusColour } from '../../co
 import { StaffLink } from '../../components/StaffLink';
 import NactvetCurriculumDialog from './NactvetCurriculumDialog';
 import { pcode } from '../../components/programmeCodes';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 
@@ -505,7 +506,7 @@ export function EventDialog({ form: initial, semesters, onClose, onSaved, onDele
             <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth label="Venue" value={f.venue} onChange={(e) => setF({ ...f, venue: e.target.value })} placeholder="e.g. Main hall" /></Grid>
             <Grid size={12}><TextField fullWidth label="Responsible office" value={f.responsible} onChange={(e) => setF({ ...f, responsible: e.target.value })}
               placeholder="e.g. Office of the Principal, Examinations Office" /></Grid>
-            <Grid size={12}><TextField fullWidth multiline minRows={2} label="Notes (optional)" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })}
+            <Grid size={12}><RemarkField field="academic.notes" fullWidth multiline minRows={2} label="Notes (optional)" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })}
               slotProps={{ htmlInput: { maxLength: 500 } }} /></Grid>
           </Grid>
           <ErrorAlert error={save.error ?? remove.error} />
@@ -858,7 +859,7 @@ export function CurriculumEditorPage() {
               {(years.data ?? []).map((y) => <MenuItem key={y.id} value={y.id}>{y.code}</MenuItem>)}
             </TextField>
           </Grid>
-          <Grid size={{ xs: 12, sm: 8 }}><TextField fullWidth size="small" label="Notes (e.g. NACTVET approval reference)" value={draft.notes} onChange={(e) => change({ notes: e.target.value })} /></Grid>
+          <Grid size={{ xs: 12, sm: 8 }}><RemarkField field="academic.approval" fullWidth size="small" label="Notes (e.g. NACTVET approval reference)" value={draft.notes} onChange={(e) => change({ notes: e.target.value })} /></Grid>
         </Grid>
       )}
       {!editable && c.notes && <Typography variant="body2" sx={{ mb: 2 }}><strong>Notes:</strong> {c.notes}</Typography>}

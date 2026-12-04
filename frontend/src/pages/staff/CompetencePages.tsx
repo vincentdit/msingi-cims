@@ -17,6 +17,7 @@ import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles, useSemesterChoice } from './MarksPages';
 import { StaffLink } from '../../components/StaffLink';
 import { pcode } from '../../components/programmeCodes';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 const ALLOCATORS = ['INSTITUTION_ADMIN', 'EXAMINATIONS_OFFICER', 'HEAD_OF_DEPARTMENT', 'DEPUTY_PRINCIPAL_ACADEMIC'];
@@ -407,7 +408,7 @@ function AssessDialog({ unit, row, onClose, onDone }: { unit: UnitView; row: Uni
                       <Grid size={{ xs: 6, sm: 2 }}><TextField fullWidth size="small" label="Theory %" value={d.theory} onChange={(e) => set(t.id, { theory: e.target.value.replace(/[^\d.]/g, '') })} slotProps={{ htmlInput: { inputMode: 'decimal' } }} /></Grid>
                       <Grid size={{ xs: 12, sm: 4 }}><TextField fullWidth size="small" required label="Evidence reference" value={d.evidence} onChange={(e) => set(t.id, { evidence: e.target.value })}
                         error={d.touched && !!d.outcome && !d.evidence.trim()} slotProps={{ htmlInput: { maxLength: 300 } }} /></Grid>
-                      <Grid size={{ xs: 12, sm: 4 }}><TextField fullWidth size="small" label="Comment" value={d.comment} onChange={(e) => set(t.id, { comment: e.target.value })} slotProps={{ htmlInput: { maxLength: 500 } }} /></Grid>
+                      <Grid size={{ xs: 12, sm: 4 }}><RemarkField field="competence.comment" fullWidth size="small" label="Comment" value={d.comment} onChange={(e) => set(t.id, { comment: e.target.value })} slotProps={{ htmlInput: { maxLength: 500 } }} /></Grid>
                       {c && c.outcome === 'NOT_YET_COMPETENT' && !c.verified && (
                         <Grid size={12}><FormControlLabel control={<Checkbox checked={d.reassess} onChange={(e) => set(t.id, { reassess: e.target.checked })} />}
                           label={`This is a re-assessment (attempt ${c.attempt + 1} of ${unit.maxAttempts})`} /></Grid>

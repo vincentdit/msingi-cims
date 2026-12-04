@@ -16,6 +16,7 @@ import { ErrorAlert, Loading, PageTitle, humanise } from '../../components/commo
 import { useRoles } from './MarksPages';
 import { StaffLink } from '../../components/StaffLink';
 import { pcode } from '../../components/programmeCodes';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 const REGISTRY = ['INSTITUTION_ADMIN', 'REGISTRAR'];
@@ -222,7 +223,7 @@ function RequestDialog({ studentId, options, onClose, onDone }: { studentId: num
           <TextField select label="Change" value={type} onChange={(e) => setType(e.target.value as ChangeType)} helperText={CHANGE_HELP[type]}>
             {options.allowed.map((t) => <MenuItem key={t} value={t}>{CHANGE_LABEL[t]}</MenuItem>)}
           </TextField>
-          <TextField label="Reason" required multiline minRows={2} value={reason} onChange={(e) => setReason(e.target.value)} inputProps={{ maxLength: 1000 }} />
+          <RemarkField field="registry.status-change" label="Reason" required multiline minRows={2} value={reason} onChange={(e) => setReason(e.target.value)} inputProps={{ maxLength: 1000 }} />
           <TextField label="Reference (letter, minute or case number)" value={reference} onChange={(e) => setReference(e.target.value)} inputProps={{ maxLength: 120 }} />
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField type="date" label="Effective date" required value={effectiveDate} onChange={(e) => setEffectiveDate(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} fullWidth />
@@ -405,7 +406,7 @@ export function StudentIdCard({ studentId, regNo }: { studentId: number; regNo: 
               ? 'A new card with a new number and QR code is issued; the old card shows as superseded when scanned.'
               : 'The card shows as revoked when scanned. A new card can be issued later.'}
           </Typography>
-          <TextField label="Reason" required fullWidth value={reason} onChange={(e) => setReason(e.target.value)} inputProps={{ maxLength: 300 }}
+          <RemarkField field="registry.card" label="Reason" required fullWidth value={reason} onChange={(e) => setReason(e.target.value)} inputProps={{ maxLength: 300 }}
             placeholder={dialog === 'reissue' ? 'Lost, damaged, name corrected…' : 'Confiscated, misuse…'} />
           <ErrorAlert error={dialog === 'reissue' ? issue.error : revoke.error} />
         </DialogContent>

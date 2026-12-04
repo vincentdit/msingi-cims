@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { api, ApiError, formatDate } from '../../api/client';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles } from './MarksPages';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 
@@ -125,7 +126,7 @@ export function NewLeaveDialog({ types, path, title, onClose, onDone }: { types:
             </Alert>
           )}
           <ErrorAlert error={count.error} />
-          <TextField label="Reason" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} multiline minRows={2} />
+          <RemarkField field="hr.leave" label="Reason" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} multiline minRows={2} />
           <TextField label="Who covers your work (optional)" value={f.reliefName} onChange={(e) => setF({ ...f, reliefName: e.target.value })} />
           <ErrorAlert error={go.error} />
         </Stack>

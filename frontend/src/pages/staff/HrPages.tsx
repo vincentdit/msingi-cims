@@ -16,6 +16,7 @@ import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
 import { BalancesTable, LeaveRequestsCard, NewLeaveDialog, type Balance, type LeaveRequest, type LeaveType } from './LeavePage';
 import { useRoles } from './MarksPages';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 
@@ -394,7 +395,7 @@ function AdjustDialog({ id, types, onClose, onDone }: { id: number; types: Leave
             {types.filter((t) => t.daysPerYear != null).map((t) => <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>)}</TextField>
           <TextField type="number" label="Year" value={f.year} onChange={(e) => setF({ ...f, year: Number(e.target.value) })} />
           <TextField type="number" label="Days to add (negative to take away)" value={f.days} onChange={(e) => setF({ ...f, days: e.target.value })} />
-          <TextField label="Reason" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} />
+          <RemarkField field="hr.balance" label="Reason" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} />
           <ErrorAlert error={go.error} />
         </Stack>
       </DialogContent>

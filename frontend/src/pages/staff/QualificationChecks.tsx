@@ -1,5 +1,5 @@
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Tab, Tabs, TextField, Typography,
+  Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Tab, Tabs, Typography,
 } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -10,6 +10,7 @@ import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle, humanise, statusColour } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
 import { isTeacher, teacherDetails, teacherLabel } from '../../components/teacherQualifications';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 const DECIDE = ['INSTITUTION_ADMIN', 'ADMISSIONS_OFFICER'];
@@ -54,7 +55,7 @@ export function CheckButtons({ q, onDone }: { q: Qualification; onDone: () => vo
         <DialogTitle>Not accepted · {describe(q).head}</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>The applicant sees this reason on their application and gets it by SMS. The qualification will not count for eligibility.</Typography>
-          <TextField autoFocus fullWidth multiline minRows={2} label="Reason" value={note} onChange={(e) => setNote(e.target.value)}
+          <RemarkField field="admission.qualification" autoFocus fullWidth multiline minRows={2} label="Reason" value={note} onChange={(e) => setNote(e.target.value)}
             placeholder="e.g. The certificate number does not match the awarding body's records" />
         </DialogContent>
         <DialogActions>

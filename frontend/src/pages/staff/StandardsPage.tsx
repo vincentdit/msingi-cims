@@ -14,6 +14,7 @@ import { useRoles } from './MarksPages';
 import {
   AppraisalTab, EvidenceTab, FacilitiesTab, GovernanceTab, IncomeTab, OnlineInfoTab, QaCommitteeTab, ResearchTab,
 } from './StandardsRegisters';
+import { RemarkField } from '../../components/RemarkField';
 
 /**
  * NACTVET's Standards for TVET in Tanzania (2025), phases 1 and 2 (b132): admission capacity by Appendix 3, trainer and technician
@@ -244,7 +245,7 @@ function CapacityDialog({ row, onClose, onSaved }: { row: CapacityRow; onClose: 
           <Grid size={6}>{field('equipmentPerStudent', 'Equipment per student (Ms)')}</Grid>
           <Grid size={6}>{field('trainers', 'Trainers (T)', `Empty: ${row.trainersInCims} teaching this semester, as CIMS counts`)}</Grid>
           <Grid size={6}>{field('placements', 'Guaranteed attachment places (P)')}</Grid>
-          <Grid size={12}><TextField fullWidth size="small" label="Note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Grid>
+          <Grid size={12}><RemarkField field="quality.capacity" fullWidth size="small" label="Note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Grid>
         </Grid>
         <Box sx={{ mt: 1.5 }}><ErrorAlert error={save.error} /></Box>
       </DialogContent>
@@ -571,7 +572,7 @@ function ReportDialog({ e, onClose, onSaved }: { e: Examiner; onClose: () => voi
           <Grid size={{ xs: 12, sm: 4 }}><TextField fullWidth size="small" label="Academic year" placeholder="2025/2026" value={f.academicYear} onChange={(x) => setF({ ...f, academicYear: x.target.value })} /></Grid>
           <Grid size={{ xs: 6, sm: 4 }}><TextField fullWidth size="small" type="date" label="Received on" slotProps={{ inputLabel: { shrink: true } }} value={f.receivedOn} onChange={(x) => setF({ ...f, receivedOn: x.target.value })} /></Grid>
           <Grid size={{ xs: 6, sm: 4 }}><TextField fullWidth size="small" type="date" label="Sent to NACTVET on" slotProps={{ inputLabel: { shrink: true } }} value={f.sentToNactvetOn} onChange={(x) => setF({ ...f, sentToNactvetOn: x.target.value })} /></Grid>
-          <Grid size={12}><TextField fullWidth size="small" multiline minRows={2} label="Note" value={f.note} onChange={(x) => setF({ ...f, note: x.target.value })} /></Grid>
+          <Grid size={12}><RemarkField field="quality.yearly-report" fullWidth size="small" multiline minRows={2} label="Note" value={f.note} onChange={(x) => setF({ ...f, note: x.target.value })} /></Grid>
           <Grid size={12}>
             <Button component="label" variant="outlined" startIcon={<DownloadIcon sx={{ transform: 'rotate(180deg)' }} />}>
               {file ? file.name : 'Attach the report (PDF, Word)'}
@@ -992,7 +993,7 @@ function ActionDialog({ assessmentId, criterion, a, onClose, onSaved }: { assess
           <TextField size="small" label="Owner" value={f.owner} onChange={(e) => setF({ ...f, owner: e.target.value })} />
           <TextField size="small" type="date" label="Due on" slotProps={{ inputLabel: { shrink: true } }} value={f.dueOn} onChange={(e) => setF({ ...f, dueOn: e.target.value })}
             helperText="NACTVET expects the plan within one month of the assessment" />
-          <TextField size="small" label="Note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
+          <RemarkField field="quality.action" size="small" label="Note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
           {a && <FormControlLabel control={<Switch checked={f.done} onChange={(e) => setF({ ...f, done: e.target.checked })} />} label="Done" />}
           <ErrorAlert error={save.error} />
         </Stack>

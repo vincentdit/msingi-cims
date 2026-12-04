@@ -12,6 +12,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { api, download, formatDate, formatDateTime, formatTzs, uploadForm } from '../../api/client';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles } from './MarksPages';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 const READ_ALL = ['INSTITUTION_ADMIN', 'PROCUREMENT_OFFICER', 'BURSAR', 'ACCOUNTANT', 'STORES_OFFICER', 'MANAGEMENT_VIEWER', 'AUDITOR'];
@@ -270,7 +271,7 @@ function DecideDialog({ kind, busy, onClose, onSave }: { kind: 'endorse' | 'appr
       <DialogTitle>{kind === 'endorse' ? 'Endorse the requisition' : 'Approve the requisition'}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{kind === 'endorse' ? 'You confirm the department needs this.' : 'You confirm the funds are available in the budget.'}</Typography>
-        <TextField fullWidth multiline minRows={2} label="Note (needed to turn it down)" value={note} onChange={(e) => setNote(e.target.value)} />
+        <RemarkField field="procurement.decline" fullWidth multiline minRows={2} label="Note (needed to turn it down)" value={note} onChange={(e) => setNote(e.target.value)} />
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
@@ -484,7 +485,7 @@ function ReceiveDialog({ detail, onClose, onDone }: { detail: OrderDetail; onClo
           <TextField fullWidth label="Delivery note number" value={f.deliveryNote} onChange={(e) => setF({ ...f, deliveryNote: e.target.value })} />
           <TextField fullWidth label="Supplier's invoice number" value={f.invoiceRef} onChange={(e) => setF({ ...f, invoiceRef: e.target.value })} />
         </Stack>
-        <TextField fullWidth sx={{ mt: 1 }} label="Note (damaged or short items)" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
+        <RemarkField field="procurement.receipt" fullWidth sx={{ mt: 1 }} label="Note (damaged or short items)" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
         <ErrorAlert error={save.error} />
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={save.isPending} onClick={() => save.mutate()}>Record the goods received note</Button></DialogActions>

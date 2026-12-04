@@ -16,6 +16,7 @@ import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles } from './MarksPages';
 import { StaffLink } from '../../components/StaffLink';
 import { pcode } from '../../components/programmeCodes';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 const REGISTRY = ['INSTITUTION_ADMIN', 'REGISTRAR'];
@@ -344,7 +345,7 @@ function NactvetDialog({ g, onClose, onDone }: { g: GraduationDetail; onClose: (
             <MenuItem value="QUERIED" disabled={!g.nactvetStatus}>Queried by NACTVET</MenuItem>
           </TextField>
           <TextField label="NACTVET reference" value={reference} onChange={(e) => setReference(e.target.value)} slotProps={{ htmlInput: { maxLength: 100 } }} />
-          <TextField label="Note" value={note} onChange={(e) => setNote(e.target.value)} multiline minRows={2} slotProps={{ htmlInput: { maxLength: 1000 } }} />
+          <RemarkField field="graduation.nactvet" label="Note" value={note} onChange={(e) => setNote(e.target.value)} multiline minRows={2} slotProps={{ htmlInput: { maxLength: 1000 } }} />
           <ErrorAlert error={m.error} />
         </Stack>
       </DialogContent>

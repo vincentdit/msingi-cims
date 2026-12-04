@@ -22,6 +22,7 @@ import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles, useSemesterChoice } from './MarksPages';
 import { tr } from '../../locale/ui';
 import { pcode } from '../../components/programmeCodes';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 const ACADEMIC = ['INSTITUTION_ADMIN', 'DEPUTY_PRINCIPAL_ACADEMIC'];
@@ -407,7 +408,7 @@ function SlotDialog({ timetable, initial, onClose, onSaved }: {
             <MenuItem value="">Any lecturer allocated to the module</MenuItem>
             {(offering?.lecturers ?? []).map((p) => <MenuItem key={p.id} value={p.id}>{p.fullName}</MenuItem>)}
           </TextField>
-          <TextField label="Note" value={f.note ?? ''} onChange={(e) => set('note', e.target.value)} />
+          <RemarkField field="timetable.note" label="Note" value={f.note ?? ''} onChange={(e) => set('note', e.target.value)} />
           {save.error ? <ErrorAlert error={save.error} /> : null}
           {remove.error ? <ErrorAlert error={remove.error} /> : null}
         </Stack>
@@ -690,7 +691,7 @@ function PaperDialog({ timetable, initial, onClose, onSaved }: {
           <Autocomplete multiple options={timetable.staff} value={timetable.staff.filter((p) => f.invigilatorIds?.includes(p.id))}
             getOptionLabel={(p: Person) => p.fullName} isOptionEqualToValue={(a, b) => a.id === b.id}
             onChange={(_, v) => setF({ ...f, invigilatorIds: v.map((x) => x.id) })} renderInput={(p) => <TextField {...p} label="Invigilators" />} />
-          <TextField label="Note" value={f.note ?? ''} onChange={(e) => setF({ ...f, note: e.target.value })} />
+          <RemarkField field="timetable.session-note" label="Note" value={f.note ?? ''} onChange={(e) => setF({ ...f, note: e.target.value })} />
           {save.error ? <ErrorAlert error={save.error} /> : null}
           {remove.error ? <ErrorAlert error={remove.error} /> : null}
         </Stack>

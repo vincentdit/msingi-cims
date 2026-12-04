@@ -14,6 +14,7 @@ import { api, download, formatDateTime } from '../../api/client';
 import type { AdmissionWindow, SelectionRoundDetail, SelectionRoundSummary, SelectionRow } from '../../api/types';
 import { ErrorAlert, Loading, PageTitle, humanise } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
+import { RemarkField } from '../../components/RemarkField';
 
 const staff = { realm: 'staff' as const };
 const ROUND_COLOUR: Record<string, 'warning' | 'success' | 'default'> = { PROPOSED: 'warning', APPROVED: 'success', CANCELLED: 'default' };
@@ -182,7 +183,7 @@ export default function SelectionPage() {
         <DialogTitle>Exclude {excluding?.applicantName}</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>The reason is recorded in the audit trail. Places are re-allocated immediately.</Typography>
-          <TextField label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} multiline minRows={2} autoFocus />
+          <RemarkField field="admission.selection-exclude" label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} multiline minRows={2} autoFocus />
         </DialogContent>
         <DialogActions><Button onClick={() => setExcluding(null)}>Cancel</Button><Button color="error" variant="contained" disabled={!reason.trim() || exclude.isPending} onClick={() => exclude.mutate()}>Exclude</Button></DialogActions>
       </Dialog>
@@ -195,7 +196,7 @@ export default function SelectionPage() {
           </Typography>
           <Stack spacing={2}>
             <TextField label="Admissions Committee minute reference" placeholder="e.g. AC/2027/04" value={minute} onChange={(e) => setMinute(e.target.value)} required />
-            <TextField label="Notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} multiline minRows={2} />
+            <RemarkField field="admission.selection-approve" label="Notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} multiline minRows={2} />
           </Stack>
         </DialogContent>
         <DialogActions><Button onClick={() => setApproving(false)}>Cancel</Button><Button variant="contained" color="secondary" disabled={!minute.trim() || approve.isPending} onClick={() => approve.mutate()}>Approve selection</Button></DialogActions>
