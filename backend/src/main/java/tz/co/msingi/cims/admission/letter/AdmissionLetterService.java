@@ -103,7 +103,10 @@ public class AdmissionLetterService {
     public int issuePending(Long windowId) {
         AdmissionWindow w = windows.findById(windowId).orElseThrow(() -> new NotFoundException("Admission window", windowId));
         requireConfigured(w);
-        List<Application> accepted = applications.findByWindowIdAndStatusInOrderByReferenceNoAsc(windowId, Set.of(Application.Status.ACCEPTED));
+        // b179: and those who accepted while NACTVET verifies
+        List<Application> accepted = applications.findByWindowIdAndStatusInOrderByReferenceNoAsc(windowId, Set.of(Application.Status.ACCEPTED,
+                Application.Status.SELECTED, Application.Status.PENDING_VERIFICATION, Application.Status.QUERIED)).stream()
+                .filter(Application::isPlaceAccepted).toList();
         Set<Long> withLetter = letters.findByApplicationIdInAndStatus(accepted.stream().map(Application::getId).toList(),
                 AdmissionLetter.Status.VALID).stream().map(l -> l.getApplication().getId()).collect(Collectors.toSet());
         int issued = 0;
@@ -143,9 +146,25 @@ public class AdmissionLetterService {
         return l;
     }
 
+    /**
+     * b179: a letter issued before NACTVET's verification leaves out the sentence about it (its number is not known yet) and still
+     * says when the place was accepted.
+     */
+    public static String introFor(String intro, String verificationNo) {
+        if (verificationNo != null && !verificationNo.isBlank()) return intro;
+        if (!intro.contains("{nactvetVerificationNo}")) return intro;
+        StringBuilder out = new StringBuilder();
+        for (String sentence : intro.split("(?<=\\.)\\s+")) {
+            if (!sentence.contains("{nactvetVerificationNo}")) out.append(out.isEmpty() ? "" : " ").append(sentence);
+        }
+        String r = out.toString().strip();
+        if (!r.contains("{acceptedDate}")) r = (r.isEmpty() ? "" : r + " ") + "You accepted the offer on {acceptedDate}.";
+        return r;
+    }
+
     private AdmissionLetter create(Application app, String reissueReason) {
-        if (app.getStatus() != Application.Status.ACCEPTED) {
-            throw new BusinessRuleException("NOT_ACCEPTED", "An admission letter is issued only after the applicant accepts the offer");
+        if (!app.isPlaceAccepted()) {
+            throw new BusinessRuleException("NOT_ACCEPTED", "An admission letter is issued only after the applicant accepts the place");
         }
         AdmissionWindow w = app.getWindow();
         requireConfigured(w);
@@ -163,9 +182,9 @@ public class AdmissionLetterService {
                 tenant.getContactPhone(), tenant.getContactEmail(), String.valueOf(branding.getOrDefault("primaryColor", "")),
                 letterNo, edition, LocalDate.now(ZONE), ap.fullName(), address(ap), app.getReferenceNo(), app.getNactvetVerificationNo(),
                 p.getName(), p.getAwardName(), p.getNactvetCode(), p.getDurationSemesters(), w.getAcademicYear().getCode(),
-                w.getIntake().getName(), app.getOfferRespondedAt(), w.getJoiningInstructions(), code, verificationUrl(tenant, code))
+                w.getIntake().getName(), app.placeAcceptedAt(), w.getJoiningInstructions(), code, verificationUrl(tenant, code))
                 .withWording(Map.of(
-                        LetterTemplateService.ADMISSION_INTRO, letterTemplates.body(LetterTemplateService.ADMISSION_INTRO),
+                        LetterTemplateService.ADMISSION_INTRO, introFor(letterTemplates.body(LetterTemplateService.ADMISSION_INTRO), app.getNactvetVerificationNo()),
                         LetterTemplateService.ADMISSION_TERMS, letterTemplates.body(LetterTemplateService.ADMISSION_TERMS),
                         LetterTemplateService.ADMISSION_PAYMENT, letterTemplates.body(LetterTemplateService.ADMISSION_PAYMENT)));
 

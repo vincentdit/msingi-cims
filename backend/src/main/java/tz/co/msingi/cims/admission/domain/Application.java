@@ -110,4 +110,17 @@ public class Application extends BaseEntity {
     public boolean isEditable() {
         return status == Status.DRAFT || status == Status.PAYMENT_PENDING;
     }
+
+    /**
+     * b179: the applicant has taken up the place: accepted the offer, or accepted it while NACTVET verifies. Either way the
+     * admission letter is issued and Registry can hand the applicant over; NACTVET's verification stays with the offices.
+     */
+    public boolean isPlaceAccepted() {
+        return status == Status.ACCEPTED || (provisionallyAcceptedAt != null && Status.AWAITING_NACTVET.contains(status));
+    }
+
+    /** When the place was accepted: the offer's answer, else the acceptance while NACTVET verified. */
+    public OffsetDateTime placeAcceptedAt() {
+        return offerRespondedAt != null ? offerRespondedAt : provisionallyAcceptedAt;
+    }
 }

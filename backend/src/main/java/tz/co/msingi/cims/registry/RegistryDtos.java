@@ -25,7 +25,8 @@ public final class RegistryDtos {
     }
 
     public record HandoverRow(Long applicationId, String referenceNo, String applicantName, String programmeName,
-                              String letterNo, OffsetDateTime acceptedAt, Long studentId, String registrationNo, String studentStatus) {
+                              String letterNo, OffsetDateTime acceptedAt, Long studentId, String registrationNo, String studentStatus,
+                              boolean nactvetPending) {
     }
 
     public record HandoverOverview(Long windowId, String windowName, long accepted, long handedOver, long pending,

@@ -68,7 +68,8 @@ public class LetterBatchService {
     /** Accepted applicants of the window without a valid letter. */
     List<Long> waiting(Long windowId, boolean external) {
         return jdbc.queryForList("""
-                select ap.id from applications ap where ap.window_id = ? and ap.status = 'ACCEPTED'
+                select ap.id from applications ap where ap.window_id = ?
+                  and (ap.status = 'ACCEPTED' or (ap.provisionally_accepted_at is not null and ap.status in ('SELECTED', 'PENDING_VERIFICATION', 'QUERIED')))
                   and not exists (select 1 from admission_letters l where l.application_id = ap.id and l.status = 'VALID')""" + scope(external)
                 + " order by ap.reference_no", Long.class, windowId);
     }

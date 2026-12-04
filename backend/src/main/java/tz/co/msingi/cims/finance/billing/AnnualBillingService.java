@@ -65,8 +65,7 @@ public class AnnualBillingService {
     @Transactional
     public Optional<Invoice> billApplication(Application app) {
         // b178: or accepted provisionally while NACTVET verifies (fees can be paid before the verification)
-        boolean provisional = app.getProvisionallyAcceptedAt() != null && Application.Status.AWAITING_NACTVET.contains(app.getStatus());
-        if (app.getStatus() != Application.Status.ACCEPTED && !provisional) return Optional.empty();
+        if (!app.isPlaceAccepted()) return Optional.empty();
         Optional<Student> student = students.findByApplicationId(app.getId());
         AcademicYear year = app.getWindow().getAcademicYear();
         if (student.isPresent()) return billStudent(student.get(), year);

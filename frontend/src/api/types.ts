@@ -570,6 +570,8 @@ export interface HandoverRow {
   studentId?: number;
   registrationNo?: string;
   studentStatus?: string;
+  /** b179: accepted while NACTVET verifies: the offices follow NACTVET's answer */
+  nactvetPending?: boolean;
 }
 
 export interface HandoverOverview {

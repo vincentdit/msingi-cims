@@ -70,7 +70,7 @@ public class OfferService {
             app.setStatus(Status.ACCEPTED);
             app.setOfferRespondedAt(now);
             audit.recordAs(null, "System", "OFFER_ACCEPTED", "Application", app.getId(), Map.of("provisionallyAcceptedAt", app.getProvisionallyAcceptedAt().toString()));
-            messaging.event("OFFER_ACCEPTED", app.getApplicant().getPhone(), Map.of("programme", programme(app), "institution", institutionName));
+            // b179: no message: the applicant already has the letter (and may be a student); NACTVET's verification is the offices' matter
             events.publishEvent(new OfferAcceptedEvent(app.getTenantId(), app.getId(), app.getApplicant().getId(), app.getSelectedWindowProgramme().getId()));
             return;
         }
@@ -94,7 +94,8 @@ public class OfferService {
         if (app.getProvisionallyAcceptedAt() != null) return;
         app.setProvisionallyAcceptedAt(OffsetDateTime.now());
         audit.record("PROVISIONAL_ACCEPTANCE", "Application", app.getId(), Map.of("status", app.getStatus().name()));
-        events.publishEvent(new ProvisionalAcceptanceEvent(app.getTenantId(), app.getId()));
+        // b179: the admission letter too, as for an accepted offer (the hand-over to Registry follows)
+        events.publishEvent(new OfferAcceptedEvent(app.getTenantId(), app.getId(), app.getApplicant().getId(), app.getSelectedWindowProgramme().getId()));
     }
 
     /** The offer runs until the end of the day, East Africa Time, {@code days} days from now. */
@@ -157,7 +158,9 @@ public class OfferService {
     /** Closes offers whose deadline has passed in the current institution; returns how many lapsed. */
     @Transactional
     public int lapseExpired() {
-        List<Application> expired = applications.findByStatusAndOfferExpiresAtBefore(Status.OFFERED, OffsetDateTime.now());
+        // b179: an applicant who accepted while NACTVET verified keeps the place (only NACTVET's confirmation code is awaited)
+        List<Application> expired = applications.findByStatusAndOfferExpiresAtBefore(Status.OFFERED, OffsetDateTime.now()).stream()
+                .filter(a -> a.getProvisionallyAcceptedAt() == null).toList();
         for (Application app : expired) {
             app.setStatus(Status.OFFER_LAPSED);
             audit.recordAs(null, "System", "OFFER_LAPSED", "Application", app.getId(), Map.of("expiredAt", app.getOfferExpiresAt().toString()));

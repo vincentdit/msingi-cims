@@ -126,7 +126,7 @@ public class RegistryService {
     @Transactional(readOnly = true)
     public HandoverOverview handoverOverview(Long windowId) {
         AdmissionWindow w = requireWindow(windowId);
-        List<Application> accepted = applications.findByWindowIdAndStatusInOrderByReferenceNoAsc(windowId, Set.of(Application.Status.ACCEPTED));
+        List<Application> accepted = accepted(windowId);
         List<HandoverRow> rows = rows(accepted);
         long handed = rows.stream().filter(r -> r.studentId() != null).count();
         SettingsView settings = settings();
@@ -142,7 +142,7 @@ public class RegistryService {
     @Transactional
     public HandoverResult handover(Long windowId, List<Long> applicationIds) {
         AdmissionWindow w = requireWindow(windowId);
-        List<Application> accepted = applications.findByWindowIdAndStatusInOrderByReferenceNoAsc(windowId, Set.of(Application.Status.ACCEPTED));
+        List<Application> accepted = accepted(windowId);
         Set<Long> already = students.findByApplicationIdIn(accepted.stream().map(Application::getId).toList()).stream()
                 .map(Student::getApplicationId).collect(Collectors.toSet());
         List<Application> targets;
@@ -264,6 +264,13 @@ public class RegistryService {
         throw new IllegalStateException("Could not find a free registration number for " + sequenceName);
     }
 
+    /** b179: applicants who accepted the offer, or accepted the place while NACTVET verifies (NACTVET stays with the offices). */
+    private List<Application> accepted(Long windowId) {
+        return applications.findByWindowIdAndStatusInOrderByReferenceNoAsc(windowId, Set.of(Application.Status.ACCEPTED,
+                Application.Status.SELECTED, Application.Status.PENDING_VERIFICATION, Application.Status.QUERIED)).stream()
+                .filter(Application::isPlaceAccepted).toList();
+    }
+
     private List<HandoverRow> rows(List<Application> apps) {
         Map<Long, Student> byApp = students.findByApplicationIdIn(apps.stream().map(Application::getId).toList()).stream()
                 .collect(Collectors.toMap(Student::getApplicationId, Function.identity()));
@@ -273,8 +280,8 @@ public class RegistryService {
             Student s = byApp.get(a.getId());
             return new HandoverRow(a.getId(), a.getReferenceNo(), a.getApplicant().fullName(),
                     a.getSelectedWindowProgramme() == null ? null : a.getSelectedWindowProgramme().getProgramme().getName(),
-                    letterNos.get(a.getId()), a.getOfferRespondedAt(), s == null ? null : s.getId(),
-                    s == null ? null : s.getRegistrationNo(), s == null ? null : s.getStatus().name());
+                    letterNos.get(a.getId()), a.placeAcceptedAt(), s == null ? null : s.getId(),
+                    s == null ? null : s.getRegistrationNo(), s == null ? null : s.getStatus().name(), a.getStatus() != Application.Status.ACCEPTED);
         }).toList();
     }
 

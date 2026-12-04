@@ -121,7 +121,8 @@ public class SignoffService {
                 link + "/verification");
 
         Object[] handover = one("""
-                select count(*), min(a.offer_responded_at), null from applications a where a.status = 'ACCEPTED'
+                select count(*), min(coalesce(a.offer_responded_at, a.provisionally_accepted_at)), null from applications a
+                where (a.status = 'ACCEPTED' or (a.provisionally_accepted_at is not null and a.status in ('SELECTED', 'PENDING_VERIFICATION', 'QUERIED')))
                 and not exists (select 1 from students s where s.application_id = a.id)""" + win, w);
         add(out, "HANDOVER", "Accepted, to hand over to Registry", handover, "Registry to hand them over: each becomes a student with a registration number",
                 "Registry (Registrar or the administrator)", List.of(Role.REGISTRAR, Role.INSTITUTION_ADMIN), false,

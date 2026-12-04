@@ -130,7 +130,9 @@ export function HandoverPage() {
                           inputProps={{ 'aria-label': `Select ${r.applicantName}` }} />}
                       </TableCell>}
                       <TableCell>{r.referenceNo}</TableCell>
-                      <TableCell>{r.applicantName}</TableCell>
+                      <TableCell>{r.applicantName}
+                        {r.nactvetPending && <Tooltip title="Accepted the place while NACTVET verifies: Admissions and the Registrar follow NACTVET's answer on NACTVET verification & offers.">
+                          <Chip size="small" variant="outlined" color="warning" sx={{ ml: 1 }} label="NACTVET pending" /></Tooltip>}</TableCell>
                       <TableCell>{r.programmeName}</TableCell>
                       <TableCell>{formatDate(r.acceptedAt)}</TableCell>
                       <TableCell>{r.letterNo ?? <Typography variant="body2" color="text.secondary">Not issued</Typography>}</TableCell>

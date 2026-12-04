@@ -19,11 +19,6 @@ public class BillOnAcceptance {
     private final TenantRepository tenants;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void onProvisional(tz.co.msingi.cims.admission.offer.ProvisionalAcceptanceEvent event) {
-        bill(event.tenantId(), event.applicationId());
-    }
-
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onAccepted(OfferAcceptedEvent event) {
         bill(event.tenantId(), event.applicationId());
     }

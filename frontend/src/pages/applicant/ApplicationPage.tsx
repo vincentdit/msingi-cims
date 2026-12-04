@@ -166,8 +166,9 @@ function Submitted({ app, onEdit }: { app: Application; onEdit: () => void }) {
   const icon = s === 'NACTVET_REJECTED' || s === 'OFFER_LAPSED' || s === 'DECLINED'
     ? <InfoOutlinedIcon color="action" sx={{ fontSize: 64 }} />
     : s === 'OFFERED' ? <SchoolIcon color="primary" sx={{ fontSize: 64 }} /> : <CheckCircleIcon color="success" sx={{ fontSize: 64 }} />;
-  // the applicant sees one "awaiting verification" status while the office deals with NACTVET
-  const chipLabel = AWAITING_NACTVET.includes(s) ? t('offer.awaitingVerification') : humanise(s);
+  // b179: NACTVET's verification is the offices' matter: the applicant sees "Selected", then "Accepted"
+  const placeTaken = !!app.provisionallyAcceptedAt && (AWAITING_NACTVET.includes(s) || s === 'NACTVET_REJECTED');
+  const chipLabel = placeTaken ? t('provisional.chipAccepted') : AWAITING_NACTVET.includes(s) ? t('provisional.chipSelected') : humanise(s);
   return (
     <Card sx={{ borderRadius: 3, textAlign: 'center' }}>
       <CardContent sx={{ p: { xs: 3, sm: 5 } }}>
@@ -181,7 +182,7 @@ function Submitted({ app, onEdit }: { app: Application; onEdit: () => void }) {
             <Typography key={c.id}><strong>{t('app.choice', { n: c.order })}:</strong> {c.programmeName}</Typography>
           ))}
         </Stack>
-        <Chip sx={{ mt: 3 }} color={AWAITING_NACTVET.includes(s) ? 'success' : statusColour(s)} label={chipLabel} />
+        <Chip sx={{ mt: 3 }} color={AWAITING_NACTVET.includes(s) || placeTaken ? 'success' : statusColour(s)} label={chipLabel} />
         {app.amendable && (
           <Alert severity="info" sx={{ mt: 3, textAlign: 'left' }}
             action={<Button color="inherit" size="small" variant="outlined" startIcon={<EditIcon />} onClick={onEdit}>{t('amend.edit')}</Button>}>
@@ -205,14 +206,7 @@ function Outcome({ app }: { app: Application }) {
       <Typography color="text.secondary" sx={{ mt: 1 }}>{text}</Typography>
     </>
   );
-  switch (app.status) {
-    case 'SELECTED': case 'PENDING_VERIFICATION': case 'QUERIED':
-      return <>
-        {block(t('app.selectedTitle'), t(app.provisionallyAcceptedAt ? 'provisional.acceptedText' : 'app.selectedText'), programme)}
-        <ProvisionalAcceptance app={app} />
-      </>;
-    case 'ACCEPTED':
-      return <>
+  const accepted = <>
         {block(t('offer.acceptedTitle'), t('offer.acceptedText'), programme)}
         {app.offer?.verificationNo && <Typography variant="body2" sx={{ mt: 2 }}>{t('offer.verificationNo')}: <strong>{app.offer.verificationNo}</strong></Typography>}
         {app.student && (
@@ -226,6 +220,16 @@ function Outcome({ app }: { app: Application }) {
         <LetterDownload app={app} />
         <FeesCard />
       </>;
+  // b179: a place accepted while NACTVET verifies is an accepted place for the applicant; NACTVET stays with the offices
+  if (app.provisionallyAcceptedAt && ['SELECTED', 'PENDING_VERIFICATION', 'QUERIED', 'NACTVET_REJECTED'].includes(app.status)) return accepted;
+  switch (app.status) {
+    case 'SELECTED': case 'PENDING_VERIFICATION': case 'QUERIED':
+      return <>
+        {block(t('provisional.selectedTitle'), t('provisional.selectedText'), programme)}
+        <ProvisionalAcceptance app={app} />
+      </>;
+    case 'ACCEPTED':
+      return accepted;
     case 'DECLINED':
       return block(t('offer.declinedTitle'), t('offer.declinedText'), programme);
     case 'OFFER_LAPSED':
@@ -234,7 +238,6 @@ function Outcome({ app }: { app: Application }) {
       return <>
         {block(t('offer.rejectedTitle'), t('offer.rejectedText'), programme)}
         {app.offer?.rejectionReason && <Alert severity="warning" sx={{ mt: 2, textAlign: 'left' }}>{app.offer.rejectionReason}</Alert>}
-        {app.provisionallyAcceptedAt && <><Alert severity="info" sx={{ mt: 2, textAlign: 'left' }}>{t('provisional.notVerified')}</Alert><FeesCard /></>}
       </>;
     default:
       return block(t('app.submitted'), t('app.submittedText'));
@@ -254,14 +257,6 @@ function ProvisionalAcceptance({ app }: { app: Application }) {
     mutationFn: () => api<Application>(`/api/applicant/applications/${app.id}/accept-provisionally`, { method: 'POST', realm: 'applicant' }),
     onSuccess: (a) => { setAsking(false); qc.setQueryData(['applicant', 'applications'], [a]); qc.invalidateQueries({ queryKey: ['applicant'] }); },
   });
-  if (app.provisionallyAcceptedAt) {
-    return (
-      <>
-        <Alert severity="success" sx={{ mt: 3, textAlign: 'left' }}>{t('provisional.accepted', { date: formatDate(app.provisionallyAcceptedAt) })}</Alert>
-        <FeesCard />
-      </>
-    );
-  }
   return (
     <Card variant="outlined" sx={{ mt: 3, textAlign: 'left', borderRadius: 2 }}>
       <CardContent>
@@ -271,7 +266,7 @@ function ProvisionalAcceptance({ app }: { app: Application }) {
           <Alert severity="warning" action={<Stack direction="row" spacing={1}>
             <Button color="inherit" size="small" onClick={() => setAsking(false)}>{t('offer.cancel')}</Button>
             <Button color="inherit" size="small" variant="outlined" disabled={accept.isPending} onClick={() => accept.mutate()}>{t('provisional.confirm')}</Button>
-          </Stack>}>{t('provisional.warning')}</Alert>
+          </Stack>}>{t('provisional.warning', { programme: app.selectedProgramme })}</Alert>
         )}
         <ErrorAlert error={accept.error} />
       </CardContent>

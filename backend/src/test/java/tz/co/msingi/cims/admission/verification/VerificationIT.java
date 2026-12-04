@@ -26,6 +26,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -46,6 +47,10 @@ class VerificationIT {
     @Autowired TransactionTemplate tx;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired NactvetUploadKeyService keys;
+
+    static final String INSTRUCTIONS = """
+            {"reportingDate":"2027-09-27","reportingTime":"08:00","reportingVenue":"Main Hall",
+             "documentsToBring":["Original CSEE certificate"],"signatoryName":"Dr. Amina Salum","signatoryTitle":"Principal"}""";
 
     AdmissionScenario s;
     String officer;
@@ -230,18 +235,29 @@ class VerificationIT {
         s.call(post("/api/applicant/invoices/" + inv.get("id").asLong() + "/simulate-payment"), single.token(), "{}").andExpect(status().isOk());
         long rejectedInvoice = s.body(s.call(get("/api/applicant/account"), rejected.token(), null)).get("invoices").get(0).get("id").asLong();
         s.call(post("/api/applicant/invoices/" + rejectedInvoice + "/simulate-payment"), rejected.token(), "{}").andExpect(status().isOk());
-        assertThat(app(single).hasNonNull("letter")).isFalse();    // the letter waits for NACTVET
         assertThat(overview().at("/ready/0/provisionallyAcceptedAt").isNull()).isFalse();
+        // b179: the admission letter comes at once, without NACTVET's verification sentence, and Registry hands the applicant over
+        s.call(put("/api/admission/windows/" + s.inst.windowId() + "/joining-instructions"), officer,
+                INSTRUCTIONS).andExpect(status().isOk());
+        s.call(post("/api/admission/windows/" + s.inst.windowId() + "/admission-letters"), officer, null).andExpect(status().isOk());
+        assertThat(app(single).at("/letter/letterNo").asString()).isNotBlank();
+        JsonNode handover = s.body(s.call(post("/api/registry/windows/" + s.inst.windowId() + "/handover"), registrar, "{}").andExpect(status().isOk()));
+        assertThat(handover.get("created").asInt()).isEqualTo(3);
+        assertThat(handover.at("/students/0/nactvetPending").asBoolean()).isTrue();
+        assertThat(app(single).at("/student/registrationNo").asString()).isNotBlank();
+        assertThat(statusOf(single)).isEqualTo("SELECTED");          // NACTVET's verification goes on with the offices
 
         long id = s.body(submit("API")).get("id").asLong();
         s.call(post("/api/admission/nactvet-submissions/" + id + "/fetch-outcomes"), officer, null).andExpect(jsonPath("$.verified").value(2));
 
-        // verified: the offer counts as accepted at once, the paid invoice stays
+        // verified: the offer counts as accepted at once, the letter and the paid invoice stay
         assertThat(statusOf(single)).isEqualTo("ACCEPTED");
         assertThat(app(single).at("/offer/respondedAt").isNull()).isFalse();
         assertThat(s.body(s.call(get("/api/applicant/account"), single.token(), null)).get("invoices")).hasSize(1);
+        assertThat(app(single).at("/letter/edition").asInt()).isEqualTo(1);
         // admitted by more than one institution: still confirms with NACTVET's code
         assertThat(statusOf(multiple)).isEqualTo("OFFERED");
+        assertThat(TenantContext.callAs(s.inst.info(), offers::lapseExpired)).isZero();   // the place is kept while the code is awaited
         accept(multiple, app(multiple).at("/offer/devConfirmationCode").asString()).andExpect(jsonPath("$.status").value("ACCEPTED"));
 
         // not verified after paying: flagged for the admissions office and Registry; the payment stays
@@ -254,6 +270,15 @@ class VerificationIT {
         JsonNode row = null;
         for (JsonNode r : overview().get("applicants")) if (r.get("applicationId").asLong() == rejected.applicationId()) row = r;
         assertThat(row.get("provisionallyAcceptedAt").isNull()).isFalse();
+    }
+
+    @Test
+    void aLetterIssuedBeforeNactvetsVerificationLeavesOutItsSentence() {
+        String intro = tz.co.msingi.cims.platform.letters.LetterTemplateService.defaultBody(
+                tz.co.msingi.cims.platform.letters.LetterTemplateService.ADMISSION_INTRO, false);
+        String before = tz.co.msingi.cims.admission.letter.AdmissionLetterService.introFor(intro, null);
+        assertThat(before).doesNotContain("NACTVET", "{nactvetVerificationNo}").contains("{institutionName}", "You accepted the offer on {acceptedDate}.");
+        assertThat(tz.co.msingi.cims.admission.letter.AdmissionLetterService.introFor(intro, "NV/1")).isEqualTo(intro);
     }
 
     @Test
