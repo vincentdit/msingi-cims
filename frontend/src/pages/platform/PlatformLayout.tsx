@@ -1,3 +1,4 @@
+import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import ApartmentIcon from '@mui/icons-material/Apartment';
 import AccountBalanceIcon from '@mui/icons-material/AccountBalance';
 import DashboardIcon from '@mui/icons-material/SpaceDashboard';
@@ -29,6 +30,7 @@ const BG = '#0B2B2A';
 
 const NAV = [
   { to: '/platform', label: 'Overview', icon: <DashboardIcon />, end: true },
+  { to: '/platform/executive', label: 'Executive', icon: <TrendingUpIcon /> },
   { to: '/platform/institutions', label: 'Institutions', icon: <ApartmentIcon /> },
   { to: '/platform/groups', label: 'College groups', icon: <GroupIcon /> },
   { to: '/platform/nactvet', label: 'NACTVET catalogue', icon: <AccountBalanceIcon /> },

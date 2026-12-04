@@ -258,6 +258,52 @@ class PlatformConsoleIT {
     }
 
     @Test
+    void msingisExecutivePageShowsEveryCollegeAgainstTargets() throws Exception {
+        // b171: Msingi's own key figures, every college side by side, targets, the Excel report
+        String code = "X" + suffix.toUpperCase();
+        TestData.Institution inst = data.institution(code, BigDecimal.ZERO);
+        data.staff(inst.tenant(), "admin", Role.INSTITUTION_ADMIN);
+        String admin = new AdmissionScenario(mvc, json, code, inst).staffToken("admin");
+        int year = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam")).getYear();
+
+        JsonNode d = body(call(get("/api/platform/executive"), platform, null, null).andExpect(status().isOk()));
+        assertThat(d.get("year").asInt()).isEqualTo(year);
+        assertThat(d.get("kpis")).hasSize(11);
+        JsonNode college = java.util.stream.StreamSupport.stream(d.get("colleges").spliterator(), false)
+                .filter(x -> x.get("code").asString().equals(code)).findFirst().orElseThrow();
+        assertThat(college.get("staffActive").asInt()).isEqualTo(1);            // the admin signed in
+        assertThat(college.path("contract").isMissingNode() || college.path("contract").isNull()).isTrue();
+        assertThat(d.get("attention").toString()).contains("Active colleges without a contract");   // the list names up to 6
+        long live = kpi(d, "COLLEGES_LIVE").get("actual").asLong();
+        assertThat(live).isGreaterThanOrEqualTo(1);
+
+        // targets: a live-colleges target above today's figure is red; a percentage over 100 is refused
+        JsonNode t = body(call(put("/api/platform/executive/targets?year=" + year), platform, null,
+                "[{\"kpi\":\"COLLEGES_LIVE\",\"target\":" + (live * 10) + ",\"note\":\"Strategic plan 2026\"},{\"kpi\":\"OVERDUE\",\"target\":0}]")
+                .andExpect(status().isOk()));
+        assertThat(kpi(t, "COLLEGES_LIVE").get("status").asString()).isEqualTo("RED");
+        assertThat(kpi(t, "COLLEGES_LIVE").get("note").asString()).isEqualTo("Strategic plan 2026");
+        assertThat(t.get("targetsSet").asInt()).isEqualTo(2);
+        call(put("/api/platform/executive/targets?year=" + year), platform, null, "[{\"kpi\":\"SUPPORT_ON_TIME\",\"target\":120}]")
+                .andExpect(jsonPath("$.code").value("INVALID_TARGET"));
+        call(get("/api/platform/executive?year=2019"), platform, null, null).andExpect(jsonPath("$.code").value("INVALID_YEAR"));
+
+        byte[] xlsx = call(get("/api/platform/executive/report.xlsx"), platform, null, null).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(xlsx))) {
+            assertThat(wb.getSheet("Key figures")).isNotNull();
+            assertThat(wb.getSheet("Colleges").getRow(0).getCell(1).getStringCellValue()).isEqualTo("Institution");
+        }
+        // a college's staff cannot see Msingi's page
+        assertThat(call(get("/api/platform/executive"), admin, code, null).andReturn().getResponse().getStatus()).isIn(401, 403);
+    }
+
+    private static JsonNode kpi(JsonNode d, String key) {
+        for (JsonNode k : d.get("kpis")) if (key.equals(k.get("key").asString())) return k;
+        throw new AssertionError(key);
+    }
+
+    @Test
     void platformAndInstitutionSignInsAreKeptApart() throws Exception {
         String code = "Q" + suffix.toUpperCase();
         TestData.Institution inst = data.institution(code, BigDecimal.ZERO);
