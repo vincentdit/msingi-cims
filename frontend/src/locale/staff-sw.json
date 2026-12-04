@@ -7204,5 +7204,7 @@
 "NACTVET pending": "NACTVET bado",
 "Accepted the place while NACTVET verifies: Admissions and the Registrar follow NACTVET's answer on NACTVET verification & offers.": "Amekubali nafasi wakati NACTVET ikihakiki: Udahili na Msajili wanafuatilia jibu la NACTVET kwenye Uhakiki wa NACTVET na nafasi.",
 "Programmes on offer ({0})": "Programu zinazotolewa ({0})",
-"Show the latest only": "Onyesha za karibuni tu"
+"Show the latest only": "Onyesha za karibuni tu",
+"Filled in with what CIMS knows about the college, this window and its payment accounts. Change, remove or add lines as needed, and set the reporting date.": "Imejazwa kwa taarifa ambazo CIMS inazo kuhusu chuo, dirisha hili na akaunti zake za malipo. Badilisha, ondoa au ongeza mistari inavyohitajika, na weka tarehe ya kuripoti.",
+"Fill empty fields with suggestions": "Jaza sehemu tupu kwa mapendekezo"
 }
