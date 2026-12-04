@@ -7232,5 +7232,13 @@
 "I have seen the student: verify": "Nimemwona mwanafunzi: hakiki",
 "The student sees the reason on the student portal and uploads a new photo.": "Mwanafunzi ataona sababu kwenye tovuti ya mwanafunzi na kupakia picha mpya.",
 "Only when the verified photo is wrong (for example verified for the wrong student). The reason is kept in the audit trail and the photo must be verified again.": "Pale tu picha iliyohakikiwa si sahihi (mfano ilihakikiwa kwa mwanafunzi mwingine). Sababu huhifadhiwa kwenye kumbukumbu za ukaguzi na picha lazima ihakikiwe upya.",
-"Verify the photo against the student in person first": "Kwanza hakiki picha ukiwa na mwanafunzi ana kwa ana"
+"Verify the photo against the student in person first": "Kwanza hakiki picha ukiwa na mwanafunzi ana kwa ana",
+"TIPS · from every mobile network and bank app": "TIPS · kutoka mitandao yote ya simu na benki",
+"Save QR": "Hifadhi QR",
+"Amount:": "Kiasi:",
+"Scan the QR with your mobile money or bank app (Scan / Lipa kwa QR),": "Skani QR kwa programu yako ya pesa ya simu au ya benki (Scan / Lipa kwa QR),",
+"or": "au",
+"open the menu:": "fungua menyu:",
+"before you confirm.": "kabla ya kuthibitisha.",
+"Check the name": "Hakiki jina"
 }

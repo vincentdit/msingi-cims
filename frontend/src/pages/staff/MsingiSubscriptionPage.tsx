@@ -9,6 +9,7 @@ import { api, download } from '../../api/client';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { CYCLE_LABEL, KIND_LABEL, day, period, providerLabel, tzs, type Account, type Contract, type Statement } from '../../components/billing/billing';
 import { InvoiceStatusChip, PaymentTable, StatementDialog } from '../../components/billing/BillingParts';
+import { LipaKwaSimu } from '../../components/billing/LipaKwaSimu';
 import { tr } from '../../locale/ui';
 import { PayInvoice } from './BuySmsDialog';
 import MenuItem from '@mui/material/MenuItem';
@@ -178,7 +179,8 @@ export default function MsingiSubscriptionPage() {
                 <Typography variant="body2" color="text.secondary">Msingi will tell you where to pay.</Typography>
               ) : (
                 <Stack spacing={1}>
-                  {a.payTo.channels.map((c, i) => (
+                  {a.payTo.channels.filter((c) => c.provider === 'LIPA_TIPS').map((c) => <LipaKwaSimu key={c.accountNumber} c={c} msingiPhone={a.payTo.phone} />)}
+                  {a.payTo.channels.filter((c) => c.provider !== 'LIPA_TIPS').map((c, i) => (
                     <Box key={i} sx={{ p: 1.25, border: 1, borderColor: 'divider', borderRadius: 1.5 }}>
                       <Typography variant="body2" color="text.secondary">{providerLabel(c.provider)}</Typography>
                       <Typography fontWeight={700} sx={{ fontFamily: 'monospace', fontSize: 16 }}>{c.accountNumber}</Typography>

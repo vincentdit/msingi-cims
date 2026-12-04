@@ -15,6 +15,8 @@ public enum PaymentProvider {
     HALOPESA("HaloPesa", "Halotel", Kind.MOBILE_MONEY, "*150*88#"),
     EZYPESA("Ezy Pesa", "Zantel", Kind.MOBILE_MONEY, "*150*02#"),
     TPESA("T-Pesa", "TTCL", Kind.MOBILE_MONEY, "*150*71#"),
+    /** b189: a Lipa namba on TIPS, payable from every mobile network and bank app, by number or by scanning its QR. */
+    LIPA_TIPS("Lipa kwa Simu (TIPS)", "Every mobile network and bank", Kind.MOBILE_MONEY, null),
     CRDB("CRDB Bank", "CRDB Bank Plc", Kind.BANK, null),
     NMB("NMB Bank", "NMB Bank Plc", Kind.BANK, null),
     NBC("NBC Bank", "National Bank of Commerce", Kind.BANK, null),

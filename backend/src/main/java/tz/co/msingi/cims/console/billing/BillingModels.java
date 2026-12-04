@@ -11,8 +11,14 @@ public final class BillingModels {
     private BillingModels() {
     }
 
-    /** An account institutions pay Msingi into: a bank account or a mobile money business number. */
-    public record Channel(String provider, String accountName, String accountNumber, String branch) {
+    /**
+     * An account institutions pay Msingi into: a bank account, a mobile money business number, or (b189) a Lipa kwa Simu merchant
+     * with its TIPS QR ({@code qr}, the code's text; {@code qrImage}, the code drawn as a PNG data address, never stored).
+     */
+    public record Channel(String provider, String accountName, String accountNumber, String branch, String qr, String qrImage) {
+        public Channel(String provider, String accountName, String accountNumber, String branch) {
+            this(provider, accountName, accountNumber, branch, null, null);
+        }
     }
 
     public record Settings(String companyName, String tin, String vrn, String address, String phone, String email, String website,

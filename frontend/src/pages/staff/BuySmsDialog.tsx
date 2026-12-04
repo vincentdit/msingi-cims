@@ -10,10 +10,11 @@ import { useEffect, useState } from 'react';
 import { api, download, formatDate, formatTzs } from '../../api/client';
 import { ErrorAlert, Loading } from '../../components/common';
 import { NETWORKS, guessNetwork } from '../../components/HowToPay';
+import { LipaKwaSimu } from '../../components/billing/LipaKwaSimu';
 
 const staff = { realm: 'staff' as const };
 
-interface Channel { provider: string; accountName?: string; accountNumber?: string; branch?: string }
+interface Channel { provider: string; accountName?: string; accountNumber?: string; branch?: string; qr?: string; qrImage?: string }
 interface InvoiceRow {
   id: number; invoiceNo: string; status: string; total: number; paidAmount: number; balance: number; issueDate: string; dueDate: string; paymentReference: string;
 }
@@ -139,7 +140,8 @@ export function PayInvoice({ id }: { id: number }) {
   if (inv.error || !inv.data) return <ErrorAlert error={inv.error} />;
   const i = inv.data.invoice;
   const sms = i.kind === 'SMS';
-  const payTo = inv.data.payTo ?? [];
+  const lipa = (inv.data.payTo ?? []).filter((c) => c.provider === 'LIPA_TIPS');
+  const payTo = (inv.data.payTo ?? []).filter((c) => c.provider !== 'LIPA_TIPS');
   const o = opts.data;
   const prompt = !!o?.phonePrompt && inv.data.payMethods !== 'BANK';
   if (paid) {
@@ -174,6 +176,7 @@ export function PayInvoice({ id }: { id: number }) {
 
       {prompt && o && <PhonePrompt invoiceId={id} amount={i.balance} needsNetwork={o.phoneNetwork} provider={o.phoneProvider} onPaid={() => inv.refetch()} />}
 
+      {lipa.map((c) => <LipaKwaSimu key={c.accountNumber} c={{ ...c, accountNumber: c.accountNumber ?? '' }} amount={i.balance} invoiceNo={i.invoiceNo} />)}
       {payTo.length > 0 && (
         <Box>
           <Typography variant="subtitle2" sx={{ mb: 0.5 }}>{prompt ? 'Or pay to Msingi, quoting the payment reference' : 'Pay to Msingi, quoting the payment reference'}</Typography>

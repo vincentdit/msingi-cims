@@ -325,6 +325,34 @@ class MsingiBillingIT {
         assertThat(body(p(get("/api/platform/billing/settings"), null)).get("customLogo").asBoolean()).isFalse();
     }
 
+    @Test
+    void lipaKwaSimuWithItsQrFromAPicture() throws Exception {
+        String qr = tz.co.msingi.cims.common.document.TipsQrTest.sample("123456789", "MSINGI TECHNOLOGIES");
+        var pic = multipart("/api/platform/billing/settings/tips-qr");
+        pic.file(new org.springframework.mock.web.MockMultipartFile("file", "qr.png", "image/png", tz.co.msingi.cims.common.document.QrCodes.png(qr, 300)));
+        JsonNode read = body(p(pic, null).andExpect(status().isOk()));
+        assertThat(read.get("lipaNamba").asString()).isEqualTo("123456789");
+        assertThat(read.get("qrImage").asString()).startsWith("data:image/png;base64,");
+        var bad = multipart("/api/platform/billing/settings/tips-qr");
+        bad.file(new org.springframework.mock.web.MockMultipartFile("file", "x.png", "image/png", InstitutionPhotoIT.png(200, 200)));
+        p(bad, null).andExpect(jsonPath("$.code").value("QR_NOT_FOUND"));
+
+        // the Lipa namba and name come from the QR; a broken QR is refused
+        p(put("/api/platform/billing/settings"), "{\"companyName\":\"Msingi Technologies Ltd\",\"channels\":[{\"provider\":\"LIPA_TIPS\",\"accountNumber\":\"\",\"qr\":\"" + qr.replace("123456789", "123456780") + "\"}]}")
+                .andExpect(jsonPath("$.code").value("QR_INVALID"));
+        JsonNode saved = body(p(put("/api/platform/billing/settings"), "{\"companyName\":\"Msingi Technologies Ltd\",\"channels\":[{\"provider\":\"LIPA_TIPS\",\"accountNumber\":\"\",\"qr\":\"" + qr + "\"},"
+                + "{\"provider\":\"CRDB\",\"accountName\":\"Msingi Technologies Ltd\",\"accountNumber\":\"0150123456700\"}]}").andExpect(status().isOk()));
+        assertThat(saved.at("/channels/0/accountNumber").asString()).isEqualTo("123456789");
+        assertThat(saved.at("/channels/0/accountName").asString()).isEqualTo("MSINGI TECHNOLOGIES");
+        assertThat(saved.at("/channels/0/qrImage").asString()).startsWith("data:image/png;base64,");
+        // institutions see it with the QR to scan
+        JsonNode account = s.body(s.call(get("/api/msingi-billing"), admin, null).andExpect(status().isOk()));
+        assertThat(account.at("/payTo/channels/0/provider").asString()).isEqualTo("LIPA_TIPS");
+        assertThat(account.at("/payTo/channels/0/qrImage").asString()).startsWith("data:image/png;base64,");
+        byte[] pdf = s.call(get("/api/msingi-billing/statement/pdf"), admin, null).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        assertThat(new String(pdf, 0, 4)).isEqualTo("%PDF");
+    }
+
     static org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder logo(byte[] bytes) {
         var b = multipart("/api/platform/billing/settings/logo");
         b.file(new org.springframework.mock.web.MockMultipartFile("file", "logo.png", "image/png", bytes));

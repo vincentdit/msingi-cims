@@ -161,6 +161,13 @@ public class BillingDocuments {
                         .append(escape(c.branch())).append("</td></tr>");
                 continue;
             }
+            if (c.qrImage() != null) {
+                // b189: Lipa kwa Simu with its QR, scanned from any mobile money or bank app
+                b.append("<tr><td>Lipa kwa Simu (TIPS)<br/><span style=\"font-size: 7.5pt;\">Any mobile network or bank app: Lipa kwa Simu, Lipa namba, or scan the QR</span></td><td><strong>")
+                        .append(escape(c.accountNumber())).append("</strong><br/>").append(escape(c.accountName()))
+                        .append("</td><td><img alt=\"QR\" style=\"width: 70pt; height: 70pt;\" src=\"").append(c.qrImage()).append("\" /></td></tr>");
+                continue;
+            }
             b.append("<tr><td>").append(escape(p == null ? c.provider() : p.label())).append("</td><td><strong>").append(escape(c.accountNumber()))
                     .append("</strong></td><td>").append(escape(Stream.of(c.accountName(), c.branch()).filter(x -> x != null).collect(Collectors.joining(", "))))
                     .append("</td></tr>");

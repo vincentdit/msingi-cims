@@ -87,7 +87,7 @@ public class MsingiBillingService {
         return jdbc.queryForObject("""
                 select company_name, tin, vrn, address, phone, email, website, channels::text, invoice_note, updated_by_name, updated_at, logo is not null
                 from platform_billing_settings where id = 1""", (rs, i) -> new Settings(rs.getString(1), rs.getString(2), rs.getString(3),
-                rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7), channels(rs.getString(8)), rs.getString(9), rs.getString(10),
+                rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7), withQrImages(channels(rs.getString(8))), rs.getString(9), rs.getString(10),
                 rs.getObject(11, OffsetDateTime.class), rs.getBoolean(12)));
     }
 
@@ -95,9 +95,10 @@ public class MsingiBillingService {
     public Settings saveSettings(Settings s) {
         String name = trim(s.companyName());
         if (name == null) throw new BusinessRuleException("NAME_REQUIRED", "Enter the company name printed on invoices.");
-        List<Channel> chans = s.channels() == null ? List.of() : s.channels().stream()
-                .filter(c -> c != null && trim(c.accountNumber()) != null)
-                .map(c -> new Channel(trim(c.provider()), trim(c.accountName()), trim(c.accountNumber()), trim(c.branch()))).toList();
+        List<Channel> chans = s.channels() == null ? List.of() : s.channels().stream().filter(java.util.Objects::nonNull)
+                .map(MsingiBillingService::lipa)
+                .filter(c -> trim(c.accountNumber()) != null)
+                .map(c -> new Channel(trim(c.provider()), trim(c.accountName()), trim(c.accountNumber()), trim(c.branch()), trim(c.qr()), null)).toList();
         for (Channel c : chans) {
             if (c.provider() == null) throw new BusinessRuleException("PROVIDER_REQUIRED", "Choose the bank or mobile money service of account " + c.accountNumber() + ".");
         }
@@ -1206,6 +1207,11 @@ public class MsingiBillingService {
                         .append(" (").append(c.branch()).append(")");
                 continue;
             }
+            if (PaymentProvider.LIPA_TIPS.name().equals(c.provider())) {
+                b.append("\n  • Lipa kwa Simu: Lipa namba ").append(c.accountNumber()).append(c.accountName() == null ? "" : " (" + c.accountName() + ")")
+                        .append(", from any mobile network or bank app (or scan the QR on the invoice)");
+                continue;
+            }
             b.append("\n  • ").append(p == null ? c.provider() : p.label()).append(" ").append(c.accountNumber())
                     .append(c.accountName() == null ? "" : " (" + c.accountName() + ")").append(c.branch() == null ? "" : ", " + c.branch());
         }
@@ -1294,6 +1300,44 @@ public class MsingiBillingService {
         Object[] out = java.util.Arrays.copyOf(a, a.length + more.length);
         System.arraycopy(more, 0, out, a.length, more.length);
         return out;
+    }
+
+    /** b189: a Lipa kwa Simu account takes its Lipa namba and name from its QR when they are left empty; a QR that is not a valid TIPS code is refused. */
+    static Channel lipa(Channel c) {
+        if (trim(c.qr()) == null) return c;
+        tz.co.msingi.cims.common.document.TipsQr.Merchant m = tz.co.msingi.cims.common.document.TipsQr.parse(c.qr())
+                .orElseThrow(() -> new BusinessRuleException("QR_INVALID", "The QR code is not a valid Lipa kwa Simu (TIPS) code. Upload a clear picture of the merchant QR."));
+        return new Channel(c.provider() == null ? PaymentProvider.LIPA_TIPS.name() : c.provider(),
+                trim(c.accountName()) == null ? m.name() : c.accountName(),
+                trim(c.accountNumber()) == null ? m.lipaNamba() : c.accountNumber(), c.branch(), m.payload(), null);
+    }
+
+    /** b189: reads the QR in a picture of a Lipa kwa Simu merchant code, for the settings form. */
+    public Map<String, Object> readTipsQr(byte[] image) {
+        String text = tz.co.msingi.cims.common.document.TipsQr.read(image == null ? new byte[0] : image)
+                .orElseThrow(() -> new BusinessRuleException("QR_NOT_FOUND", "No QR code could be read in the picture. Take or upload a clearer, straight picture of the QR."));
+        tz.co.msingi.cims.common.document.TipsQr.Merchant m = tz.co.msingi.cims.common.document.TipsQr.parse(text)
+                .orElseThrow(() -> new BusinessRuleException("QR_INVALID", "This QR code is not a Lipa kwa Simu (TIPS) merchant code."));
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("qr", m.payload());
+        out.put("lipaNamba", m.lipaNamba());
+        out.put("name", m.name());
+        out.put("city", m.city());
+        out.put("qrImage", qrImage(m.payload()));
+        return out;
+    }
+
+    private static final Map<String, String> QR_IMAGES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static String qrImage(String payload) {
+        if (payload == null) return null;
+        if (QR_IMAGES.size() > 50) QR_IMAGES.clear();
+        return QR_IMAGES.computeIfAbsent(payload, p -> "data:image/png;base64,"
+                + java.util.Base64.getEncoder().encodeToString(tz.co.msingi.cims.common.document.QrCodes.png(p, 360)));
+    }
+
+    private static List<Channel> withQrImages(List<Channel> l) {
+        return l.stream().map(c -> c.qr() == null ? c : new Channel(c.provider(), c.accountName(), c.accountNumber(), c.branch(), c.qr(), qrImage(c.qr()))).toList();
     }
 
     private List<Channel> channels(String s) {

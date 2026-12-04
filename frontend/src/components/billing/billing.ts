@@ -1,6 +1,7 @@
 /** Msingi billing shapes (as the API sends them) and labels shared by the platform console and the institution's page. */
 
-export interface Channel { provider: string; accountName?: string; accountNumber: string; branch?: string }
+/** b189: a Lipa kwa Simu account carries its TIPS QR (qr: the code's text; qrImage: the code drawn, sent by the API). */
+export interface Channel { provider: string; accountName?: string; accountNumber: string; branch?: string; qr?: string; qrImage?: string }
 export interface BillingSettings {
   companyName: string; tin?: string; vrn?: string; address?: string; phone?: string; email?: string; website?: string; channels: Channel[];
   invoiceNote?: string; updatedByName?: string; updatedAt?: string; customLogo?: boolean;
@@ -59,6 +60,7 @@ export const METHOD_LABEL: Record<string, string> = { BANK: 'Bank transfer', MOB
 
 /** Where Msingi can be paid (the same list as institutions' own accounts). */
 export const PROVIDERS: { code: string; label: string; kind: 'BANK' | 'MOBILE_MONEY' }[] = [
+  { code: 'LIPA_TIPS', label: 'Lipa kwa Simu (TIPS)', kind: 'MOBILE_MONEY' },
   { code: 'MPESA', label: 'M-Pesa', kind: 'MOBILE_MONEY' }, { code: 'MIXX_BY_YAS', label: 'Mixx by Yas', kind: 'MOBILE_MONEY' },
   { code: 'AIRTEL_MONEY', label: 'Airtel Money', kind: 'MOBILE_MONEY' }, { code: 'HALOPESA', label: 'HaloPesa', kind: 'MOBILE_MONEY' },
   { code: 'CRDB', label: 'CRDB Bank', kind: 'BANK' }, { code: 'NMB', label: 'NMB Bank', kind: 'BANK' }, { code: 'NBC', label: 'NBC Bank', kind: 'BANK' },

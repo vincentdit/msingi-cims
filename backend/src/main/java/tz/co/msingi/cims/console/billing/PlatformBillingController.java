@@ -141,6 +141,12 @@ public class PlatformBillingController {
         return collection.newNotifyAddress();
     }
 
+    /** b189: reads a Lipa kwa Simu (TIPS) merchant QR from a picture, for an account institutions pay into. */
+    @PostMapping(value = "/settings/tips-qr", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public java.util.Map<String, Object> readTipsQr(@RequestPart("file") org.springframework.web.multipart.MultipartFile file) throws java.io.IOException {
+        return service.readTipsQr(file.getBytes());
+    }
+
     @GetMapping("/settings/logo")
     public ResponseEntity<byte[]> logo() {
         MsingiBillingService.Logo l = service.logo();

@@ -4,6 +4,7 @@ import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import DownloadIcon from '@mui/icons-material/DownloadOutlined';
 import EditIcon from '@mui/icons-material/Edit';
 import PlayIcon from '@mui/icons-material/PlayArrowOutlined';
+import QrCode2Icon from '@mui/icons-material/QrCode2';
 import SearchIcon from '@mui/icons-material/Search';
 import {
   Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, FormControlLabel, IconButton, InputAdornment,
@@ -600,12 +601,24 @@ function SettingsTab() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['platform', 'billing', 'settings'], queryFn: () => api<BillingSettings>('/api/platform/billing/settings', platform) });
   const [f, setF] = useState<BillingSettings | null>(null);
+  const [qrError, setQrError] = useState<unknown>(null);
   useEffect(() => { if (q.data) setF(q.data); }, [q.data]);
   const save = useMutation({ mutationFn: () => api<BillingSettings>('/api/platform/billing/settings', { ...platform, method: 'PUT', body: f }),
     onSuccess: (s) => { qc.setQueryData(['platform', 'billing', 'settings'], s); setF(s); } });
   if (!f) return q.error ? <ErrorAlert error={q.error} /> : <Loading />;
   const set = (k: keyof BillingSettings) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const setChannel = (i: number, patch: Partial<Channel>) => setF({ ...f, channels: f.channels.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
+  // b189: a Lipa kwa Simu account read from a picture of its TIPS QR (a phone photo is fine)
+  const readQr = async (file: File, i: number | null) => {
+    setQrError(null);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const m = await uploadForm<{ qr: string; qrImage: string; lipaNamba: string; name?: string }>('/api/platform/billing/settings/tips-qr', 'platform', fd, 'POST');
+      const ch: Channel = { provider: 'LIPA_TIPS', accountNumber: m.lipaNamba, accountName: m.name, qr: m.qr, qrImage: m.qrImage };
+      setF((x) => x && ({ ...x, channels: i === null ? [ch, ...x.channels] : x.channels.map((c, j) => (j === i ? { ...c, ...ch } : c)) }));
+    } catch (e) { setQrError(e); }
+  };
   return (
     <Card>
       <CardContent>
@@ -632,11 +645,25 @@ function SettingsTab() {
               </TextField>
               <TextField fullWidth={false} size="small" label="Account or business number" value={c.accountNumber} onChange={(e) => setChannel(i, { accountNumber: e.target.value })} sx={{ minWidth: 220 }} />
               <TextField size="small" label="Account name" value={c.accountName ?? ''} onChange={(e) => setChannel(i, { accountName: e.target.value })} fullWidth />
-              <TextField fullWidth={false} size="small" label="Branch" value={c.branch ?? ''} onChange={(e) => setChannel(i, { branch: e.target.value })} sx={{ minWidth: 140 }} />
+              {c.provider === 'LIPA_TIPS' ? (
+                <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
+                  {c.qrImage && <img src={c.qrImage} alt="QR" style={{ width: 44, height: 44, border: '1px solid #E3E8EF', borderRadius: 4 }} />}
+                  <Button size="small" component="label" startIcon={<QrCode2Icon />}>{c.qr ? 'Change QR' : 'Add its QR'}
+                    <input hidden type="file" accept="image/*" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) readQr(file, i); }} />
+                  </Button>
+                </Stack>
+              ) : <TextField fullWidth={false} size="small" label="Branch" value={c.branch ?? ''} onChange={(e) => setChannel(i, { branch: e.target.value })} sx={{ minWidth: 140 }} />}
               <IconButton onClick={() => setF({ ...f, channels: f.channels.filter((_, j) => j !== i) })} aria-label={tr('Remove the account')}><DeleteIcon /></IconButton>
             </Stack>
           ))}
-          <Box><Button size="small" startIcon={<AddIcon />} onClick={() => setF({ ...f, channels: [...f.channels, { provider: 'CRDB', accountNumber: '', accountName: f.companyName }] })}>Add an account</Button></Box>
+          <Stack direction="row" spacing={1}>
+            <Button size="small" startIcon={<AddIcon />} onClick={() => setF({ ...f, channels: [...f.channels, { provider: 'CRDB', accountNumber: '', accountName: f.companyName }] })}>Add an account</Button>
+            <Button size="small" component="label" startIcon={<QrCode2Icon />}>Add Lipa kwa Simu from its QR
+              <input hidden type="file" accept="image/*" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) readQr(file, null); }} />
+            </Button>
+          </Stack>
+          <Typography variant="caption" color="text.secondary">For Lipa kwa Simu, upload a picture of the merchant QR (a phone photo of the screen is fine): the Lipa namba and name are read from it, and institutions see the QR to scan.</Typography>
+          <ErrorAlert error={qrError} />
         </Stack>
         <ErrorAlert error={save.error} />
         <Stack direction="row" spacing={2} justifyContent="flex-end" alignItems="center" sx={{ mt: 2 }}>
