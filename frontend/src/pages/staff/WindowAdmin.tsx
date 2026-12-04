@@ -244,13 +244,19 @@ const ACTION_LABEL: Record<WindowEvent['action'], string> = {
 
 export function WindowHistoryCard({ windowId }: { windowId: number }) {
   const q = useQuery({ queryKey: ['staff', 'window-events', windowId], queryFn: () => api<WindowEvent[]>(`/api/admission/windows/${windowId}/events`, staff) });
+  const [all, setAll] = useState(false);
   if (!q.data?.length) return <ErrorAlert error={q.error} />;
+  // b181: the latest entries only, unless asked for all, so the page stays short
+  const shown = all ? q.data : q.data.slice(0, 3);
   return (
     <Card sx={{ mt: 2 }}>
       <CardContent>
-        <Typography variant="h6" gutterBottom>Opening and closing record</Typography>
+        <Stack direction="row" justifyContent="space-between" alignItems="center">
+          <Typography variant="h6">Opening and closing record</Typography>
+          {q.data.length > 3 && <Button size="small" onClick={() => setAll(!all)}>{all ? 'Show the latest only' : `Show all ${q.data.length}`}</Button>}
+        </Stack>
         <Stack divider={<Box sx={{ borderTop: 1, borderColor: 'divider' }} />}>
-          {q.data.map((e) => (
+          {shown.map((e) => (
             <Stack key={e.id} direction={{ xs: 'column', sm: 'row' }} spacing={{ xs: 0.25, sm: 2 }} sx={{ py: 1 }}>
               <Typography variant="body2" color="text.secondary" sx={{ minWidth: 150 }}>{formatDateTime(e.at)}</Typography>
               <Box sx={{ flexGrow: 1 }}>

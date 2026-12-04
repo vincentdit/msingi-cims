@@ -25,7 +25,7 @@ import type {
   AdmissionWindow, ApplicantRow, ApplicationDetail, ApplicationSummary, Department, Page, Programme, TokenResponse, WindowProgramme, WindowStats,
 } from '../../api/types';
 import { useSession } from '../../auth/session';
-import { ErrorAlert, Loading, PageTitle, humanise, statusColour } from '../../components/common';
+import { Clamp, ErrorAlert, Loading, PageTitle, humanise, statusColour } from '../../components/common';
 import { useInstitution } from '../../components/InstitutionContext';
 import { SignInMessage, useSignInLook } from '../../components/SignInLook';
 import { EligibilityDetail } from '../applicant/steps';
@@ -644,12 +644,16 @@ export function WindowDetailPage() {
           {canConfigure && win.status !== 'CLOSED' && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setOffer('new')}>Add programme</Button>}
         </Stack>} />
       <WindowLifecycle win={win} onEdit={() => setEditing(true)} />
-      <Card><TableContainer>
-        <Table size="small">
+      <Card>
+        <Typography variant="subtitle2" sx={{ px: 2, pt: 1.5, pb: 1 }}>Programmes on offer ({win.programmes?.length ?? 0})</Typography>
+        {/* b181: the list scrolls inside its card, so the cards below stay on the same screen */}
+        <TableContainer sx={{ maxHeight: 380 }}>
+        <Table size="small" stickyHeader>
           <TableHead><TableRow><TableCell>Programme</TableCell><TableCell>Award</TableCell><TableCell align="right">Places</TableCell><TableCell>Minimum entry requirements</TableCell>{(canEdit || canAdvertise) && <TableCell />}</TableRow></TableHead>
           <TableBody>
             {win.programmes?.map((p) => (
-              <TableRow key={p.id}><TableCell>{p.programmeName}</TableCell><TableCell>{p.awardName}</TableCell><TableCell align="right">{p.capacity}</TableCell><TableCell>{p.requirementSummary}</TableCell>
+              <TableRow key={p.id}><TableCell sx={{ minWidth: 200 }}>{p.programmeName}</TableCell><TableCell sx={{ minWidth: 190 }}>{p.awardName}</TableCell><TableCell align="right">{p.capacity}</TableCell>
+                <TableCell sx={{ minWidth: 280 }}><Clamp text={p.requirementSummary} /></TableCell>
                 {(canEdit || canAdvertise) && <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                   {canAdvertise && <Button size="small" startIcon={<CampaignIcon />} onClick={() => setAdvert(p)}>Advert</Button>}
                   {canEdit && <Button size="small" startIcon={<EditIcon />} onClick={() => setOffer(p)}>Edit</Button>}</TableCell>}</TableRow>
@@ -657,8 +661,10 @@ export function WindowDetailPage() {
           </TableBody>
         </Table>
       </TableContainer></Card>
-      {canSeeDocuments && <WindowDocumentsCard windowId={win.id} canEdit={canConfigure} />}
-      <JoiningInstructionsCard win={win} canEdit={canConfigure} />
+      <Grid container spacing={2} sx={{ mt: 2 }}>
+        <Grid size={{ xs: 12, lg: canSeeDocuments ? 6 : 12 }}><JoiningInstructionsCard win={win} canEdit={canConfigure} /></Grid>
+        {canSeeDocuments && <Grid size={{ xs: 12, lg: 6 }}><WindowDocumentsCard windowId={win.id} canEdit={canConfigure} /></Grid>}
+      </Grid>
       <WindowHistoryCard windowId={win.id} />
       {editing && <WindowFormDialog win={win} onClose={() => setEditing(false)} onSaved={(x) => { setEditing(false); qc.setQueryData(['staff', 'window', id], x); refresh(); }} />}
       {offer && <ProgrammeOfferDialog win={win} offer={offer === 'new' ? null : offer} programmes={programmes.data ?? []}

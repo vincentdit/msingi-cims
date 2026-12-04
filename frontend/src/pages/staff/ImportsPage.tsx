@@ -11,7 +11,7 @@ import type { AdmissionWindow } from '../../api/types';
 import { NoPublishedWindow, windowItems } from './selectionWindows';
 import { useSession } from '../../auth/session';
 import { ROLE_LABEL } from '../../auth/access';
-import { ErrorAlert, Loading, PageTitle } from '../../components/common';
+import { Clamp, ErrorAlert, Loading, PageTitle } from '../../components/common';
 
 const staff = { realm: 'staff' as const };
 type Kind = 'STUDENTS' | 'RESULTS' | 'BALANCES' | 'SELECTIONS' | 'DETAILS' | 'GRADUATES';
@@ -268,7 +268,7 @@ function BatchDialog({ batch, me, onClose }: { batch: Batch; me?: string; onClos
               <Button size="small" startIcon={<DownloadIcon />} onClick={() => download(`/api/imports/batches/${batch.id}/errors.csv`, 'staff', `problems-${batch.batchNo}.csv`)}>Problems (CSV)</Button>
             </Stack>
             <Table size="small"><TableHead><TableRow><TableCell>Row</TableCell><TableCell>Column</TableCell><TableCell>Problem</TableCell></TableRow></TableHead>
-              <TableBody>{batch.errors.slice(0, 100).map((e, i) => <TableRow key={i}><TableCell>{e.row}</TableCell><TableCell>{e.field}</TableCell><TableCell>{e.message}</TableCell></TableRow>)}</TableBody>
+              <TableBody>{batch.errors.slice(0, 100).map((e, i) => <TableRow key={i}><TableCell>{e.row}</TableCell><TableCell>{e.field}</TableCell><TableCell><Clamp text={e.message} /></TableCell></TableRow>)}</TableBody>
             </Table>
           </Box>
         )}

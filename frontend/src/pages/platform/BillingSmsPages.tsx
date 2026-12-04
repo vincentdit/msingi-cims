@@ -6,7 +6,7 @@ import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, formatDateTime, uploadForm } from '../../api/client';
-import { ErrorAlert, Loading } from '../../components/common';
+import { Clamp, ErrorAlert, Loading } from '../../components/common';
 import { platform } from './shared';
 
 interface SmsPricing { pricePerSms: number; minUnits: number; vatPercent: number }
@@ -298,7 +298,7 @@ export function StatementImportDialog({ onClose, onDone }: { onClose: () => void
                       <TableCell>{l.row}</TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>{l.date ?? '—'}</TableCell>
                       <TableCell align="right">{l.amount.toLocaleString()}</TableCell>
-                      <TableCell sx={{ maxWidth: 320 }}>{l.text}</TableCell>
+                      <TableCell sx={{ maxWidth: 320 }}><Clamp text={l.text} /></TableCell>
                       <TableCell>
                         <Chip size="small" color={OUTCOME[l.outcome]?.[1] ?? 'default'} label={OUTCOME[l.outcome]?.[0] ?? l.outcome} />
                         {l.receiptNo && <Typography variant="caption" display="block" color="text.secondary">{l.receiptNo}{l.invoices ? ` · ${l.invoices}` : ''}</Typography>}

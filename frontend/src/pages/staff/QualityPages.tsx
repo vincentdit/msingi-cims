@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, download, formatDate } from '../../api/client';
-import { ErrorAlert, Loading, PageTitle } from '../../components/common';
+import { Clamp, ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles } from './MarksPages';
 
 const staff = { realm: 'staff' as const };
@@ -272,7 +272,7 @@ function Questions() {
           {q.data?.map((x) => (
             <TableRow key={x.id} hover sx={{ cursor: 'pointer', opacity: x.active ? 1 : 0.5 }} onClick={() => setEdit(x)}>
               <TableCell sx={{ width: 120 }}>{SECTION[x.section]}</TableCell>
-              <TableCell>{x.text}</TableCell>
+              <TableCell><Clamp text={x.text} /></TableCell>
               <TableCell sx={{ width: 120 }}>{x.kind === 'RATING' ? 'Scale 1–5' : 'Written'}{!x.active ? ' · off' : ''}</TableCell>
             </TableRow>
           ))}

@@ -11,7 +11,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, download, formatDate, uploadForm } from '../../api/client';
 import type { AcademicYear } from '../../api/types';
-import { ErrorAlert, Loading } from '../../components/common';
+import { Clamp, ErrorAlert, Loading } from '../../components/common';
 import { useRoles } from './MarksPages';
 
 /**
@@ -931,7 +931,7 @@ export function OnlineInfoTab() {
                 <TableRow key={i.key}>
                   <TableCell sx={{ fontWeight: 600 }}>{i.name}</TableCell>
                   <TableCell><Chip size="small" color={i.available ? 'success' : 'warning'} label={i.available ? 'Online' : 'Not online'} /></TableCell>
-                  <TableCell>{i.detail}</TableCell>
+                  <TableCell><Clamp text={i.detail} /></TableCell>
                 </TableRow>
               ))}
             </TableBody>

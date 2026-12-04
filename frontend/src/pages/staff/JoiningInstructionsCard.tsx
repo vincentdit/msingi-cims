@@ -46,7 +46,7 @@ export default function JoiningInstructionsCard({ win, canEdit }: { win: Admissi
   const valid = form && form.reportingDate && form.reportingVenue.trim();
 
   return (
-    <Card sx={{ mt: 3 }}>
+    <Card sx={{ height: '100%' }}>
       <CardContent>
         <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={2} sx={{ mb: 1 }}>
           <Box>
@@ -58,18 +58,18 @@ export default function JoiningInstructionsCard({ win, canEdit }: { win: Admissi
         {!j && <Alert severity="warning">Not set yet — admission letters cannot be issued until the reporting date and venue are set.</Alert>}
         {j && (
           <Grid container spacing={2}>
-            <Grid size={{ xs: 12, md: 4 }}>
+            <Grid size={{ xs: 12, sm: 4 }}>
               <Typography variant="body2" color="text.secondary">Reporting</Typography>
               <Typography>{formatDate(j.reportingDate)}{j.reportingTime ? ` at ${j.reportingTime}` : ''}</Typography>
               <Typography>{j.reportingVenue}</Typography>
               {j.registrationDeadline && <Typography variant="body2" color="text.secondary">Register by {formatDate(j.registrationDeadline)}</Typography>}
             </Grid>
-            <Grid size={{ xs: 12, md: 4 }}>
+            <Grid size={{ xs: 12, sm: 4 }}>
               <Typography variant="body2" color="text.secondary">To bring</Typography>
               <Typography>{j.documentsToBring.length} document(s), {j.itemsToBring.length} item(s)</Typography>
               {j.feesNote && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Fees note included</Typography>}
             </Grid>
-            <Grid size={{ xs: 12, md: 4 }}>
+            <Grid size={{ xs: 12, sm: 4 }}>
               <Typography variant="body2" color="text.secondary">Signed by</Typography>
               <Typography>The Principal</Typography>
               <Typography variant="body2" color="text.secondary">Name, signature and stamp are set on the Institution page.</Typography>

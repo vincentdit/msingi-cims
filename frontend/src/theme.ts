@@ -51,17 +51,21 @@ export function buildTheme(primaryIn = '#1F4E8C', accentIn = '#12715B') {
       h2: { fontFamily: '"Sora", "Inter", sans-serif', fontWeight: 700 },
       h3: { fontFamily: '"Sora", "Inter", sans-serif', fontWeight: 700 },
       h4: { fontFamily: '"Sora", "Inter", sans-serif', fontWeight: 700 },
-      h5: { fontFamily: '"Sora", "Inter", sans-serif', fontWeight: 600 },
-      h6: { fontFamily: '"Sora", "Inter", sans-serif', fontWeight: 600 },
       button: { textTransform: 'none', fontWeight: 600 },
+      // b181: a denser type scale so a page's cards fit on one screen
+      h5: { fontFamily: '"Sora", "Inter", sans-serif', fontWeight: 600, fontSize: '1.4rem' },
+      h6: { fontFamily: '"Sora", "Inter", sans-serif', fontWeight: 600, fontSize: '1.05rem' },
+      subtitle1: { fontSize: '0.9375rem' },
+      body1: { fontSize: '0.9rem' },
+      body2: { fontSize: '0.8125rem' },
     },
     components: {
       // buttons keep their label on one line and their size in a row of fields (b101)
       MuiButton: {
         defaultProps: { disableElevation: true },
         styleOverrides: {
-          root: { borderRadius: 8, paddingInline: 18, whiteSpace: 'nowrap', flexShrink: 0, minHeight: 38, lineHeight: 1.3 },
-          sizeSmall: { minHeight: 32, paddingInline: 12 },
+          root: { borderRadius: 8, paddingInline: 16, whiteSpace: 'nowrap', flexShrink: 0, minHeight: 36, lineHeight: 1.3 },
+          sizeSmall: { minHeight: 30, paddingInline: 10 },
           outlined: { borderWidth: 1.5, '&:hover': { borderWidth: 1.5 } },
         },
       },
@@ -70,13 +74,20 @@ export function buildTheme(primaryIn = '#1F4E8C', accentIn = '#12715B') {
         defaultProps: { variant: 'outlined' },
         styleOverrides: { root: { borderColor: '#E3E8EF', borderRadius: 12, boxShadow: '0 1px 2px rgba(15, 27, 45, 0.04), 0 2px 8px rgba(15, 27, 45, 0.03)' } },
       },
+      // b181: compact cards and tables on every page
+      MuiCardContent: { styleOverrides: { root: { padding: 16, '&:last-child': { paddingBottom: 16 } } } },
+      MuiTable: { defaultProps: { size: 'small' } },
+      // wide screens use their width, so long text wraps less and more fits above the fold
+      MuiContainer: { styleOverrides: { maxWidthLg: { '@media (min-width: 1200px)': { maxWidth: 1440 } } } },
       MuiTextField: { defaultProps: { fullWidth: true, size: 'medium' } },
       MuiOutlinedInput: { styleOverrides: { root: { backgroundColor: '#FFFFFF' } } },
       MuiChip: { styleOverrides: { root: { fontWeight: 600 } } },
       MuiTableCell: {
         styleOverrides: {
-          head: { fontWeight: 700, fontSize: 13, color: '#4A5568', backgroundColor: '#F8FAFC', whiteSpace: 'nowrap' },
+          head: { fontWeight: 700, fontSize: 12.5, color: '#4A5568', backgroundColor: '#F8FAFC', whiteSpace: 'nowrap' },
           root: { borderColor: '#EDF1F6' },
+          body: { fontSize: '0.8125rem' },
+          sizeSmall: { padding: '6px 12px' },
         },
       },
       MuiTableRow: { styleOverrides: { root: { '&.MuiTableRow-hover:hover': { backgroundColor: '#F5F8FC' } } } },

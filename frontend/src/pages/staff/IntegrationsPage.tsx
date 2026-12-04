@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import { api, formatDate, formatDateTime, formatTzs } from '../../api/client';
 import type { AdmissionWindow } from '../../api/types';
 import { useSession } from '../../auth/session';
-import { ErrorAlert, Loading, PageTitle } from '../../components/common';
+import { Clamp, ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
 import { useGepg } from '../../components/HowToPay';
 import NactvetUpdatesCard from './NactvetUpdatesCard';
@@ -159,7 +159,7 @@ function ExchangeTable({ rows }: { rows: Exchange[] }) {
         <TableBody>{rows.map((e) => (
           <TableRow key={e.id}>
             <TableCell>{formatDateTime(e.doneAt)}</TableCell><TableCell>{e.kind.charAt(0) + e.kind.slice(1).toLowerCase()}</TableCell><TableCell>{e.academicYear}</TableCell>
-            <TableCell>{e.summary}</TableCell><TableCell>{e.doneByName}</TableCell>
+            <TableCell><Clamp text={e.summary} /></TableCell><TableCell>{e.doneByName}</TableCell>
             <TableCell>{e.problems.length > 0 && <Button size="small" color="warning" onClick={() => setOpen(e)}>{e.problems.length} to look at</Button>}</TableCell>
           </TableRow>
         ))}</TableBody>
@@ -167,7 +167,7 @@ function ExchangeTable({ rows }: { rows: Exchange[] }) {
       <Dialog open={!!open} onClose={() => setOpen(null)} fullWidth maxWidth="sm">
         <DialogTitle>Needs attention</DialogTitle>
         <DialogContent><Table size="small"><TableBody>{open?.problems.map((p, i) => (
-          <TableRow key={i}><TableCell>{p.key}</TableCell><TableCell>{p.message}</TableCell></TableRow>
+          <TableRow key={i}><TableCell>{p.key}</TableCell><TableCell><Clamp text={p.message} /></TableCell></TableRow>
         ))}</TableBody></Table></DialogContent>
         <DialogActions><Button onClick={() => setOpen(null)}>Close</Button></DialogActions>
       </Dialog>
@@ -427,7 +427,7 @@ function TamisemiTab() {
           <Box sx={{ overflowX: 'auto' }}>
             <Table size="small"><TableHead><TableRow><TableCell>When</TableCell><TableCell>Year</TableCell><TableCell>Summary</TableCell><TableCell>Import</TableCell><TableCell>By</TableCell></TableRow></TableHead>
               <TableBody>{history.data!.map((f) => (
-                <TableRow key={f.id}><TableCell>{formatDateTime(f.doneAt)}</TableCell><TableCell>{f.year}</TableCell><TableCell>{f.summary}</TableCell>
+                <TableRow key={f.id}><TableCell>{formatDateTime(f.doneAt)}</TableCell><TableCell>{f.year}</TableCell><TableCell><Clamp text={f.summary} /></TableCell>
                   <TableCell>{f.batchNo}</TableCell><TableCell>{f.doneByName}</TableCell></TableRow>
               ))}</TableBody></Table>
           </Box>

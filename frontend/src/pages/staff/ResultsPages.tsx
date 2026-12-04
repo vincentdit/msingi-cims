@@ -17,7 +17,7 @@ import {
   DECISIONS, type AcademicYear, type ClassificationBand, type Decision, type GradeBand, type Regulation, type ResultSheet, type SheetRow,
   type SheetSummary, type ResitSession, type NactvetResultSubmission, type ExamSettings,
 } from '../../api/types';
-import { ErrorAlert, Loading, PageTitle } from '../../components/common';
+import { Clamp, ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles, useSemesterChoice } from './MarksPages';
 import { StaffLink } from '../../components/StaffLink';
 import NactvetGpaDialog from './NactvetGpaDialog';
@@ -442,7 +442,7 @@ function NactvetCard({ sheet, onChange }: { sheet: ResultSheet; onChange: (s: Re
       <Dialog open={!!queries} onClose={() => setQueries(null)} fullWidth maxWidth="sm">
         <DialogTitle>Not sent or refused</DialogTitle>
         <DialogContent><Table size="small"><TableBody>{queries?.queries.map((q) => (
-          <TableRow key={`${q.registrationNo}-${q.reason}`}><TableCell>{q.registrationNo}</TableCell><TableCell>{q.reason}</TableCell></TableRow>
+          <TableRow key={`${q.registrationNo}-${q.reason}`}><TableCell>{q.registrationNo}</TableCell><TableCell><Clamp text={q.reason} /></TableCell></TableRow>
         ))}</TableBody></Table>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Correct these students (their NACTVET registration number, or the missing marks) and send the results again. Absent students go with the special examinations, on the resit sheet.</Typography>
         </DialogContent>

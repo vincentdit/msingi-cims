@@ -28,7 +28,7 @@ export function WindowDocumentsCard({ windowId, canEdit }: { windowId: number; c
   });
   const del = useMutation({ mutationFn: (id: number) => api(`/api/admission/document-types/${id}`, { ...staff, method: 'DELETE' }), onSuccess: done });
   return (
-    <Card sx={{ mt: 2.5 }}><CardContent>
+    <Card sx={{ height: '100%' }}><CardContent>
       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
         <Box>
           <Typography variant="h6">Documents applicants upload</Typography>

@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, download, formatDate, formatDateTime } from '../../api/client';
 import type { AcademicDocumentView, Amendment, StudentModuleRecord } from '../../api/types';
-import { ErrorAlert, Loading, PageTitle } from '../../components/common';
+import { Clamp, ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useRoles } from './MarksPages';
 import { StaffLink } from '../../components/StaffLink';
 
@@ -51,7 +51,7 @@ export function AmendmentsPage() {
                         <TableCell><Typography variant="body2" sx={{ fontWeight: 600 }}>{a.registrationNo}</Typography><Typography variant="caption" color="text.secondary">{a.studentName}</Typography></TableCell>
                         <TableCell>{a.moduleCode}<br /><Typography variant="caption" color="text.secondary">{a.semester}</Typography></TableCell>
                         <TableCell>{a.oldGrade ?? '—'} ({num(a.oldTotal)}) → {a.newGrade} ({num(a.newTotal)})</TableCell>
-                        <TableCell sx={{ maxWidth: 280 }}>{a.reason}</TableCell>
+                        <TableCell sx={{ maxWidth: 280 }}><Clamp text={a.reason} /></TableCell>
                         <TableCell><Chip size="small" color={STATUS_COLOUR[a.status]} label={a.status === 'APPROVED' ? 'Applied' : 'Rejected'} />
                           <Typography variant="caption" color="text.secondary" display="block">{a.decidedByName}, {formatDate(a.decidedAt)}</Typography></TableCell>
                       </TableRow>

@@ -6,7 +6,7 @@ import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, download, formatDateTime } from '../../api/client';
-import { ErrorAlert, Loading } from '../../components/common';
+import { Clamp, ErrorAlert, Loading } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
 import type { Programme } from '../../api/types';
 import { pcode } from '../../components/programmeCodes';
@@ -125,7 +125,7 @@ export default function PortalAccessDialog({ onClose }: { onClose: () => void })
                     <TableCell><StaffLink to={`/staff/students/${l.studentId}`}>{l.registrationNo}</StaffLink>
                       <Typography variant="caption" color="text.secondary" component="div">{l.name}</Typography></TableCell>
                     <TableCell>{l.programme ?? '—'}{l.yearOfStudy ? `, year ${l.yearOfStudy}` : ''}</TableCell>
-                    <TableCell>{l.reason}</TableCell>
+                    <TableCell><Clamp text={l.reason} /></TableCell>
                   </TableRow>
                 ))}
               </TableBody>

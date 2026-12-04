@@ -1,6 +1,6 @@
 import { NO_ACCESS, useCanOpen } from './StaffLink';
 import { Alert, Box, Button, CircularProgress, Stack, TableRow, Typography } from '@mui/material';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
@@ -37,10 +37,10 @@ export function ErrorAlert({ error, onRetry }: { error: unknown; onRetry?: () =>
 
 export function PageTitle({ title, subtitle, action }: { title: string; subtitle?: ReactNode; action?: ReactNode }) {
   return (
-    <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'flex-end' }} spacing={2} sx={{ mb: 3 }}>
+    <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'flex-end' }} spacing={2} sx={{ mb: 2 }}>
       <Box>
         <Typography variant="h5" component="h1">{title}</Typography>
-        {subtitle && <Typography color="text.secondary" sx={{ mt: 0.5 }}>{subtitle}</Typography>}
+        {subtitle && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>{subtitle}</Typography>}
       </Box>
       {action}
     </Stack>
@@ -86,5 +86,21 @@ export function LinkRow({ to, children, disabledReason }: { to: string; children
       onKeyDown={(e) => { if (e.key === 'Enter') navigate(to); }} sx={{ cursor: 'pointer' }}>
       {children}
     </TableRow>
+  );
+}
+
+/**
+ * b181: long text (entry requirements, descriptions, reasons) shown in a few lines so tables stay short; a click shows all of it,
+ * and the full text is in the tooltip.
+ */
+export function Clamp({ text, lines = 2, variant = 'body2' }: { text?: string | null; lines?: number; variant?: 'body1' | 'body2' | 'caption' }) {
+  const [open, setOpen] = useState(false);
+  if (!text) return null;
+  const long = text.length > lines * 70;
+  return (
+    <Typography variant={variant} component="div" title={long && !open ? text : undefined} onClick={long ? () => setOpen(!open) : undefined}
+      sx={{ cursor: long ? 'pointer' : undefined, whiteSpace: 'pre-line', ...(open ? {} : { display: '-webkit-box', WebkitLineClamp: lines, WebkitBoxOrient: 'vertical', overflow: 'hidden' }) }}>
+      {text}
+    </Typography>
   );
 }
