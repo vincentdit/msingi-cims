@@ -83,8 +83,9 @@ public final class AdmissionLetterRenderer {
         else blocks.add("");
         if (!j.itemsToBring().isEmpty()) blocks.add(list(section++ + ". Items to bring", j.itemsToBring()));
         else blocks.add("");
+        // b183: the fees note is edited one bullet per line, and printed so
         blocks.add(j.feesNote() == null || j.feesNote().isBlank() ? ""
-                : "<h3>" + section++ + ". Fees</h3>" + paragraphs(j.feesNote()));
+                : list(section++ + ". Fees", Stream.of(j.feesNote().split("\\r?\\n")).map(String::trim).filter(x -> !x.isEmpty()).toList()));
         blocks.add(j.notes().isEmpty() ? "" : list(section + ". Other information", j.notes()));
         m.put("documentsBlock", blocks.get(0));
         m.put("itemsBlock", blocks.get(1));
@@ -105,11 +106,6 @@ public final class AdmissionLetterRenderer {
     private static String list(String title, List<String> items) {
         return "<h3>" + HtmlTemplate.escape(title) + "</h3><ul>"
                 + items.stream().map(i -> "<li>" + HtmlTemplate.escape(i) + "</li>").collect(Collectors.joining()) + "</ul>";
-    }
-
-    private static String paragraphs(String text) {
-        return Stream.of(text.split("\\r?\\n")).map(String::trim).filter(s -> !s.isEmpty())
-                .map(s -> "<p>" + HtmlTemplate.escape(s) + "</p>").collect(Collectors.joining());
     }
 
     private static String lines(String text) {

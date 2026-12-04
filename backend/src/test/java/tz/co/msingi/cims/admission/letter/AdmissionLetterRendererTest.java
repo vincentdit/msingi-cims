@@ -55,6 +55,12 @@ class AdmissionLetterRendererTest {
     }
 
     @Test
+    void feesLinesArePrintedAsBullets() {
+        String html = AdmissionLetterRenderer.html(sample("Asha"), OfficialMarks.none());
+        assertThat(html).contains("Fees</h3><ul><li>Tuition TZS 1,200,000 per year in two instalments.</li><li>Pay only with a GePG control number.</li></ul>");
+    }
+
+    @Test
     void signedLetterCarriesLogoSignatureAndStampWithThePrincipalsName() throws Exception {
         OfficialMarks marks = new OfficialMarks(png(400, 400, 0x1F4E8C), "Dr. Neema Mushi", "Principal", png(600, 180, 0x111827),
                 png(300, 300, 0x1D4ED8), 7L);

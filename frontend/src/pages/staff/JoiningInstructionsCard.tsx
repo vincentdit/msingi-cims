@@ -1,10 +1,12 @@
+import AddIcon from '@mui/icons-material/Add';
+import CloseIcon from '@mui/icons-material/Close';
 import EditIcon from '@mui/icons-material/Edit';
 import {
-  Alert, Box, Button, Card, CardContent, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography,
+  Alert, Box, Button, Card, CardContent, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Stack, TextField, Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, formatDate } from '../../api/client';
 import type { AdmissionWindow, Institution, JoiningInstructions } from '../../api/types';
 import { ErrorAlert } from '../../components/common';
@@ -80,6 +82,37 @@ function fillEmpty(f: Form, s: Partial<Form>): Form {
   return out;
 }
 
+/**
+ * b183: a list edited one bullet at a time (the letter prints each as a bullet). Enter adds the next bullet; the cross removes one.
+ * The value stays one item per line, as before.
+ */
+function BulletList({ label, value, onChange, addLabel }: { label: string; value: string; onChange: (v: string) => void; addLabel: string }) {
+  const items = value === '' ? [] : value.split('\n');
+  const [focus, setFocus] = useState<number | null>(null);
+  const refs = useRef<(HTMLTextAreaElement | HTMLInputElement | null)[]>([]);
+  useEffect(() => { if (focus !== null) { refs.current[focus]?.focus(); setFocus(null); } }, [focus]);
+  const put = (next: string[]) => onChange(next.join('\n'));
+  const add = (at: number) => { const next = [...items]; next.splice(at, 0, ''); put(next); setFocus(at); };
+  return (
+    <Box>
+      <Typography variant="subtitle2" sx={{ mb: 0.5 }}>{label}</Typography>
+      <Stack spacing={0.75}>
+        {items.map((it, i) => (
+          <Stack key={i} direction="row" spacing={1} alignItems="flex-start">
+            <Typography component="span" sx={{ pt: 0.9, color: 'text.secondary', fontSize: 18, lineHeight: 1 }} aria-hidden>•</Typography>
+            <TextField size="small" fullWidth multiline value={it} inputRef={(el) => { refs.current[i] = el; }}
+              onChange={(e) => { const next = [...items]; next[i] = e.target.value.replace(/\n/g, ' '); put(next); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(i + 1); } }}
+              slotProps={{ htmlInput: { 'aria-label': `${label} ${i + 1}` } }} />
+            <IconButton size="small" aria-label="Remove" sx={{ mt: 0.25 }} onClick={() => put(items.filter((_, k) => k !== i))}><CloseIcon fontSize="small" /></IconButton>
+          </Stack>
+        ))}
+      </Stack>
+      <Button size="small" startIcon={<AddIcon />} sx={{ mt: 0.5 }} onClick={() => add(items.length)}>{addLabel}</Button>
+    </Box>
+  );
+}
+
 /** Joining instructions printed with every admission letter of the window (FR-ADM-13). */
 export default function JoiningInstructionsCard({ win, canEdit }: { win: AdmissionWindow; canEdit: boolean }) {
   const gepg = useGepg();
@@ -94,7 +127,7 @@ export default function JoiningInstructionsCard({ win, canEdit }: { win: Admissi
       method: 'PUT', realm: 'staff', body: {
         reportingDate: f.reportingDate, reportingTime: f.reportingTime || null, reportingVenue: f.reportingVenue,
         registrationDeadline: f.registrationDeadline || null, documentsToBring: fromLines(f.documentsToBring),
-        itemsToBring: fromLines(f.itemsToBring), feesNote: f.feesNote || null, notes: fromLines(f.notes),
+        itemsToBring: fromLines(f.itemsToBring), feesNote: fromLines(f.feesNote).join('\n') || null, notes: fromLines(f.notes),
         // letters are signed by the Principal recorded on the Institution page
         signatoryName: null, signatoryTitle: null,
       },
@@ -146,10 +179,11 @@ export default function JoiningInstructionsCard({ win, canEdit }: { win: Admissi
               <Grid size={{ xs: 12, sm: 3 }}><TextField label="Time (HH:mm)" fullWidth value={form.reportingTime} onChange={set('reportingTime')} /></Grid>
               <Grid size={{ xs: 12, sm: 5 }}><TextField label="Register by" type="date" fullWidth value={form.registrationDeadline} onChange={set('registrationDeadline')} slotProps={{ inputLabel: { shrink: true } }} /></Grid>
               <Grid size={12}><TextField label="Reporting venue" fullWidth required value={form.reportingVenue} onChange={set('reportingVenue')} /></Grid>
-              <Grid size={{ xs: 12, md: 6 }}><TextField label="Documents to bring (one per line)" fullWidth multiline minRows={4} value={form.documentsToBring} onChange={set('documentsToBring')} /></Grid>
-              <Grid size={{ xs: 12, md: 6 }}><TextField label="Items to bring (one per line)" fullWidth multiline minRows={4} value={form.itemsToBring} onChange={set('itemsToBring')} /></Grid>
-              <Grid size={12}><TextField label="Fees" fullWidth multiline minRows={2} value={form.feesNote} onChange={set('feesNote')} helperText={gepg ? 'Amounts and how to pay. Fees are always paid through a GePG control number.' : 'Amounts and how to pay. Fees are paid into the college’s own mobile money and bank accounts with a payment reference.'} /></Grid>
-              <Grid size={12}><TextField label="Other information (one per line)" fullWidth multiline minRows={2} value={form.notes} onChange={set('notes')} /></Grid>
+              <Grid size={{ xs: 12, md: 6 }}><BulletList label="Documents to bring" addLabel="Add a document" value={form.documentsToBring} onChange={(v) => setForm((f) => f && { ...f, documentsToBring: v })} /></Grid>
+              <Grid size={{ xs: 12, md: 6 }}><BulletList label="Items to bring" addLabel="Add an item" value={form.itemsToBring} onChange={(v) => setForm((f) => f && { ...f, itemsToBring: v })} /></Grid>
+              <Grid size={12}><BulletList label="Fees" addLabel="Add a line" value={form.feesNote} onChange={(v) => setForm((f) => f && { ...f, feesNote: v })} />
+                <Typography variant="caption" color="text.secondary">{gepg ? 'Amounts and how to pay. Fees are always paid through a GePG control number.' : 'Amounts and how to pay. Fees are paid into the college’s own mobile money and bank accounts with a payment reference.'}</Typography></Grid>
+              <Grid size={12}><BulletList label="Other information" addLabel="Add a line" value={form.notes} onChange={(v) => setForm((f) => f && { ...f, notes: v })} /></Grid>
               {!j && <Grid size={12}><Alert severity="success">Filled in with what CIMS knows about the college, this window and its payment accounts. Change, remove or add lines as needed, and set the reporting date.</Alert></Grid>}
               <Grid size={12}><Alert severity="info">Letters are signed by the Principal, with the signature and stamp set on the Institution page.</Alert></Grid>
             </Grid>
