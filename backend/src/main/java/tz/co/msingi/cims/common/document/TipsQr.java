@@ -5,7 +5,7 @@ import com.google.zxing.BinaryBitmap;
 import com.google.zxing.DecodeHintType;
 import com.google.zxing.MultiFormatReader;
 import com.google.zxing.ReaderException;
-import com.google.zxing.client.j2se.BufferedImageLuminanceSource;
+import com.google.zxing.RGBLuminanceSource;
 import com.google.zxing.common.HybridBinarizer;
 
 import javax.imageio.ImageIO;
@@ -51,7 +51,7 @@ public final class TipsQr {
             BufferedImage x = scale == 1 ? img : scaled(img, scale);
             if (x.getWidth() > 5000 || x.getHeight() > 5000) continue;
             try {
-                return Optional.of(new MultiFormatReader().decode(new BinaryBitmap(new HybridBinarizer(new BufferedImageLuminanceSource(x))), hints).getText());
+                return Optional.of(new MultiFormatReader().decode(new BinaryBitmap(new HybridBinarizer(luminance(x))), hints).getText());
             } catch (ReaderException ignored) {
                 // try the next size
             }
@@ -110,6 +110,12 @@ public final class TipsQr {
             i += 4 + len;
         }
         return out;
+    }
+
+    /** The picture's pixels for the reader (zxing core only: the javase module is a test dependency). */
+    private static RGBLuminanceSource luminance(BufferedImage img) {
+        int w = img.getWidth(), h = img.getHeight();
+        return new RGBLuminanceSource(w, h, img.getRGB(0, 0, w, h, null, 0, w));
     }
 
     private static BufferedImage scaled(BufferedImage img, double f) {
