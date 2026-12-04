@@ -20,7 +20,8 @@ public class Message extends BaseEntity {
 
     public enum Kind { EVENT, BULK, SECURITY }
 
-    public enum Status { QUEUED, SENT, DELIVERED, FAILED }
+    /** b173: DISCARDED is a message the college chose not to send before it went out; it uses no SMS. */
+    public enum Status { QUEUED, SENT, DELIVERED, FAILED, DISCARDED }
 
     @Column(nullable = false)
     private String channel = "SMS";

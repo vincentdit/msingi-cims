@@ -126,6 +126,13 @@ public class MessagingController {
         return tz.co.msingi.cims.common.web.PageResponse.of(admin.log(status, kind, phone, campaignId, page, size), m -> m);
     }
 
+    @Operation(summary = "Discards messages not sent yet (all of them, or the ids given); they are never sent and release their SMS")
+    @PostMapping("/api/messaging/messages/discard")
+    @PreAuthorize(ADMIN)
+    public MessagingDtos.DiscardResult discard(@Valid @RequestBody MessagingDtos.DiscardRequest req) {
+        return admin.discard(req.ids());
+    }
+
     /**
      * Delivery reports from the SMS aggregator. {@code reference} is the "tenantId-messageId" CIMS gave with the message.
      * Signed with HMAC-SHA256 over the raw body (header X-Sms-Signature).

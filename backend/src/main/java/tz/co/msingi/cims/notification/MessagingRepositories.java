@@ -51,6 +51,17 @@ public final class MessagingRepositories {
         @Query("select count(m) from Message m where m.status = tz.co.msingi.cims.notification.Message.Status.QUEUED and m.error like 'Waiting for an SMS bundle%'")
         long waitingForBundle();
 
+        /** b173: messages not sent yet that the college may discard (verification codes are sent at once and never wait). */
+        @Query("""
+                select m from Message m where m.status = tz.co.msingi.cims.notification.Message.Status.QUEUED
+                  and m.kind <> tz.co.msingi.cims.notification.Message.Kind.SECURITY order by m.id""")
+        List<Message> unsent();
+
+        @Query("""
+                select count(m) from Message m where m.status = tz.co.msingi.cims.notification.Message.Status.QUEUED
+                  and m.kind <> tz.co.msingi.cims.notification.Message.Kind.SECURITY""")
+        long unsentCount();
+
         /** b143: SMS parts charged so far (sent), not counting those waiting to go. */
         @Query("select coalesce(sum(m.chargedParts), 0) from Message m")
         long chargedParts();

@@ -868,7 +868,12 @@ export interface MessagingOverview {
   /** b143: SMS of credit allowed beyond the bundles, and automatic messages waiting for the next bundle */
   creditLimit: number;
   waitingForBundle: number;
+  /** b173: automatic (event) SMS switched on or off by the Institution Admin, and messages not sent yet that can be discarded */
+  eventSmsEnabled: boolean;
+  unsent: number;
 }
+
+export interface DiscardResult { discarded: number; smsReleased: number; overview: MessagingOverview }
 
 export interface MessageTemplateView {
   code: string; name: string; when: string; group: string; variables: string[]; required: string[]; bodyEn: string; bodySw: string;
@@ -894,7 +899,7 @@ export interface CampaignView {
 
 export interface MessageView {
   id: number; phone: string; recipientName?: string; kind: string; templateCode?: string; campaignId?: number; language: string; body: string;
-  parts: number; encoding: string; status: 'QUEUED' | 'SENT' | 'DELIVERED' | 'FAILED'; attempts: number; error?: string; queuedAt: string;
+  parts: number; encoding: string; status: 'QUEUED' | 'SENT' | 'DELIVERED' | 'FAILED' | 'DISCARDED'; attempts: number; error?: string; queuedAt: string;
   sentAt?: string; deliveredAt?: string;
 }
 

@@ -200,6 +200,63 @@ class MessagingIT {
     }
 
     @Test
+    void theInstitutionAdminDiscardsUnsentMessagesAndCanSwitchAutomaticSmsOff() throws Exception {
+        long limit = dispatcher.creditLimit();
+        try {
+            TenantContext.runAs(s.inst.info(), () -> {
+                Long onCredit = tx.execute(st -> messages.chargedParts() - topups.totalUnits());
+                dispatcher.creditLimit(onCredit == null ? 0 : onCredit);   // no credit left: every automatic message waits
+                for (String phone : new String[]{"0754000131", "0754000132", "0754000133"}) {
+                    messaging.event("EXTERNAL_SELECTION", phone, Map.of("programme", "Welding", "organisation", "", "referenceNo", "R1"));
+                }
+                dispatcher.retryQueuedHere(Duration.ZERO);
+            });
+            JsonNode o = s.body(s.call(get("/api/messaging/overview"), admin, null));
+            assertThat(o.get("waitingForBundle").asLong()).isEqualTo(3);
+            assertThat(o.get("unsent").asLong()).isEqualTo(3);
+            long used = o.get("used").asLong();
+
+            // only the Institution Admin discards; one message first, then all the rest
+            s.call(post("/api/messaging/messages/discard"), registrar, "{}").andExpect(status().isForbidden());
+            long one = TenantContext.callAs(s.inst.info(), () -> tx.execute(st -> messages.unsent().get(0).getId()));
+            JsonNode r = s.body(s.call(post("/api/messaging/messages/discard"), admin, "{\"ids\":[" + one + "]}").andExpect(status().isOk()));
+            assertThat(r.get("discarded").asInt()).isEqualTo(1);
+            assertThat(r.get("overview").get("unsent").asLong()).isEqualTo(2);
+            r = s.body(s.call(post("/api/messaging/messages/discard"), admin, "{}").andExpect(status().isOk()));
+            assertThat(r.get("discarded").asInt()).isEqualTo(2);
+            assertThat(r.get("smsReleased").asLong()).isEqualTo(2);
+            assertThat(r.get("overview").get("waitingForBundle").asLong()).isZero();
+            assertThat(r.get("overview").get("used").asLong()).isEqualTo(used - 3);   // the SMS they held are released
+            s.call(post("/api/messaging/messages/discard"), admin, "{}").andExpect(jsonPath("$.code").value("NOTHING_TO_DISCARD"));
+            JsonNode log = s.body(s.call(get("/api/messaging/messages?status=DISCARDED"), viewer, null)).get("content");
+            assertThat(log.size()).isEqualTo(3);
+            assertThat(log.get(0).get("error").asString()).isEqualTo(MessagingAdminService.DISCARDED);
+
+            // a bundle later does not bring them back
+            credit(10, "B4");
+            TenantContext.runAs(s.inst.info(), () -> dispatcher.retryQueuedHere(Duration.ZERO));
+            assertThat(s.body(s.call(get("/api/messaging/messages?status=DISCARDED"), viewer, null)).get("totalElements").asInt()).isEqualTo(3);
+
+            // automatic SMS switched off: none is created; verification codes still go out
+            s.call(put("/api/messaging/settings"), admin, "{\"defaultLanguage\":\"EN\",\"senderId\":\"\",\"lowBalanceWarning\":100,\"eventSmsEnabled\":false}")
+                    .andExpect(jsonPath("$.eventSmsEnabled").value(false));
+            TenantContext.runAs(s.inst.info(), () -> tx.executeWithoutResult(st -> {
+                messaging.event("EXTERNAL_SELECTION", "0754000134", Map.of("programme", "Welding", "organisation", "", "referenceNo", "R2"));
+                messaging.securityCode("0754000134", "123456", Map.of());
+            }));
+            JsonNode off = s.body(s.call(get("/api/messaging/messages?phone=0754000134"), viewer, null)).get("content");
+            assertThat(off.findValuesAsString("kind")).containsExactly("SECURITY");
+            // the setting is kept when a form leaves it out, and can be switched on again
+            s.call(put("/api/messaging/settings"), admin, "{\"defaultLanguage\":\"EN\",\"senderId\":\"\",\"lowBalanceWarning\":100}")
+                    .andExpect(jsonPath("$.eventSmsEnabled").value(false));
+            s.call(put("/api/messaging/settings"), admin, "{\"defaultLanguage\":\"EN\",\"senderId\":\"\",\"lowBalanceWarning\":100,\"eventSmsEnabled\":true}")
+                    .andExpect(jsonPath("$.eventSmsEnabled").value(true));
+        } finally {
+            dispatcher.creditLimit(limit);
+        }
+    }
+
+    @Test
     void messagesWaitWhileTheProvidersAccountIsOutOfCredit() throws Exception {
         credit(50, "B2");
         String body = campaign("Credit", "Meeting at 11:00.", "{\"group\":\"PHONES\",\"phones\":\"0754000111, 0713000888\"}");

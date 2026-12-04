@@ -86,7 +86,8 @@ public class MessagingAdminService {
                 reported == 0 ? null : BigDecimal.valueOf(100.0 * delivered / reported).setScale(1, RoundingMode.HALF_UP).doubleValue(),
                 topups.findAllByOrderByRecordedAtDesc().stream().map(MessagingAdminService::topupView).toList(), gatewayMode,
                 sender.map(SenderNameService.SenderName::status).orElse(null), sender.map(SenderNameService.SenderName::note).orElse(null),
-                senderNames.effective(s.getSenderId(), providers.defaultSender()), creditLimit, messages.waitingForBundle());
+                senderNames.effective(s.getSenderId(), providers.defaultSender()), creditLimit, messages.waitingForBundle(),
+                s.isEventSmsEnabled(), messages.unsentCount());
     }
 
     @Transactional
@@ -97,10 +98,34 @@ public class MessagingAdminService {
         senderNames.request(s.getSenderId());   // a new name must be approved by TCRA and the networks before phones show it
         if (req.pricePerSms() != null) s.setPricePerSms(req.pricePerSms());   // otherwise the price of the last bundle bought from Msingi
         s.setLowBalanceWarning(req.lowBalanceWarning());
+        if (req.eventSmsEnabled() != null) s.setEventSmsEnabled(req.eventSmsEnabled());
         settingsRepo.save(s);
         audit.record("MESSAGING_SETTINGS_UPDATED", "MessagingSettings", s.getId(), Map.of("language", s.getDefaultLanguage(),
-                "senderId", String.valueOf(s.getSenderId()), "price", s.getPricePerSms()));
+                "senderId", String.valueOf(s.getSenderId()), "price", s.getPricePerSms(), "automaticSms", s.isEventSmsEnabled()));
         return overview();
+    }
+
+    static final String DISCARDED = "Discarded by the institution before it was sent";
+
+    /**
+     * b173: the Institution Admin discards messages that have not gone out (all of them, or the ones listed): they are never sent and
+     * the SMS they held are released. Verification codes and messages already sent are left as they are.
+     */
+    @Transactional
+    public MessagingDtos.DiscardResult discard(List<Long> ids) {
+        List<Message> list = ids == null || ids.isEmpty() ? messages.unsent() : messages.findAllById(ids);
+        List<Message> todo = list.stream().filter(m -> m.getStatus() == Message.Status.QUEUED && m.getKind() != Message.Kind.SECURITY).toList();
+        if (todo.isEmpty()) throw new BusinessRuleException("NOTHING_TO_DISCARD", "There is no unsent message to discard: they have gone out already");
+        long parts = 0;
+        for (Message m : todo) {
+            m.setStatus(Message.Status.DISCARDED);
+            m.setError(DISCARDED);
+            parts += m.getParts();
+        }
+        messages.saveAllAndFlush(todo);
+        audit.record("SMS_DISCARDED", "Message", todo.get(0).getId(), Map.of("messages", todo.size(), "sms", parts,
+                "all", ids == null || ids.isEmpty()));
+        return new MessagingDtos.DiscardResult(todo.size(), parts, overview());
     }
 
     @Transactional

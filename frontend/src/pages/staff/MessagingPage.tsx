@@ -1,4 +1,5 @@
 import AddIcon from '@mui/icons-material/Add';
+import DeleteSweepIcon from '@mui/icons-material/DeleteSweepOutlined';
 import EditIcon from '@mui/icons-material/EditOutlined';
 import ReplayIcon from '@mui/icons-material/Replay';
 import SendIcon from '@mui/icons-material/Send';
@@ -13,7 +14,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode } from 'react';
 import { api, formatDate, formatDateTime, formatTzs } from '../../api/client';
 import type {
-  AdmissionWindow, AudienceFilter, CampaignPreview, CampaignView, MessageTemplateView, MessageView, MessagingOverview, Page, Programme,
+  AdmissionWindow, AudienceFilter, CampaignPreview, CampaignView, DiscardResult, MessageTemplateView, MessageView, MessagingOverview, Page, Programme,
 } from '../../api/types';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle, humanise } from '../../components/common';
@@ -25,7 +26,7 @@ type TabKey = 'overview' | 'send' | 'sent' | 'log' | 'templates' | 'email';
 const STUDENT_STATUSES = ['ADMITTED', 'ACTIVE', 'POSTPONED', 'SUSPENDED', 'COMPLETED', 'GRADUATED'];
 const APPLICATION_STATUSES = ['SUBMITTED', 'UNDER_REVIEW', 'SELECTED', 'NOT_SELECTED', 'PENDING_VERIFICATION', 'QUERIED', 'NACTVET_REJECTED',
   'OFFERED', 'ACCEPTED', 'DECLINED', 'OFFER_LAPSED', 'PAYMENT_PENDING'];
-const STATUS_COLOUR: Record<string, 'success' | 'error' | 'info' | 'default'> = { DELIVERED: 'success', FAILED: 'error', SENT: 'info', QUEUED: 'default' };
+const STATUS_COLOUR: Record<string, 'success' | 'error' | 'info' | 'default'> = { DELIVERED: 'success', FAILED: 'error', SENT: 'info', QUEUED: 'default', DISCARDED: 'default' };
 
 function useRoles() {
   const roles = useSession().user('staff')?.roles ?? [];
@@ -85,18 +86,23 @@ function OverviewTab() {
   const q = useOverview();
   const [topup, setTopup] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [discard, setDiscard] = useState(false);
   const o = q.data;
   if (q.isLoading) return <Loading />;
   if (!o) return <ErrorAlert error={q.error} />;
   const count = (rows: { key: string; messages: number }[], key: string) => rows.find((r) => r.key === key)?.messages ?? 0;
-  const monthMessages = o.thisMonthByStatus.reduce((n, r) => n + r.messages, 0);
+  const monthMessages = o.thisMonthByStatus.filter((r) => r.key !== 'DISCARDED').reduce((n, r) => n + r.messages, 0);
+  const discardButton = isAdmin && o.unsent > 0
+    && <Button color="inherit" size="small" startIcon={<DeleteSweepIcon />} onClick={() => setDiscard(true)} sx={{ whiteSpace: 'nowrap' }}>Discard unsent</Button>;
   return (
     <Stack spacing={2.5}>
       {o.gatewayMode === 'simulated' && <Alert severity="info">Development mode: messages are written to the server log instead of being sent. Numbers ending in 000 simulate an unreachable phone; 999 a number the gateway refuses.</Alert>}
       {o.senderStatus === 'REJECTED' && <Alert severity="warning">The sender name {o.senderId} was not approved{o.senderNote ? `: ${o.senderNote}` : ''}. Choose another under Settings; messages go out as {o.effectiveSender} meanwhile.</Alert>}
-      {o.waitingForBundle > 0 && <Alert severity="error" icon={<WarningIcon />}>{`The ${o.creditLimit.toLocaleString()} SMS of credit are used up: ${o.waitingForBundle.toLocaleString()} automatic message(s) are waiting and go out as soon as a bundle is bought. Verification codes still go out.`}</Alert>}
+      {!o.eventSmsEnabled && <Alert severity="warning">Automatic SMS are switched off: confirmations, admission news and reminders are not sent by SMS (emails still go to verified addresses). Verification codes still go out. Switch them on under Settings.</Alert>}
+      {o.waitingForBundle > 0 && <Alert severity="error" icon={<WarningIcon />} action={discardButton}>{`The ${o.creditLimit.toLocaleString()} SMS of credit are used up: ${o.waitingForBundle.toLocaleString()} automatic message(s) are waiting and go out as soon as a bundle is bought. Verification codes still go out.`}</Alert>}
       {o.balance < 0 && o.waitingForBundle === 0 && <Alert severity="error" icon={<WarningIcon />}>{`${(-o.balance).toLocaleString()} SMS were sent on credit: automatic messages (confirmations, codes, admission news) keep going out without a bundle, up to ${o.creditLimit.toLocaleString()} SMS, and these come off the next bundle bought. Bulk messages need a bundle.`}</Alert>}
       {o.lowBalance && o.balance >= 0 && <Alert severity="warning" icon={<WarningIcon />}>The SMS bundle is low ({o.balance.toLocaleString()} SMS left). Event messages keep going out, but bulk messages need enough balance.</Alert>}
+      {o.waitingForBundle === 0 && o.unsent > 0 && isAdmin && <Alert severity="info" action={discardButton}>{`${o.unsent.toLocaleString()} message(s) have not gone out yet.`}</Alert>}
       <Grid container spacing={1.5}>
         <Tile label={o.balance < 0 ? 'SMS sent on credit' : 'SMS bundle balance'} value={Math.abs(o.balance).toLocaleString()} tone={o.balance <= 0 ? 'error' : o.lowBalance ? 'warning' : 'success'}
           action={canBuy && <Button size="small" startIcon={<AddIcon />} onClick={() => setTopup(true)}>Buy SMS</Button>} />
@@ -115,7 +121,7 @@ function OverviewTab() {
               })}
             </TableBody></Table>
             <Stack direction="row" spacing={1} sx={{ mt: 1.5 }} useFlexGap flexWrap="wrap">
-              {['DELIVERED', 'SENT', 'QUEUED', 'FAILED'].map((s) => <Chip key={s} size="small" color={STATUS_COLOUR[s]} variant={s === 'QUEUED' ? 'outlined' : 'filled'} label={`${humanise(s)}: ${count(o.thisMonthByStatus, s)}`} />)}
+              {['DELIVERED', 'SENT', 'QUEUED', 'FAILED', ...(count(o.thisMonthByStatus, 'DISCARDED') ? ['DISCARDED'] : [])].map((s) => <Chip key={s} size="small" color={STATUS_COLOUR[s]} variant={s === 'QUEUED' ? 'outlined' : 'filled'} label={`${humanise(s)}: ${count(o.thisMonthByStatus, s)}`} />)}
             </Stack>
           </CardContent></Card>
         </Grid>
@@ -126,6 +132,7 @@ function OverviewTab() {
               {isAdmin && <Button size="small" startIcon={<EditIcon />} onClick={() => setSettings(true)}>Change</Button>}
             </Stack>
             <Table size="small"><TableBody>
+              <TableRow><TableCell>Automatic SMS</TableCell><TableCell><Chip size="small" color={o.eventSmsEnabled ? 'success' : 'warning'} label={o.eventSmsEnabled ? 'On' : 'Off'} /></TableCell></TableRow>
               <TableRow><TableCell>Language of event messages</TableCell><TableCell>{o.defaultLanguage === 'SW' ? 'Kiswahili' : 'English'}</TableCell></TableRow>
               <TableRow><TableCell>Sender name</TableCell><TableCell>
                 <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
@@ -160,6 +167,7 @@ function OverviewTab() {
       </CardContent></Card>
       {topup && <BuySmsDialog onClose={() => setTopup(false)} />}
       {settings && <SettingsDialog o={o} onClose={() => setSettings(false)} />}
+      {discard && <DiscardDialog count={o.unsent} onClose={() => setDiscard(false)} />}
     </Stack>
   );
 }
@@ -185,11 +193,11 @@ const SENDER_COLOUR: Record<string, 'default' | 'info' | 'warning' | 'success' |
 
 function SettingsDialog({ o, onClose }: { o: MessagingOverview; onClose: () => void }) {
   const qc = useQueryClient();
-  const [f, setF] = useState({ defaultLanguage: o.defaultLanguage, senderId: o.senderId ?? '', lowBalanceWarning: String(o.lowBalanceWarning) });
+  const [f, setF] = useState({ defaultLanguage: o.defaultLanguage, senderId: o.senderId ?? '', lowBalanceWarning: String(o.lowBalanceWarning), eventSmsEnabled: o.eventSmsEnabled });
   const senderOk = !f.senderId || /^(?=.*[A-Za-z])[A-Za-z0-9]{3,11}$/.test(f.senderId);
   const m = useMutation({
     mutationFn: () => api<MessagingOverview>('/api/messaging/settings', { ...staff, method: 'PUT',
-      body: { defaultLanguage: f.defaultLanguage, senderId: f.senderId, lowBalanceWarning: Number(f.lowBalanceWarning) } }),
+      body: { defaultLanguage: f.defaultLanguage, senderId: f.senderId, lowBalanceWarning: Number(f.lowBalanceWarning), eventSmsEnabled: f.eventSmsEnabled } }),
     onSuccess: (x) => { qc.setQueryData(['staff', 'messaging', 'overview'], x); qc.invalidateQueries({ queryKey: ['staff', 'messaging', 'templates'] }); onClose(); },
   });
   return (
@@ -205,6 +213,13 @@ function SettingsDialog({ o, onClose }: { o: MessagingOverview; onClose: () => v
             helperText={f.senderId && !senderOk ? 'Letters and digits only, at least 3, e.g. BAHARI'
               : 'What phones show as the sender, e.g. BAHARI. A new name is registered with TCRA and the networks through Msingi (usually one to four weeks): send Msingi a request letter on your letterhead with your registration and TIN certificates. Until it is approved, messages go out under Msingi\'s name.'} />
           <TextField label="Warn when the bundle falls below (SMS)" type="number" value={f.lowBalanceWarning} onChange={(e) => setF({ ...f, lowBalanceWarning: e.target.value })} />
+          <Box>
+            <FormControlLabel control={<Switch checked={f.eventSmsEnabled} onChange={(e) => setF({ ...f, eventSmsEnabled: e.target.checked })} />} label="Send automatic SMS" />
+            <Typography variant="caption" display="block" color="text.secondary">
+              Off: confirmations, admission news and reminders are not sent by SMS, and messages already waiting stay until you send or discard them.
+              Verification codes always go out.
+            </Typography>
+          </Box>
           <ErrorAlert error={m.error} />
         </Stack>
       </DialogContent>
@@ -447,8 +462,31 @@ function CampaignDialog({ id, onClose }: { id: number; onClose: () => void }) {
   );
 }
 
-function MessagesTable({ rows }: { rows: MessageView[] }) {
+/** b173: discards messages not sent yet (all of them, or the ids given): they are never sent and release the SMS they held. */
+function DiscardDialog({ count, ids, onClose }: { count: number; ids?: number[]; onClose: () => void }) {
+  const qc = useQueryClient();
+  const m = useMutation({
+    mutationFn: () => api<DiscardResult>('/api/messaging/messages/discard', { ...staff, method: 'POST', body: { ids: ids ?? [] } }),
+    onSuccess: (r) => { qc.setQueryData(['staff', 'messaging', 'overview'], r.overview); qc.invalidateQueries({ queryKey: ['staff', 'messaging'] }); onClose(); },
+  });
   return (
+    <Dialog open onClose={onClose} maxWidth="xs" fullWidth>
+      <DialogTitle>{ids ? 'Discard this message?' : `Discard ${count.toLocaleString()} unsent message(s)?`}</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2">
+          {ids ? 'It will not be sent, not even after a bundle is bought.' : 'They will not be sent, not even after a bundle is bought.'} Discarded messages stay in the
+          message log, marked Discarded, and the SMS they held are released. This cannot be undone.
+        </Typography>
+        <ErrorAlert error={m.error} />
+      </DialogContent>
+      <DialogActions><Button onClick={onClose}>Cancel</Button><Button color="error" variant="contained" disabled={m.isPending} onClick={() => m.mutate()}>Discard</Button></DialogActions>
+    </Dialog>
+  );
+}
+
+function MessagesTable({ rows, canDiscard }: { rows: MessageView[]; canDiscard?: boolean }) {
+  const [discard, setDiscard] = useState<number | null>(null);
+  return (<>
     <TableContainer><Table size="small">
       <TableHead><TableRow><TableCell>To</TableCell><TableCell>Message</TableCell><TableCell>Status</TableCell><TableCell>When</TableCell></TableRow></TableHead>
       <TableBody>
@@ -459,19 +497,23 @@ function MessagesTable({ rows }: { rows: MessageView[] }) {
               <Typography variant="caption" color="text.secondary">{m.parts} SMS · {m.language === 'SW' ? 'Kiswahili' : 'English'}{m.encoding === 'UCS2' ? ' · Unicode' : ''}</Typography></TableCell>
             <TableCell><Chip size="small" color={STATUS_COLOUR[m.status]} variant={m.status === 'QUEUED' ? 'outlined' : 'filled'} label={humanise(m.status)} />
               {m.error && <Typography variant="caption" display="block" color="error.main">{m.error}</Typography>}
-              {m.attempts > 1 && <Typography variant="caption" display="block" color="text.secondary">{m.attempts} attempts</Typography>}</TableCell>
+              {m.attempts > 1 && <Typography variant="caption" display="block" color="text.secondary">{m.attempts} attempts</Typography>}
+              {canDiscard && m.status === 'QUEUED' && m.kind !== 'SECURITY'
+                && <Button size="small" color="error" startIcon={<DeleteSweepIcon />} onClick={() => setDiscard(m.id)} sx={{ mt: 0.5 }}>Discard</Button>}</TableCell>
             <TableCell sx={{ whiteSpace: 'nowrap' }}><Typography variant="caption" display="block">{formatDateTime(m.queuedAt)}</Typography>
               {m.deliveredAt && <Typography variant="caption" display="block" color="text.secondary">delivered {formatDateTime(m.deliveredAt)}</Typography>}</TableCell>
           </TableRow>
         ))}
       </TableBody>
     </Table></TableContainer>
-  );
+    {discard != null && <DiscardDialog count={1} ids={[discard]} onClose={() => setDiscard(null)} />}
+  </>);
 }
 
 // ============================================================ message log
 
 function LogTab() {
+  const { isAdmin } = useRoles();
   const [status, setStatus] = useState('');
   const [kind, setKind] = useState('');
   const [phone, setPhone] = useState('');
@@ -487,7 +529,7 @@ function LogTab() {
         <Grid size={{ xs: 12, md: 4 }}><TextField size="small" label="Mobile number" value={phone} onChange={(e) => { setPhone(e.target.value); setPage(0); }} /></Grid>
         <Grid size={{ xs: 6, md: 4 }}>
           <TextField select size="small" label="Status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }}>
-            <MenuItem value="">All</MenuItem>{['QUEUED', 'SENT', 'DELIVERED', 'FAILED'].map((s) => <MenuItem key={s} value={s}>{humanise(s)}</MenuItem>)}
+            <MenuItem value="">All</MenuItem>{['QUEUED', 'SENT', 'DELIVERED', 'FAILED', 'DISCARDED'].map((s) => <MenuItem key={s} value={s}>{humanise(s)}</MenuItem>)}
           </TextField>
         </Grid>
         <Grid size={{ xs: 6, md: 4 }}>
@@ -497,7 +539,7 @@ function LogTab() {
         </Grid>
       </Grid>
       <ErrorAlert error={q.error} />
-      {q.isLoading ? <Loading /> : <MessagesTable rows={q.data?.content ?? []} />}
+      {q.isLoading ? <Loading /> : <MessagesTable rows={q.data?.content ?? []} canDiscard={isAdmin} />}
       {q.data && !q.data.content.length && <Typography color="text.secondary" sx={{ py: 2 }}>No messages match.</Typography>}
       {q.data && <TablePagination component="div" count={q.data.totalElements} page={page} rowsPerPage={25} rowsPerPageOptions={[25]} onPageChange={(_, p) => setPage(p)} />}
     </CardContent></Card>

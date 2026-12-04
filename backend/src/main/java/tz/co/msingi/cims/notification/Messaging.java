@@ -44,7 +44,7 @@ public class Messaging {
         String text = custom != null ? ("SW".equals(lang) ? custom.getBodySw() : custom.getBodyEn()) : ("SW".equals(lang) ? def.sw() : def.en());
         Map<String, Object> v = withInstitution(values);
         String body = MessageRender.render(text, v, lang);
-        queue(phone, null, Message.Kind.EVENT, code, null, lang, body);
+        if (settings().isEventSmsEnabled()) queue(phone, null, Message.Kind.EVENT, code, null, lang, body);   // b173: the college can switch them off
         // the same news by email to the account's verified address (BR-33)
         email.verifiedEmailForPhone(phone).ifPresent(to -> email.queue(to, null, tz.co.msingi.cims.notification.email.EmailMessage.Kind.EVENT, code,
                 def.name() + " — " + v.get("institution"), SmsText.plain(body) + "\n\n— " + v.get("institution")
@@ -57,6 +57,7 @@ public class Messaging {
         MessageTemplates.Definition def = MessageTemplates.require(code);
         MessageTemplate custom = templates.findByCode(code).orElse(null);
         if (custom != null && !custom.isEnabled()) return;
+        if (!settings().isEventSmsEnabled()) return;
         String lang = settings().getDefaultLanguage();
         String text = custom != null ? ("SW".equals(lang) ? custom.getBodySw() : custom.getBodyEn()) : ("SW".equals(lang) ? def.sw() : def.en());
         queue(phone, null, Message.Kind.EVENT, code, null, lang, MessageRender.render(text, withInstitution(values), lang));

@@ -7140,5 +7140,18 @@
   "Submitting…": "Inawasilisha…",
   "Uploaded one programme at a time, in parts of up to 20, with the progress shown in per cent. Outcomes are fetched from NACTVET from the Submissions tab.": "Hupakiwa programu moja baada ya nyingine, kwa sehemu za hadi waombaji 20, maendeleo yakionyeshwa kwa asilimia. Matokeo yanaletwa kutoka NACTVET katika kichupo cha Mawasilisho.",
   "To fix before NACTVET": "Ya kurekebisha kabla ya NACTVET",
-  "The Admissions Office to complete what NACTVET would query (shown on each row of Ready to submit)": "Ofisi ya Udahili ikamilishe kile ambacho NACTVET ingehoji (kimeonyeshwa kwenye kila mstari wa Tayari kuwasilishwa)"
+  "The Admissions Office to complete what NACTVET would query (shown on each row of Ready to submit)": "Ofisi ya Udahili ikamilishe kile ambacho NACTVET ingehoji (kimeonyeshwa kwenye kila mstari wa Tayari kuwasilishwa)",
+"Discard unsent": "Futa ambazo hazijatumwa",
+"Automatic SMS are switched off: confirmations, admission news and reminders are not sent by SMS (emails still go to verified addresses). Verification codes still go out. Switch them on under Settings.": "SMS za kiotomatiki zimezimwa: uthibitisho, habari za udahili na vikumbusho havitumwi kwa SMS (barua pepe bado zinatumwa kwa anwani zilizothibitishwa). Misimbo ya uthibitisho bado inatumwa. Ziwashe kwenye Mipangilio.",
+"{0} message(s) have not gone out yet.": "Ujumbe {0} bado haujatumwa.",
+"Automatic SMS": "SMS za kiotomatiki",
+"Send automatic SMS": "Tuma SMS za kiotomatiki",
+"Off: confirmations, admission news and reminders are not sent by SMS, and messages already waiting stay until you send or discard them. Verification codes always go out.": "Zikizimwa: uthibitisho, habari za udahili na vikumbusho havitumwi kwa SMS, na ujumbe unaosubiri unabaki hadi utumwe au ufutwe. Misimbo ya uthibitisho hutumwa kila wakati.",
+"Discard this message?": "Futa ujumbe huu?",
+"Discard {0} unsent message(s)?": "Futa ujumbe {0} ambao haujatumwa?",
+"It will not be sent, not even after a bundle is bought.": "Hautatumwa, hata baada ya kifurushi kununuliwa.",
+"They will not be sent, not even after a bundle is bought.": "Hautatumwa, hata baada ya kifurushi kununuliwa.",
+"Discarded messages stay in the message log, marked Discarded, and the SMS they held are released. This cannot be undone.": "Ujumbe uliofutwa unabaki kwenye kumbukumbu ya ujumbe ukiwa na alama Umefutwa, na SMS ulizoshikilia zinaachiliwa. Hili haliwezi kutenduliwa.",
+"Discarded: {0}": "Imefutwa: {0}",
+"Discarded by the institution before it was sent": "Umefutwa na chuo kabla haujatumwa"
 }

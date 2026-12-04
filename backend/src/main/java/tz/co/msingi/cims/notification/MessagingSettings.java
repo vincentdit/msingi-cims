@@ -22,4 +22,7 @@ public class MessagingSettings extends BaseEntity {
     private BigDecimal pricePerSms = new BigDecimal("25");
     @Column(nullable = false)
     private int lowBalanceWarning = 500;
+    /** b173: automatic (event) SMS; when off they are not created at all. Verification codes always go out. */
+    @Column(nullable = false)
+    private boolean eventSmsEnabled = true;
 }

@@ -24,7 +24,7 @@ public final class MessagingDtos {
 
     public record SettingsRequest(@NotNull @Pattern(regexp = "EN|SW") String defaultLanguage,
                                   @Pattern(regexp = "^$|" + tz.co.msingi.cims.notification.sms.SenderNameService.SENDER_PATTERN, message = "3 to 11 letters or digits, no spaces, e.g. BAHARI") String senderId,
-                                  @DecimalMin("0") BigDecimal pricePerSms, @Min(0) int lowBalanceWarning) {
+                                  @DecimalMin("0") BigDecimal pricePerSms, @Min(0) int lowBalanceWarning, Boolean eventSmsEnabled) {
     }
 
     public record TopupRequest(@Positive @Max(10_000_000) int units, @NotNull @DecimalMin("0") BigDecimal amountPaid,
@@ -40,7 +40,15 @@ public final class MessagingDtos {
     public record Overview(String defaultLanguage, String senderId, BigDecimal pricePerSms, int lowBalanceWarning, long purchased, long used,
                            long balance, boolean lowBalance, List<CountRow> thisMonthByStatus, List<CountRow> thisMonthByKind,
                            BigDecimal thisMonthCost, Double deliveryRate, List<TopupView> topups, String gatewayMode,
-                           String senderStatus, String senderNote, String effectiveSender, long creditLimit, long waitingForBundle) {
+                           String senderStatus, String senderNote, String effectiveSender, long creditLimit, long waitingForBundle,
+                           boolean eventSmsEnabled, long unsent) {
+    }
+
+    /** b173: the messages to discard; none listed means every message not sent yet. */
+    public record DiscardRequest(@Size(max = 10_000) List<Long> ids) {
+    }
+
+    public record DiscardResult(int discarded, long smsReleased, Overview overview) {
     }
 
     // ------------------------------------------------------------------ templates
