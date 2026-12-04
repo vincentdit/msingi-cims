@@ -101,7 +101,11 @@ public class NactvetResultsPull implements JobHandler {
 
     public record Pull(Long id, Long entryYearId, String entryYear, Long intakeId, String intake, Long programmeId, String programme, String status,
                        int students, int asked, int found, int failed, int semesters, String message, String requestedBy, OffsetDateTime requestedAt,
-                       OffsetDateTime finishedAt, int gaps) {
+                       OffsetDateTime finishedAt, int gaps, boolean onlyMissing, int skipped) {
+    }
+
+    /** A student a reading kept results for (b175), with the semesters kept, to open the student's record. */
+    public record Kept(Long studentId, String registrationNo, String name, String nactvetRegNo, String programme, String semesters) {
     }
 
     /** A student a reading left gaps for (b124): the semesters NACTVET had nothing for, or why the student could not be asked. */
@@ -109,7 +113,7 @@ public class NactvetResultsPull implements JobHandler {
     }
 
     /** Students of the entry year and intake (and programme) NACTVET can be asked about: with a NACTVET number, of an NTA programme with its NACTVET id. */
-    public record Cohort(int students, int withNumber, int withResultsInCims, List<String> notAsked) {
+    public record Cohort(int students, int withNumber, int withResultsInCims, List<String> notAsked, int withResultsFromNactvet) {
     }
 
     // ------------------------------------------------------------------ starting, stopping, views
@@ -117,21 +121,27 @@ public class NactvetResultsPull implements JobHandler {
     public Cohort cohort(Long entryYearId, Long intakeId, Long programmeId) {
         return read.execute(x -> {
             List<Map<String, Object>> rows = withIds(jdbc.queryForList(cohortSql(), entryYearId, intakeId, intakeId, programmeId, programmeId));
-            int n = rows.size(), numbered = 0, own = 0;
+            int n = rows.size(), numbered = 0, own = 0, earlier = 0;
             Map<String, Integer> notAsked = new LinkedHashMap<>();
             for (Map<String, Object> r : rows) {
                 if (Boolean.TRUE.equals(r.get("has_cims_results"))) own++;
+                if (Boolean.TRUE.equals(r.get("has_nactvet_results"))) earlier++;
                 String why = whyNot(r);
                 if (why == null) numbered++;
                 else notAsked.merge(why, 1, Integer::sum);
             }
             List<String> left = new ArrayList<>();
             notAsked.forEach((why, k) -> left.add(k + " " + (k == 1 ? "student" : "students") + ": " + why));
-            return new Cohort(n, numbered, own, left);
+            return new Cohort(n, numbered, own, left, earlier);
         });
     }
 
     public Pull start(Long entryYearId, Long intakeId, Long programmeId) {
+        return start(entryYearId, intakeId, programmeId, true);
+    }
+
+    /** b175: {@code onlyMissing} asks NACTVET only for the semesters CIMS does not have yet; false reads every semester again. */
+    public Pull start(Long entryYearId, Long intakeId, Long programmeId, boolean onlyMissing) {
         String by = CurrentUser.name();
         Long id = write.execute(x -> {
             Cohort c = cohortIn(entryYearId, intakeId, programmeId);
@@ -141,11 +151,11 @@ public class NactvetResultsPull implements JobHandler {
             }
             try {
                 Long newId = jdbc.queryForObject("""
-                        insert into nactvet_result_pulls (tenant_id, entry_year_id, intake_id, programme_id, status, students, requested_by_name)
-                        values (cims_current_tenant(), ?, ?, ?, 'QUEUED', ?, ?) returning id""", Long.class, entryYearId, intakeId, programmeId,
-                        c.withNumber(), by);
+                        insert into nactvet_result_pulls (tenant_id, entry_year_id, intake_id, programme_id, status, students, requested_by_name, only_missing)
+                        values (cims_current_tenant(), ?, ?, ?, 'QUEUED', ?, ?, ?) returning id""", Long.class, entryYearId, intakeId, programmeId,
+                        c.withNumber(), by, onlyMissing);
                 audit.record("NACTVET_RESULTS_PULL_STARTED", "AcademicYear", entryYearId, Map.of("intake", intakeId == null ? "all" : intakeId, "students", c.withNumber(),
-                        "programme", programmeId == null ? "all" : programmeId));
+                        "programme", programmeId == null ? "all" : programmeId, "onlyMissing", onlyMissing));
                 return newId;
             } catch (DuplicateKeyException e) {
                 throw new BusinessRuleException("PULL_RUNNING", "Results are already being read from NACTVET: wait for it to finish or stop it");
@@ -166,7 +176,7 @@ public class NactvetResultsPull implements JobHandler {
         }
         List<String> left = new ArrayList<>();
         notAsked.forEach((why, k) -> left.add(k + " " + (k == 1 ? "student" : "students") + ": " + why));
-        return new Cohort(rows.size(), numbered, 0, left);
+        return new Cohort(rows.size(), numbered, 0, left, 0);
     }
 
     public Pull resume(Long id) {
@@ -232,6 +242,23 @@ public class NactvetResultsPull implements JobHandler {
         });
     }
 
+    /** The students a reading kept results for (b175): the semesters read from NACTVET during it. */
+    public List<Kept> kept(Long id) {
+        pull(id);
+        return read.execute(x -> jdbc.query("""
+                select s.id, s.registration_no, s.first_name || ' ' || s.surname as name, s.nactvet_reg_no, p.name as programme,
+                  string_agg(l.academic_year || ' sem ' || l.semester_no, ', ' order by l.academic_year, l.semester_no) as sems
+                from nactvet_result_pulls r
+                join legacy_semester_results l on l.source = 'NACTVET' and l.fetched_at >= coalesce(r.started_at, r.requested_at)
+                  and l.fetched_at <= coalesce(r.finished_at, now())
+                join students s on s.id = l.student_id join programmes p on p.id = s.programme_id
+                where r.id = ? and s.entry_academic_year_id = r.entry_year_id and (r.intake_id is null or s.intake_id = r.intake_id)
+                  and (r.programme_id is null or s.programme_id = r.programme_id)
+                group by s.id, s.registration_no, s.first_name, s.surname, s.nactvet_reg_no, p.name
+                order by s.surname, s.first_name""", (rs, i) -> new Kept(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
+                rs.getString(6)), id));
+    }
+
     public List<Pull> pulls() {
         return read.execute(x -> jdbc.query(PULL_SQL + " order by r.id desc limit 10", (rs, i) -> toPull(rs)));
     }
@@ -245,7 +272,8 @@ public class NactvetResultsPull implements JobHandler {
         return new Pull(rs.getLong("id"), rs.getLong("entry_year_id"), rs.getString("entry_year"), (Long) rs.getObject("intake_id", Long.class), rs.getString("intake_name") == null ? "All intakes" : rs.getString("intake_name"),
                 (Long) rs.getObject("programme_id", Long.class), rs.getString("programme_name"), rs.getString("status"), rs.getInt("students"),
                 rs.getInt("asked"), rs.getInt("found"), rs.getInt("failed"), rs.getInt("semesters"), rs.getString("message"),
-                rs.getString("requested_by_name"), time(rs.getTimestamp("requested_at")), time(rs.getTimestamp("finished_at")), rs.getInt("gaps"));
+                rs.getString("requested_by_name"), time(rs.getTimestamp("requested_at")), time(rs.getTimestamp("finished_at")), rs.getInt("gaps"),
+                rs.getBoolean("only_missing"), rs.getInt("skipped"));
     }
 
     private static OffsetDateTime time(Timestamp t) {
@@ -255,7 +283,8 @@ public class NactvetResultsPull implements JobHandler {
     private String cohortSql() {
         return """
                 select s.id, s.nactvet_reg_no, s.programme_id, p.award_family, p.nactvet_programme_id,
-                       exists (select 1 from semester_results r where r.student_id = s.id) as has_cims_results
+                       exists (select 1 from semester_results r where r.student_id = s.id) as has_cims_results,
+                       exists (select 1 from legacy_semester_results l where l.student_id = s.id and l.source = 'NACTVET') as has_nactvet_results
                 from students s join programmes p on p.id = s.programme_id
                 where s.entry_academic_year_id = ? and (cast(? as bigint) is null or s.intake_id = ?) and (cast(? as bigint) is null or s.programme_id = ?)
                 order by s.id""";
@@ -329,18 +358,39 @@ public class NactvetResultsPull implements JobHandler {
         }
     }
 
-    private record Who(Long id, String regNo, Programme programme, String nactvetId, int entryStart, int years, String intake) {
+    private record Who(Long id, String regNo, Programme programme, String nactvetId, int entryStart, int years, String intake, boolean onlyMissing) {
+        Who(Long id, String regNo, Programme programme, String nactvetId, int entryStart, int years, String intake) {
+            this(id, regNo, programme, nactvetId, entryStart, years, intake, false);
+        }
+    }
+
+    /**
+     * b175: the year the student started, for asking NACTVET: the year CIMS has, or the year in the NACTVET registration number
+     * (NS0123/0045/2022: registered at NACTVET in 2022) when that is earlier, as for continuing students brought in with this year as
+     * their entry year. With {@code years}, how many years of study to ask about: up to the year going on now.
+     */
+    static int[] startAndYears(int entryStart, int yearOfStudy, String status, int levels, String regNo) {
+        int start = entryStart;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("/(\\d{4})\\s*$").matcher(regNo == null ? "" : regNo);
+        if (m.find()) {
+            int y = Integer.parseInt(m.group(1));
+            if (y >= 1990 && y < entryStart) start = y;
+        }
+        boolean done = "COMPLETED".equals(status) || "GRADUATED".equals(status);
+        int years = done ? Math.max(yearOfStudy, levels) : Math.max(yearOfStudy, start < entryStart ? currentYearStart() - start + 1 : yearOfStudy);
+        return new int[]{start, Math.max(1, Math.min(years, Math.max(levels, 1)))};
     }
 
     private void run(Long id) {
         Map<String, Object> p = read.execute(x -> jdbc.queryForMap("""
-                select r.entry_year_id, r.intake_id, r.programme_id, y.code as entry_year from nactvet_result_pulls r
+                select r.entry_year_id, r.intake_id, r.programme_id, r.only_missing, y.code as entry_year from nactvet_result_pulls r
                 join academic_years y on y.id = r.entry_year_id where r.id = ?""", id));
         Long entryYearId = ((Number) p.get("entry_year_id")).longValue();
         Long intakeId = p.get("intake_id") == null ? null : ((Number) p.get("intake_id")).longValue();
         Long programmeId = p.get("programme_id") == null ? null : ((Number) p.get("programme_id")).longValue();
         String entryCode = (String) p.get("entry_year");
         int entryStart = Integer.parseInt(entryCode.replaceAll("^\\D*(\\d{4}).*$", "$1"));
+        boolean onlyMissing = Boolean.TRUE.equals(p.get("only_missing"));
         while (true) {
             long after = read.execute(x -> jdbc.queryForObject("select last_student_id from nactvet_result_pulls where id = ?", Long.class, id));
             List<Who> chunk = read.execute(x -> {
@@ -356,15 +406,16 @@ public class NactvetResultsPull implements JobHandler {
                     String nid = curricula.nactvetIdOf(pr).orElse(null);     // none: passed over (kept so the reading moves on)
                     List<String> levels = NactvetCurriculumImporter.levels(pr);
                     String st = rs.getString("status");
-                    int years = st.equals("COMPLETED") || st.equals("GRADUATED") ? Math.max(rs.getInt("year_of_study"), levels.size()) : rs.getInt("year_of_study");
+                    int[] sy = startAndYears(entryStart, rs.getInt("year_of_study"), st, levels.size(), rs.getString("nactvet_reg_no"));
                     // NACTVET's intake as the student's: March, else September
                     String intake = rs.getInt("start_month") == 3 ? "MARCH" : "SEPT";
-                    out.add(new Who(rs.getLong("id"), rs.getString("nactvet_reg_no"), pr, nid, entryStart, years, intake));
+                    out.add(new Who(rs.getLong("id"), rs.getString("nactvet_reg_no"), pr, nid, sy[0], sy[1], intake, onlyMissing));
                 }, entryYearId, intakeId, intakeId, programmeId, programmeId, after, CHUNK);
                 return out;
             });
             if (chunk.isEmpty()) break;
             int asked = 0, found = 0, failed = 0, semesters = 0, unreachable = 0;
+            skipped.get()[0] = 0;
             String reason = null;
             for (Who w : chunk) {
                 if (w.nactvetId() == null) continue;
@@ -389,19 +440,20 @@ public class NactvetResultsPull implements JobHandler {
                 throw new NactvetUnavailableException((reason == null ? "NACTVET could not be reached" : reason) + ". Carry on later from where it stopped.", null);
             }
             long last = chunk.get(chunk.size() - 1).id();
-            int a = asked, f = found, fl = failed, sm = semesters;
+            int a = asked, f = found, fl = failed, sm = semesters, sk = skipped.get()[0];
             String status = write.execute(x -> {
                 jdbc.update("""
                         update nactvet_result_pulls set last_student_id = ?, asked = asked + ?, found = found + ?, failed = failed + ?, semesters = semesters + ?,
-                          heartbeat_at = now() where id = ?""", last, a, f, fl, sm, id);
+                          skipped = skipped + ?, heartbeat_at = now() where id = ?""", last, a, f, fl, sm, sk, id);
                 return jdbc.queryForObject("select status from nactvet_result_pulls where id = ?", String.class, id);
             });
             if (!"RUNNING".equals(status)) return;
         }
         write.execute(x -> {
-            Map<String, Object> r = jdbc.queryForMap("select asked, found, failed, semesters from nactvet_result_pulls where id = ?", id);
+            Map<String, Object> r = jdbc.queryForMap("select asked, found, failed, semesters, skipped from nactvet_result_pulls where id = ?", id);
             jdbc.update("update nactvet_result_pulls set status = 'DONE', finished_at = now(), message = ? where id = ? and status = 'RUNNING'",
                     "NACTVET was asked about " + r.get("asked") + " student(s): results of " + r.get("found") + " (" + r.get("semesters") + " semester(s)) kept"
+                            + (((Number) r.get("skipped")).intValue() > 0 ? "; " + r.get("skipped") + " semester(s) already in CIMS left as they were" : "")
                             + (((Number) r.get("failed")).intValue() > 0 ? "; " + r.get("failed") + " could not be asked" : "") + ".", id);
             audit.record("NACTVET_RESULTS_PULL_DONE", "AcademicYear", entryYearId, Map.of("asked", r.get("asked"), "found", r.get("found"),
                     "semesters", r.get("semesters")));
@@ -411,6 +463,18 @@ public class NactvetResultsPull implements JobHandler {
 
     int ask(Who w) {
         return ask(w, null);
+    }
+
+    /** Semesters a reading left as they were because CIMS already had them (b175), counted per chunk on the reading's own thread. */
+    private final ThreadLocal<int[]> skipped = ThreadLocal.withInitial(() -> new int[1]);
+
+    /** Whether CIMS already has results for the student's semester: its own, a Data import's or an earlier reading's (b175). */
+    private boolean inCims(Long studentId, String year, int sem) {
+        return Boolean.TRUE.equals(read.execute(x -> jdbc.queryForObject("""
+                select exists (select 1 from semester_results r join result_sheets h on h.id = r.result_sheet_id join semesters m on m.id = h.semester_id
+                               join academic_years y on y.id = m.academic_year_id where r.student_id = ? and m.semester_no = ? and y.code = ?)
+                    or exists (select 1 from legacy_semester_results l where l.student_id = ? and l.academic_year = ? and l.semester_no = ?)""",
+                Boolean.class, studentId, sem, year, studentId, year, sem)));
     }
 
     /** The first calendar year of the academic year going on now (September to August). */
@@ -439,6 +503,11 @@ public class NactvetResultsPull implements JobHandler {
         for (int k = 1; k <= w.years() && k <= levels.size(); k++) {
             String year = (w.entryStart() + k - 1) + "/" + (w.entryStart() + k);
             String level = levels.get(k - 1);
+            boolean[] have = {false, w.onlyMissing() && inCims(w.id(), year, 1), w.onlyMissing() && inCims(w.id(), year, 2)};
+            if (have[1] && have[2]) {     // b175: both semesters already in CIMS: NACTVET is not asked
+                skipped.get()[0] += 2;
+                continue;
+            }
             NactvetStudentClient.Gpa gpa = null;
             try {
                 gpa = students.resultDetails(w.regNo(), year);
@@ -450,6 +519,10 @@ public class NactvetResultsPull implements JobHandler {
             // of each module and the level's GPA and class (b115)
             NactvetAwardClient.NtaAward award = award(w.regNo(), w.entryStart() + k, level);
             for (int sem = 1; sem <= 2; sem++) {
+                if (have[sem]) {
+                    skipped.get()[0]++;
+                    continue;
+                }
                 String s = sem == 1 ? "ONE" : "TWO";
                 List<NactvetAwardClient.Module> finals = award == null || award.modules() == null ? List.of()
                         : award.modules().stream().filter(m -> s.equals(semesterOf(m.semester()))).toList();

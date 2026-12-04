@@ -159,8 +159,22 @@ class NactvetResultsPullIT {
         assertThat(two.at("/modules/0/grade").asString()).isEqualTo("D");    // 45: 40-49
         assertThat(two.at("/modules/0/seConfirmed").asBoolean()).isFalse();
 
-        // read again, for every intake of the year: what came from NACTVET is replaced, not repeated
-        String anyIntake = "{\"entryYearId\":" + year + "}";
+        // b175: who got results in this reading, to open their records
+        JsonNode kept = s.body(s.call(get("/api/registry/nactvet-results/pulls/" + done.get("id").asLong() + "/kept"), registrar, null).andExpect(status().isOk()));
+        assertThat(kept.findValuesAsString("registrationNo")).containsExactlyInAnyOrder("NS0001/0000/2024", "NS0001/0002/2024");
+        assertThat(kept.toString()).contains("2024/2025 sem 1, 2024/2025 sem 2");
+        assertThat(c.get("withResultsFromNactvet").asInt()).isZero();
+        assertThat(s.body(s.call(get(cohort), registrar, null)).get("withResultsFromNactvet").asInt()).isEqualTo(2);
+
+        // b175: read again (only what is missing, the default): the semesters already in CIMS are left as they are and NACTVET is not asked
+        JsonNode missing = waitFor(s.body(s.call(post("/api/registry/nactvet-results/pulls"), registrar, start).andExpect(status().isOk())
+                .andExpect(jsonPath("$.onlyMissing").value(true))).get("id").asLong());
+        assertThat(missing.get("skipped").asInt()).isEqualTo(4);
+        assertThat(missing.get("semesters").asInt()).isZero();
+        assertThat(missing.get("message").asString()).contains("4 semester(s) already in CIMS left as they were");
+
+        // read again, every semester, for every intake of the year: what came from NACTVET is replaced, not repeated
+        String anyIntake = "{\"entryYearId\":" + year + ",\"onlyMissing\":false}";
         assertThat(s.body(s.call(get("/api/registry/nactvet-results/cohort?entryYearId=" + year), registrar, null)).get("withNumber").asInt()).isEqualTo(3);
         s.call(post("/api/registry/nactvet-results/pulls"), registrar, anyIntake).andExpect(status().isOk()).andExpect(jsonPath("$.intake").value("All intakes"));
         JsonNode again = null;
@@ -169,6 +183,18 @@ class NactvetResultsPullIT {
         JsonNode after = s.body(s.call(get("/api/registry/students/" + asha + "/earlier-results"), registrar, null));
         assertThat(after).hasSize(2);
         assertThat(after.get(0).get("modules")).hasSize(1);
+    }
+
+    @Test
+    void continuingStudentsBroughtInWithThisYearAsEntryAreAskedFromTheYearOfTheirNactvetNumber() {
+        int now = NactvetResultsPull.currentYearStart();
+        // joined (in CIMS) this year, in year 1, but registered at NACTVET two years ago: asked from then, up to now, within the programme's levels
+        assertThat(NactvetResultsPull.startAndYears(now, 1, "ACTIVE", 3, "NS0279/0011/" + (now - 2))).containsExactly(now - 2, 3);
+        assertThat(NactvetResultsPull.startAndYears(now, 1, "ACTIVE", 2, "NS0279/0011/" + (now - 5))).containsExactly(now - 5, 2);
+        // the number's year is the same as CIMS's, or later, or there is none: CIMS's year stands
+        assertThat(NactvetResultsPull.startAndYears(now - 1, 2, "ACTIVE", 3, "NS0001/0000/" + (now - 1))).containsExactly(now - 1, 2);
+        assertThat(NactvetResultsPull.startAndYears(now - 1, 2, "ACTIVE", 3, "OLD-17")).containsExactly(now - 1, 2);
+        assertThat(NactvetResultsPull.startAndYears(now - 4, 1, "COMPLETED", 3, null)).containsExactly(now - 4, 3);
     }
 
     @Test

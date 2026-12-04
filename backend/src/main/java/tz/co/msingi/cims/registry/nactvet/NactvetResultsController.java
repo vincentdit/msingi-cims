@@ -24,7 +24,7 @@ public class NactvetResultsController {
 
     private final NactvetResultsPull service;
 
-    public record Start(Long entryYearId, Long intakeId, Long programmeId) {
+    public record Start(Long entryYearId, Long intakeId, Long programmeId, Boolean onlyMissing) {
     }
 
     @Operation(summary = "Students of an entry year and intake (and programme) and how many NACTVET can be asked about")
@@ -44,7 +44,7 @@ public class NactvetResultsController {
     @PostMapping(BASE + "/pulls")
     @PreAuthorize(WHO)
     public NactvetResultsPull.Pull start(@RequestBody Start req) {
-        return service.start(req.entryYearId(), req.intakeId(), req.programmeId());
+        return service.start(req.entryYearId(), req.intakeId(), req.programmeId(), req.onlyMissing() == null || req.onlyMissing());
     }
 
     @GetMapping(BASE + "/pulls/{id}")
@@ -58,6 +58,13 @@ public class NactvetResultsController {
     @PreAuthorize(WHO)
     public List<NactvetResultsPull.Gap> gaps(@PathVariable Long id) {
         return service.gaps(id);
+    }
+
+    @Operation(summary = "The students a reading kept results for, with the semesters kept (b175)")
+    @GetMapping(BASE + "/pulls/{id}/kept")
+    @PreAuthorize(WHO)
+    public List<NactvetResultsPull.Kept> kept(@PathVariable Long id) {
+        return service.kept(id);
     }
 
     @PostMapping(BASE + "/pulls/{id}/stop")

@@ -7172,5 +7172,17 @@
 "Saved: messages now go through your {0} account.": "Imehifadhiwa: sasa ujumbe unatumwa kupitia akaunti yenu ya {0}.",
 "Delivery-report address (to give your provider)": "Anwani ya ripoti za kufika (mpeni mtoa huduma wenu)",
 "Send a test SMS": "Tuma SMS ya majaribio",
-"Phone for a test SMS": "Simu ya SMS ya majaribio"
+"Phone for a test SMS": "Simu ya SMS ya majaribio",
+"A student registered at NACTVET before the year CIMS has them joining in is asked about from the year of their NACTVET number.": "Mwanafunzi aliyesajiliwa NACTVET kabla ya mwaka ambao CIMS inaonyesha alijiunga anaulizwa kuanzia mwaka wa namba yake ya NACTVET.",
+"To see what was read, open a student (Registry › Students), under": "Kuona kilichosomwa, fungua mwanafunzi (Usajili › Wanafunzi), chini ya",
+", or click": ", au bofya",
+"Kept": "Yaliyohifadhiwa",
+"on a reading below.": "kwenye usomaji ulio chini.",
+" {0} already have results read from NACTVET.": " {0} tayari wana matokeo yaliyosomwa kutoka NACTVET.",
+"Only the semesters not yet in CIMS (NACTVET is not asked again for those already read)": "Mihula ambayo bado haipo CIMS tu (NACTVET haiulizwi tena kwa iliyokwisha somwa)",
+"Every semester again (what came from NACTVET before is replaced)": "Kila muhula tena (kilichotoka NACTVET awali kinabadilishwa)",
+"Kept ({0})": "Yaliyohifadhiwa ({0})",
+"Hide kept": "Ficha yaliyohifadhiwa",
+"Click a name to open the student: the results are under Earlier results, and in the student's portal under Results.": "Bofya jina kumfungua mwanafunzi: matokeo yapo chini ya Matokeo ya awali, na kwenye tovuti ya mwanafunzi chini ya Matokeo.",
+"Semesters read": "Mihula iliyosomwa"
 }

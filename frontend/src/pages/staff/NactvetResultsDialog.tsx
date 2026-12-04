@@ -1,6 +1,6 @@
 import CloudDownloadIcon from '@mui/icons-material/CloudDownload';
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Stack, Table, TableBody, TableCell, TableHead,
+  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, LinearProgress, MenuItem, Stack, Table, TableBody, TableCell, TableHead,
   TableRow, TextField, Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
@@ -10,16 +10,19 @@ import { api, formatDateTime } from '../../api/client';
 import type { Programme } from '../../api/types';
 import { ErrorAlert } from '../../components/common';
 import { pcode } from '../../components/programmeCodes';
+import { StaffLink } from '../../components/StaffLink';
 import { IntakeSelect, YearSelect } from '../../components/YearIntakeFilter';
 
 const staff = { realm: 'staff' as const };
 const BASE = '/api/registry/nactvet-results';
 
-interface Cohort { students: number; withNumber: number; withResultsInCims: number; notAsked: string[] }
+interface Cohort { students: number; withNumber: number; withResultsInCims: number; notAsked: string[]; withResultsFromNactvet: number }
 interface Pull {
   id: number; entryYear: string; intake: string; programme?: string; status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | 'STOPPED'; students: number;
   asked: number; found: number; failed: number; semesters: number; message?: string; requestedBy: string; requestedAt: string; gaps: number;
+  onlyMissing: boolean; skipped: number;
 }
+interface Kept { studentId: number; registrationNo: string; name: string; nactvetRegNo?: string; programme: string; semesters: string }
 interface Gap { studentId: number; registrationNo: string; name: string; nactvetRegNo?: string; programme: string; missing: string }
 const cohortKey = (p: Pull) => `${p.entryYear}|${p.intake}|${p.programme ?? ''}`;
 const STATUS: Record<Pull['status'], string> = { QUEUED: 'Waiting to start', RUNNING: 'Reading from NACTVET', DONE: 'Finished', FAILED: 'Stopped by a problem', STOPPED: 'Stopped' };
@@ -35,6 +38,7 @@ export default function NactvetResultsDialog({ onClose, programmes, yearId: y0, 
   const [yearId, setYearId] = useState(y0 ?? '');
   const [intakeId, setIntakeId] = useState(i0 ?? '');
   const [programmeId, setProgrammeId] = useState(p0 ?? '');
+  const [onlyMissing, setOnlyMissing] = useState(true);
   const ready = !!yearId;
   const cohort = useQuery({
     queryKey: ['staff', 'nactvet-results', 'cohort', yearId, intakeId, programmeId], enabled: ready,
@@ -46,7 +50,7 @@ export default function NactvetResultsDialog({ onClose, programmes, yearId: y0, 
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ['staff', 'nactvet-results'] });
   const start = useMutation({
-    mutationFn: () => api<Pull>(`${BASE}/pulls`, { ...staff, method: 'POST', body: { entryYearId: Number(yearId), intakeId: intakeId ? Number(intakeId) : null, programmeId: programmeId ? Number(programmeId) : null } }),
+    mutationFn: () => api<Pull>(`${BASE}/pulls`, { ...staff, method: 'POST', body: { entryYearId: Number(yearId), intakeId: intakeId ? Number(intakeId) : null, programmeId: programmeId ? Number(programmeId) : null, onlyMissing } }),
     onSuccess: refresh,
   });
   const stop = useMutation({ mutationFn: (id: number) => api<Pull>(`${BASE}/pulls/${id}/stop`, { ...staff, method: 'POST' }), onSuccess: refresh });
@@ -56,6 +60,7 @@ export default function NactvetResultsDialog({ onClose, programmes, yearId: y0, 
   const latest = new Map<string, number>();
   for (const p of pulls.data ?? []) if ((latest.get(cohortKey(p)) ?? 0) < p.id) latest.set(cohortKey(p), p.id);
   const [open, setOpen] = useState<number | null>(null);
+  const [keptOpen, setKeptOpen] = useState<number | null>(null);
   const c = cohort.data;
 
   return (
@@ -66,6 +71,8 @@ export default function NactvetResultsDialog({ onClose, programmes, yearId: y0, 
           For students CIMS has no results for (brought in from NACTVET or an older system): CIMS asks NACTVET, year by year since they joined,
           for each semester's coursework and examination marks and the GPA. They show as earlier results on the student's record and in the
           student's portal. A semester CIMS has its own results for, or results from a Data import, is left as it is.
+          A student registered at NACTVET before the year CIMS has them joining in is asked about from the year of their NACTVET number.
+          To see what was read, open a student (Registry › Students), under <strong>Earlier results</strong>, or click <strong>Kept</strong> on a reading below.
         </Typography>
         <Grid container spacing={2}>
           <Grid size={{ xs: 12, sm: 4 }}><YearSelect value={yearId} onChange={setYearId} label="Joined in" required /></Grid>
@@ -85,7 +92,10 @@ export default function NactvetResultsDialog({ onClose, programmes, yearId: y0, 
             <Alert severity={c.withNumber ? 'info' : 'warning'}>
               {c.students} student(s) joined then; NACTVET can be asked about {c.withNumber}.{c.withNumber ? ' Click Read results from NACTVET.' : ''}
               {c.withResultsInCims ? ` ${c.withResultsInCims} have results in CIMS: those semesters are left as they are.` : ''}
+              {c.withResultsFromNactvet ? ` ${c.withResultsFromNactvet} already have results read from NACTVET.` : ''}
             </Alert>
+            <FormControlLabel control={<Checkbox checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} />}
+              label={onlyMissing ? 'Only the semesters not yet in CIMS (NACTVET is not asked again for those already read)' : 'Every semester again (what came from NACTVET before is replaced)'} />
             {c.notAsked.map((n) => <Alert key={n} severity="warning">{n}</Alert>)}
           </Stack>
         )}
@@ -108,6 +118,9 @@ export default function NactvetResultsDialog({ onClose, programmes, yearId: y0, 
                   {latest.get(cohortKey(p)) !== p.id && (p.status === 'FAILED' || p.status === 'STOPPED') ? ' · read again since' : ''}
                 </Typography>
                 <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0 }}>
+                  {p.found > 0 && (
+                    <Button size="small" onClick={() => setKeptOpen(keptOpen === p.id ? null : p.id)}>{keptOpen === p.id ? 'Hide kept' : `Kept (${p.found})`}</Button>
+                  )}
                   {p.gaps > 0 && p.status !== 'RUNNING' && p.status !== 'QUEUED' && (
                     <Button size="small" onClick={() => setOpen(open === p.id ? null : p.id)}>{open === p.id ? 'Hide gaps' : `Gaps (${p.gaps})`}</Button>
                   )}
@@ -118,7 +131,10 @@ export default function NactvetResultsDialog({ onClose, programmes, yearId: y0, 
               </Stack>
             )).flatMap((row, i) => {
               const p = pulls.data![i];
-              return open === p.id ? [row, <Gaps key={`g${p.id}`} pullId={p.id} />] : [row];
+              const out = [row];
+              if (keptOpen === p.id) out.push(<KeptList key={`k${p.id}`} pullId={p.id} onOpen={onClose} />);
+              if (open === p.id) out.push(<Gaps key={`g${p.id}`} pullId={p.id} />);
+              return out;
             })}
           </Stack>
         )}
@@ -130,6 +146,37 @@ export default function NactvetResultsDialog({ onClose, programmes, yearId: y0, 
         </Button>
       </DialogActions>
     </Dialog>
+  );
+}
+
+/** b175: the students a reading kept results for, each opening the student's record (Earlier results). */
+function KeptList({ pullId, onOpen }: { pullId: number; onOpen: () => void }) {
+  const q = useQuery({ queryKey: ['staff', 'nactvet-results', 'kept', pullId], queryFn: () => api<Kept[]>(`${BASE}/pulls/${pullId}/kept`, staff) });
+  return (
+    <Box sx={{ pl: 2, py: 1, borderLeft: 3, borderColor: 'success.light' }}>
+      <ErrorAlert error={q.error} />
+      {q.isLoading && <LinearProgress />}
+      {q.data && (
+        <>
+          <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>
+            Click a name to open the student: the results are under Earlier results, and in the student's portal under Results.
+          </Typography>
+          <Table size="small">
+            <TableHead><TableRow><TableCell>Student</TableCell><TableCell>NACTVET number</TableCell><TableCell>Semesters read</TableCell></TableRow></TableHead>
+            <TableBody>
+              {q.data.map((k) => (
+                <TableRow key={k.studentId}>
+                  <TableCell><StaffLink to={`/staff/students/${k.studentId}`} onClick={onOpen}>{k.name}</StaffLink>
+                    <Typography variant="caption" color="text.secondary" component="div">{k.registrationNo} · {k.programme}</Typography></TableCell>
+                  <TableCell>{k.nactvetRegNo ?? '—'}</TableCell>
+                  <TableCell>{k.semesters}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </>
+      )}
+    </Box>
   );
 }
 
