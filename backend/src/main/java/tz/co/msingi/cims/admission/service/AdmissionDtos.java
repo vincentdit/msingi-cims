@@ -289,7 +289,7 @@ public final class AdmissionDtos {
                                   String academicYear, String intake, OffsetDateTime windowClosesAt, BigDecimal applicationFee,
                                   short maxChoices, boolean feePaid, OffsetDateTime submittedAt, List<ChoiceView> choices,
                                   List<String> blockers, List<Todo> todo, String selectedProgramme, OfferView offer, LetterView letter,
-                                  StudentInfo student, boolean amendable, OffsetDateTime amendedAt) {
+                                  StudentInfo student, boolean amendable, OffsetDateTime amendedAt, OffsetDateTime provisionallyAcceptedAt) {
         public static ApplicationView of(Application a, List<String> blockers, List<Todo> todo, String devConfirmationCode, LetterView letter,
                                          StudentInfo student, boolean amendable) {
             AdmissionWindow w = a.getWindow();
@@ -298,7 +298,7 @@ public final class AdmissionDtos {
                     w.getMaxChoices(), a.isFeePaid(), a.getSubmittedAt(),
                     a.getChoices().stream().map(ChoiceView::of).toList(), blockers, todo,
                     a.getSelectedWindowProgramme() == null ? null : a.getSelectedWindowProgramme().getProgramme().getName(),
-                    OfferView.of(a, devConfirmationCode), letter, student, amendable, a.getAmendedAt());
+                    OfferView.of(a, devConfirmationCode), letter, student, amendable, a.getAmendedAt(), a.getProvisionallyAcceptedAt());
         }
     }
 

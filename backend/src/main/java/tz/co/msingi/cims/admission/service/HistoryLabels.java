@@ -26,6 +26,7 @@ public final class HistoryLabels {
             Map.entry("SUBMIT", "Application submitted"),
             Map.entry("SELECTED", "Selected"),
             Map.entry("OFFER_ACCEPTED", "Offer accepted"),
+            Map.entry("PROVISIONAL_ACCEPTANCE", "Place accepted while NACTVET verifies"),
             Map.entry("OFFER_DECLINED", "Offer declined"),
             Map.entry("WITHDRAW", "Application withdrawn"),
             Map.entry("APPLICATION_FILE_PRINTED", "Application file printed"),

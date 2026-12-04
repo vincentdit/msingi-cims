@@ -19,16 +19,25 @@ public class BillOnAcceptance {
     private final TenantRepository tenants;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onProvisional(tz.co.msingi.cims.admission.offer.ProvisionalAcceptanceEvent event) {
+        bill(event.tenantId(), event.applicationId());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onAccepted(OfferAcceptedEvent event) {
-        var tenant = tenants.findById(event.tenantId()).orElseThrow();
+        bill(event.tenantId(), event.applicationId());
+    }
+
+    private void bill(Long tenantId, Long applicationId) {
+        var tenant = tenants.findById(tenantId).orElseThrow();
         try {
             TenantContext.callAs(new TenantContext.TenantInfo(tenant.getId(), tenant.getCode()),
-                    () -> billing.billAcceptedApplicationInNewTransaction(event.applicationId()))
-                    .ifPresentOrElse(inv -> log.info("Annual invoice {} raised for application {}", inv.getInvoiceNo(), event.applicationId()),
-                            () -> log.info("No approved fee structure yet for application {}; it will be billed in a billing run", event.applicationId()));
+                    () -> billing.billAcceptedApplicationInNewTransaction(applicationId))
+                    .ifPresentOrElse(inv -> log.info("Annual invoice {} raised for application {}", inv.getInvoiceNo(), applicationId),
+                            () -> log.info("No approved fee structure yet for application {}; it will be billed in a billing run", applicationId));
         } catch (RuntimeException e) {
             // the acceptance stands; the Bursar's billing run picks the applicant up
-            log.warn("Could not bill application {} on acceptance: {}", event.applicationId(), e.getMessage());
+            log.warn("Could not bill application {} on acceptance: {}", applicationId, e.getMessage());
         }
     }
 }

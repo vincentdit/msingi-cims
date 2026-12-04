@@ -250,7 +250,8 @@ export default function VerificationPage() {
                     </TableCell>
                   )}
                   <TableCell>{r.referenceNo}</TableCell>
-                  <TableCell>{r.applicantName}{r.remarks && <Typography variant="caption" display="block" color="text.secondary">Resubmission: {r.remarks}</Typography>}</TableCell>
+                  <TableCell>{r.applicantName}{r.remarks && <Typography variant="caption" display="block" color="text.secondary">Resubmission: {r.remarks}</Typography>}
+                    {r.provisionallyAcceptedAt && <Chip size="small" variant="outlined" color="success" sx={{ mt: 0.5 }} label={`Accepted provisionally ${formatDate(r.provisionallyAcceptedAt)}`} />}</TableCell>
                   <TableCell>{r.programmeName}</TableCell>
                   <TableCell><IndexNo value={r.indexNumber} year={r.examYear} /></TableCell>
                   <TableCell>
@@ -579,6 +580,11 @@ function ApplicantTable({ rows, columns, action, actionInColumn }: {
       case 'status':
         return <>
           <Chip size="small" color={statusColour(r.status)} label={humanise(r.status)} />
+          {r.provisionallyAcceptedAt && ['SELECTED', 'PENDING_VERIFICATION', 'QUERIED', 'NACTVET_REJECTED'].includes(r.status) && (
+            <Tooltip title={`Accepted the place on ${formatDate(r.provisionallyAcceptedAt)} while NACTVET verified, and may have paid fees.${['QUERIED', 'NACTVET_REJECTED'].includes(r.status) ? ' Correct and resubmit, or decide with Registry.' : ''}`}>
+              <Chip size="small" sx={{ ml: 0.5 }} variant="outlined" color={['QUERIED', 'NACTVET_REJECTED'].includes(r.status) ? 'error' : 'success'} label="Accepted provisionally" />
+            </Tooltip>
+          )}
           {r.declineReason && <Typography variant="caption" display="block" color="text.secondary">{r.declineReason}</Typography>}
         </>;
     }

@@ -104,6 +104,19 @@ public class PendingWork {
                 return null;
             });
         }
+        if (any(roles, Role.INSTITUTION_ADMIN, Role.ADMISSIONS_OFFICER, Role.REGISTRAR)) {
+            // b178: applicants who accepted their place (and may have paid) while NACTVET verified, then were queried or not verified
+            safe("provisional", () -> {
+                Integer n = jdbc.queryForObject("""
+                        select count(*) from applications where provisionally_accepted_at is not null and status in ('QUERIED', 'NACTVET_REJECTED')""",
+                        Integer.class);
+                if (n != null && n > 0) {
+                    String hint = n + " accepted their place while NACTVET verified, then NACTVET queried or did not verify them: correct and resubmit, or decide with Registry";
+                    out.merge("windows", new Pending(n, hint), (x, y) -> new Pending(x.count() + y.count(), x.hint() + "; " + y.hint()));
+                }
+                return null;
+            });
+        }
         if (any(roles, Role.INSTITUTION_ADMIN, Role.ADMISSIONS_OFFICER)) {
             safe("externalSelections", () -> {
                 put(out, "externalSelections", jdbc.queryForObject("""

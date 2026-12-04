@@ -156,6 +156,13 @@ public class ApplicantController {
         return applications.myApplication(id);
     }
 
+    @Operation(summary = "Accept the place while NACTVET verifies the selection, to pay the fees (b178); the letter follows the verification")
+    @PostMapping("/applications/{id}/accept-provisionally")
+    public ApplicationView acceptProvisionally(@PathVariable Long id) {
+        offers.acceptProvisionally(id);
+        return applications.myApplication(id);
+    }
+
     @Operation(summary = "Decline the admission offer; the place is released to the next selection round")
     @PostMapping("/applications/{id}/offer/decline")
     public ApplicationView declineOffer(@PathVariable Long id, @Valid @RequestBody DeclineOfferRequest req) {

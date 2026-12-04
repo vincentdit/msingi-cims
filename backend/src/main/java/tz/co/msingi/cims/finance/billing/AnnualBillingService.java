@@ -64,7 +64,9 @@ public class AnnualBillingService {
 
     @Transactional
     public Optional<Invoice> billApplication(Application app) {
-        if (app.getStatus() != Application.Status.ACCEPTED) return Optional.empty();
+        // b178: or accepted provisionally while NACTVET verifies (fees can be paid before the verification)
+        boolean provisional = app.getProvisionallyAcceptedAt() != null && Application.Status.AWAITING_NACTVET.contains(app.getStatus());
+        if (app.getStatus() != Application.Status.ACCEPTED && !provisional) return Optional.empty();
         Optional<Student> student = students.findByApplicationId(app.getId());
         AcademicYear year = app.getWindow().getAcademicYear();
         if (student.isPresent()) return billStudent(student.get(), year);
@@ -123,7 +125,12 @@ public class AnnualBillingService {
             else if (inv.isPresent()) billed++;
             else { missing++; without.add(s.getProgramme().getName() + ", year " + s.getYearOfStudy()); }
         }
-        for (Application a : applications.findByWindowAcademicYearIdAndStatus(academicYearId, Application.Status.ACCEPTED)) {
+        List<Application> toBill = new java.util.ArrayList<>(applications.findByWindowAcademicYearIdAndStatus(academicYearId, Application.Status.ACCEPTED));
+        // b178: and those who accepted their place while NACTVET verifies
+        for (Application.Status st : Application.Status.AWAITING_NACTVET) {
+            applications.findByWindowAcademicYearIdAndStatus(academicYearId, st).stream().filter(x -> x.getProvisionallyAcceptedAt() != null).forEach(toBill::add);
+        }
+        for (Application a : toBill) {
             if (students.findByApplicationId(a.getId()).isPresent()) continue;
             boolean had = annual(Invoice.PayerType.APPLICANT, a.getApplicant().getId(), academicYearId).isPresent();
             Optional<Invoice> inv = billApplication(a);

@@ -207,7 +207,10 @@ function Outcome({ app }: { app: Application }) {
   );
   switch (app.status) {
     case 'SELECTED': case 'PENDING_VERIFICATION': case 'QUERIED':
-      return block(t('app.selectedTitle'), t('app.selectedText'), programme);
+      return <>
+        {block(t('app.selectedTitle'), t(app.provisionallyAcceptedAt ? 'provisional.acceptedText' : 'app.selectedText'), programme)}
+        <ProvisionalAcceptance app={app} />
+      </>;
     case 'ACCEPTED':
       return <>
         {block(t('offer.acceptedTitle'), t('offer.acceptedText'), programme)}
@@ -231,12 +234,50 @@ function Outcome({ app }: { app: Application }) {
       return <>
         {block(t('offer.rejectedTitle'), t('offer.rejectedText'), programme)}
         {app.offer?.rejectionReason && <Alert severity="warning" sx={{ mt: 2, textAlign: 'left' }}>{app.offer.rejectionReason}</Alert>}
+        {app.provisionallyAcceptedAt && <><Alert severity="info" sx={{ mt: 2, textAlign: 'left' }}>{t('provisional.notVerified')}</Alert><FeesCard /></>}
       </>;
     default:
       return block(t('app.submitted'), t('app.submittedText'));
   }
 }
 
+
+/**
+ * b178: while NACTVET verifies, the applicant may accept the place and pay the first-year fees; the admission letter and
+ * registration wait for NACTVET's verification, after which the offer counts as accepted.
+ */
+function ProvisionalAcceptance({ app }: { app: Application }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const [asking, setAsking] = useState(false);
+  const accept = useMutation({
+    mutationFn: () => api<Application>(`/api/applicant/applications/${app.id}/accept-provisionally`, { method: 'POST', realm: 'applicant' }),
+    onSuccess: (a) => { setAsking(false); qc.setQueryData(['applicant', 'applications'], [a]); qc.invalidateQueries({ queryKey: ['applicant'] }); },
+  });
+  if (app.provisionallyAcceptedAt) {
+    return (
+      <>
+        <Alert severity="success" sx={{ mt: 3, textAlign: 'left' }}>{t('provisional.accepted', { date: formatDate(app.provisionallyAcceptedAt) })}</Alert>
+        <FeesCard />
+      </>
+    );
+  }
+  return (
+    <Card variant="outlined" sx={{ mt: 3, textAlign: 'left', borderRadius: 2 }}>
+      <CardContent>
+        <Typography variant="h6">{t('provisional.title')}</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 1.5 }}>{t('provisional.text')}</Typography>
+        {!asking ? <Button variant="contained" onClick={() => setAsking(true)}>{t('provisional.button')}</Button> : (
+          <Alert severity="warning" action={<Stack direction="row" spacing={1}>
+            <Button color="inherit" size="small" onClick={() => setAsking(false)}>{t('offer.cancel')}</Button>
+            <Button color="inherit" size="small" variant="outlined" disabled={accept.isPending} onClick={() => accept.mutate()}>{t('provisional.confirm')}</Button>
+          </Stack>}>{t('provisional.warning')}</Alert>
+        )}
+        <ErrorAlert error={accept.error} />
+      </CardContent>
+    </Card>
+  );
+}
 
 /** BP-06: the year's fees with the control number or payment reference; the first instalment is needed for registration. */
 function FeesCard() {

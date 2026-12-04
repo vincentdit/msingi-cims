@@ -94,6 +94,16 @@ const en = {
     selectedTitle: 'Congratulations — you have been provisionally selected for',
     selectedText: 'Your selection will be verified by NACTVET. You will receive your admission letter and joining instructions by SMS once verification is complete.',
   },
+  provisional: {
+    title: 'Accept your place now',
+    text: 'You do not have to wait for NACTVET: accept your place now and pay your fees, so that you are ready to report. Your admission letter comes as soon as NACTVET verifies your selection.',
+    button: 'Accept my place and see my fees',
+    warning: 'If NACTVET does not verify your selection, the admissions office will contact you about any fees you have paid.',
+    confirm: 'Accept my place',
+    accepted: 'You accepted your place on {{date}}. Pay your fees below; your admission letter comes as soon as NACTVET verifies your selection.',
+    acceptedText: 'NACTVET is verifying your selection. You have already accepted your place: your admission letter and joining instructions will come by SMS as soon as NACTVET verifies.',
+    notVerified: 'You had accepted your place and the admissions office has been told. They will contact you about what happens next and about any fees you paid.',
+  },
   offer: {
     title: 'Admission offer', text: 'NACTVET has verified your admission to', verificationNo: 'NACTVET verification number',
     acceptBy: 'Accept by {{date}}', accept: 'Accept offer', decline: 'Decline',
@@ -632,6 +642,16 @@ const sw: typeof en = {
       nextOfKinPhone: 'namba ya simu ya ndugu wa karibu' },
     selectedTitle: 'Hongera — umechaguliwa kwa awali kujiunga na',
     selectedText: 'Uchaguzi wako utathibitishwa na NACTVET. Utapokea barua ya kujiunga na maelekezo kwa SMS baada ya uthibitisho kukamilika.',
+  },
+  provisional: {
+    title: 'Kubali nafasi yako sasa',
+    text: 'Huhitaji kusubiri NACTVET: kubali nafasi yako sasa na ulipe ada, ili uwe tayari kuripoti. Barua yako ya udahili itakuja mara tu NACTVET itakapothibitisha uchaguzi wako.',
+    button: 'Kubali nafasi yangu na uone ada',
+    warning: 'NACTVET isipothibitisha uchaguzi wako, ofisi ya udahili itawasiliana nawe kuhusu ada uliyolipa.',
+    confirm: 'Kubali nafasi yangu',
+    accepted: 'Ulikubali nafasi yako tarehe {{date}}. Lipa ada hapa chini; barua yako ya udahili itakuja mara tu NACTVET itakapothibitisha uchaguzi wako.',
+    acceptedText: 'NACTVET inathibitisha uchaguzi wako. Umeshakubali nafasi yako: barua ya udahili na maelekezo ya kujiunga vitakuja kwa SMS mara tu NACTVET itakapothibitisha.',
+    notVerified: 'Ulikuwa umekubali nafasi yako na ofisi ya udahili imejulishwa. Watawasiliana nawe kuhusu hatua zinazofuata na ada uliyolipa.',
   },
   offer: {
     title: 'Nafasi ya kujiunga', text: 'NACTVET imethibitisha udahili wako katika', verificationNo: 'Namba ya uthibitisho ya NACTVET',

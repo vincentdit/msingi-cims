@@ -20,6 +20,7 @@ import tz.co.msingi.cims.support.TestData;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -193,6 +194,66 @@ class VerificationIT {
         s.applyEligibleEndingIn(1, 900);
         JsonNode round2 = s.body(s.call(post("/api/admission/windows/" + s.inst.windowId() + "/selection-rounds"), officer, null));
         assertThat(round2.at("/programmes/0/availableThisRound").asInt()).isEqualTo(3);
+    }
+
+    @Test
+    void whileNactvetVerifiesTheApplicantAcceptsProvisionallyAndPaysAndIsFlaggedIfNotVerified() throws Exception {
+        data.staff(s.inst.tenant(), "accountant", Role.ACCOUNTANT);
+        data.staff(s.inst.tenant(), "bursar", Role.BURSAR);
+        data.staff(s.inst.tenant(), "registrar", Role.REGISTRAR);
+        String accountant = s.staffToken("accountant"), bursar = s.staffToken("bursar"), registrar = s.staffToken("registrar");
+        long yearId = s.body(s.call(get("/api/admission/windows/" + s.inst.windowId()), officer, null)).get("academicYearId").asLong();
+        long item = s.body(s.call(post("/api/finance/fee-items"), accountant,
+                "{\"code\":\"TUI\",\"name\":\"Tuition\",\"category\":\"TUITION\",\"allocationPriority\":10,\"active\":true}")).get("id").asLong();
+        long st = s.body(s.call(post("/api/finance/fee-structures"), accountant, "{\"academicYearId\":" + yearId + ",\"programmeId\":" + s.inst.programmeId()
+                + ",\"yearOfStudy\":1,\"lines\":[{\"feeItemId\":" + item + ",\"amount\":400000,\"instalment\":1}]}")).get("id").asLong();
+        s.call(post("/api/finance/fee-structures/" + st + "/approve"), bursar, null).andExpect(status().isOk());
+
+        Applicant single = s.apply("S0101/0001");                 // NACTVET verifies
+        Applicant rejected = s.applyEligibleEndingIn(9, 700);      // NACTVET does not verify
+        Applicant multiple = s.applyEligibleEndingIn(3, 100);      // verified, admitted elsewhere too
+        // not selected yet: nothing to accept
+        s.call(post("/api/applicant/applications/" + single.applicationId() + "/accept-provisionally"), single.token(), null)
+                .andExpect(jsonPath("$.code").value("NOT_AWAITING_NACTVET"));
+        s.selectAndApprove(officer, chair);
+
+        // selected, waiting for NACTVET: the applicant accepts the place and the fees invoice is raised at once
+        for (Applicant a : List.of(single, rejected, multiple)) {
+            s.call(post("/api/applicant/applications/" + a.applicationId() + "/accept-provisionally"), a.token(), null)
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SELECTED"))
+                    .andExpect(jsonPath("$.provisionallyAcceptedAt").isNotEmpty());
+        }
+        s.call(post("/api/applicant/applications/" + single.applicationId() + "/accept-provisionally"), single.token(), null).andExpect(status().isOk());
+        JsonNode inv = s.body(s.call(get("/api/applicant/account"), single.token(), null)).get("invoices").get(0);
+        assertThat(inv.get("purpose").asString()).isEqualTo("ANNUAL_FEES");
+        assertThat(inv.get("total").decimalValue()).isEqualByComparingTo("400000");
+        s.call(post("/api/applicant/invoices/" + inv.get("id").asLong() + "/simulate-payment"), single.token(), "{}").andExpect(status().isOk());
+        long rejectedInvoice = s.body(s.call(get("/api/applicant/account"), rejected.token(), null)).get("invoices").get(0).get("id").asLong();
+        s.call(post("/api/applicant/invoices/" + rejectedInvoice + "/simulate-payment"), rejected.token(), "{}").andExpect(status().isOk());
+        assertThat(app(single).hasNonNull("letter")).isFalse();    // the letter waits for NACTVET
+        assertThat(overview().at("/ready/0/provisionallyAcceptedAt").isNull()).isFalse();
+
+        long id = s.body(submit("API")).get("id").asLong();
+        s.call(post("/api/admission/nactvet-submissions/" + id + "/fetch-outcomes"), officer, null).andExpect(jsonPath("$.verified").value(2));
+
+        // verified: the offer counts as accepted at once, the paid invoice stays
+        assertThat(statusOf(single)).isEqualTo("ACCEPTED");
+        assertThat(app(single).at("/offer/respondedAt").isNull()).isFalse();
+        assertThat(s.body(s.call(get("/api/applicant/account"), single.token(), null)).get("invoices")).hasSize(1);
+        // admitted by more than one institution: still confirms with NACTVET's code
+        assertThat(statusOf(multiple)).isEqualTo("OFFERED");
+        accept(multiple, app(multiple).at("/offer/devConfirmationCode").asString()).andExpect(jsonPath("$.status").value("ACCEPTED"));
+
+        // not verified after paying: flagged for the admissions office and Registry; the payment stays
+        assertThat(statusOf(rejected)).isEqualTo("NACTVET_REJECTED");
+        assertThat(s.body(s.call(get("/api/applicant/account"), rejected.token(), null)).get("payments")).hasSize(1);
+        JsonNode pending = s.body(s.call(get("/api/staff/pending"), registrar, null));
+        assertThat(pending.at("/windows/count").asInt()).isEqualTo(1);
+        assertThat(pending.at("/windows/hint").asString()).contains("accepted their place while NACTVET verified");
+        assertThat(s.body(s.call(get("/api/staff/pending"), officer, null)).at("/windows/count").asInt()).isEqualTo(1);
+        JsonNode row = null;
+        for (JsonNode r : overview().get("applicants")) if (r.get("applicationId").asLong() == rejected.applicationId()) row = r;
+        assertThat(row.get("provisionallyAcceptedAt").isNull()).isFalse();
     }
 
     @Test

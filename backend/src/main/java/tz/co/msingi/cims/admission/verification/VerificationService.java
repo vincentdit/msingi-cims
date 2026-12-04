@@ -104,7 +104,8 @@ public class VerificationService {
         List<ReadyRow> ready = apps.stream().filter(a -> a.getStatus() == Status.SELECTED)
                 .map(a -> new ReadyRow(a.getId(), a.getReferenceNo(), a.getApplicant().fullName(), programmeName(a),
                         index.get(a.getApplicant().getId()), a.getVerificationRemarks(), issues(a, index, tenant, done),
-                        java.util.Optional.ofNullable(cseeQ.get(a.getApplicant().getId())).map(VerificationService::year).orElse(null)))
+                        java.util.Optional.ofNullable(cseeQ.get(a.getApplicant().getId())).map(VerificationService::year).orElse(null),
+                        a.getProvisionallyAcceptedAt()))
                 .toList();
         OffsetDateTime now = OffsetDateTime.now();
         Map<Long, AdmissionLetter> validLetters = letters.findByApplicationIdInAndStatus(
@@ -1081,7 +1082,7 @@ public class VerificationService {
                 a.getStatus().name(), indexNumber, a.getNactvetVerificationNo(), a.isMultipleAdmission(), a.getVerificationReason(),
                 a.getVerificationRemarks(), a.getVerifiedAt(), a.getOfferExpiresAt(), a.getOfferRespondedAt(),
                 a.getOfferDeclineReason(), expired, letter == null ? null : letter.getLetterNo(),
-                letter == null ? null : (int) letter.getEdition(), letter == null ? null : letter.getIssuedAt());
+                letter == null ? null : (int) letter.getEdition(), letter == null ? null : letter.getIssuedAt(), a.getProvisionallyAcceptedAt());
     }
 
     private static String programmeName(Application a) {

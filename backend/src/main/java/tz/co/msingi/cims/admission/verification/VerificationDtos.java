@@ -35,7 +35,7 @@ public final class VerificationDtos {
 
     /** A selected applicant awaiting submission, with anything that would make NACTVET query or reject the record. */
     public record ReadyRow(Long applicationId, String referenceNo, String applicantName, String programmeName,
-                           String indexNumber, String remarks, List<String> issues, Integer examYear) {
+                           String indexNumber, String remarks, List<String> issues, Integer examYear, OffsetDateTime provisionallyAcceptedAt) {
     }
 
     public record SubmissionView(Long id, int batchNo, String channel, String status, String externalRef,
@@ -49,7 +49,8 @@ public final class VerificationDtos {
                                String programmeName, String status, String indexNumber, String verificationNo,
                                boolean multipleAdmission, String reason, String remarks, OffsetDateTime verifiedAt,
                                OffsetDateTime offerExpiresAt, OffsetDateTime offerRespondedAt, String declineReason,
-                               boolean offerExpired, String letterNo, Integer letterEdition, OffsetDateTime letterIssuedAt) {
+                               boolean offerExpired, String letterNo, Integer letterEdition, OffsetDateTime letterIssuedAt,
+                               OffsetDateTime provisionallyAcceptedAt) {
     }
 
     public record Overview(Long windowId, short offerAcceptanceDays, String institutionNactvetNo,

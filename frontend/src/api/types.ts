@@ -242,6 +242,8 @@ export interface Application {
   /** Submitted but still open to changes: the window is open and selection has not started. */
   amendable: boolean;
   amendedAt?: string;
+  /** b178: accepted by the applicant while NACTVET verifies (fees can be paid); the offer counts as accepted once verified */
+  provisionallyAcceptedAt?: string | null;
 }
 
 export interface AdmissionLetterInfo {
@@ -476,6 +478,7 @@ export interface VerificationReadyRow {
   examYear?: number | null;
   remarks?: string;
   issues: string[];
+  provisionallyAcceptedAt?: string | null;
 }
 
 export interface NactvetSubmission {
@@ -524,6 +527,7 @@ export interface VerificationApplicantRow {
   letterNo?: string;
   letterEdition?: number;
   letterIssuedAt?: string;
+  provisionallyAcceptedAt?: string | null;
 }
 
 export interface VerificationOverview {

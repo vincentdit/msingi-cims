@@ -65,8 +65,36 @@ public class OfferService {
         app.setOfferIssuedAt(now);
         app.setOfferExpiresAt(deadline(now, app.getWindow().getOfferAcceptanceDays()));
         app.setConfirmationAttempts((short) 0);
+        if (app.getProvisionallyAcceptedAt() != null && !multipleAdmission) {
+            // b178: the applicant accepted while NACTVET verified: the offer counts as accepted now, and the admission letter follows
+            app.setStatus(Status.ACCEPTED);
+            app.setOfferRespondedAt(now);
+            audit.recordAs(null, "System", "OFFER_ACCEPTED", "Application", app.getId(), Map.of("provisionallyAcceptedAt", app.getProvisionallyAcceptedAt().toString()));
+            messaging.event("OFFER_ACCEPTED", app.getApplicant().getPhone(), Map.of("programme", programme(app), "institution", institutionName));
+            events.publishEvent(new OfferAcceptedEvent(app.getTenantId(), app.getId(), app.getApplicant().getId(), app.getSelectedWindowProgramme().getId()));
+            return;
+        }
         messaging.event(multipleAdmission ? "OFFER_MADE_MULTIPLE" : "OFFER_MADE", app.getApplicant().getPhone(), Map.of("programme", programme(app),
                 "institution", institutionName, "deadline", app.getOfferExpiresAt()));
+    }
+
+    /**
+     * b178: the applicant accepts the place while NACTVET verifies the selection, so that the first-year fees can be paid. The
+     * admission letter and the hand-over to Registry still wait for NACTVET; when NACTVET verifies, the offer counts as accepted
+     * (an applicant admitted by more than one institution still confirms with NACTVET's code).
+     */
+    @Transactional
+    public void acceptProvisionally(Long applicationId) {
+        Applicant me = profiles.currentApplicant();
+        Application app = applications.findById(applicationId).filter(a -> a.getApplicant().getId().equals(me.getId()))
+                .orElseThrow(() -> new NotFoundException("Application", applicationId));
+        if (!Status.AWAITING_NACTVET.contains(app.getStatus()) || app.getSelectedWindowProgramme() == null) {
+            throw new BusinessRuleException("NOT_AWAITING_NACTVET", "Only a selection waiting for NACTVET's verification can be accepted now");
+        }
+        if (app.getProvisionallyAcceptedAt() != null) return;
+        app.setProvisionallyAcceptedAt(OffsetDateTime.now());
+        audit.record("PROVISIONAL_ACCEPTANCE", "Application", app.getId(), Map.of("status", app.getStatus().name()));
+        events.publishEvent(new ProvisionalAcceptanceEvent(app.getTenantId(), app.getId()));
     }
 
     /** The offer runs until the end of the day, East Africa Time, {@code days} days from now. */

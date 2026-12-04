@@ -34,6 +34,9 @@ public class Application extends BaseEntity {
 
         /** Statuses in which the applicant holds a place in the selected programme (BP-04: other outcomes release it). */
         public static final Set<Status> HOLDS_PLACE = EnumSet.of(SELECTED, PENDING_VERIFICATION, QUERIED, OFFERED, ACCEPTED);
+
+        /** b178: selected and still with NACTVET (or the office): the applicant may accept provisionally and pay. */
+        public static final Set<Status> AWAITING_NACTVET = EnumSet.of(SELECTED, PENDING_VERIFICATION, QUERIED);
     }
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -89,6 +92,8 @@ public class Application extends BaseEntity {
     private OffsetDateTime offerIssuedAt;
     private OffsetDateTime offerExpiresAt;
     private OffsetDateTime offerRespondedAt;
+    /** b178: accepted by the applicant while NACTVET verifies (fees can be paid); the offer counts as accepted once verified. */
+    private OffsetDateTime provisionallyAcceptedAt;
     private String offerDeclineReason;
 
     @Column(nullable = false)

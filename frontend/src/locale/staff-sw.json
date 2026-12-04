@@ -7196,5 +7196,9 @@
 ": in the year and intake, click": ": kwenye mwaka na muhula wa kujiunga, bofya",
 ", complete the particulars of those who need them, then": ", kamilisha taarifa za wanaozihitaji, kisha",
 ". NACTVET gives each its registration number at once. The batches below are those sent here before.": ". NACTVET humpa kila mmoja namba yake ya usajili papo hapo. Makundi yaliyo chini ni yale yaliyotumwa hapa awali.",
-"Open NACTVET verification": "Fungua uhakiki wa NACTVET"
+"Open NACTVET verification": "Fungua uhakiki wa NACTVET",
+"Accepted provisionally": "Amekubali kwa muda",
+"Accepted provisionally {0}": "Amekubali kwa muda {0}",
+"Accepted the place on {0} while NACTVET verified, and may have paid fees.{1}": "Alikubali nafasi tarehe {0} wakati NACTVET ikihakiki, na huenda amelipa ada.{1}",
+" Correct and resubmit, or decide with Registry.": " Rekebisha na utume tena, au amua pamoja na Usajili."
 }
