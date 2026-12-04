@@ -78,6 +78,16 @@ class FeesIT {
         assertThat(v1.get("firstInstalment").decimalValue()).isEqualByComparingTo("320000");
         s.call(post("/api/finance/fee-structures"), accountant, structureJson(reg, tuition, 2)).andExpect(jsonPath("$.code").value("INVALID_YEAR_OF_STUDY"));
 
+        // b180: a draft is saved again with the same items (one amount changed): the window closes, no "conflicts with existing data"
+        s.call(put("/api/finance/fee-structures/" + v1.get("id").asLong()), accountant, "{\"notes\":\"For demo only\",\"lines\":[{\"feeItemId\":" + reg
+                + ",\"amount\":30000,\"instalment\":1},{\"feeItemId\":" + tuition + ",\"amount\":300000,\"instalment\":1},{\"feeItemId\":" + tuition
+                + ",\"amount\":300000,\"instalment\":2}]}").andExpect(status().isOk()).andExpect(jsonPath("$.total").value(630000));
+        s.call(put("/api/finance/fee-structures/" + v1.get("id").asLong()), accountant, "{\"lines\":["
+                        + "{\"feeItemId\":" + reg + ",\"amount\":20000,\"instalment\":1},"
+                        + "{\"feeItemId\":" + tuition + ",\"amount\":300000,\"foreignAmount\":450000,\"instalment\":1},"
+                        + "{\"feeItemId\":" + tuition + ",\"amount\":300000,\"foreignAmount\":450000,\"instalment\":2}]}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(620000));
+
         // only the Bursar approves
         s.call(post("/api/finance/fee-structures/" + v1.get("id").asLong() + "/approve"), accountant, null).andExpect(status().isForbidden());
         s.call(post("/api/finance/fee-structures/" + v1.get("id").asLong() + "/approve"), bursar, null)

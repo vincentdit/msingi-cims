@@ -189,6 +189,9 @@ public class FeeService {
     private void setLines(FeeStructure f, List<LineRequest> lines) {
         Set<String> seen = new HashSet<>();
         f.getLines().clear();
+        // b180: delete the old lines before inserting their replacements: Hibernate inserts first, which broke the unique
+        // (structure, item, instalment) key when a draft was saved with an item it already had ("conflicts with existing data")
+        if (f.getId() != null) structures.flush();
         for (LineRequest l : lines) {
             short instalment = l.instalment() == 0 ? 1 : l.instalment();
             if (!seen.add(l.feeItemId() + "/" + instalment)) {
