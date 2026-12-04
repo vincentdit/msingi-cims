@@ -165,8 +165,8 @@ const en = {
     save: 'Set my password', done: 'Your password is set. Sign in with your registration number {{regNo}} and your new password.',
   },
   student: {
-    portal: 'Student portal', signInTitle: 'Student sign-in', signInHint: 'Use your registration number (or mobile number) and the password you created when you applied.',
-    login: 'Registration no. or phone', notStudentYet: 'Still an applicant?', toAdmission: 'Go to the admission portal',
+    portal: 'Student portal', signInTitle: 'Student sign-in', signInHint: 'Use your registration number, mobile number or Form Four index number (e.g. S0325/0214/2022) and the password you created when you applied.',
+    login: 'Registration no., phone or index no.', notStudentYet: 'Still an applicant?', toAdmission: 'Go to the admission portal',
     navAlmanac: 'Almanac', navDocuments: 'Documents', more: 'More', navHelp: 'Help', navHome: 'Home', navRegister: 'Register', navTimetable: 'Timetable', navResults: 'Results', navFees: 'Fees', navNotices: 'Notices', navProfile: 'Profile',
     hello: 'Hello, {{name}}', year: 'Year {{n}}', regNo: 'Registration number',
     installTitle: 'Install the student app', installHint: 'Open your fees, results and timetable from your home screen, even when the network is weak.',
@@ -714,8 +714,8 @@ const sw: typeof en = {
     save: 'Weka nenosiri langu', done: 'Nenosiri lako limewekwa. Ingia kwa namba yako ya usajili {{regNo}} na nenosiri lako jipya.',
   },
   student: {
-    portal: 'Tovuti ya mwanafunzi', signInTitle: 'Kuingia kwa mwanafunzi', signInHint: 'Tumia namba yako ya usajili (au namba ya simu) na nenosiri ulilotengeneza ulipoomba.',
-    login: 'Namba ya usajili au simu', notStudentYet: 'Bado ni mwombaji?', toAdmission: 'Nenda kwenye tovuti ya udahili',
+    portal: 'Tovuti ya mwanafunzi', signInTitle: 'Kuingia kwa mwanafunzi', signInHint: 'Tumia namba yako ya usajili, namba ya simu au namba ya mtihani wa kidato cha nne (mf. S0325/0214/2022) na nenosiri ulilotengeneza ulipoomba.',
+    login: 'Namba ya usajili, simu au ya mtihani', notStudentYet: 'Bado ni mwombaji?', toAdmission: 'Nenda kwenye tovuti ya udahili',
     navAlmanac: 'Almanaki', navDocuments: 'Nyaraka', more: 'Zaidi', navHelp: 'Msaada', navHome: 'Mwanzo', navRegister: 'Sajili', navTimetable: 'Ratiba', navResults: 'Matokeo', navFees: 'Ada', navNotices: 'Matangazo', navProfile: 'Wasifu',
     hello: 'Habari, {{name}}', year: 'Mwaka wa {{n}}', regNo: 'Namba ya usajili',
     installTitle: 'Sakinisha programu ya mwanafunzi', installHint: 'Fungua ada, matokeo na ratiba yako kutoka skrini ya mwanzo, hata mtandao ukiwa dhaifu.',

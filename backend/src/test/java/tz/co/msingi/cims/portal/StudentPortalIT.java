@@ -71,6 +71,7 @@ class StudentPortalIT {
 
         // an applicant who has not been handed over is not a student
         s.call(post("/api/student-auth/login"), null, login(aPhone, "Kifaru#Mto47")).andExpect(jsonPath("$.code").value("NOT_A_STUDENT"));
+        s.call(post("/api/student-auth/login"), null, login("S0101/0001", "Kifaru#Mto47")).andExpect(jsonPath("$.code").value("NOT_A_STUDENT"));
 
         JsonNode handover = s.body(s.call(post("/api/registry/windows/" + inst.windowId() + "/handover"), registrar, "{}").andExpect(status().isOk()));
         for (JsonNode st : handover.get("students")) {
@@ -91,6 +92,9 @@ class StudentPortalIT {
         String token = s.body(s.call(post("/api/student-auth/login"), null, login(aRegNo.toLowerCase(), "Kifaru#Mto47")).andExpect(status().isOk()))
                 .get("accessToken").asString();
         s.call(post("/api/student-auth/login"), null, login("0" + aPhone.substring(3), "Kifaru#Mto47")).andExpect(status().isOk()); // local phone format
+        // b185: the Form Four index number the applicant signed in with works too
+        s.call(post("/api/student-auth/login"), null, login("S0101/0001", "Kifaru#Mto47")).andExpect(status().isOk());
+        s.call(post("/api/student-auth/login"), null, login("s0101/0001", "wrong")).andExpect(status().isUnauthorized());
 
         JsonNode d = s.body(s.call(get("/api/student/dashboard"), token, null).andExpect(status().isOk()));
         assertThat(d.get("registrationNo").asString()).isEqualTo(aRegNo);

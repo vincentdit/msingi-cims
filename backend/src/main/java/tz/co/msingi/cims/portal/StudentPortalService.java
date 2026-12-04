@@ -50,11 +50,14 @@ public class StudentPortalService {
     private final LoginService loginService;
     private final TenantRepository tenants;
     private final StudentNextSteps nextSteps;
+    private final tz.co.msingi.cims.admission.service.ApplicantAccountService applicantAccounts;
 
-    /** Sign-in with registration number, phone or email; only accounts handed over to Registry are students. */
+    /** Sign-in with registration number, phone, email or (b185) the Form Four index number used when applying; only accounts handed over to Registry are students. */
     public TokenService.TokenResponse login(String login, String password) {
         String l = login.trim();
-        if (l.matches("^[+0-9 ()-]{9,}$")) {
+        if (tz.co.msingi.cims.admission.service.NectaIndex.looksLikeIndex(l)) {
+            l = applicantAccounts.resolveLogin(l);
+        } else if (l.matches("^[+0-9 ()-]{9,}$")) {
             try {
                 l = PhoneNumbers.normalise(l);
             } catch (RuntimeException ignored) {
