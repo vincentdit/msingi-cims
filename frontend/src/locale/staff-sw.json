@@ -7184,5 +7184,10 @@
 "Kept ({0})": "Yaliyohifadhiwa ({0})",
 "Hide kept": "Ficha yaliyohifadhiwa",
 "Click a name to open the student: the results are under Earlier results, and in the student's portal under Results.": "Bofya jina kumfungua mwanafunzi: matokeo yapo chini ya Matokeo ya awali, na kwenye tovuti ya mwanafunzi chini ya Matokeo.",
-"Semesters read": "Mihula iliyosomwa"
+"Semesters read": "Mihula iliyosomwa",
+"In CIMS and at NACTVET": "Ndani ya CIMS na NACTVET",
+"Student {0}": "Mwanafunzi {0}",
+"Applicant {0}": "Mwombaji {0}",
+"Missing: {0}": "Vinakosekana: {0}",
+"Multiple selection: {0}": "Amechaguliwa zaidi ya mara moja: {0}"
 }
