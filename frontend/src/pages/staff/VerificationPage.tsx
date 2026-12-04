@@ -193,16 +193,25 @@ export default function VerificationPage() {
       {notice && <Alert severity="success" onClose={() => setNotice(null)} sx={{ mb: 2 }}>{notice}</Alert>}
       {!d.institutionNactvetNo && <Alert severity="warning" sx={{ mb: 2 }}>The institution's NACTVET registration number is not set, so nothing can be submitted. Ask the system administrator to set it.</Alert>}
 
-      <Grid container spacing={1.5} sx={{ mb: 3 }}>
+      <Grid container spacing={1} sx={{ mb: 2 }}>
         <Stat label="Awaiting submission" value={d.counts.SELECTED} hint={waitingHint || undefined} />
         <Stat label="At NACTVET" value={d.counts.PENDING_VERIFICATION} />
         <Stat label="Queried" value={d.counts.QUERIED} tone={d.counts.QUERIED ? 'warning' : undefined} />
         <Stat label="Not verified" value={d.counts.NACTVET_REJECTED} />
         <Stat label="Offers open" value={d.counts.OFFERED} />
-        <Stat label="Accepted" value={d.counts.ACCEPTED} tone="success" />
+        <Stat label="Accepted" value={d.counts.ACCEPTED + (d.counts.PROVISIONALLY_ACCEPTED ?? 0)} tone="success"
+          hint={d.counts.PROVISIONALLY_ACCEPTED ? `${d.counts.PROVISIONALLY_ACCEPTED} while NACTVET verifies` : undefined} />
         <Stat label="Declined / lapsed" value={d.counts.DECLINED + d.counts.OFFER_LAPSED} />
         <Stat label="Acceptance rate" value={d.acceptanceRate == null ? '—' : `${d.acceptanceRate}%`} hint="of answered offers" />
       </Grid>
+
+      {/* b184: admission letters on every tab, for offers accepted and places accepted while NACTVET verifies */}
+      {office && d.joiningInstructionsSet && <Box sx={{ mb: 2 }}><LettersBatch windowId={id!} quiet onDone={refresh} /></Box>}
+      {office && d.lettersPending > 0 && !d.joiningInstructionsSet && (
+        <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" size="small" component={StaffLink} to={`/staff/windows/${id}`}>Set up</Button>}>
+          {d.lettersPending} applicant(s) who accepted their place are waiting for their admission letter. Set the joining instructions for this window first (Admission window › Joining instructions), then issue the letters here.
+        </Alert>
+      )}
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" sx={{ mb: 2 }}>
         <Tab value="ready" label={`Ready to submit (${d.ready.length})`} />
@@ -355,12 +364,6 @@ export default function VerificationPage() {
 
       {tab === 'offers' && (
         <Stack spacing={2}>
-          {office && d.joiningInstructionsSet && <LettersBatch windowId={id!} onDone={refresh} />}
-          {office && d.lettersPending > 0 && !d.joiningInstructionsSet && (
-            <Alert severity="warning" action={<Button color="inherit" size="small" component={StaffLink} to={`/staff/windows/${id}`}>Set up</Button>}>
-              {d.lettersPending} accepted applicant(s) are waiting for their admission letter. Set the joining instructions for this window first.
-            </Alert>
-          )}
           <Section empty={!offers.length} emptyText="No offers yet. Offers are issued automatically when NACTVET verifies an applicant.">
             <ApplicantTable rows={offers} columns={['ref', 'name', 'programme', 'verification', 'expires', 'status', 'letter']} actionInColumn="letter"
               action={(r) => r.letterNo ? (
@@ -526,12 +529,13 @@ export default function VerificationPage() {
 
 function Stat({ label, value, hint, tone }: { label: string; value: number | string; hint?: string; tone?: 'success' | 'warning' }) {
   return (
-    <Grid size={{ xs: 6, sm: 3 }}>
+    // b184: eight small tiles in one row on a wide screen
+    <Grid size={{ xs: 6, sm: 3, lg: 1.5 }}>
       <Card sx={{ height: '100%' }}>
-        <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
-          <Typography variant="body2" color="text.secondary">{label}</Typography>
-          <Typography sx={{ fontFamily: 'Sora', fontWeight: 700, fontSize: 26, color: tone ? `${tone}.main` : undefined }}>{value}</Typography>
-          {hint && <Typography variant="caption" color="text.secondary">{hint}</Typography>}
+        <CardContent sx={{ px: 1.5, py: 1, '&:last-child': { pb: 1 } }}>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</Typography>
+          <Typography sx={{ fontFamily: 'Sora', fontWeight: 700, fontSize: 22, lineHeight: 1.3, color: tone ? `${tone}.main` : undefined }}>{value}</Typography>
+          {hint && <Typography variant="caption" color="text.secondary" title={hint} sx={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: 1.35 }}>{hint}</Typography>}
         </CardContent>
       </Card>
     </Grid>

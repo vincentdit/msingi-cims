@@ -96,6 +96,8 @@ public class VerificationService {
         Map<String, Long> counts = new LinkedHashMap<>();
         PIPELINE.forEach(s -> counts.put(s.name(), 0L));
         apps.forEach(a -> counts.merge(a.getStatus().name(), 1L, Long::sum));
+        // b184: applicants who accepted the place while NACTVET verifies (counted in their status too)
+        counts.put("PROVISIONALLY_ACCEPTED", apps.stream().filter(a -> a.isPlaceAccepted() && a.getStatus() != Status.ACCEPTED).count());
         long accepted = counts.get("ACCEPTED");
         long responded = accepted + counts.get("DECLINED") + counts.get("OFFER_LAPSED");
         Double acceptanceRate = responded == 0 ? null : Math.round(1000.0 * accepted / responded) / 10.0;
@@ -109,13 +111,14 @@ public class VerificationService {
                 .toList();
         OffsetDateTime now = OffsetDateTime.now();
         Map<Long, AdmissionLetter> validLetters = letters.findByApplicationIdInAndStatus(
-                apps.stream().filter(a -> a.getStatus() == Status.ACCEPTED).map(Application::getId).toList(), AdmissionLetter.Status.VALID)
+                apps.stream().filter(Application::isPlaceAccepted).map(Application::getId).toList(), AdmissionLetter.Status.VALID)
                 .stream().collect(Collectors.toMap(l -> l.getApplication().getId(), Function.identity()));
         List<ApplicantRow> rows = apps.stream().filter(a -> a.getStatus() != Status.SELECTED)
                 // b158: the CSEE index number with its year, as NECTA writes it
                 .map(a -> row(a, java.util.Optional.ofNullable(cseeQ.get(a.getApplicant().getId()))
                         .map(q -> NactvetTemplate.withYear(q.getIndexNumber(), year(q))).orElse(null), now, validLetters.get(a.getId()))).toList();
-        long lettersPending = apps.stream().filter(a -> a.getStatus() == Status.ACCEPTED && !validLetters.containsKey(a.getId())).count();
+        // b184: provisional acceptances get their letter too (b179), so they are waiting for one as well
+        long lettersPending = apps.stream().filter(a -> a.isPlaceAccepted() && !validLetters.containsKey(a.getId())).count();
         return new Overview(windowId, window.getOfferAcceptanceDays(), tenant.getNactvetRegNo(), counts, acceptanceRate,
                 window.getJoiningInstructions() != null, lettersPending, ready, submissionViews(windowId), rows);
     }

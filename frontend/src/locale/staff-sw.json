@@ -7210,5 +7210,7 @@
 "Documents to bring": "Nyaraka za kuja nazo",
 "Items to bring": "Vitu vya kuja navyo",
 "Other information": "Taarifa nyingine",
-"Add a document": "Ongeza nyaraka"
+"Add a document": "Ongeza nyaraka",
+"{0} applicant(s) who accepted their place are waiting for their admission letter. Set the joining instructions for this window first (Admission window › Joining instructions), then issue the letters here.": "Waombaji {0} waliokubali nafasi wanasubiri barua zao za kujiunga. Kwanza weka maelekezo ya kujiunga ya dirisha hili (Dirisha la udahili › Maelekezo ya kujiunga), kisha toa barua hapa.",
+"{0} while NACTVET verifies": "{0} wakati NACTVET ikihakiki"
 }

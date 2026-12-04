@@ -236,11 +236,15 @@ class VerificationIT {
         long rejectedInvoice = s.body(s.call(get("/api/applicant/account"), rejected.token(), null)).get("invoices").get(0).get("id").asLong();
         s.call(post("/api/applicant/invoices/" + rejectedInvoice + "/simulate-payment"), rejected.token(), "{}").andExpect(status().isOk());
         assertThat(overview().at("/ready/0/provisionallyAcceptedAt").isNull()).isFalse();
+        // b184: the three who accepted while NACTVET verifies count as accepted and are waiting for their letter
+        assertThat(overview().at("/counts/PROVISIONALLY_ACCEPTED").asInt()).isEqualTo(3);
+        assertThat(overview().get("lettersPending").asInt()).isEqualTo(3);
         // b179: the admission letter comes at once, without NACTVET's verification sentence, and Registry hands the applicant over
         s.call(put("/api/admission/windows/" + s.inst.windowId() + "/joining-instructions"), officer,
                 INSTRUCTIONS).andExpect(status().isOk());
         s.call(post("/api/admission/windows/" + s.inst.windowId() + "/admission-letters"), officer, null).andExpect(status().isOk());
         assertThat(app(single).at("/letter/letterNo").asString()).isNotBlank();
+        assertThat(overview().get("lettersPending").asInt()).isZero();
         JsonNode handover = s.body(s.call(post("/api/registry/windows/" + s.inst.windowId() + "/handover"), registrar, "{}").andExpect(status().isOk()));
         assertThat(handover.get("created").asInt()).isEqualTo(3);
         assertThat(handover.at("/students/0/nactvetPending").asBoolean()).isTrue();
