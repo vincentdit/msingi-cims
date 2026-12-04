@@ -238,7 +238,7 @@ public class PlatformExecutiveService {
                 jdbc.update("""
                         insert into platform_targets (year, kpi, target, note, set_by_name) values (?, ?, ?, ?, ?)
                         on conflict (year, kpi) do update set target = excluded.target, note = excluded.note, set_by_name = excluded.set_by_name, updated_at = now()""",
-                        year, t.kpi(), t.target(), note, CurrentUser.name());
+                        year, t.kpi(), t.target(), note, CurrentUser.platformName());
             }
             audit.record("PLATFORM_TARGETS_SAVED", null, "PlatformTargets", (long) year, Map.of("figures", in == null ? 0 : in.size()));
         });

@@ -294,6 +294,24 @@ class PlatformConsoleIT {
             assertThat(wb.getSheet("Key figures")).isNotNull();
             assertThat(wb.getSheet("Colleges").getRow(0).getCell(1).getStringCellValue()).isEqualTo("Institution");
         }
+        // b172: the report as a PDF, and the weekly briefing
+        byte[] pdf = call(get("/api/platform/executive/report.pdf"), platform, null, null).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        assertThat(new String(pdf, 0, 5, java.nio.charset.StandardCharsets.ISO_8859_1)).isEqualTo("%PDF-");
+        JsonNode b = body(call(get("/api/platform/executive/briefing"), platform, null, null).andExpect(status().isOk()));
+        assertThat(b.get("dayOfWeek").asInt()).isEqualTo(1);
+        assertThat(b.get("sendHour").asInt()).isEqualTo(7);
+        call(put("/api/platform/executive/briefing"), platform, null,
+                "{\"enabled\":true,\"dayOfWeek\":1,\"sendHour\":7,\"sms\":true,\"extraEmails\":\"md@msingi.co.tz, not-an-email\"}")
+                .andExpect(jsonPath("$.code").value("INVALID_EMAIL"));
+        call(put("/api/platform/executive/briefing"), platform, null,
+                "{\"enabled\":true,\"dayOfWeek\":3,\"sendHour\":6,\"sms\":false,\"extraEmails\":\"md@msingi.co.tz; board@msingi.co.tz\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.extraEmails").value("md@msingi.co.tz, board@msingi.co.tz"))
+                .andExpect(jsonPath("$.dayOfWeek").value(3));
+        JsonNode sent = body(call(post("/api/platform/executive/briefing/send"), platform, null, null).andExpect(status().isOk()));
+        assertThat(sent.get("lastStatus").asString()).startsWith("Sent ").contains("email(s)").doesNotContain("refused");
+        assertThat(sent.get("recipients").toString()).contains("md@msingi.co.tz").contains("board@msingi.co.tz");
+
         // a college's staff cannot see Msingi's page
         assertThat(call(get("/api/platform/executive"), admin, code, null).andReturn().getResponse().getStatus()).isIn(401, 403);
     }

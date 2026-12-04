@@ -1,8 +1,8 @@
 import DownloadIcon from '@mui/icons-material/Download';
 import FlagIcon from '@mui/icons-material/Flag';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, LinearProgress, MenuItem, Stack, Tab, Table, TableBody, TableCell, TableContainer, TableHead,
-  TableRow, Tabs, TextField, Typography,
+  Alert, Box, Button, Card, CardContent, Chip, FormControlLabel, LinearProgress, MenuItem, Stack, Tab, Table, TableBody, TableCell, TableContainer, TableHead,
+  Switch, TableRow, Tabs, TextField, Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -58,12 +58,18 @@ export function PlatformExecutivePage() {
             Report (Excel)
           </Button>
         )}
+        {d && (
+          <Button variant="outlined" startIcon={<DownloadIcon />} onClick={() => download(`/api/platform/executive/report.pdf?year=${d.year}`, 'platform', `msingi-cims-executive-${d.year}.pdf`)}>
+            Report (PDF)
+          </Button>
+        )}
       </Stack>
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }} variant="scrollable">
         <Tab label="Key figures" />
         <Tab label={`Colleges${d ? ` (${d.colleges.length})` : ''}`} />
         <Tab label={`Needs attention${d?.attention.length ? ` (${d.attention.length})` : ''}`} />
         <Tab label="Targets" />
+        <Tab label="Weekly briefing" />
       </Tabs>
       <ErrorAlert error={q.error} />
       {q.isLoading && <Loading />}
@@ -71,6 +77,7 @@ export function PlatformExecutivePage() {
       {d && tab === 1 && <Colleges d={d} />}
       {d && tab === 2 && <AttentionList items={d.attention} />}
       {d && tab === 3 && <Targets d={d} />}
+      {tab === 4 && <Briefing />}
     </Box>
   );
 }
@@ -241,5 +248,75 @@ function Targets({ d }: { d: Dashboard }) {
         <Box sx={{ textAlign: 'right' }}><Button variant="contained" disabled={save.isPending} onClick={() => save.mutate()}>Save targets</Button></Box>
       </CardContent>
     </Card>
+  );
+}
+
+interface Recipient { name: string; email?: string | null; phone?: string | null }
+interface BriefingSettings {
+  enabled: boolean; dayOfWeek: number; sendHour: number; sms: boolean; extraEmails?: string | null; lastSentAt?: string | null; lastStatus?: string | null;
+  updatedByName?: string | null; recipients: Recipient[];
+}
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/** b172: the weekly briefing to Msingi's management - the key figures and what needs attention by email (report attached) and SMS. */
+function Briefing() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['platform', 'executive', 'briefing'], queryFn: () => api<BriefingSettings>('/api/platform/executive/briefing', platform) });
+  const [f, setF] = useState<BriefingSettings | null>(null);
+  useEffect(() => { if (q.data) setF(q.data); }, [q.data]);
+  const save = useMutation({
+    mutationFn: () => api<BriefingSettings>('/api/platform/executive/briefing', { ...platform, method: 'PUT', body: f }),
+    onSuccess: (x) => qc.setQueryData(['platform', 'executive', 'briefing'], x),
+  });
+  const send = useMutation({
+    mutationFn: () => api<BriefingSettings>('/api/platform/executive/briefing/send', { ...platform, method: 'POST' }),
+    onSuccess: (x) => qc.setQueryData(['platform', 'executive', 'briefing'], x),
+  });
+  if (q.isLoading || !f) return <><ErrorAlert error={q.error} />{q.isLoading && <Loading />}</>;
+  return (
+    <Stack spacing={2}>
+      <Card>
+        <CardContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Once a week Msingi&apos;s management get the key figures against targets and what needs attention by email, with the executive report attached as a PDF,
+            and a short SMS. It goes through Msingi&apos;s own mail server and SMS provider, not any college&apos;s bundle.
+          </Typography>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }}>
+            <FormControlLabel control={<Switch checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} />} label="Send the weekly briefing" />
+            <TextField select size="small" label="Day" value={f.dayOfWeek} onChange={(e) => setF({ ...f, dayOfWeek: Number(e.target.value) })} sx={{ minWidth: 150 }}>
+              {DAYS.map((x, i) => <MenuItem key={x} value={i + 1}>{x}</MenuItem>)}
+            </TextField>
+            <TextField select size="small" label="From" value={f.sendHour} onChange={(e) => setF({ ...f, sendHour: Number(e.target.value) })} sx={{ minWidth: 110 }}>
+              {Array.from({ length: 16 }, (_, i) => i + 5).map((h) => <MenuItem key={h} value={h}>{`${String(h).padStart(2, '0')}:00`}</MenuItem>)}
+            </TextField>
+            <FormControlLabel control={<Switch checked={f.sms} onChange={(e) => setF({ ...f, sms: e.target.checked })} />} label="SMS too" />
+          </Stack>
+          <TextField size="small" fullWidth sx={{ mt: 2 }} label="Other email addresses (comma-separated)" value={f.extraEmails ?? ''}
+            onChange={(e) => setF({ ...f, extraEmails: e.target.value })} helperText="Board members or directors who are not platform users" />
+          <ErrorAlert error={save.error ?? send.error} />
+          <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ mt: 2 }}>
+            <Button variant="outlined" disabled={send.isPending} onClick={() => send.mutate()}>{send.isPending ? 'Sending…' : 'Send now'}</Button>
+            <Button variant="contained" disabled={save.isPending} onClick={() => save.mutate()}>Save</Button>
+          </Stack>
+          {q.data?.lastStatus && <Alert severity={q.data.lastStatus.startsWith('Sent') && !q.data.lastStatus.includes('refused') ? 'success' : 'warning'} sx={{ mt: 2 }}>{q.data.lastStatus}</Alert>}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent sx={{ pb: 0 }}><Typography variant="subtitle2">{`Who gets it (${q.data?.recipients.length ?? 0})`}</Typography>
+          <Typography variant="caption" color="text.secondary">Active platform users with an email or phone, and the other addresses. Add a phone to a platform user to send them the SMS.</Typography>
+        </CardContent>
+        <TableContainer>
+          <Table size="small">
+            <TableHead><TableRow><TableCell>Name</TableCell><TableCell>Email</TableCell><TableCell>Phone (SMS)</TableCell></TableRow></TableHead>
+            <TableBody>
+              {(q.data?.recipients ?? []).map((r, i) => (
+                <TableRow key={`${r.name}-${i}`}><TableCell>{r.name}</TableCell><TableCell>{r.email ?? '—'}</TableCell><TableCell>{r.phone ?? '—'}</TableCell></TableRow>
+              ))}
+              {!q.data?.recipients.length && <TableRow><TableCell colSpan={3}>Nobody yet: add an email to a platform user, or another address above.</TableCell></TableRow>}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </Card>
+    </Stack>
   );
 }

@@ -20,6 +20,7 @@ import java.util.List;
 public class PlatformExecutiveController {
 
     private final PlatformExecutiveService service;
+    private final PlatformBriefingService briefing;
 
     @Operation(summary = "Msingi's key figures for a calendar year against its targets, every college side by side, and what needs attention")
     @GetMapping
@@ -31,6 +32,31 @@ public class PlatformExecutiveController {
     @PutMapping("/targets")
     public PlatformExecutiveService.Dashboard targets(@RequestParam Integer year, @RequestBody List<PlatformExecutiveService.TargetInput> in) {
         return service.saveTargets(year, in);
+    }
+
+    @Operation(summary = "The executive report as a PDF (A4 landscape): key figures, needs attention, colleges (b172)")
+    @GetMapping("/report.pdf")
+    public ResponseEntity<byte[]> pdf(@RequestParam(required = false) Integer year) {
+        byte[] pdf = briefing.pdf(year);
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"msingi-cims-executive.pdf\"")
+                .contentType(MediaType.APPLICATION_PDF).body(pdf);
+    }
+
+    @Operation(summary = "The weekly briefing to Msingi's management: when, SMS or not, extra addresses, and who gets it (b172)")
+    @GetMapping("/briefing")
+    public PlatformBriefingService.Settings briefing() {
+        return briefing.settings();
+    }
+
+    @PutMapping("/briefing")
+    public PlatformBriefingService.Settings saveBriefing(@RequestBody PlatformBriefingService.Settings s) {
+        return briefing.save(s);
+    }
+
+    @Operation(summary = "Send the briefing now")
+    @PostMapping("/briefing/send")
+    public PlatformBriefingService.Settings sendBriefing() {
+        return briefing.sendNow();
     }
 
     @Operation(summary = "The executive report as Excel: key figures, colleges, needs attention")
