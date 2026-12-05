@@ -271,6 +271,11 @@ class AttendanceAndEligibilityIT {
         s.call(post("/api/exams/semesters/" + c.semesterId + "/eligibility"), exams, null).andExpect(status().isOk());
         assertThat(byRegNo(s.body(s.call(get("/api/exams/offerings/" + m1 + "/eligibility"), exams, null)).get("students")).get(c.b).get("attendanceMet").asBoolean()).isFalse();
 
+        // b215: the coursework is closed (c missed it: ABS) before examination marks go in; c is then not cleared for the examination
+        s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, "{\"entries\":[{\"moduleRegistrationId\":" + reg.get(c.c) + ",\"componentId\":" + ca
+                + ",\"absent\":true}]}").andExpect(status().isOk());
+        s.call(post("/api/exams/offerings/" + m1 + "/coursework/close"), lecturer, null).andExpect(status().isOk());
+        s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, scores(reg.get(c.c), se, "70")).andExpect(jsonPath("$.code").value("NOT_CLEARED_FOR_SE"));
         // marks: an ineligible student gets no examination mark (absent is fine)
         s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, scores(reg.get(c.b), se, "70")).andExpect(jsonPath("$.code").value("NOT_ELIGIBLE_FOR_EXAM"));
         JsonNode rows = s.body(s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, scores(reg.get(c.a), se, "70")).andExpect(status().isOk()));

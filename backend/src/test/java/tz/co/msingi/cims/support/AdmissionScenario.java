@@ -141,6 +141,23 @@ public class AdmissionScenario {
         }
     }
 
+    /**
+     * b215: a module's marks in two stages: the coursework marks, the coursework closed, then the semester examination marks.
+     * entries is the "entries" array of a scores request; returns the last response.
+     */
+    public ResultActions enterMarks(String lecturer, long offeringId, String entriesJson) throws Exception {
+        JsonNode o = body(call(get("/api/exams/offerings/" + offeringId), lecturer, null));
+        java.util.Set<Long> se = new java.util.HashSet<>();
+        o.get("components").forEach(c -> { if ("SE".equals(c.get("category").asString())) se.add(c.get("id").asLong()); });
+        java.util.List<String> caE = new java.util.ArrayList<>(), seE = new java.util.ArrayList<>();
+        for (JsonNode e : json.readTree("[" + entriesJson + "]")) (se.contains(e.get("componentId").asLong()) ? seE : caE).add(e.toString());
+        if (!caE.isEmpty()) call(put("/api/exams/offerings/" + offeringId + "/scores"), lecturer, "{\"entries\":[" + String.join(",", caE) + "]}").andExpect(status().isOk());
+        if (o.get("components").size() > se.size() && o.path("coursework").path("closed").asBoolean(false) == false) {
+            call(post("/api/exams/offerings/" + offeringId + "/coursework/close"), lecturer, null).andExpect(status().isOk());
+        }
+        return call(put("/api/exams/offerings/" + offeringId + "/scores"), lecturer, "{\"entries\":[" + String.join(",", seE) + "]}");
+    }
+
     public JsonNode body(ResultActions r) throws Exception {
         return json.readTree(r.andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
     }

@@ -150,10 +150,29 @@ class ResultsIT {
         v.get("rows").forEach(x -> reg.put(x.get("registrationNo").asString(), x.get("moduleRegistrationId").asLong()));
         s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer2, scores(reg.get(c.a), comp.get(0), "90")).andExpect(status().isForbidden());
         s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, scores(reg.get(c.a), comp.get(0), "101")).andExpect(jsonPath("$.code").value("INVALID_SCORE"));
+        // b215: coursework first; the semester examination after the coursework is closed
         s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, "{\"entries\":["
-                + entry(reg.get(c.a), comp.get(0), "90") + "," + entry(reg.get(c.a), comp.get(1), "90") + "," + entry(reg.get(c.a), comp.get(2), "80") + ","
-                + entry(reg.get(c.b), comp.get(0), "50") + "," + entry(reg.get(c.b), comp.get(1), "60") + "," + entry(reg.get(c.b), comp.get(2), "55") + ","
-                + entry(reg.get(c.c), comp.get(0), "66.67") + "," + entry(reg.get(c.c), comp.get(1), "80") + "]}").andExpect(status().isOk());
+                + entry(reg.get(c.a), comp.get(0), "90") + "," + entry(reg.get(c.a), comp.get(1), "90") + ","
+                + entry(reg.get(c.b), comp.get(0), "50") + "," + entry(reg.get(c.b), comp.get(1), "60") + "]}").andExpect(status().isOk());
+        s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, scores(reg.get(c.a), comp.get(2), "80")).andExpect(jsonPath("$.code").value("COURSEWORK_NOT_CLOSED"));
+        s.call(post("/api/exams/offerings/" + m1 + "/coursework/close"), lecturer, null).andExpect(jsonPath("$.code").value("COURSEWORK_INCOMPLETE"));
+        v = s.body(s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, "{\"entries\":["
+                + entry(reg.get(c.c), comp.get(0), "66.67") + "," + entry(reg.get(c.c), comp.get(1), "80") + "]}").andExpect(status().isOk()));
+        assertThat(v.at("/coursework/complete").asInt()).isEqualTo(3);
+        assertThat(v.at("/coursework/canClose").asBoolean()).isTrue();
+        s.call(post("/api/exams/offerings/" + m1 + "/submit"), lecturer, null).andExpect(jsonPath("$.code").value("COURSEWORK_NOT_CLOSED"));
+        v = s.body(s.call(post("/api/exams/offerings/" + m1 + "/coursework/close"), lecturer, null).andExpect(status().isOk()));
+        assertThat(v.at("/coursework/closed").asBoolean()).isTrue();
+        assertThat(v.at("/coursework/cleared").asInt()).isEqualTo(3);
+        assertThat(v.at("/can/enterCa").asBoolean()).isFalse();
+        s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, scores(reg.get(c.b), comp.get(0), "55")).andExpect(jsonPath("$.code").value("COURSEWORK_CLOSED"));
+        // the Head of Department can open it again while no examination mark is in
+        s.call(post("/api/exams/offerings/" + m1 + "/coursework/reopen"), lecturer, "{}").andExpect(status().isForbidden());
+        s.call(post("/api/exams/offerings/" + m1 + "/coursework/reopen"), hod, "{\"note\":\"Recheck test 1\"}").andExpect(jsonPath("$.coursework.closed").value(false));
+        s.call(post("/api/exams/offerings/" + m1 + "/coursework/close"), lecturer, null).andExpect(status().isOk());
+        s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, "{\"entries\":["
+                + entry(reg.get(c.a), comp.get(2), "80") + "," + entry(reg.get(c.b), comp.get(2), "55") + "]}").andExpect(status().isOk());
+        s.call(post("/api/exams/offerings/" + m1 + "/coursework/reopen"), hod, "{}").andExpect(jsonPath("$.code").value("SE_MARKS_ENTERED"));
         s.call(post("/api/exams/offerings/" + m1 + "/submit"), lecturer, null).andExpect(jsonPath("$.code").value("MARKS_INCOMPLETE"));
         v = s.body(s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer,
                 "{\"entries\":[{\"moduleRegistrationId\":" + reg.get(c.c) + ",\"componentId\":" + comp.get(2) + ",\"absent\":true}]}"));
@@ -171,15 +190,25 @@ class ResultsIT {
         long m2 = off.get("ITU 04102");
         byte[] template = mvc.perform(get("/api/exams/offerings/" + m2 + "/marks-template").header("Authorization", "Bearer " + lecturer)
                 .header("X-Tenant", s.tenant)).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
-        Map<String, String[]> bad = Map.of(c.a, new String[]{"80", "70"}, c.b, new String[]{"60", "120"}, "XX/0000", new String[]{"50", "50"});
+        Map<String, String[]> bad = Map.of(c.a, new String[]{"80", ""}, c.b, new String[]{"120", ""}, "XX/0000", new String[]{"50", ""});
         JsonNode up = s.body(mvc.perform(post("/api/exams/offerings/" + m2 + "/marks-upload").header("Authorization", "Bearer " + lecturer)
                 .header("X-Tenant", s.tenant).contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet").content(fill(template, bad))));
         assertThat(up.get("updated").asInt()).isZero();
         assertThat(up.get("errors").findValuesAsString("message")).anyMatch(m -> m.contains("120 is outside 0–100")).anyMatch(m -> m.contains("XX/0000 is not registered"));
         Map<String, String[]> good = Map.of(c.a, new String[]{"80", "70"}, c.b, new String[]{"60", "30"}, c.c, new String[]{"70", "60"});
+        // b215: the examination marks in the file wait for the coursework to be closed; the coursework marks are taken
         up = s.body(mvc.perform(post("/api/exams/offerings/" + m2 + "/marks-upload").header("Authorization", "Bearer " + lecturer)
                 .header("X-Tenant", s.tenant).contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet").content(fill(template, good))));
-        assertThat(up.get("updated").asInt()).isEqualTo(6);
+        assertThat(up.get("errors").findValuesAsString("message")).anyMatch(m -> m.contains("Close the coursework"));
+        up = s.body(mvc.perform(post("/api/exams/offerings/" + m2 + "/marks-upload").header("Authorization", "Bearer " + lecturer)
+                .header("X-Tenant", s.tenant).contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                .content(fill(template, Map.of(c.a, new String[]{"80", ""}, c.b, new String[]{"60", ""}, c.c, new String[]{"70", ""})))));
+        assertThat(up.get("updated").asInt()).isEqualTo(3);
+        s.call(post("/api/exams/offerings/" + m2 + "/coursework/close"), lecturer, null).andExpect(status().isOk());
+        // the same full file again: the closed coursework marks are unchanged, so only the examination marks go in
+        up = s.body(mvc.perform(post("/api/exams/offerings/" + m2 + "/marks-upload").header("Authorization", "Bearer " + lecturer)
+                .header("X-Tenant", s.tenant).contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet").content(fill(template, good))));
+        assertThat(up.get("updated").asInt()).isEqualTo(3);
         rows = rows(s.body(s.call(get("/api/exams/offerings/" + m2), lecturer, null)));
         assertThat(rows.get(c.a).get("grade").asString()).isEqualTo("B");      // 32 + 42 = 74
         assertThat(rows.get(c.b).get("grade").asString()).isEqualTo("D");      // 24 + 18 = 42
@@ -194,8 +223,19 @@ class ResultsIT {
         Map<String, JsonNode> r3 = rows(v3);
         long a3 = r3.get(c.a).get("moduleRegistrationId").asLong(), b3 = r3.get(c.b).get("moduleRegistrationId").asLong(),
                 c3 = r3.get(c.c).get("moduleRegistrationId").asLong();
-        s.call(put("/api/exams/offerings/" + m3 + "/scores"), lecturer, "{\"entries\":[" + entry(a3, ca3, "90") + "," + entry(a3, se3, "90") + ","
-                + entry(b3, ca3, "60") + "," + entry(b3, se3, "70") + "," + entry(c3, ca3, "30") + "," + entry(c3, se3, "80") + "]}").andExpect(status().isOk());
+        s.call(put("/api/exams/offerings/" + m3 + "/scores"), lecturer, "{\"entries\":[" + entry(a3, ca3, "90") + ","
+                + entry(b3, ca3, "60") + "," + entry(c3, ca3, "30") + "]}").andExpect(status().isOk());
+        v3 = s.body(s.call(post("/api/exams/offerings/" + m3 + "/coursework/close"), lecturer, null).andExpect(status().isOk()));
+        // b215: coursework 30% is below the 50% minimum: the third student sits no examination and fails the module on coursework
+        assertThat(v3.at("/coursework/cleared").asInt()).isEqualTo(2);
+        r3 = rows(v3);
+        assertThat(r3.get(c.c).get("caCleared").asBoolean()).isFalse();
+        assertThat(r3.get(c.c).get("caReasons").get(0).asString()).isEqualTo("Theory coursework average 30% is below 50%");
+        s.call(put("/api/exams/offerings/" + m3 + "/scores"), lecturer, scores(c3, se3, "80")).andExpect(jsonPath("$.code").value("NOT_CLEARED_FOR_SE"));
+        r3 = rows(s.body(s.call(put("/api/exams/offerings/" + m3 + "/scores"), lecturer, "{\"entries\":[" + entry(a3, se3, "90") + ","
+                + entry(b3, se3, "70") + "]}").andExpect(status().isOk())));
+        assertThat(r3.get(c.c).get("remark").asString()).isEqualTo("FAIL");
+        assertThat(r3.get(c.c).get("failReason").asString()).startsWith("Not cleared for the semester examination");
         s.call(post("/api/exams/offerings/" + m3 + "/submit"), lecturer, null).andExpect(status().isOk());
         s.call(post("/api/exams/offerings/" + m3 + "/hod-approve"), otherHod, null).andExpect(status().isForbidden());
         s.call(post("/api/exams/offerings/" + m3 + "/return"), hod, "{\"note\":\"Check the coursework of the third student\"}")
@@ -225,7 +265,7 @@ class ResultsIT {
         assertThat(sr.get(c.b).get("gpa").decimalValue()).isEqualByComparingTo("2.0");            // C, D, B
         assertThat(sr.get(c.b).get("decision").asString()).isEqualTo("SUPPLEMENTARY");
         assertThat(sr.get(c.c).get("decision").asString()).isEqualTo("SPECIAL_EXAM");
-        assertThat(sr.get(c.c).at("/cells/ITU 04103/remark").asString()).isEqualTo("FAIL");         // C grade but coursework 12 < 20
+        assertThat(sr.get(c.c).at("/cells/ITU 04103/remark").asString()).isEqualTo("FAIL");         // coursework 30% < 50%: not cleared for the examination (b215)
         assertThat(sheet.get("decisions").get("PASS").asInt()).isEqualTo(1);
 
         // Academic Committee: a changed decision needs a reason; then recommend; the Board confirms (someone else)
@@ -492,13 +532,13 @@ class ResultsIT {
                 if (row == null || row.getCell(0) == null) continue;
                 String[] m = left.remove(row.getCell(0).getStringCellValue());
                 if (m == null) continue;
-                for (int i = 0; i < m.length; i++) row.createCell(3 + i).setCellValue(Double.parseDouble(m[i]));
+                for (int i = 0; i < m.length; i++) if (!m[i].isEmpty()) row.createCell(3 + i).setCellValue(Double.parseDouble(m[i]));
             }
             int r = sh.getLastRowNum() + 1;
             for (Map.Entry<String, String[]> e : left.entrySet()) {
                 Row row = sh.createRow(r++);
                 row.createCell(0).setCellValue(e.getKey());
-                for (int i = 0; i < e.getValue().length; i++) row.createCell(3 + i).setCellValue(Double.parseDouble(e.getValue()[i]));
+                for (int i = 0; i < e.getValue().length; i++) if (!e.getValue()[i].isEmpty()) row.createCell(3 + i).setCellValue(Double.parseDouble(e.getValue()[i]));
             }
             wb.write(out);
             return out.toByteArray();

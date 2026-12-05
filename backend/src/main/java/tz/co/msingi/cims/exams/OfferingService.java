@@ -736,19 +736,31 @@ public class OfferingService {
                 .collect(Collectors.toSet());
         Window w = window(o.getSemester());
         Map<Long, Boolean> eligible = eligibleByRegistration(o);
+        Map<String, AssessmentScore> current = scores.findByOffering(o.getId()).stream()
+                .collect(Collectors.toMap(s -> key(s.getComponent().getId(), s.getModuleRegistrationId()), Function.identity()));
+        // b215: marks that are already as stored are left alone (an uploaded sheet carries the closed coursework marks too)
+        entries = entries.stream().filter(e -> changes(current.get(key(e.componentId(), e.moduleRegistrationId())), e)).toList();
+        boolean hasCa = o.getComponents().stream().anyMatch(c -> c.getCategory() == AssessmentComponent.Category.CA);
+        Map<Long, List<String>> notCleared = o.getCaClosedAt() == null ? Map.of() : clearance(o);
         for (ScoreEntry e : entries) {
             AssessmentComponent c = comps.get(e.componentId());
             if (c == null) throw new BusinessRuleException("UNKNOWN_COMPONENT", "That assessment item is not part of this module");
             if (!regs.contains(e.moduleRegistrationId())) throw new BusinessRuleException("NOT_IN_CLASS", "That student is not registered for this module");
             checkWindow(w, c);
+            checkStage(o, c, hasCa);
             checkScore(c, e.score(), e.absent());
+            if (c.getCategory() == AssessmentComponent.Category.SE && (e.score() != null || e.absent())) {
+                List<String> why = notCleared.get(e.moduleRegistrationId());
+                if (why != null && !why.isEmpty()) {
+                    throw new BusinessRuleException("NOT_CLEARED_FOR_SE", "A student on the list is not cleared for the semester examination ("
+                            + String.join("; ", why) + "), so has no " + c.getName() + " mark");
+                }
+            }
             if (c.getCategory() == AssessmentComponent.Category.SE && e.score() != null && Boolean.FALSE.equals(eligible.get(e.moduleRegistrationId()))) {
                 throw new BusinessRuleException("NOT_ELIGIBLE_FOR_EXAM", "A student on the list is not eligible to sit this examination, so has no "
                         + c.getName() + " mark. See the eligibility list.");
             }
         }
-        Map<String, AssessmentScore> current = scores.findByOffering(o.getId()).stream()
-                .collect(Collectors.toMap(s -> key(s.getComponent().getId(), s.getModuleRegistrationId()), Function.identity()));
         Set<Long> touched = new HashSet<>();
         for (ScoreEntry e : entries) {
             AssessmentScore s = current.get(key(e.componentId(), e.moduleRegistrationId()));
@@ -983,6 +995,10 @@ public class OfferingService {
                 .collect(Collectors.toMap(m -> m.getRegistration().getStudent().getRegistrationNo().toUpperCase(), Function.identity()));
         Map<Long, AssessmentComponent> comps = o.getComponents().stream().collect(Collectors.toMap(AssessmentComponent::getId, Function.identity()));
         Window w = window(o.getSemester());
+        Map<String, AssessmentScore> stored = scores.findByOffering(o.getId()).stream()
+                .collect(Collectors.toMap(s -> key(s.getComponent().getId(), s.getModuleRegistrationId()), Function.identity()));
+        boolean hasCa = o.getComponents().stream().anyMatch(c -> c.getCategory() == AssessmentComponent.Category.CA);
+        Map<Long, List<String>> notCleared = o.getCaClosedAt() == null ? Map.of() : clearance(o);
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(file))) {
             Sheet meta = wb.getSheet(TEMPLATE_SHEET);
             if (meta == null || meta.getRow(0) == null || (long) meta.getRow(0).getCell(1).getNumericCellValue() != o.getId()) {
@@ -1029,11 +1045,19 @@ public class OfferingService {
                         }
                         score = score.setScale(2, RoundingMode.HALF_UP);
                     }
+                    if (!changes(stored.get(key(c.getId(), m.getId())), new ScoreEntry(m.getId(), c.getId(), score, absent))) continue;
                     try {
                         checkWindow(w, c);
+                        checkStage(o, c, hasCa);
                         checkScore(c, score, absent);
                     } catch (BusinessRuleException ex) {
                         errors.add(new UploadError(r + 1, regNo + ", " + c.getName() + ": " + ex.getMessage()));
+                        continue;
+                    }
+                    List<String> why = notCleared.get(m.getId());
+                    if (c.getCategory() == AssessmentComponent.Category.SE && why != null && !why.isEmpty()) {
+                        errors.add(new UploadError(r + 1, regNo + ", " + c.getName() + ": not cleared for the semester examination ("
+                                + String.join("; ", why) + "): leave it blank"));
                         continue;
                     }
                     if (c.getCategory() == AssessmentComponent.Category.SE && score != null && Boolean.FALSE.equals(eligibleNow.get(m.getId()))) {
@@ -1062,6 +1086,10 @@ public class OfferingService {
         requireApprovedPlan(o);
         List<ModuleRegistration> regs = registrations.students(o.getSemester().getId(), o.getModule().getId(), APPROVED);
         if (regs.isEmpty()) throw new BusinessRuleException("NO_STUDENTS", "No students are registered for this module");
+        if (o.getCaClosedAt() == null && o.getComponents().stream().anyMatch(c -> c.getCategory() == AssessmentComponent.Category.CA)) {
+            throw new BusinessRuleException("COURSEWORK_NOT_CLOSED", "Close the coursework of " + o.getModule().getCode()
+                    + " first, then enter the semester examination marks");
+        }
         recompute(o, null);
         long incomplete = results.findByOfferingId(o.getId()).stream().filter(r -> r.getRemark() == Remark.INCOMPLETE).count();
         if (incomplete > 0) {
@@ -1154,6 +1182,7 @@ public class OfferingService {
         }
         Map<Long, ModuleResult> existing = results.findByOfferingId(o.getId()).stream()
                 .collect(Collectors.toMap(ModuleResult::getModuleRegistrationId, Function.identity()));
+        Map<Long, List<String>> notCleared = o.getCaClosedAt() == null ? Map.of() : clearance(o, regs, byReg);
         for (ModuleRegistration m : regs) {
             if (only != null && !only.contains(m.getId())) continue;
             ModuleResult r = existing.get(m.getId());
@@ -1162,6 +1191,8 @@ public class OfferingService {
             RegulationSet rs = byProgramme.computeIfAbsent(prog.getId(), k -> prog.getAwardFamily() == Programme.AwardFamily.NTA
                     ? regulations.forProgramme(prog, o.getSemester().getAcademicYear()) : o.getRegulationSet());
             Grading.ModuleOutcome out = Grading.module(rs, Grading.rules(rs, o.getModule()), o.getComponents(), byReg.getOrDefault(m.getId(), Map.of()));
+            List<String> why = notCleared.get(m.getId());
+            if (why != null && !why.isEmpty()) out = notClearedOutcome(rs, o, byReg.getOrDefault(m.getId(), Map.of()), why);
             if (r == null) {
                 r = new ModuleResult();
                 r.setModuleRegistrationId(m.getId());
@@ -1197,16 +1228,24 @@ public class OfferingService {
         List<StudentRow> rows = new ArrayList<>();
         List<String> passFlags = new ArrayList<>();
         Map<Long, Boolean> eligible = eligibleByRegistration(o);
+        Map<Long, Map<Long, Grading.Score>> byReg = new HashMap<>();
+        cells.forEach((reg, m) -> m.forEach((cid, cell) -> byReg.computeIfAbsent(reg, k -> new HashMap<>()).put(cid, new Grading.Score(cell.score(), cell.absent()))));
+        boolean hasCa = o.getComponents().stream().anyMatch(c -> c.getCategory() == AssessmentComponent.Category.CA);
+        Map<Long, List<String>> caWhy = hasCa ? clearance(o, regs, byReg) : Map.of();
+        int caComplete = 0, caCleared = 0;
         for (ModuleRegistration m : regs) {
             Student s = m.getRegistration().getStudent();
             ModuleResult r = res.get(m.getId());
+            List<String> why = caWhy.getOrDefault(m.getId(), List.of());
+            if (hasCa && why.stream().noneMatch(x -> x.startsWith("Coursework marks missing"))) caComplete++;
+            if (hasCa && why.isEmpty()) caCleared++;
             Boolean el = eligible.get(m.getId());
             String reason = r == null ? "Marks missing" : r.getFailReason();
             if (Boolean.FALSE.equals(el) && (r == null || r.getRemark() == Remark.INCOMPLETE)) reason = "Not eligible to sit the examination";
             rows.add(new StudentRow(m.getId(), s.getId(), s.getRegistrationNo(), s.fullName(), s.getProgramme().getCode(), m.getCategory().name(),
                     cells.getOrDefault(m.getId(), Map.of()), r == null ? null : r.getCaTotal(), r == null ? null : r.getSeTotal(),
                     r == null ? null : r.getTotal(), r == null ? null : r.getGrade(), r == null ? null : r.getGradePoints(),
-                    r == null ? Remark.INCOMPLETE.name() : r.getRemark().name(), reason, el));
+                    r == null ? Remark.INCOMPLETE.name() : r.getRemark().name(), reason, el, hasCa ? why.isEmpty() : null, why));
         }
         Window w = window(o.getSemester());
         // students below a component's minimum pass: they fail the module (b212)
@@ -1220,7 +1259,9 @@ public class OfferingService {
         boolean lecturer = isMine(o, access.me()) && o.getStatus() == ModuleOffering.Status.DRAFT;
         Map<Long, String> names = staffNames(o.getStaff().stream().map(OfferingStaff::getUserId).collect(Collectors.toSet()));
         boolean approved = o.getPlanStatus() == ModuleOffering.PlanStatus.APPROVED;
-        Permissions can = new Permissions(canEditPlan(o), lecturer && approved && w.caOpen(), lecturer && approved && w.seOpen(), lecturer && approved && !rows.isEmpty(),
+        boolean closed = o.getCaClosedAt() != null;
+        Permissions can = new Permissions(canEditPlan(o), lecturer && approved && w.caOpen() && !closed, lecturer && approved && w.seOpen() && (closed || !hasCa),
+                lecturer && approved && !rows.isEmpty(),
                 o.getStatus() == ModuleOffering.Status.SUBMITTED && access.moderates(o.getModule()),
                 o.getStatus() == ModuleOffering.Status.HOD_APPROVED && canBoard(o), canReturn(o),
                 access.has(Role.INSTITUTION_ADMIN, Role.EXAMINATIONS_OFFICER, Role.DEPUTY_PRINCIPAL_ACADEMIC) || access.moderates(o.getModule()));
@@ -1231,14 +1272,168 @@ public class OfferingService {
                 rules.sePassMark(), RegulationService.bands(rs), sem.getMarksEntryOpens(), sem.getMarksEntryCloses(), w.note(),
                 !stageList.isEmpty(),
                 o.getComponents().stream().map(c -> new ComponentDto(c.getId(), c.getName(), c.getCategory(), c.getWeight(), c.getMaxScore(),
-                        c.getEntryOpens(), c.getEntryCloses(), componentNote(w, c), c.getPassMark(), approved && isOpen(w, c), c.getKind(), c.getCode(),
+                        c.getEntryOpens(), c.getEntryCloses(), stageNote(o, w, c, hasCa), c.getPassMark(), approved && isOpen(w, c) && stageOpen(o, c, hasCa), c.getKind(), c.getCode(),
                         c.getPlannedWeek(), c.getGroupMin(), paperOf(c))).toList(),
                 rows, withFlags(stats(rs, rows), passFlags), o.getSubmittedByName(), o.getSubmittedAt(), o.getHodByName(), o.getHodAt(), o.getBoardByName(), o.getBoardAt(),
                 o.getReturnedNote(), o.getReturnedByName(), o.getReturnedAt(), can, stageList,
                 o.getStatus() == ModuleOffering.Status.HOD_APPROVED && o.getStageNo() < stageList.size() ? stageList.get(o.getStageNo()).name() : null,
                 stages.approvals(ApprovalStageService.Flow.MODULE_RESULTS, o.getId(),
                         o.getStatus() == ModuleOffering.Status.BOARD_APPROVED ? stageList.size() : o.getStatus() == ModuleOffering.Status.HOD_APPROVED ? o.getStageNo() : 0),
-                planState(o));
+                planState(o), new ExamDtos.Coursework(closed, o.getCaClosedByName(), o.getCaClosedAt(), rows.size(), caComplete, caCleared,
+                        hasCa && !closed && lecturer && approved && !rows.isEmpty() && caComplete == rows.size(),
+                        hasCa && closed && o.getStatus() == ModuleOffering.Status.DRAFT && canReopenCoursework(o), courseworkRules(o)));
+    }
+
+    // ------------------------------------------------------------------ coursework stage (b215)
+
+    /**
+     * Closes the coursework: every student has every CA mark (or ABS). Coursework marks then stay as they are, and semester examination
+     * marks can be entered for the students whose coursework meets the minimum.
+     */
+    @Transactional
+    public OfferingView closeCoursework(Long id) {
+        ModuleOffering o = require(id);
+        requireLecturer(o);
+        requireApprovedPlan(o);
+        if (o.getCaClosedAt() != null) throw new BusinessRuleException("COURSEWORK_CLOSED", "The coursework of " + o.getModule().getCode() + " is already closed");
+        if (o.getComponents().stream().noneMatch(c -> c.getCategory() == AssessmentComponent.Category.CA)) {
+            throw new BusinessRuleException("NO_COURSEWORK", o.getModule().getCode() + " has no coursework to close");
+        }
+        List<ModuleRegistration> regs = registrations.students(o.getSemester().getId(), o.getModule().getId(), APPROVED);
+        if (regs.isEmpty()) throw new BusinessRuleException("NO_STUDENTS", "No students are registered for this module");
+        Map<Long, List<String>> why = clearance(o);
+        long missing = why.values().stream().filter(l -> l.stream().anyMatch(x -> x.startsWith("Coursework marks missing"))).count();
+        if (missing > 0) {
+            throw new BusinessRuleException("COURSEWORK_INCOMPLETE", missing + " student" + (missing == 1 ? " has" : "s have")
+                    + " coursework marks missing. Enter every coursework mark, or ABS for a student who missed one, then close the coursework.");
+        }
+        o.setCaClosedAt(OffsetDateTime.now());
+        o.setCaClosedByName(CurrentUser.name());
+        long cleared = why.values().stream().filter(List::isEmpty).count();
+        recompute(o, null);
+        audit.record("COURSEWORK_CLOSED", "ModuleOffering", o.getId(), Map.of("module", o.getModule().getCode(), "students", regs.size(),
+                "cleared", cleared));
+        return view(o);
+    }
+
+    /** The Head of Department or the Examinations Office opens the coursework again, while no semester examination mark is in. */
+    @Transactional
+    public OfferingView reopenCoursework(Long id, String note) {
+        ModuleOffering o = require(id);
+        if (!canReopenCoursework(o)) throw new AccessDeniedException("Only the Head of Department or the Examinations Office reopens coursework");
+        if (o.getStatus() != ModuleOffering.Status.DRAFT) {
+            throw new BusinessRuleException("RESULTS_SUBMITTED", "These results have been submitted. They can change only if returned.");
+        }
+        if (o.getCaClosedAt() == null) throw new BusinessRuleException("COURSEWORK_OPEN", "The coursework of " + o.getModule().getCode() + " is open");
+        boolean seMarks = scores.findByOffering(o.getId()).stream()
+                .anyMatch(x -> x.getComponent().getCategory() == AssessmentComponent.Category.SE && (x.isAbsent() || x.getScore() != null));
+        if (seMarks) {
+            throw new BusinessRuleException("SE_MARKS_ENTERED", "Semester examination marks have been entered, so the coursework can no longer be reopened."
+                    + " Remove them first.");
+        }
+        o.setCaClosedAt(null);
+        o.setCaClosedByName(null);
+        recompute(o, null);
+        audit.record("COURSEWORK_REOPENED", "ModuleOffering", o.getId(), Map.of("module", o.getModule().getCode(),
+                "note", note == null ? "" : note.trim()));
+        return view(o);
+    }
+
+    private boolean canReopenCoursework(ModuleOffering o) {
+        return access.moderates(o.getModule()) || access.has(Role.EXAMINATIONS_OFFICER, Role.INSTITUTION_ADMIN);
+    }
+
+    /** CA marks change only while the coursework is open; SE marks go in only after it is closed (when the module has coursework). */
+    private static void checkStage(ModuleOffering o, AssessmentComponent c, boolean hasCa) {
+        if (c.getCategory() == AssessmentComponent.Category.CA && o.getCaClosedAt() != null) {
+            throw new BusinessRuleException("COURSEWORK_CLOSED", "The coursework of " + o.getModule().getCode() + " is closed, so "
+                    + display(c) + " marks can no longer change. Ask the Head of Department to reopen it.");
+        }
+        if (c.getCategory() == AssessmentComponent.Category.SE && hasCa && o.getCaClosedAt() == null) {
+            throw new BusinessRuleException("COURSEWORK_NOT_CLOSED", "Close the coursework of " + o.getModule().getCode()
+                    + " first: semester examination marks go in after it, for the students it clears");
+        }
+    }
+
+    private static boolean stageOpen(ModuleOffering o, AssessmentComponent c, boolean hasCa) {
+        return c.getCategory() == AssessmentComponent.Category.CA ? o.getCaClosedAt() == null : !hasCa || o.getCaClosedAt() != null;
+    }
+
+    private static String stageNote(ModuleOffering o, Window w, AssessmentComponent c, boolean hasCa) {
+        if (c.getCategory() == AssessmentComponent.Category.CA && o.getCaClosedAt() != null) return "Coursework closed";
+        if (c.getCategory() == AssessmentComponent.Category.SE && hasCa && o.getCaClosedAt() == null) return "Opens when the coursework is closed";
+        return componentNote(w, c);
+    }
+
+    private static boolean changes(AssessmentScore s, ScoreEntry e) {
+        if (s == null) return e.absent() || e.score() != null;
+        if (s.isAbsent() != e.absent()) return true;
+        if (e.absent()) return false;
+        if (s.getScore() == null || e.score() == null) return s.getScore() != e.score();
+        return s.getScore().compareTo(e.score()) != 0;
+    }
+
+    /** Per student: why their coursework does not clear them for the semester examination (empty list when it does). */
+    Map<Long, List<String>> clearance(ModuleOffering o) {
+        List<ModuleRegistration> regs = registrations.students(o.getSemester().getId(), o.getModule().getId(), APPROVED);
+        Map<Long, Map<Long, Grading.Score>> byReg = new HashMap<>();
+        for (AssessmentScore s : scores.findByOffering(o.getId())) {
+            byReg.computeIfAbsent(s.getModuleRegistrationId(), k -> new HashMap<>()).put(s.getComponent().getId(), new Grading.Score(s.getScore(), s.isAbsent()));
+        }
+        return clearance(o, regs, byReg);
+    }
+
+    private Map<Long, List<String>> clearance(ModuleOffering o, List<ModuleRegistration> regs, Map<Long, Map<Long, Grading.Score>> byReg) {
+        List<AssessmentComponent> ca = o.getComponents().stream().filter(c -> c.getCategory() == AssessmentComponent.Category.CA).toList();
+        Map<Long, List<String>> out = new HashMap<>();
+        if (ca.isEmpty()) return out;
+        EligibilityRuleBook book = regulations.ruleBook();
+        Set<Long> exempted = eligibility.findByOfferingId(o.getId()).stream().filter(e -> e.isExempted() && e.isEligible())
+                .map(e -> e.getModuleRegistrationId()).collect(Collectors.toSet());
+        for (ModuleRegistration m : regs) {
+            List<String> why = CourseworkClearance.reasons(ca, byReg.getOrDefault(m.getId(), Map.of()), book.of(m.getRegistration().getStudent()));
+            // an exemption granted on the eligibility list clears the student, once every coursework mark is in
+            if (exempted.contains(m.getId()) && why.stream().noneMatch(x -> x.startsWith("Coursework marks missing"))) why = List.of();
+            out.put(m.getId(), why);
+        }
+        return out;
+    }
+
+    /** The rules the coursework is cleared by, in words, for the marks page. */
+    private List<String> courseworkRules(ModuleOffering o) {
+        EligibilityRuleBook book = regulations.ruleBook();
+        List<String> out = new ArrayList<>();
+        out.add("Every coursework item marked (ABS for a student who missed one)");
+        EligibilityRuleBook.Rule r = book.college();
+        if (r.requiresCa()) out.add("A student who missed a coursework item is not cleared");
+        if (r.caMinPercent() != null && r.caMinPercent().signum() > 0) {
+            out.add("Coursework average of at least " + Grading.plain(r.caMinPercent()) + "% in theory, and in practical where the module has it");
+        }
+        if (!book.byDepartment().isEmpty()) out.add("Departments with their own rules follow them");
+        return out;
+    }
+
+    /**
+     * A student whose coursework does not clear them sits no semester examination: the module is failed on the coursework alone
+     * (examination counted 0), at the lowest grade when the coursework alone would reach a passing one.
+     */
+    private static Grading.ModuleOutcome notClearedOutcome(RegulationSet rs, ModuleOffering o, Map<Long, Grading.Score> scores, List<String> why) {
+        Map<Long, Grading.Score> withSe = new HashMap<>(scores);
+        for (AssessmentComponent c : o.getComponents()) {
+            if (c.getCategory() == AssessmentComponent.Category.SE) withSe.put(c.getId(), new Grading.Score(BigDecimal.ZERO, false));
+            else withSe.putIfAbsent(c.getId(), new Grading.Score(null, true));
+        }
+        Grading.ModuleOutcome out = Grading.module(rs, Grading.rules(rs, o.getModule()), o.getComponents(), withSe);
+        String grade = out.grade();
+        BigDecimal points = out.points();
+        GradeBand lowest = rs.getGradeBands().stream().min(Comparator.comparing(GradeBand::getMinMark)).orElse(null);
+        boolean passing = rs.getGradeBands().stream().anyMatch(b -> b.getGrade().equals(out.grade()) && b.isPassing());
+        if (passing && lowest != null) {
+            grade = lowest.getGrade();
+            points = lowest.getPoints();
+        }
+        return new Grading.ModuleOutcome(out.caTotal(), out.seTotal(), out.total(), grade, points, Remark.FAIL,
+                "Not cleared for the semester examination: " + String.join("; ", why));
     }
 
     /** b213: the plan's approval, what the signed-in person may do with it, and the dates its weeks are counted against. */

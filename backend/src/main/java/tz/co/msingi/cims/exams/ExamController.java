@@ -296,6 +296,19 @@ public class ExamController {
         return offerings.returnPlan(id, req.note());
     }
 
+    /** b215: coursework closed; semester examination marks follow, for the students it clears. */
+    @PostMapping("/api/exams/offerings/{id}/coursework/close")
+    @PreAuthorize(STAFF)
+    public OfferingView closeCoursework(@PathVariable Long id) {
+        return offerings.closeCoursework(id);
+    }
+
+    @PostMapping("/api/exams/offerings/{id}/coursework/reopen")
+    @PreAuthorize(STAFF)
+    public OfferingView reopenCoursework(@PathVariable Long id, @Valid @RequestBody(required = false) ExamDtos.PlanNote req) {
+        return offerings.reopenCoursework(id, req == null ? null : req.note());
+    }
+
     @GetMapping("/api/exams/plan-templates")
     @PreAuthorize(STAFF)
     public List<ExamDtos.TemplateView> planTemplates() {

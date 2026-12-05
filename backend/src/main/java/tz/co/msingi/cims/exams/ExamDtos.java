@@ -186,7 +186,8 @@ public final class ExamDtos {
 
     public record StudentRow(Long moduleRegistrationId, Long studentId, String registrationNo, String name, String programmeCode,
                              String category, Map<Long, ScoreCell> scores, BigDecimal caTotal, BigDecimal seTotal, BigDecimal total,
-                             String grade, BigDecimal points, String remark, String failReason, Boolean examEligible) {
+                             String grade, BigDecimal points, String remark, String failReason, Boolean examEligible,
+                             Boolean caCleared, List<String> caReasons) {
     }
 
     public record Stats(int students, int graded, int passed, BigDecimal passRate, BigDecimal mean, Map<String, Integer> distribution,
@@ -205,7 +206,15 @@ public final class ExamDtos {
                                String submittedByName, OffsetDateTime submittedAt, String hodByName, OffsetDateTime hodAt,
                                String boardByName, OffsetDateTime boardAt, String returnedNote, String returnedByName,
                                OffsetDateTime returnedAt, Permissions can, List<ApprovalStageService.Stage> stages, String waitingAtStage,
-                               List<ApprovalStageService.StageApproval> stageApprovals, PlanState plan) {
+                               List<ApprovalStageService.StageApproval> stageApprovals, PlanState plan, Coursework coursework) {
+    }
+
+    /**
+     * b215: the coursework stage of marks entry. complete = students with every CA mark (or ABS); cleared = students whose coursework
+     * meets the minimum and who may be given semester examination marks once coursework is closed.
+     */
+    public record Coursework(boolean closed, String closedByName, OffsetDateTime closedAt, int students, int complete, int cleared,
+                             boolean canClose, boolean canReopen, List<String> rules) {
     }
 
     // ------------------------------------------------------------------ class result sheets (FR-EXM-06/07, BP-08 steps 6-9)

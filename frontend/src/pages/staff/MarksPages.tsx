@@ -4,8 +4,8 @@ import FlagIcon from '@mui/icons-material/FlagOutlined';
 import GroupIcon from '@mui/icons-material/GroupOutlined';
 import UploadIcon from '@mui/icons-material/Upload';
 import {
-  Alert, Autocomplete, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, IconButton,
-  MenuItem, Stack, Step, StepLabel, Stepper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
+  Alert, Autocomplete, Box, Button, Card, CardContent, Chip, Collapse, Container, Dialog, DialogActions, DialogContent, DialogTitle, IconButton,
+  LinearProgress, MenuItem, Stack, Step, StepLabel, Stepper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,7 +15,7 @@ import PlanDialog from './PlanDialog';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, download, formatDate, formatDateTime, upload } from '../../api/client';
 import ApplyRegulationsButton from './ApplyRegulations';
-import type { AssessmentComponent, MarksRow, Offering, OfferingStatus, OfferingSummary, ResitMarks, Semester, StaffOption, UploadResult } from '../../api/types';
+import type { AssessmentComponent, Coursework, MarksRow, Offering, OfferingStatus, OfferingSummary, ResitMarks, Semester, StaffOption, UploadResult } from '../../api/types';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { ApprovalStagesDialog, ItemWindowDialog } from './ExamRouteDialogs';
@@ -272,8 +272,11 @@ export function OfferingPage() {
   if (q.isLoading) return <Loading />;
   if (!o) return <ErrorAlert error={q.error} onRetry={() => q.refetch()} />;
   const ownWindow = (c: AssessmentComponent) => !!(c.entryOpens || c.entryCloses);
+  /** b215: CA stays open until the coursework is closed; SE opens after it. */
+  const stageNote = (c: AssessmentComponent) => (!o.coursework || !o.components.some((x) => x.category === 'CA') ? null
+    : c.category === 'CA' && o.coursework.closed ? 'Coursework closed' : c.category === 'SE' && !o.coursework.closed ? 'Opens when the coursework is closed' : null);
   const isOpen = (c: AssessmentComponent) => c.open ?? (ownWindow(c) ? (c.entryNote ?? '').startsWith('Open') : c.category === 'CA' ? o.can.enterCa : o.can.enterSe);
-  const editable = (c: AssessmentComponent) => (ownWindow(c) ? o.can.submit && isOpen(c) : c.category === 'CA' ? o.can.enterCa : o.can.enterSe);
+  const editable = (c: AssessmentComponent) => (stageNote(c) ? false : ownWindow(c) ? o.can.submit && isOpen(c) : c.category === 'CA' ? o.can.enterCa : o.can.enterSe);
   const anyEditable = o.components.some((c) => editable(c));
   const entered = (c: AssessmentComponent) => o.rows.filter((r) => { const x = r.scores[String(c.id)]; return x && (x.absent || x.score != null); }).length;
   const below = (c: AssessmentComponent) => o.rows.filter((r) => belowPass(r.scores[String(c.id)]?.score, c.passMark)).length;
@@ -282,6 +285,42 @@ export function OfferingPage() {
   const passed = o.stageApprovals ?? [];
   const active = { DRAFT: 0, SUBMITTED: 1, HOD_APPROVED: 2 + passed.length, BOARD_APPROVED: steps.length }[o.status];
   const missing = o.rows.filter((r) => r.remark === 'INCOMPLETE').length;
+  const hasCa = o.components.some((c) => c.category === 'CA');
+  const caComps = o.components.filter((c) => c.category === 'CA');
+  const seComps = o.components.filter((c) => c.category === 'SE');
+  const cols = (n: number) => ({ xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(3, 1fr)', lg: `repeat(${Math.min(Math.max(n, 3), 5)}, 1fr)` });
+  const card = (c: AssessmentComponent) => {
+          const open = isOpen(c);
+          const n = entered(c);
+          const low = below(c);
+          return (
+            <Card key={c.id} variant="outlined" sx={{ borderTop: 3, borderTopColor: c.category === 'CA' ? 'primary.main' : 'secondary.main' }}>
+              <CardContent sx={{ pb: 1, '&:last-child': { pb: 1.5 } }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
+                  <Box>
+                    <Typography sx={{ fontWeight: 700 }}>{c.code ?? c.name}</Typography>
+                    <Typography variant="caption" color="text.secondary">{c.code ? c.name : ''}{c.kind && <>{c.code ? ' · ' : ''}{TYPE_LABEL[c.category][c.kind]}</>}{c.plannedWeek ? ` · week ${c.plannedWeek}` : ''}</Typography>
+                  </Box>
+                  <Chip size="small" label={c.category} color={c.category === 'CA' ? 'primary' : 'secondary'} variant="outlined" />
+                </Stack>
+                <Typography variant="body2" color="text.secondary">
+                  {num(withinOf(Number(c.weight), Number(c.category === 'CA' ? o.caWeight : o.seWeight)))}% of {c.category} ({num(c.weight)}% of total) · out of {num(c.maxScore)}{c.passMark != null && <> · pass {num(c.passMark)}</>}
+                </Typography>
+                <Typography variant="caption" component="div" color={open ? 'success.main' : 'warning.main'} sx={{ mt: 0.5 }}>
+                  {o.plan?.status !== 'APPROVED' ? 'Waiting for the plan\'s approval' : stageNote(c) ?? (ownWindow(c) ? c.entryNote : open ? 'Open (semester dates)' : 'Closed (semester dates)')}
+                </Typography>
+                <Typography variant="caption" component="div" color="text.secondary">
+                  {n} of {o.rows.length} entered{low > 0 && <Box component="span" sx={{ color: 'error.main' }}> · {low} below pass</Box>}
+                </Typography>
+                {o.status === 'DRAFT' && (o.can.editPlan || o.can.submit || o.can.enterCa || o.can.enterSe) && (
+                  <Button size="small" variant={editable(c) ? 'contained' : 'outlined'} disabled={!editable(c) || !o.rows.length} onClick={() => setEntering(c)} sx={{ mt: 1 }} fullWidth>
+                    {editable(c) ? (n ? 'Enter / correct marks' : 'Enter marks') : o.plan?.status !== 'APPROVED' ? 'Plan not yet approved' : stageNote(c) ?? 'Marks entry closed'}
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          );
+  };
   return (
     <Container maxWidth="xl" disableGutters>
       <Button component={StaffLink} to="/staff/marks" startIcon={<ArrowBackIcon />} sx={{ mb: 1 }}>Marks</Button>
@@ -310,40 +349,16 @@ export function OfferingPage() {
       {o.status === 'DRAFT' && <Alert severity={anyEditable ? 'info' : 'warning'} sx={{ mb: 2 }}>{o.marksWindowNote}</Alert>}
       <ErrorAlert error={act.error ?? send.error} />
       <PlanBar o={o} onEdit={() => setPlanOpen(true)} onChanged={put} />
-      <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(3, 1fr)', lg: `repeat(${Math.min(Math.max(o.components.length, 3), 5)}, 1fr)` }, mb: 2 }}>
-        {o.components.map((c) => {
-          const open = isOpen(c);
-          const n = entered(c);
-          const low = below(c);
-          return (
-            <Card key={c.id} variant="outlined" sx={{ borderTop: 3, borderTopColor: c.category === 'CA' ? 'primary.main' : 'secondary.main' }}>
-              <CardContent sx={{ pb: 1, '&:last-child': { pb: 1.5 } }}>
-                <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
-                  <Box>
-                    <Typography sx={{ fontWeight: 700 }}>{c.code ?? c.name}</Typography>
-                    <Typography variant="caption" color="text.secondary">{c.code ? c.name : ''}{c.kind && <>{c.code ? ' · ' : ''}{TYPE_LABEL[c.category][c.kind]}</>}{c.plannedWeek ? ` · week ${c.plannedWeek}` : ''}</Typography>
-                  </Box>
-                  <Chip size="small" label={c.category} color={c.category === 'CA' ? 'primary' : 'secondary'} variant="outlined" />
-                </Stack>
-                <Typography variant="body2" color="text.secondary">
-                  {num(withinOf(Number(c.weight), Number(c.category === 'CA' ? o.caWeight : o.seWeight)))}% of {c.category} ({num(c.weight)}% of total) · out of {num(c.maxScore)}{c.passMark != null && <> · pass {num(c.passMark)}</>}
-                </Typography>
-                <Typography variant="caption" component="div" color={open ? 'success.main' : 'warning.main'} sx={{ mt: 0.5 }}>
-                  {o.plan?.status !== 'APPROVED' ? 'Waiting for the plan\'s approval' : ownWindow(c) ? c.entryNote : open ? 'Open (semester dates)' : 'Closed (semester dates)'}
-                </Typography>
-                <Typography variant="caption" component="div" color="text.secondary">
-                  {n} of {o.rows.length} entered{low > 0 && <Box component="span" sx={{ color: 'error.main' }}> · {low} below pass</Box>}
-                </Typography>
-                {o.status === 'DRAFT' && (o.can.editPlan || o.can.submit || o.can.enterCa || o.can.enterSe) && (
-                  <Button size="small" variant={editable(c) ? 'contained' : 'outlined'} disabled={!editable(c) || !o.rows.length} onClick={() => setEntering(c)} sx={{ mt: 1 }} fullWidth>
-                    {editable(c) ? (n ? 'Enter / correct marks' : 'Enter marks') : o.plan?.status !== 'APPROVED' ? 'Plan not yet approved' : 'Marks entry closed'}
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
-          );
-        })}
-      </Box>
+      {hasCa ? (
+        <>
+          <CourseworkStage o={o} onChanged={put} />
+          <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: cols(caComps.length), mb: 2.5 }}>{caComps.map(card)}</Box>
+          <ExamStage o={o} />
+          <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: cols(seComps.length), mb: 2 }}>{seComps.map(card)}</Box>
+        </>
+      ) : (
+        <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: cols(o.components.length), mb: 2 }}>{o.components.map(card)}</Box>
+      )}
 
       <Grid container spacing={2}>
         <Grid size={{ xs: 12, xl: 9 }}>
@@ -391,7 +406,10 @@ export function OfferingPage() {
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>
                         <Typography variant="body2" sx={{ fontWeight: 600 }}>{r.registrationNo}</Typography>
                         <Typography variant="caption" color="text.secondary">{r.name} · {pcode(r.programmeCode)}</Typography>
-                        {r.examEligible === false && <Chip size="small" color="error" variant="outlined" label="Not eligible for exam" sx={{ ml: 0.5, height: 18, fontSize: 11 }} />}
+                        {r.caCleared === false && o.coursework?.closed && (
+                          <Tooltip title={(r.caReasons ?? []).join('; ')}><Chip size="small" color="error" variant="outlined" label="Not cleared for SE" sx={{ ml: 0.5, height: 18, fontSize: 11 }} /></Tooltip>
+                        )}
+                        {r.examEligible === false && r.caCleared !== false && <Chip size="small" color="error" variant="outlined" label="Not eligible for exam" sx={{ ml: 0.5, height: 18, fontSize: 11 }} />}
                       </TableCell>
                       {o.components.map((c) => {
                         const v = cellText(r, c.id!);
@@ -566,9 +584,121 @@ function PlanBar({ o, onEdit, onChanged }: { o: Offering; onEdit: () => void; on
 }
 
 /** Marks for one assessment component, one student per line; only the changed lines are sent. */
+/** b215: one stage of marks entry, as a numbered band above its items. */
+function StageBand({ n, title, chip, chipColour, children, actions }: {
+  n: number; title: string; chip: string; chipColour: 'success' | 'default' | 'info'; children?: React.ReactNode; actions?: React.ReactNode;
+}) {
+  return (
+    <Card variant="outlined" sx={{ mb: 1.5, borderLeft: 4, borderLeftColor: n === 1 ? 'primary.main' : 'secondary.main' }}>
+      <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
+        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'center' }}>
+          <Box sx={{ width: 32, height: 32, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center', fontWeight: 700, color: 'common.white',
+            bgcolor: n === 1 ? 'primary.main' : 'secondary.main' }}>{n}</Box>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Stack direction="row" spacing={1} alignItems="center">
+              <Typography sx={{ fontWeight: 700 }}>{title}</Typography>
+              <Chip size="small" label={chip} color={chipColour} variant={chipColour === 'default' ? 'outlined' : 'filled'} sx={{ fontWeight: 600 }} />
+            </Stack>
+            {children}
+          </Box>
+          {actions && <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>{actions}</Stack>}
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}
+
+function CourseworkStage({ o, onChanged }: { o: Offering; onChanged: (x: Offering) => void }) {
+  const cw: Coursework = o.coursework ?? { closed: false, students: o.rows.length, complete: 0, cleared: 0, canClose: false, canReopen: false, rules: [] };
+  const [reopening, setReopening] = useState(false);
+  const [note, setNote] = useState('');
+  const close = useMutation({
+    mutationFn: () => api<Offering>(`/api/exams/offerings/${o.id}/coursework/close`, { ...staff, method: 'POST' }),
+    onSuccess: onChanged,
+  });
+  const reopen = useMutation({
+    mutationFn: () => api<Offering>(`/api/exams/offerings/${o.id}/coursework/reopen`, { ...staff, method: 'POST', body: { note: note.trim() || null } }),
+    onSuccess: (x) => { setReopening(false); setNote(''); onChanged(x); },
+  });
+  const pct = cw.students ? Math.round((cw.complete / cw.students) * 100) : 0;
+  return (
+    <>
+      <StageBand n={1} title="Coursework (CA)" chip={cw.closed ? 'Closed' : 'Open'} chipColour={cw.closed ? 'success' : 'info'}
+        actions={cw.closed ? (cw.canReopen && <Button size="small" onClick={() => setReopening(true)}>Reopen coursework</Button>) : o.status === 'DRAFT' && (
+          <Tooltip title={cw.canClose ? '' : 'Every student needs every coursework mark (ABS for one they missed) before the coursework is closed'}>
+            <span><Button size="small" variant="contained" disabled={!cw.canClose || close.isPending}
+              onClick={() => { if (window.confirm('Close the coursework? Coursework marks can then no longer change, and semester examination marks open for the students it clears.')) close.mutate(); }}>
+              Close coursework</Button></span>
+          </Tooltip>
+        )}>
+        {cw.closed ? (
+          <Typography variant="body2" color="text.secondary">
+            Closed by {cw.closedByName}{cw.closedAt && `, ${formatDateTime(cw.closedAt)}`}. <strong>{cw.cleared} of {cw.students}</strong> students cleared for the semester examination.
+          </Typography>
+        ) : (
+          <>
+            <Typography variant="body2" color="text.secondary">
+              Enter every coursework mark first: {cw.complete} of {cw.students} students have them all. Then close the coursework to open the semester examination.
+            </Typography>
+            <LinearProgress variant="determinate" value={pct} sx={{ mt: 0.75, height: 6, borderRadius: 3, maxWidth: 420 }} color={pct === 100 ? 'success' : 'primary'} />
+          </>
+        )}
+        {cw.rules.length > 0 && (
+          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>Cleared for the examination: {cw.rules.join(' · ')}</Typography>
+        )}
+        <ErrorAlert error={close.error ?? reopen.error} />
+      </StageBand>
+      {reopening && (
+        <Dialog open onClose={() => setReopening(false)} fullWidth maxWidth="sm">
+          <DialogTitle>Reopen the coursework of {o.code}</DialogTitle>
+          <DialogContent>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              The lecturer can then correct coursework marks and close it again. This is possible only while no semester examination mark has been entered.
+            </Typography>
+            <TextField label="Why (optional)" value={note} onChange={(e) => setNote(e.target.value)} fullWidth multiline minRows={2} slotProps={{ htmlInput: { maxLength: 500 } }} />
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setReopening(false)}>Cancel</Button>
+            <Button variant="contained" disabled={reopen.isPending} onClick={() => reopen.mutate()}>Reopen</Button>
+          </DialogActions>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+function ExamStage({ o }: { o: Offering }) {
+  const cw = o.coursework;
+  const [show, setShow] = useState(false);
+  const closed = !!cw?.closed;
+  const notCleared = o.rows.filter((r) => r.caCleared === false);
+  return (
+    <StageBand n={2} title="Semester examination (SE)" chip={closed ? 'Open' : 'Waiting for coursework'} chipColour={closed ? 'success' : 'default'}
+      actions={closed && notCleared.length > 0 && <Button size="small" onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'} not cleared ({notCleared.length})</Button>}>
+      <Typography variant="body2" color="text.secondary">
+        {closed
+          ? <>Examination marks go in for the <strong>{cw?.cleared} cleared</strong> students.{notCleared.length > 0 && <> {notCleared.length} not cleared sit no examination and fail the module on coursework.</>}</>
+          : 'Opens when the coursework is closed, for the students whose coursework meets the minimum.'}
+      </Typography>
+      <Collapse in={show}>
+        <Table size="small" sx={{ mt: 1 }}>
+          <TableBody>
+            {notCleared.map((r) => (
+              <TableRow key={r.moduleRegistrationId}>
+                <TableCell sx={{ pl: 0, whiteSpace: 'nowrap' }}><Typography variant="body2" sx={{ fontWeight: 600 }}>{r.registrationNo}</Typography><Typography variant="caption" color="text.secondary">{r.name}</Typography></TableCell>
+                <TableCell><Typography variant="body2" color="error.main">{(r.caReasons ?? []).join('; ')}</Typography></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Collapse>
+    </StageBand>
+  );
+}
+
 function ItemMarksDialog({ o, c, onClose, onSaved }: { o: Offering; c: AssessmentComponent; onClose: () => void; onSaved: (x: Offering) => void }) {
   const [edits, setEdits] = useState<Record<number, string>>({});
-  const eligible = (r: MarksRow) => c.category === 'CA' || r.examEligible !== false;
+  const eligible = (r: MarksRow) => c.category === 'CA' || (r.examEligible !== false && r.caCleared !== false);
   const save = useMutation({
     mutationFn: () => api<Offering>(`/api/exams/offerings/${o.id}/scores`, {
       ...staff, method: 'PUT', body: {
@@ -625,7 +755,9 @@ function ItemMarksDialog({ o, c, onClose, onSaved }: { o: Offering; c: Assessmen
                           setEdits((x) => { const n = { ...x }; if (t === cellText(r, c.id!)) delete n[r.moduleRegistrationId]; else n[r.moduleRegistrationId] = t; return n; });
                         }}
                         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); next(i); } }} />
-                    ) : <Chip size="small" color="error" variant="outlined" label="Not eligible for exam" />}
+                    ) : r.caCleared === false
+                      ? <Tooltip title={(r.caReasons ?? []).join('; ')}><Chip size="small" color="error" variant="outlined" label="Not cleared for SE" /></Tooltip>
+                      : <Chip size="small" color="error" variant="outlined" label="Not eligible for exam" />}
                   </TableCell>
                 </TableRow>
               );

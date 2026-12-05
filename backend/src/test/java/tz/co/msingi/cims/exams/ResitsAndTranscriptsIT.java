@@ -440,7 +440,9 @@ class ResitsAndTranscriptsIT {
                 entries.add(entry(regIds.get(reg[i]), ca, e.getValue()[i][0]));
                 entries.add(entry(regIds.get(reg[i]), se, e.getValue()[i][1]));
             }
-            s.call(put("/api/exams/offerings/" + id + "/scores"), lecturer, "{\"entries\":[" + String.join(",", entries) + "]}").andExpect(status().isOk());
+            // b215: these marks include low coursework with examination marks (the failures this test follows): no coursework minimum
+            s.call(put("/api/exams/settings"), dpa, "{\"caMinPercent\":0}").andExpect(status().isOk());
+            s.enterMarks(lecturer, id, String.join(",", entries)).andExpect(status().isOk());
             s.call(post("/api/exams/offerings/" + id + "/submit"), lecturer, null).andExpect(status().isOk());
             s.call(post("/api/exams/offerings/" + id + "/hod-approve"), hod, null).andExpect(status().isOk());
             s.call(post("/api/exams/offerings/" + id + "/board-approve"), exams, null).andExpect(status().isOk());

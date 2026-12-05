@@ -1400,6 +1400,22 @@ export interface MarksRow {
   failReason?: string;
   /** From the latest eligibility list; absent when no list has been generated. */
   examEligible?: boolean | null;
+  /** b215: whether the coursework clears the student for the semester examination (null when the module has no coursework). */
+  caCleared?: boolean | null;
+  caReasons?: string[];
+}
+
+/** b215: the coursework stage of marks entry. */
+export interface Coursework {
+  closed: boolean;
+  closedByName?: string;
+  closedAt?: string;
+  students: number;
+  complete: number;
+  cleared: number;
+  canClose: boolean;
+  canReopen: boolean;
+  rules: string[];
 }
 
 export interface MarksStats {
@@ -1456,6 +1472,7 @@ export interface Offering {
   stageApprovals: StageApproval[];
   /** b213: the assessment plan's approval. */
   plan: PlanState;
+  coursework?: Coursework;
 }
 
 export interface UploadResult {

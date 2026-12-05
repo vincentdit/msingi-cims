@@ -96,6 +96,14 @@ public class CaReportService {
         return s.score().multiply(c.weight()).divide(c.maxScore(), 2, RoundingMode.HALF_UP);
     }
 
+    /** b215: "Cleared for SE" when the coursework clears the student and the eligibility list (if any) does not bar them. */
+    static String remark(StudentRow s) {
+        if (Boolean.FALSE.equals(s.caCleared())) return "Not cleared for SE";
+        if (Boolean.FALSE.equals(s.examEligible())) return "Not cleared for SE";
+        if (Boolean.TRUE.equals(s.caCleared()) || Boolean.TRUE.equals(s.examEligible())) return "Cleared for SE";
+        return "";
+    }
+
     static String pct(BigDecimal w) {
         return w.setScale(1, RoundingMode.HALF_UP).toPlainString() + "%";
     }
@@ -242,7 +250,7 @@ public class CaReportService {
             }
             h.append("<td class=\"n\">").append(s.caTotal() == null ? "" : s.caTotal().stripTrailingZeros().toPlainString()).append("</td>")
                     .append("<td class=\"n\">").append(e == null || e.attendance() == null ? "" : e.attendance().setScale(1, RoundingMode.HALF_UP).toPlainString()).append("</td>")
-                    .append("<td>").append(s.examEligible() == null ? "" : s.examEligible() ? "Cleared for SE" : "Not cleared for SE").append("</td></tr>");
+                    .append("<td>").append(x(remark(s))).append("</td></tr>");
         }
         if (o.rows().isEmpty()) h.append("<tr><td colspan=\"").append(items + 6).append("\">No students registered.</td></tr>");
         h.append("</tbody></table><div class=\"sig\">Signature of Examiner: ..............................<br/>Name of Examiner: ..............................<br/>")

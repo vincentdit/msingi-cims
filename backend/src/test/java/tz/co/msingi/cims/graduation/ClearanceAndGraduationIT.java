@@ -330,7 +330,9 @@ class ClearanceAndGraduationIT {
             if (i > 0) e.append(',');
             e.append(entry(reg.get(regNos[i]), ca, marks[i])).append(',').append(entry(reg.get(regNos[i]), se, marks[i]));
         }
-        s.call(put("/api/exams/offerings/" + off + "/scores"), lecturer, "{\"entries\":[" + e + "]}").andExpect(status().isOk());
+        // b215: these marks include low coursework with examination marks (the failures this test follows): no coursework minimum
+        s.call(put("/api/exams/settings"), dpa, "{\"caMinPercent\":0}").andExpect(status().isOk());
+        s.enterMarks(lecturer, off, e.toString()).andExpect(status().isOk());
         s.call(post("/api/exams/offerings/" + off + "/submit"), lecturer, null).andExpect(status().isOk());
         s.call(post("/api/exams/offerings/" + off + "/hod-approve"), hod, null).andExpect(status().isOk());
         s.call(post("/api/exams/offerings/" + off + "/board-approve"), exams, null).andExpect(status().isOk());

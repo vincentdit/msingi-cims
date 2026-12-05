@@ -66,6 +66,10 @@ public class ModuleOffering extends BaseEntity {
     private OffsetDateTime planDecidedAt;
     private String planNote;
 
+    /** b215: coursework closed; semester examination marks go in after this, for students whose coursework meets the minimum. */
+    private OffsetDateTime caClosedAt;
+    private String caClosedByName;
+
     /** Approval stages passed after the Head of Department (FR-EXM-05). */
     @Column(nullable = false)
     private short stageNo;

@@ -364,23 +364,7 @@ public class EligibilityService {
      * Returns the reasons it is not met (empty when it is).
      */
     static List<String> caShortfall(List<AssessmentComponent> ca, Map<Long, java.math.BigDecimal> scored, java.math.BigDecimal min) {
-        List<String> out = new ArrayList<>();
-        for (boolean practical : new boolean[]{false, true}) {
-            List<AssessmentComponent> part = ca.stream().filter(c -> c.practical() == practical).toList();
-            if (part.isEmpty()) continue;
-            java.math.BigDecimal got = java.math.BigDecimal.ZERO, max = java.math.BigDecimal.ZERO;
-            for (AssessmentComponent c : part) {
-                max = max.add(c.getMaxScore());
-                java.math.BigDecimal v = scored.get(c.getId());
-                if (v != null) got = got.add(v);
-            }
-            if (max.signum() == 0) continue;
-            java.math.BigDecimal pct = got.multiply(java.math.BigDecimal.valueOf(100)).divide(max, 1, java.math.RoundingMode.HALF_UP);
-            if (pct.compareTo(min) < 0) {
-                out.add((practical ? "Practical" : "Theory") + " coursework average " + pct.stripTrailingZeros().toPlainString() + "% is below "
-                        + min.stripTrailingZeros().toPlainString() + "%");
-            }
-        }
-        return out;
+        // b215: weighted by the items' weights, as the assessment plan weights them
+        return tz.co.msingi.cims.exams.CourseworkClearance.shortfall(ca, scored, min);
     }
 }

@@ -132,7 +132,9 @@ class ExamConfigurationIT {
                 entries.add(entry(row.get("moduleRegistrationId").asLong(), o.get("components").get(0).get("id").asLong(), "30"));
                 entries.add(entry(row.get("moduleRegistrationId").asLong(), o.get("components").get(1).get("id").asLong(), "45"));
             }
-            s.call(put("/api/exams/offerings/" + id + "/scores"), lecturer, "{\"entries\":[" + String.join(",", entries) + "]}").andExpect(status().isOk());
+            // b215: these marks include low coursework with examination marks (the failures this test follows): no coursework minimum
+            s.call(put("/api/exams/settings"), dpa, "{\"caMinPercent\":0}").andExpect(status().isOk());
+            s.enterMarks(lecturer, id, String.join(",", entries)).andExpect(status().isOk());
             s.call(post("/api/exams/offerings/" + id + "/submit"), lecturer, null).andExpect(status().isOk());
             s.call(post("/api/exams/offerings/" + id + "/hod-approve"), hod, null).andExpect(jsonPath("$.status").value("HOD_APPROVED"))
                     .andExpect(jsonPath("$.waitingAtStage").value("Department Board"));
