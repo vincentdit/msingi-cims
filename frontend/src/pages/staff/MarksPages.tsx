@@ -414,7 +414,7 @@ export function OfferingPage() {
             {(anyEditable || o.can.submit) && (
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent="space-between" alignItems={{ sm: 'center' }} sx={{ p: 2, borderTop: 1, borderColor: 'divider' }}>
                 <Typography variant="body2" color="text.secondary">
-                  Marks go in one item at a time: use Enter marks on the item while its marks entry is open. Marks below an item's pass mark show in red.
+                  Marks go in one item at a time: use Enter marks on the item while its marks entry is open. Marks below a component's minimum pass show in red: the student fails the module.
                 </Typography>
                 <Stack direction="row" spacing={1}>
                   {o.can.submit && (
@@ -543,7 +543,7 @@ function ItemMarksDialog({ o, c, onClose, onSaved }: { o: Offering; c: Assessmen
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
           {c.category === 'CA' ? 'Coursework' : 'Examination'}, {num(withinOf(Number(c.weight), Number(c.category === 'CA' ? o.caWeight : o.seWeight)))}% of {c.category} ({num(c.weight)}% of the total mark). Type each mark out of {num(c.maxScore)}, or ABS for absent; Enter moves down; the system weights it.
-          {c.passMark != null && <> Pass mark {num(c.passMark)}: marks below it show in red and are flagged for the moderator.</>}
+          {c.passMark != null && <> Pass mark {num(c.passMark)}: a mark below it shows in red and fails the module.</>}
         </Typography>
         {(c.calendarEventTitle || c.entryNote) && <Alert severity="info" sx={{ mb: 1, py: 0 }}>{c.calendarEventTitle ? `${c.calendarEventTitle}: ` : ''}{c.entryNote}</Alert>}
         <Table size="small">
@@ -692,7 +692,7 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
           {problems.length > 0 && <Box component="ul" sx={{ m: 0, pl: 2 }}>{problems.map((p: string) => <li key={p}>{p}</li>)}</Box>}
         </Alert>
         <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
-          A component's minimum pass (50 out of 100) flags students below it for the moderator; passing the module follows the regulations' CA and SE pass marks ({num(o.caPassMark)} and {num(o.sePassMark)}).
+          A student must reach every component's minimum pass (50 out of 100) to pass the module, as well as the regulations' CA and SE pass marks ({num(o.caPassMark)} and {num(o.sePassMark)}).
           Theory tests, assignments and projects make up the theory component; oral, practical, clinical and field work the practical component. A student needs a coursework average
           of at least 50% in each before the semester examination (HTI Examination Guidelines 4.3.2; set in Examination eligibility).
         </Typography>

@@ -97,6 +97,20 @@ class GradingTest {
     }
 
     @Test
+    void everyComponentMustReachItsMinimumPass() throws Exception {
+        // b212: CA 60 (Test 1 and Assignment 1, 30 each), SE 40 (Theory 15, Practical 25), all out of 100 with a minimum pass of 50
+        List<AssessmentComponent> p = plan("CA", 30, 100, "CA", 30, 100, "SE", 15, 100, "SE", 25, 100);
+        p.forEach(c -> c.setPassMark(new BigDecimal("50")));
+        p.get(2).setName("Theory");
+        Grading.Rules btp = new Grading.Rules(new BigDecimal("60"), new BigDecimal("40"), new BigDecimal("30"), new BigDecimal("20"), false);
+        ModuleOutcome o = Grading.module(CERT, btp, p, marks("75", "50", "45", "67"));
+        assertThat(o.total()).isEqualByComparingTo("61");
+        assertThat(o.remark()).isEqualTo(Remark.FAIL);
+        assertThat(o.failReason()).isEqualTo("Below the minimum pass: Theory 45 (minimum 50 of 100)");
+        assertThat(Grading.module(CERT, btp, p, marks("75", "50", "50", "67")).remark()).isEqualTo(Remark.PASS);
+    }
+
+    @Test
     void aDIsNotAPassAndBothComponentsMustReachTheirPassMarks() throws Exception {
         List<AssessmentComponent> p = plan("CA", 40, 100, "SE", 60, 100);
         ModuleOutcome d = Grading.module(CERT, p, marks("60", "40"));        // 24 + 24 = 48

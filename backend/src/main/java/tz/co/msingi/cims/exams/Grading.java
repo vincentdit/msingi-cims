@@ -94,7 +94,25 @@ public final class Grading {
         } else {
             reason = belowPass(rules, ca, se);
         }
+        if (reason == null) reason = belowComponentPass(components, scores);
         return new ModuleOutcome(ca, se, total, band.getGrade(), band.getPoints(), reason == null ? Remark.PASS : Remark.FAIL, reason);
+    }
+
+    /**
+     * b212: a module is passed only when every component with a minimum pass reaches it (an absent coursework item counts as 0);
+     * null when they all do, else which ones did not.
+     */
+    static String belowComponentPass(List<AssessmentComponent> components, Map<Long, Score> scores) {
+        List<String> below = new java.util.ArrayList<>();
+        for (AssessmentComponent c : components) {
+            if (c.getPassMark() == null) continue;
+            Score s = scores.get(c.getId());
+            BigDecimal got = s == null || s.absent() || s.score() == null ? BigDecimal.ZERO : s.score();
+            if (got.compareTo(c.getPassMark()) < 0) {
+                below.add(c.getName() + " " + plain(got) + " (minimum " + plain(c.getPassMark()) + " of " + plain(c.getMaxScore()) + ")");
+            }
+        }
+        return below.isEmpty() ? null : "Below the minimum pass: " + String.join(", ", below);
     }
 
     public static BigDecimal caPassMark(RegulationSet rs) {
