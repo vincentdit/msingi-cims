@@ -7240,5 +7240,8 @@
 "or": "au",
 "open the menu:": "fungua menyu:",
 "before you confirm.": "kabla ya kuthibitisha.",
-"Check the name": "Hakiki jina"
+"Check the name": "Hakiki jina",
+"Load the filled workbook": "Pakia kitabu cha kazi kilichojazwa",
+"NACTVET cannot be reached: fill the curriculum workbook instead": "NACTVET haipatikani: jaza kitabu cha kazi cha mtaala badala yake",
+"NACTVET not reachable, or an NVA programme? Use the curriculum workbook": "NACTVET haipatikani, au ni programu ya NVA? Tumia kitabu cha kazi cha mtaala"
 }

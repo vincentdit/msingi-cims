@@ -106,6 +106,65 @@ class NactvetCurriculumImportIT {
     }
 
     @Test
+    void whenNactvetCannotBeReachedTheCollegeFillsTheCurriculumWorkbook() throws Exception {
+        s.call(get("/api/academic/curriculum-workbook"), lecturer, null).andExpect(status().isForbidden());
+        byte[] blank = s.call(get("/api/academic/curriculum-workbook?programmeIds=" + inst.programmeId()), hod, null).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        byte[] filled;
+        try (org.apache.poi.xssf.usermodel.XSSFWorkbook wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(blank))) {
+            org.apache.poi.ss.usermodel.Sheet sh = wb.getSheet("Curriculum");
+            assertThat(sh.getRow(1).getCell(0).getNumericCellValue()).isEqualTo((double) inst.programmeId());
+            assertThat(sh.getRow(1).getCell(4).getStringCellValue()).isEqualTo("NTA4");                 // year 1 semester 1, empty to fill
+            assertThat(sh.getRow(2).getCell(3).getNumericCellValue()).isEqualTo(2.0);
+            // semester 1: two modules (the second added under it with year and semester left blank); semester 2: one elective
+            row(sh.getRow(1), "WKB 04101", "Communication Skills", 10, "Core", 40, 60, 20, 30);
+            org.apache.poi.ss.usermodel.Row added = sh.createRow(sh.getLastRowNum() + 1);
+            added.createCell(0).setCellValue(inst.programmeId());
+            row(added, "WKB 04102", "Computer Applications", 12, "Core", null, null, null, null);
+            added.createCell(2).setCellValue(1);
+            added.createCell(3).setCellValue(1);
+            row(sh.getRow(2), "WKB 04201", "Entrepreneurship", 8, "Elective", 50, 40, 20, 30);          // weights do not add up: kept
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            wb.write(out);
+            filled = out.toByteArray();
+        }
+        var load = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/academic/curriculum-workbook");
+        load.file(new org.springframework.mock.web.MockMultipartFile("file", "curriculum.xlsx", "application/octet-stream", filled));
+        load.param("effectiveYearId", String.valueOf(yearId)).param("intake", "SEPT");
+        JsonNode r = s.body(s.call(load, hod, null).andExpect(status().isOk()));
+        assertThat(r.size()).isEqualTo(1);
+        assertThat(r.at("/0/outcome").asString()).isEqualTo("IMPORTED");
+        assertThat(r.at("/0/modulesPlaced").asInt()).isEqualTo(3);
+        assertThat(r.at("/0/notes").toString()).contains("add up to 90");
+        long cid = r.at("/0/curriculumId").asLong();
+        JsonNode cur = s.body(s.call(get("/api/academic/curricula/" + cid), hod, null));
+        assertThat(cur.get("status").asString()).isEqualTo("DRAFT");
+        assertThat(cur.get("notes").asString()).contains("curriculum workbook");
+        assertThat(db(() -> jdbc.queryForObject("select ca_weight from modules where code = 'WKB 04101'", BigDecimal.class))).isEqualByComparingTo("40");
+        assertThat(db(() -> jdbc.queryForObject("select count(*) from integration_calls where system = 'NACTVET_CURRICULUM'", Integer.class))).isZero();
+        // the workbook again shows what CIMS now has
+        byte[] again = s.call(get("/api/academic/curriculum-workbook?programmeIds=" + inst.programmeId()), hod, null).andReturn().getResponse().getContentAsByteArray();
+        try (org.apache.poi.xssf.usermodel.XSSFWorkbook wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(again))) {
+            assertThat(wb.getSheet("Curriculum").getRow(1).getCell(5).getStringCellValue()).isEqualTo("WKB 04101");
+        }
+        var bad = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/academic/curriculum-workbook");
+        bad.file(new org.springframework.mock.web.MockMultipartFile("file", "x.xlsx", "application/octet-stream", "not excel".getBytes()));
+        bad.param("effectiveYearId", String.valueOf(yearId));
+        s.call(bad, hod, null).andExpect(jsonPath("$.code").value("WORKBOOK_UNREADABLE"));
+    }
+
+    private static void row(org.apache.poi.ss.usermodel.Row r, String code, String title, int credits, String kind, Integer ca, Integer se, Integer cap, Integer sep) {
+        r.createCell(5).setCellValue(code);
+        r.createCell(6).setCellValue(title);
+        r.createCell(7).setCellValue(credits);
+        r.createCell(8).setCellValue(kind);
+        if (ca != null) r.createCell(9).setCellValue(ca);
+        if (se != null) r.createCell(10).setCellValue(se);
+        if (cap != null) r.createCell(11).setCellValue(cap);
+        if (sep != null) r.createCell(12).setCellValue(sep);
+    }
+
+    @Test
     void ntaLevelsByYear() {
         Programme diploma = programme(6, 6, null);
         assertThat(NactvetCurriculumImporter.levels(diploma)).containsExactly("NTA4", "NTA5", "NTA6");

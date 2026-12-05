@@ -1,5 +1,7 @@
 import CheckIcon from '@mui/icons-material/CheckCircle';
+import DownloadIcon from '@mui/icons-material/Download';
 import ErrorIcon from '@mui/icons-material/ErrorOutline';
+import UploadIcon from '@mui/icons-material/UploadFile';
 import {
   Alert, Box, Button, Checkbox, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Link, MenuItem, Stack, Table, TableBody, TableCell,
   TableHead, TableRow, TextField, Typography, useMediaQuery, useTheme,
@@ -7,7 +9,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, formatDateTime } from '../../api/client';
+import { api, download, formatDateTime, uploadForm } from '../../api/client';
 import { ErrorAlert, Loading } from '../../components/common';
 import type { AcademicYear } from '../../api/types';
 import { pcode } from '../../components/programmeCodes';
@@ -24,6 +26,8 @@ interface Result {
   modulesCreated: number; modulesUpdated: number; modulesPlaced: number; slots: Slot[]; notes: string[]; message?: string;
 }
 type Outcome = { state: 'waiting' | 'working' | 'done' | 'failed'; result?: Result; error?: string };
+
+const started0 = (o: Record<number, unknown>) => Object.keys(o).length > 0;
 
 /** Curricula from NACTVET for one or all programmes: each becomes the programme's draft, approved as usual. */
 export default function NactvetCurriculumDialog({ onClose }: { onClose: () => void }) {
@@ -73,6 +77,31 @@ export default function NactvetCurriculumDialog({ onClose }: { onClose: () => vo
     qc.invalidateQueries({ queryKey: ['staff', 'nactvet-curricula'] });
   };
 
+  // b190: when NACTVET cannot be reached, the college fills the curriculum workbook from the NACTVET-approved curriculum document
+  const [wbError, setWbError] = useState<unknown>(null);
+  const [loading, setLoading] = useState(false);
+  const getWorkbook = async () => {
+    setWbError(null);
+    const ticked = [...chosen].filter((id) => (rows.data ?? []).some((r) => r.id === id));
+    try { await download(`/api/academic/curriculum-workbook${ticked.length ? `?programmeIds=${ticked.join(',')}` : ''}`, 'staff', 'curriculum-workbook.xlsx'); }
+    catch (e) { setWbError(e); }
+  };
+  const loadWorkbook = async (file: File) => {
+    setWbError(null);
+    setLoading(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await uploadForm<Result[]>(`/api/academic/curriculum-workbook?effectiveYearId=${year}&intake=${intake}`, 'staff', fd, 'POST');
+      setOut((o) => ({ ...o, ...Object.fromEntries(res.map((x) => [x.programmeId, { state: x.outcome === 'IMPORTED' ? 'done' : 'failed', result: x } as Outcome])) }));
+      qc.invalidateQueries({ queryKey: ['staff', 'curricula'] });
+      qc.invalidateQueries({ queryKey: ['staff', 'nactvet-curricula'] });
+    } catch (e) { setWbError(e); } finally { setLoading(false); }
+  };
+  const cannotReach = (m?: string) => /did not answer|reach|unavailable|timed out/i.test(m ?? '');
+  const unreachable = Object.values(out).some((o) => o.state === 'failed' && cannotReach(o.result?.message ?? o.error))
+    || (!started0(out) && (rows.data ?? []).some((r) => r.lastImport?.outcome === 'FAILED' && cannotReach(r.lastImport.message)));
+
   const started = Object.keys(out).length > 0;
   return (
     <Dialog open onClose={running ? undefined : onClose} fullWidth maxWidth="md" fullScreen={phone}>
@@ -101,9 +130,9 @@ export default function NactvetCurriculumDialog({ onClose }: { onClose: () => vo
                 const o = out[r.id];
                 const nta = r.awardFamily === 'NTA';
                 return (
-                  <TableRow key={r.id} sx={{ opacity: nta ? 1 : 0.55, verticalAlign: 'top' }}>
+                  <TableRow key={r.id} sx={{ verticalAlign: 'top' }}>
                     <TableCell padding="checkbox">
-                      <Checkbox size="small" disabled={!nta || !r.nactvetProgrammeId || running} checked={chosen.has(r.id) && !!r.nactvetProgrammeId}
+                      <Checkbox size="small" disabled={running} checked={chosen.has(r.id)}
                         onChange={(e) => { const n = new Set(chosen); if (e.target.checked) n.add(r.id); else n.delete(r.id); setPicked(n); }} />
                     </TableCell>
                     <TableCell>
@@ -157,6 +186,23 @@ export default function NactvetCurriculumDialog({ onClose }: { onClose: () => vo
           </Table>
           </Box>
         )}
+        <Alert severity={unreachable ? 'warning' : 'info'} icon={unreachable ? undefined : false} sx={{ mt: 2 }}>
+          <Typography variant="subtitle2">{unreachable ? 'NACTVET cannot be reached: fill the curriculum workbook instead' : 'NACTVET not reachable, or an NVA programme? Use the curriculum workbook'}</Typography>
+          <Typography variant="body2" sx={{ mt: 0.5 }}>
+            Download the workbook for the ticked programmes (all of them when none is ticked; with their years, semesters and NTA levels, and any modules CIMS already has), fill each programme's
+            modules from its NACTVET-approved curriculum document (code, title, credits, core or elective, and CA/SE weights if given), then load it. Each programme
+            gets a draft curriculum, exactly as from NACTVET, approved as usual.
+          </Typography>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 1 }}>
+            <Button size="small" variant="outlined" startIcon={<DownloadIcon />} onClick={getWorkbook} disabled={running || loading}>Download the workbook</Button>
+            <Button size="small" variant="contained" component="label" startIcon={loading ? <CircularProgress size={14} color="inherit" /> : <UploadIcon />} disabled={running || loading || !year}>
+              {loading ? 'Loading…' : 'Load the filled workbook'}
+              <input hidden type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) loadWorkbook(f); }} />
+            </Button>
+          </Stack>
+          <ErrorAlert error={wbError} />
+        </Alert>
         {started && !running && <Alert severity="info" sx={{ mt: 2 }}>Each imported curriculum is a draft: open it, settle any electives, and send it for approval.</Alert>}
       </DialogContent>
       <DialogActions>

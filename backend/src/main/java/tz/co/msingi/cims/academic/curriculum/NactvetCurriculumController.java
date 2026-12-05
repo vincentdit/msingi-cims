@@ -44,6 +44,25 @@ public class NactvetCurriculumController {
         return importer.setNactvetId(id, r.nactvetProgrammeId());
     }
 
+    @Operation(summary = "The curriculum workbook to fill when NACTVET cannot be reached (b190): the chosen programmes, all yours when none")
+    @GetMapping(value = "/curriculum-workbook", produces = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    @PreAuthorize(PREPARE)
+    public org.springframework.http.ResponseEntity<byte[]> workbook(@org.springframework.web.bind.annotation.RequestParam(required = false) List<Long> programmeIds) {
+        return org.springframework.http.ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"curriculum-workbook.xlsx\"")
+                .contentType(org.springframework.http.MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(importer.workbook(programmeIds));
+    }
+
+    @Operation(summary = "Load the filled curriculum workbook: each programme in it gets its draft curriculum, as from NACTVET")
+    @PostMapping(value = "/curriculum-workbook", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize(PREPARE)
+    public List<NactvetCurriculumImporter.ImportResult> loadWorkbook(@org.springframework.web.bind.annotation.RequestPart("file") org.springframework.web.multipart.MultipartFile file,
+                                                                     @org.springframework.web.bind.annotation.RequestParam Long effectiveYearId,
+                                                                     @org.springframework.web.bind.annotation.RequestParam(defaultValue = "SEPT") String intake) throws java.io.IOException {
+        return importer.importWorkbook(file.getBytes(), effectiveYearId, intake);
+    }
+
     @Operation(summary = "Get the programme's curriculum from NACTVET into its draft curriculum for the year (intake SEPT or MARCH)")
     @PostMapping("/programmes/{id}/nactvet-curriculum")
     @PreAuthorize(PREPARE)
