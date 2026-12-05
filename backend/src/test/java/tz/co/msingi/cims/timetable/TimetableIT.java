@@ -79,7 +79,6 @@ class TimetableIT {
         exams = s.staffToken("exams");
         s.call(put("/api/admission/windows/" + inst.windowId() + "/joining-instructions"), officer, INSTRUCTIONS).andExpect(status().isOk());
         yearId = s.body(s.call(get("/api/admission/windows/" + inst.windowId()), officer, null)).get("academicYearId").asLong();
-        s.call(post("/api/exams/regulations"), exams, json.writeValueAsString(RegulationDefaults.ntaCertificate(yearId))).andExpect(status().isCreated());
 
         long m1 = module("ITU 04101"), m2 = module("ITU 04102"), m3 = module("ITU 04103"), m4 = module("ITU 04201");
         long cid = s.body(s.call(post("/api/academic/curricula"), hod, "{\"programmeId\":" + inst.programmeId() + ",\"effectiveYearId\":" + yearId
@@ -90,6 +89,12 @@ class TimetableIT {
 
         // the timetable is planned before students register: offerings come from the approved curricula
         s.call(post("/api/exams/offerings/from-curricula"), lecturer, "{\"semesterId\":" + semId + "}").andExpect(status().isForbidden());
+        // b197: without examination regulations the modules are skipped with the reason (it used to fail with an error)
+        s.call(post("/api/exams/offerings/from-curricula"), exams, "{\"semesterId\":" + semId + "}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.created").value(0)).andExpect(jsonPath("$.skipped.length()").value(1))
+                .andExpect(jsonPath("$.skipped[0]").value(org.hamcrest.Matchers.startsWith("ITU 04101, ITU 04102 and ITU 04103: No examination regulations")));
+        s.call(post("/api/exams/offerings/setup"), exams, "{\"semesterId\":" + semId + "}").andExpect(status().isOk());
+        s.call(post("/api/exams/regulations"), exams, json.writeValueAsString(RegulationDefaults.ntaCertificate(yearId))).andExpect(status().isCreated());
         s.call(post("/api/exams/offerings/from-curricula"), exams, "{\"semesterId\":" + semId + "}").andExpect(jsonPath("$.created").value(3));
         s.call(post("/api/exams/offerings/from-curricula"), exams, "{\"semesterId\":" + semId + "}").andExpect(jsonPath("$.created").value(0));
         s.call(post("/api/exams/offerings/from-curricula"), exams, "{\"semesterId\":" + sem2Id + "}").andExpect(jsonPath("$.created").value(1));

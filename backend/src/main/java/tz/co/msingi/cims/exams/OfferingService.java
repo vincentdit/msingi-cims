@@ -160,7 +160,7 @@ public class OfferingService {
             created++;
         }
         audit.record("MODULE_OFFERINGS_SET_UP", "Semester", semesterId, Map.of("created", created, "skipped", skipped.size()));
-        return new SetupResult(created, skipped);
+        return new SetupResult(created, grouped(skipped));
     }
 
     /**
@@ -211,7 +211,23 @@ public class OfferingService {
             created++;
         }
         audit.record("MODULE_OFFERINGS_FROM_CURRICULA", "Semester", semesterId, Map.of("created", created, "skipped", skipped.size()));
-        return new SetupResult(created, skipped);
+        return new SetupResult(created, grouped(skipped));
+    }
+
+    /** b197: "CODE: reason" lines with the same reason become one line naming all the modules ("A, B and C: reason"). */
+    static List<String> grouped(List<String> skipped) {
+        Map<String, List<String>> byReason = new java.util.LinkedHashMap<>();
+        for (String x : skipped) {
+            int i = x.indexOf(": ");
+            byReason.computeIfAbsent(i < 0 ? x : x.substring(i + 2), k -> new ArrayList<>()).add(i < 0 ? "" : x.substring(0, i));
+        }
+        List<String> out = new ArrayList<>();
+        byReason.forEach((reason, codes) -> {
+            List<String> c = codes.stream().filter(v -> !v.isEmpty()).toList();
+            String who = c.isEmpty() ? "" : c.size() == 1 ? c.get(0) : String.join(", ", c.subList(0, c.size() - 1)) + " and " + c.get(c.size() - 1);
+            out.add(who.isEmpty() ? reason : who + ": " + reason);
+        });
+        return out;
     }
 
     @Transactional(readOnly = true)

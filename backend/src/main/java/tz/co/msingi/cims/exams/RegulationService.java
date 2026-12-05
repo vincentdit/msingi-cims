@@ -78,8 +78,11 @@ public class RegulationService {
         return view(rs);
     }
 
-    /** The regulations in force for a programme in an academic year: the latest version covering its level, effective by then. */
-    @Transactional(readOnly = true)
+    /**
+     * The regulations in force for a programme in an academic year: the latest version covering its level, effective by then. b197: a
+     * missing set does not spoil the caller's transaction (setting up offerings skips such modules and carries on).
+     */
+    @Transactional(readOnly = true, noRollbackFor = BusinessRuleException.class)
     public RegulationSet forLevel(Programme.AwardFamily family, int level, AcademicYear year) {
         return sets.findAllByOrderByAwardFamilyAscLevelFromAscIdDesc().stream()
                 .filter(r -> r.covers(family, level) && !r.getEffectiveYear().getStartDate().isAfter(year.getStartDate()))
