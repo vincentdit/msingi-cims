@@ -63,7 +63,10 @@ class PrivacyIT {
     @Test
     void anApplicantDownloadsTheirDataAndIsErasedOnRequest() throws Exception {
         String applicant = s.applicantToken();
-        JsonNode export = s.body(s.call(get("/api/account/privacy/export"), applicant, null).andExpect(status().isOk()));
+        // b216: a readable PDF; the same data as JSON for moving it elsewhere
+        byte[] pdf = s.call(get("/api/account/privacy/export"), applicant, null).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        assertThat(new String(pdf, 0, 5)).isEqualTo("%PDF-");
+        JsonNode export = s.body(s.call(get("/api/account/privacy/export.json"), applicant, null).andExpect(status().isOk()));
         assertThat(export.get("account").get("user_type").asString()).isEqualTo("APPLICANT");
         assertThat(export.get("applicant").get("surname").asString()).isNotBlank();
         assertThat(export.has("invoices")).isTrue();

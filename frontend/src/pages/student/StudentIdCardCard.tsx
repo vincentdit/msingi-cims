@@ -1,12 +1,11 @@
 import BadgeIcon from '@mui/icons-material/Badge';
 import LockIcon from '@mui/icons-material/Lock';
 import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
-import PrintIcon from '@mui/icons-material/Print';
 import { Alert, Box, Button, Card, CardContent, Chip, Stack, Typography } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, download, formatDate, formatDateTime, privateImageUrl, uploadForm } from '../../api/client';
+import { api, formatDate, formatDateTime, privateImageUrl, uploadForm } from '../../api/client';
 import { ErrorAlert } from '../../components/common';
 
 interface PhotoState { status: 'PENDING' | 'VERIFIED' | 'REJECTED'; uploadedBy: string; uploadedAt?: string; verifiedAt?: string; reviewNote?: string }
@@ -19,7 +18,7 @@ const COLOUR = { PENDING: 'warning', VERIFIED: 'success', REJECTED: 'error' } as
 
 /**
  * b188: the student's own photo and ID card. The student uploads the photo following strict rules; Registry compares it with the
- * student in person and verifies it, after which it is locked. The card issued from it can be printed here while it is valid.
+ * student in person and verifies it, after which it is locked. The card issued from it is printed by the Registrar's office and handed to the student (b216).
  */
 export default function StudentIdCardCard() {
   const { t } = useTranslation();
@@ -38,7 +37,6 @@ export default function StudentIdCardCard() {
     mutationFn: (f: File) => { const fd = new FormData(); fd.append('file', f); return uploadForm<MyIdCard>('/api/student/photo', 'student', fd); },
     onSuccess: (x) => qc.setQueryData(key, x),
   });
-  const print = useMutation({ mutationFn: () => download('/api/student/id-card.pdf', 'student', `id-card-${d?.card?.cardNo ?? 'student'}.pdf`) });
   if (!d) return <ErrorAlert error={q.error} />;
   const rules = t('student.idCard.rules', { returnObjects: true }) as string[];
   const p = d.photo;
@@ -72,7 +70,7 @@ export default function StudentIdCardCard() {
                 </Button>
               </Box>
             )}
-            <ErrorAlert error={upload.error ?? print.error} />
+            <ErrorAlert error={upload.error} />
 
             <Box sx={{ mt: 2, pt: 1.5, borderTop: 1, borderColor: 'divider' }}>
               <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
@@ -84,12 +82,8 @@ export default function StudentIdCardCard() {
                   {t('student.idCard.cardNo')}: <b style={{ fontFamily: 'monospace' }}>{d.card.cardNo}</b> · {t('student.idCard.validUntil')} {formatDate(d.card.validUntil)}
                 </Typography>
               )}
-              {d.canPrint ? (
-                <>
-                  <Button variant="outlined" startIcon={<PrintIcon />} sx={{ mt: 1 }} disabled={print.isPending} onClick={() => print.mutate()}>{t('student.idCard.print')}</Button>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('student.idCard.printHelp')}</Typography>
-                </>
-              ) : <Typography variant="body2" color="text.secondary">{d.card ? d.printBlocker : t('student.idCard.noCard')}</Typography>}
+              {/* b216: the Registrar's office prints the card and hands it to the student; it is not downloaded here */}
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{d.card ? t('student.idCard.collect') : t('student.idCard.noCard')}</Typography>
             </Box>
           </Box>
         </Stack>

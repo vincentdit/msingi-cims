@@ -30,7 +30,7 @@ export default function PrivacyCard({ realm }: { realm: Exclude<Realm, 'platform
     mutationFn: () => api<PrivacyRequest>('/api/account/privacy/requests', { realm, method: 'POST', body: { kind, details: details.trim() } }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: key }); setOpen(false); setDetails(''); },
   });
-  const dl = useMutation({ mutationFn: () => download('/api/account/privacy/export', realm, 'my-data.json') });
+  const dl = useMutation({ mutationFn: () => download('/api/account/privacy/export', realm, 'my-data.pdf') });
   return (
     <Card sx={{ borderRadius: realm === 'staff' ? undefined : 3, textAlign: 'left' }}>
       <CardContent>

@@ -130,6 +130,34 @@ public class PrivacyService {
         return out;
     }
 
+    /** b216: the same, as a readable PDF (what "Download my data" gives). */
+    @Transactional
+    public byte[] exportPdf() {
+        Map<String, Object> data = export();
+        Object reqs = data.get("requests");
+        if (reqs instanceof List<?> l) {
+            List<Map<String, Object>> rows = new java.util.ArrayList<>();
+            for (Object o : l) {
+                if (!(o instanceof RequestView r)) continue;
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("requestNo", r.requestNo());
+                m.put("kind", r.kind());
+                m.put("details", r.details());
+                m.put("status", r.status());
+                m.put("createdAt", r.createdAt());
+                m.put("dueOn", r.dueOn());
+                m.put("response", r.response());
+                m.put("respondedAt", r.handledAt());
+                rows.add(m);
+            }
+            data.put("requests", rows);
+        }
+        String institution = jdbc.queryForList("select name from tenants where id = cims_current_tenant()", String.class).stream().findFirst().orElse("");
+        Object account = data.get("account");
+        String person = account instanceof Map<?, ?> m && m.get("full_name") != null ? String.valueOf(m.get("full_name")) : "you";
+        return PersonalDataReport.pdf(data, institution, person);
+    }
+
     // ---------------------------------------------------------------- the institution
 
     @Transactional(readOnly = true)

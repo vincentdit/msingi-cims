@@ -42,8 +42,6 @@ public class FamilyPortalController {
     public record CodeRequest(@NotBlank @Size(max = 20) String phone, @NotBlank @Size(max = 8) String code) {
     }
 
-    public record SharingRequest(boolean shareResults, boolean shareAttendance) {
-    }
 
     public record LinkRequest(@NotBlank @Size(max = 20) String phone, @Size(max = 150) String name, @Size(max = 40) String relation) {
     }
@@ -101,12 +99,6 @@ public class FamilyPortalController {
     @PreAuthorize("hasRole('STUDENT')")
     public List<FamilyPortalService.LinkView> myFamily() {
         return family.mine();
-    }
-
-    @PutMapping("/api/student/family/{id}")
-    @PreAuthorize("hasRole('STUDENT')")
-    public FamilyPortalService.LinkView share(@PathVariable Long id, @RequestBody SharingRequest r) {
-        return family.share(id, r.shareResults(), r.shareAttendance());
     }
 
     @GetMapping("/api/student/preferences")

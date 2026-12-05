@@ -7426,5 +7426,8 @@
 "Coursework average of at least {0}% in theory, and in practical where the module has it": "Wastani wa kazi za kozi wa angalau {0}% katika nadharia, na vitendo pale moduli inapokuwa navyo",
 "Departments with their own rules follow them": "Idara zenye kanuni zao hufuata kanuni hizo",
 "Coursework total of at least the pass mark ({0} of {1})": "Jumla ya kazi za kozi angalau alama ya kufaulu ({0} kati ya {1})",
-"Every coursework item at least its minimum pass (ABS counts 0)": "Kila kipengele cha kazi za kozi angalau alama yake ya chini ya kufaulu (ABS ni 0)"
+"Every coursework item at least its minimum pass (ABS counts 0)": "Kila kipengele cha kazi za kozi angalau alama yake ya chini ya kufaulu (ABS ni 0)",
+"These phones can sign in at the family portal with a code by SMS and see the student's fees, results and attendance.": "Simu hizi zinaweza kuingia kwenye tovuti ya familia kwa namba ya siri kwa SMS na kuona ada, matokeo na mahudhurio ya mwanafunzi.",
+"{0} · sees fees, results and attendance · last signed in {1}": "{0} · anaona ada, matokeo na mahudhurio · aliingia mwisho {1}",
+"{0} · sees fees, results and attendance · has not signed in": "{0} · anaona ada, matokeo na mahudhurio · hajaingia bado"
 }

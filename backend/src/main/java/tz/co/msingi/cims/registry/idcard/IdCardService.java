@@ -302,8 +302,10 @@ public class IdCardService {
                 : card.validUntil().isBefore(LocalDate.now(ZONE)) ? "Your ID card expired on " + card.validUntil() + "; ask Registry for a new one."
                 : null;
         boolean ended = Set.of(Student.Status.DISCONTINUED, Student.Status.WITHDRAWN, Student.Status.DECEASED, Student.Status.GRADUATED, Student.Status.COMPLETED).contains(s.getStatus());
+        // b216: cards are printed by the Registrar's office and handed to the student; the portal shows the card's details only
+        if (printBlocker == null) printBlocker = "Your ID card is printed by the Registrar's office. Collect it there.";
         return new MyIdCard(photo.map(IdCardService::state).orElse(null), !ended && photo.map(p -> !p.isVerified()).orElse(true), card,
-                printBlocker == null, printBlocker);
+                false, printBlocker);
     }
 
     @Transactional
@@ -319,17 +321,6 @@ public class IdCardService {
     @Transactional(readOnly = true)
     public StudentPhoto myPhoto() {
         return photos.findByStudentId(me().getId()).orElseThrow(() -> new NotFoundException("You have not uploaded a photo yet"));
-    }
-
-    /** The student prints their own card while it is valid. */
-    @Transactional
-    public Download myPdf() {
-        Student s = me();
-        MyIdCard m = mine();
-        if (!m.canPrint()) throw new BusinessRuleException("CANNOT_PRINT", m.printBlocker());
-        IdCard c = cards.findByStudentIdAndStatus(s.getId(), IdCard.Status.VALID).orElseThrow();
-        audit.record("ID_CARD_PRINTED_BY_STUDENT", "Student", s.getId(), details(c, null));
-        return new Download("id-card-" + safe(c.getCardNo()) + ".pdf", IdCardRenderer.pdf(List.of(printable(c)), tenant(), principal.marks()));
     }
 
     private Student me() {

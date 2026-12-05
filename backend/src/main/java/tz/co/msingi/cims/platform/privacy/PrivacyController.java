@@ -24,9 +24,18 @@ public class PrivacyController {
     private final PrivacyService service;
 
     @Operation(summary = "Download everything CIMS holds about me")
-    @GetMapping("/api/account/privacy/export")
+    /** b216: everything held about me as a readable PDF. */
+    @GetMapping(value = "/api/account/privacy/export", produces = MediaType.APPLICATION_PDF_VALUE)
     @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<Map<String, Object>> export() {
+    public ResponseEntity<byte[]> export() {
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"my-data.pdf\"")
+                .contentType(MediaType.APPLICATION_PDF).body(service.exportPdf());
+    }
+
+    /** The same data, machine-readable, for moving it to another system (data portability). */
+    @GetMapping("/api/account/privacy/export.json")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<Map<String, Object>> exportJson() {
         return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"my-data.json\"")
                 .contentType(MediaType.APPLICATION_JSON).body(service.export());
     }

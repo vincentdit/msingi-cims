@@ -182,7 +182,7 @@ public class FamilyPortalService {
                 from guardian_links g join students s on s.id = g.student_id join programmes p on p.id = s.programme_id
                 where g.phone = ? and g.active and s.status in ('ADMITTED', 'ACTIVE', 'POSTPONED', 'SUSPENDED') order by s.registration_no""", rs -> {
             out.putIfAbsent(rs.getLong(1), new LinkedStudent(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getInt(6),
-                    rs.getString(7), "GUARDIAN", rs.getString(8), rs.getBoolean(9), rs.getBoolean(10)));
+                    rs.getString(7), "GUARDIAN", rs.getString(8), true, true));   // b216: parents and guardians always see results and attendance
         }, phone);
         jdbc.query("""
                 select s.id, s.registration_no, concat_ws(' ', s.first_name, s.middle_name, s.surname), p.code, p.name, s.year_of_study, s.status,
@@ -223,15 +223,6 @@ public class FamilyPortalService {
     }
 
     @Transactional
-    public LinkView share(Long linkId, boolean results, boolean att) {
-        Long studentId = myStudentId();
-        int n = jdbc.update("update guardian_links set share_results = ?, share_attendance = ? where id = ? and student_id = ?", results, att, linkId, studentId);
-        if (n == 0) throw new NotFoundException("Family link", linkId);
-        audit.record("FAMILY_SHARING_CHANGED", "GuardianLink", linkId, Map.of("results", results, "attendance", att));
-        return links(studentId, true).stream().filter(l -> l.id().equals(linkId)).findFirst().orElseThrow();
-    }
-
-    @Transactional
     public List<LinkView> forStudent(Long studentId) {
         guardianLinks.linkNextOfKin(studentId);
         return links(studentId, false);
@@ -264,7 +255,7 @@ public class FamilyPortalService {
                 select id, phone, name, relation, source, share_results, share_attendance, active, last_seen_at from guardian_links
                 where student_id = ? order by active desc, id""",
                 (rs, i) -> new LinkView(rs.getLong(1), masked ? PhoneNumbers.mask(rs.getString(2)) : rs.getString(2), rs.getString(3), rs.getString(4),
-                        rs.getString(5), rs.getBoolean(6), rs.getBoolean(7), rs.getBoolean(8), rs.getObject(9, OffsetDateTime.class)), studentId);
+                        rs.getString(5), true, true, rs.getBoolean(8), rs.getObject(9, OffsetDateTime.class)), studentId);
     }
 
     private Long myStudentId() {

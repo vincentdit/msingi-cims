@@ -16,7 +16,7 @@ interface FamilyLink {
 
 /**
  * The parents, guardians and others who may follow the student in the family portal (FR-STU-05). The next of kin is linked by itself;
- * the registry adds others and can stop a link. The student decides whether results and attendance are shared.
+ * the registry adds others and can stop a link. b216: they see fees, results and attendance; the student does not choose.
  */
 export default function FamilyLinksCard({ studentId, canEdit }: { studentId: number; canEdit: boolean }) {
   const qc = useQueryClient();
@@ -40,7 +40,7 @@ export default function FamilyLinksCard({ studentId, canEdit }: { studentId: num
           {canEdit && <Button size="small" startIcon={<AddIcon />} onClick={() => setOpen(true)}>Add a person</Button>}
         </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          These phones can sign in at the family portal with a code by SMS and see the student's fees. Results and attendance are shown only if the student shares them.
+          These phones can sign in at the family portal with a code by SMS and see the student's fees, results and attendance.
           Sponsors with a sponsorship this year are linked through Sponsors.
         </Typography>
         <ErrorAlert error={q.error ?? setActive.error} />
@@ -56,7 +56,7 @@ export default function FamilyLinksCard({ studentId, canEdit }: { studentId: num
                   {!l.active && <Chip size="small" label="Stopped" />}
                 </Stack>
                 <Typography variant="caption" color="text.secondary">
-                  {`${l.phone} · sees fees${l.shareResults ? ', results' : ''}${l.shareAttendance ? ', attendance' : ''} · ${l.lastSeenAt ? `last signed in ${formatDate(l.lastSeenAt)}` : 'has not signed in'}`}
+                  {`${l.phone} · sees fees, results and attendance · ${l.lastSeenAt ? `last signed in ${formatDate(l.lastSeenAt)}` : 'has not signed in'}`}
                 </Typography>
               </Box>
               {canEdit && (

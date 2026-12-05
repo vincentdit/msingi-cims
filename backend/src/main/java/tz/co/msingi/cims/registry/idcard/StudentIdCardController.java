@@ -16,7 +16,10 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 
-/** b188: the student's own photo (uploaded on the portal, verified by Registry in person) and ID card, printed while valid. */
+/**
+ * b188: the student's own photo (uploaded on the portal, verified by Registry in person) and ID card. b216: the card is printed by the
+ * Registrar's office and handed to the student, so the portal no longer offers it as a download.
+ */
 @Tag(name = "Student portal - ID card")
 @RestController
 @RequestMapping("/api/student")
@@ -44,12 +47,5 @@ public class StudentIdCardController {
     @PreAuthorize("hasRole('STUDENT')")
     public IdCardDtos.MyIdCard upload(@RequestPart("file") MultipartFile file) throws IOException {
         return service.uploadMine(file.getBytes());
-    }
-
-    @Operation(summary = "My ID card as a PDF to print, while it is valid")
-    @GetMapping(value = "/id-card.pdf", produces = MediaType.APPLICATION_PDF_VALUE)
-    @PreAuthorize("hasRole('STUDENT')")
-    public ResponseEntity<byte[]> pdf() {
-        return IdCardController.pdf(service.myPdf());
     }
 }

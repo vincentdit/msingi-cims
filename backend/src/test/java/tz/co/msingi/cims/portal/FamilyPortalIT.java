@@ -124,7 +124,7 @@ class FamilyPortalIT {
         s.call(get("/api/family/students"), registrar, null).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("WRONG_REALM"));
         s.call(get("/api/family/students"), null, null).andExpect(status().isUnauthorized());
 
-        // the student stops sharing results with this number: fees still show, results do not
+        // b216: the student cannot stop parents and guardians seeing results and attendance
         String student = s.body(s.call(post("/api/student-auth/login"), null, "{\"login\":\"" + aRegNo + "\",\"password\":\"Kifaru#Mto47\"}")
                 .andExpect(status().isOk())).get("accessToken").asString();
         JsonNode mine = s.body(s.call(get("/api/student/family"), student, null).andExpect(status().isOk()));
@@ -132,10 +132,11 @@ class FamilyPortalIT {
         assertThat(mine.get(0).get("phone").asString()).doesNotContain("713000111");   // masked for the student
         assertThat(mine.get(0).get("lastSeenAt").isNull()).isFalse();
         long link = mine.get(0).get("id").asLong();
-        s.call(put("/api/student/family/" + link), student, "{\"shareResults\":false,\"shareAttendance\":true}").andExpect(jsonPath("$.shareResults").value(false));
-        s.call(get("/api/family/students/" + aId + "/results"), family, null).andExpect(jsonPath("$.code").value("NOT_SHARED"));
+        assertThat(mine.get(0).get("shareResults").asBoolean()).isTrue();
+        assertThat(mine.get(0).get("shareAttendance").asBoolean()).isTrue();
+        s.call(put("/api/student/family/" + link), student, "{\"shareResults\":false,\"shareAttendance\":true}").andExpect(status().is4xxClientError());
+        s.call(get("/api/family/students/" + aId + "/results"), family, null).andExpect(status().isOk());
         s.call(get("/api/family/students/" + aId + "/fees"), family, null).andExpect(status().isOk());
-        s.call(put("/api/student/family/" + link), registrar, "{\"shareResults\":true,\"shareAttendance\":true}").andExpect(status().isForbidden());
 
         // the registry stops the link for student A: the phone no longer sees A, only B
         s.call(get("/api/registry/students/" + aId + "/family"), bursar, null).andExpect(jsonPath("$[0].phone").value("255713000111"));

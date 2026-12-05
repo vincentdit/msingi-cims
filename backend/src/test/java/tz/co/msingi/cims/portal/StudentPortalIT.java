@@ -102,14 +102,13 @@ class StudentPortalIT {
         s.call(post("/api/registry/students/" + aStudentId + "/photo/verify"), registrar, null).andExpect(jsonPath("$.photo.uploadedBy").value("STUDENT"));
         s.call(get("/api/student/id-card"), token, null).andExpect(jsonPath("$.canUpload").value(false)).andExpect(jsonPath("$.photo.status").value("VERIFIED"));
         s.call(studentPhoto(png(300, 400)), token, null).andExpect(jsonPath("$.code").value("PHOTO_LOCKED"));
-        s.call(get("/api/student/id-card.pdf"), token, null).andExpect(jsonPath("$.code").value("CANNOT_PRINT"));
 
-        // the card issued from the verified photo: the student prints it while it is valid
+        // the card issued from the verified photo: b216 the Registrar's office prints it; the student sees its details only
         tz.co.msingi.cims.platform.tenancy.TenantContext.runAs(inst.info(), () -> tx.executeWithoutResult(st ->
                 jdbc.update("update students set status = 'ACTIVE' where id = ?", aStudentId)));
         s.call(post("/api/registry/students/" + aStudentId + "/id-card"), registrar, null).andExpect(jsonPath("$.current.status").value("VALID"));
-        byte[] pdf = s.call(get("/api/student/id-card.pdf"), token, null).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
-        assertThat(new String(pdf, 0, 5)).isEqualTo("%PDF-");
+        s.call(get("/api/student/id-card"), token, null).andExpect(jsonPath("$.card.cardNo").exists()).andExpect(jsonPath("$.canPrint").value(false));
+        s.call(get("/api/student/id-card.pdf"), token, null).andExpect(status().is4xxClientError());
         // unlocked by the Registrar with a reason: the student can upload again
         s.call(post("/api/registry/students/" + aStudentId + "/photo/unlock"), registrar, "{\"note\":\"Verified for the wrong student\"}")
                 .andExpect(jsonPath("$.photo.status").value("PENDING"));
