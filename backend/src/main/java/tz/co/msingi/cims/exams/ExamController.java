@@ -75,6 +75,7 @@ public class ExamController {
     private final ApprovalStageService approvalStages;
     private final ResultTrendsService trends;
     private final OfferingService offerings;
+    private final AssessmentSchemeService schemes;
     private final ResultSheetService sheets;
     private final ResitService resits;
     private final AmendmentService amendments;
@@ -246,6 +247,38 @@ public class ExamController {
     @PreAuthorize(STAGE_ROLES)
     public OfferingView approveStage(@PathVariable Long id, @RequestBody(required = false) OptionalNote req) {
         return offerings.approveStage(id, req == null ? null : req.note());
+    }
+
+    // ------------------------------------------------------------------ assessment schemes (b203)
+
+    @GetMapping("/api/exams/semesters/{id}/assessment-schemes")
+    @PreAuthorize(STAFF)
+    public List<AssessmentSchemeService.SchemeView> assessmentSchemes(@PathVariable Long id) {
+        return schemes.list(id);
+    }
+
+    @PutMapping("/api/exams/semesters/{id}/assessment-schemes")
+    @PreAuthorize(EXAMS_OFFICE)
+    public List<AssessmentSchemeService.SchemeView> saveAssessmentScheme(@PathVariable Long id, @Valid @RequestBody AssessmentSchemeService.SchemeRequest req) {
+        return schemes.save(id, req);
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/api/exams/semesters/{id}/assessment-schemes")
+    @PreAuthorize(EXAMS_OFFICE)
+    public List<AssessmentSchemeService.SchemeView> deleteAssessmentScheme(@PathVariable Long id, @RequestParam(required = false) Long departmentId) {
+        return schemes.delete(id, departmentId);
+    }
+
+    @PostMapping("/api/exams/semesters/{id}/assessment-schemes/apply")
+    @PreAuthorize(EXAMS_OFFICE)
+    public OfferingService.SchemeResult applyAssessmentScheme(@PathVariable Long id) {
+        return offerings.applyScheme(id);
+    }
+
+    @GetMapping("/api/exams/semesters/{id}/almanac-entries")
+    @PreAuthorize(STAFF)
+    public List<AssessmentSchemeService.AlmanacEntry> almanacEntries(@PathVariable Long id) {
+        return schemes.almanacEntries(id);
     }
 
     @PutMapping("/api/exams/semesters/{id}/component-windows")

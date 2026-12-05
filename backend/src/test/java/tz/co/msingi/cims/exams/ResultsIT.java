@@ -32,6 +32,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -282,6 +283,81 @@ class ResultsIT {
     }
 
     // ------------------------------------------------------------------ a class of three registered students
+
+    @Test
+    void assessmentSchemeItemsBecomeEachModulesPlanAndFollowTheAlmanac() throws Exception {
+        s.call(post("/api/exams/regulations"), exams, json.writeValueAsString(RegulationDefaults.ntaCertificate(yearId))).andExpect(status().isCreated());
+        Class c = classOfThree();
+        String base = "/api/exams/semesters/" + c.semesterId;
+        long cat1Window = s.body(s.call(post("/api/academic/calendar-events"), dpa, "{\"academicYearId\":" + yearId + ",\"semesterId\":" + c.semesterId
+                + ",\"kind\":\"MARKS_ENTRY\",\"title\":\"CAT 1 marks entry\",\"startDate\":\"2027-10-18\",\"endDate\":\"2027-10-29\",\"audience\":\"STAFF\"}")
+                .andExpect(status().isCreated())).get("id").asLong();
+        assertThat(s.body(s.call(get(base + "/almanac-entries"), lecturer, null)).get(0).get("title").asString()).isEqualTo("CAT 1 marks entry");
+
+        String items = "[" + item("CAT 1", "CA", 10, 30, 12, cat1Window) + "," + item("CAT 2", "CA", 10, 30, 12, null) + ","
+                + item("Assignment 1", "CA", 10, 20, 8, null) + "," + item("Assignment 2", "CA", 10, 20, 8, null) + ","
+                + item("Semester examination", "SE", 60, 100, 50, null) + "]";
+        s.call(put(base + "/assessment-schemes"), lecturer, "{\"items\":" + items + "}").andExpect(status().isForbidden());
+        s.call(put(base + "/assessment-schemes"), exams, "{\"items\":" + items.replace("\"weight\":60", "\"weight\":50") + "}")
+                .andExpect(jsonPath("$.code").value("SCHEME_WEIGHTS"));
+        s.call(put(base + "/assessment-schemes"), exams, "{\"items\":" + items.replace("Assignment 2", "cat  1") + "}").andExpect(jsonPath("$.code").value("ITEM_TWICE"));
+        s.call(put(base + "/assessment-schemes"), exams, "{\"items\":" + items.replace("\"passMark\":8", "\"passMark\":25") + "}").andExpect(jsonPath("$.code").value("PASS_MARK"));
+        s.call(put(base + "/assessment-schemes"), exams, "{\"items\":[" + item("CAT 1", "CA", 100, 30, null, null) + "]}").andExpect(jsonPath("$.code").value("NO_SE_ITEM"));
+        JsonNode saved = s.body(s.call(put(base + "/assessment-schemes"), exams, "{\"items\":" + items + "}").andExpect(status().isOk()));
+        assertThat(saved.get(0).get("caTotal").decimalValue()).isEqualByComparingTo("40");
+        assertThat(saved.get(0).get("items").get(0).get("opens").asString()).isEqualTo("2027-10-18");
+
+        // set-up gives every module the scheme's items
+        s.call(post("/api/exams/offerings/setup"), exams, "{\"semesterId\":" + c.semesterId + "}").andExpect(status().isOk());
+        Map<String, Long> off = new HashMap<>();
+        s.body(s.call(get("/api/exams/offerings?semesterId=" + c.semesterId), exams, null)).forEach(o -> off.put(o.get("code").asString(), o.get("id").asLong()));
+        lecturerId = s.body(s.call(get("/api/exams/staff"), exams, null)).findParents("fullName").stream()
+                .filter(x -> x.get("fullName").asString().equals("Staff lecturer")).findFirst().orElseThrow().get("id").asLong();
+        long m1 = off.get("ITU 04101");
+        s.call(put("/api/exams/offerings/" + m1 + "/staff"), hod, "{\"userIds\":[" + lecturerId + "]}").andExpect(status().isOk());
+        JsonNode v = s.body(s.call(get("/api/exams/offerings/" + m1), lecturer, null));
+        List<String> names = new ArrayList<>();
+        v.get("components").forEach(x -> names.add(x.get("name").asString()));
+        assertThat(names).containsExactly("CAT 1", "CAT 2", "Assignment 1", "Assignment 2", "Semester examination");
+        JsonNode cat1 = v.get("components").get(0);
+        assertThat(cat1.get("passMark").decimalValue()).isEqualByComparingTo("12");
+        assertThat(cat1.get("calendarEventTitle").asString()).isEqualTo("CAT 1 marks entry");
+        assertThat(cat1.get("open").asBoolean()).isFalse();
+        assertThat(v.get("components").get(1).get("open").asBoolean()).isTrue();
+
+        // marks go in one item at a time, each only while its window is open
+        Map<String, Long> reg = new HashMap<>();
+        v.get("rows").forEach(x -> reg.put(x.get("registrationNo").asString(), x.get("moduleRegistrationId").asLong()));
+        long cat1Id = cat1.get("id").asLong(), cat2Id = v.get("components").get(1).get("id").asLong();
+        s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, scores(reg.get(c.a), cat1Id, "20")).andExpect(jsonPath("$.code").value("MARKS_ENTRY_CLOSED"));
+        v = s.body(s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, "{\"entries\":[" + entry(reg.get(c.a), cat2Id, "25") + ","
+                + entry(reg.get(c.b), cat2Id, "10") + "," + entry(reg.get(c.c), cat2Id, "11") + "]}").andExpect(status().isOk()));
+        assertThat(texts(v.at("/stats/flags"))).contains("2 students are below the pass mark of CAT 2 (12 of 30)");
+
+        // moving the Almanac entry moves the item's marks entry with it
+        s.call(put("/api/academic/calendar-events/" + cat1Window), dpa, "{\"academicYearId\":" + yearId + ",\"semesterId\":" + c.semesterId
+                + ",\"kind\":\"MARKS_ENTRY\",\"title\":\"CAT 1 marks entry\",\"startDate\":\"2027-11-01\",\"endDate\":\"2027-11-12\",\"audience\":\"STAFF\"}")
+                .andExpect(status().isOk());
+        v = s.body(s.call(get("/api/exams/offerings/" + m1), lecturer, null));
+        assertThat(v.get("components").get(0).get("entryOpens").asString()).isEqualTo("2027-11-01");
+        assertThat(v.get("components").get(0).get("entryCloses").asString()).isEqualTo("2027-11-12");
+
+        // a new department scheme is applied to modules without marks; the marked module keeps its plan
+        String two = "[" + item("Test", "CA", 40, 50, 20, null) + "," + item("Final examination", "SE", 60, 100, 40, null) + "]";
+        s.call(put(base + "/assessment-schemes"), exams, "{\"items\":" + two + "}").andExpect(status().isOk());
+        JsonNode applied = s.body(s.call(post(base + "/assessment-schemes/apply"), exams, null).andExpect(status().isOk()));
+        assertThat(applied.get("changed").asInt()).isEqualTo(2);
+        assertThat(texts(applied.get("kept")).toString()).contains("ITU 04101");
+        assertThat(s.body(s.call(get("/api/exams/offerings/" + off.get("ITU 04102")), exams, null)).get("components").get(0).get("name").asString()).isEqualTo("Test");
+        s.call(put("/api/exams/offerings/" + m1 + "/plan"), exams, "{\"components\":[{\"id\":" + cat2Id + ",\"name\":\"CAT 2\",\"category\":\"CA\",\"weight\":40,"
+                + "\"maxScore\":30,\"passMark\":31},{\"name\":\"Final\",\"category\":\"SE\",\"weight\":60,\"maxScore\":100}]}").andExpect(jsonPath("$.code").value("PASS_MARK"));
+        assertThat(s.body(s.call(delete(base + "/assessment-schemes"), exams, null))).isEmpty();
+    }
+
+    private static String item(String name, String cat, int weight, int max, Integer pass, Long event) {
+        return "{\"name\":\"" + name + "\",\"category\":\"" + cat + "\",\"weight\":" + weight + ",\"maxScore\":" + max
+                + (pass == null ? "" : ",\"passMark\":" + pass) + (event == null ? "" : ",\"calendarEventId\":" + event) + "}";
+    }
 
     record Class(long semesterId, String a, String b, String c, String aToken, String bToken, Applicant aApplicant) {
     }

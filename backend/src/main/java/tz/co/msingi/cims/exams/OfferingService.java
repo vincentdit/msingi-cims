@@ -98,8 +98,92 @@ public class OfferingService {
     private final tz.co.msingi.cims.academic.curriculum.CurriculumRepositories.ModuleRepository modules;
     private final tz.co.msingi.cims.academic.domain.AcademicRepositories.ProgrammeRepository programmes;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final AssessmentSchemeService schemes;
 
     // ------------------------------------------------------------------ set-up and allocation
+
+    /**
+     * b203: a new or redrawn plan: the semester's assessment scheme (the module's department's, else the whole college's) when its CA and
+     * SE items add up to what the module's regulations need; otherwise one coursework item and the examination.
+     */
+    void plan(ModuleOffering o, RegulationSet rs) {
+        List<AssessmentSchemeService.ItemView> items = schemeFitting(o, rs);
+        if (items == null) {
+            defaultPlan(o, rs);
+            return;
+        }
+        int order = 0;
+        for (AssessmentSchemeService.ItemView it : items) {
+            AssessmentComponent c = component(o, it.name(), AssessmentComponent.Category.valueOf(it.category()), it.weight(), order++);
+            c.setMaxScore(it.maxScore());
+            c.setPassMark(it.passMark());
+            c.setCalendarEventId(it.calendarEventId());
+            c.setEntryOpens(it.opens());
+            c.setEntryCloses(it.closes());
+            o.getComponents().add(c);
+        }
+    }
+
+    /** The scheme items for the module when they fit its regulations, else null. */
+    private List<AssessmentSchemeService.ItemView> schemeFitting(ModuleOffering o, RegulationSet rs) {
+        Long dept = o.getModule().getDepartment() == null ? null : o.getModule().getDepartment().getId();
+        List<AssessmentSchemeService.ItemView> items = schemes.itemsFor(o.getSemester().getId(), dept).orElse(null);
+        if (items == null) return null;
+        Grading.Rules rules = Grading.rules(rs, o.getModule());
+        BigDecimal ca = items.stream().filter(i -> "CA".equals(i.category())).map(AssessmentSchemeService.ItemView::weight).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal se = items.stream().filter(i -> "SE".equals(i.category())).map(AssessmentSchemeService.ItemView::weight).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return ca.compareTo(rules.caWeight()) == 0 && se.compareTo(rules.seWeight()) == 0 ? items : null;
+    }
+
+    public record SchemeResult(int checked, int changed, List<String> changes, List<String> kept) {
+    }
+
+    /**
+     * b203: every module of the semester not yet marked takes the assessment scheme as its plan (its department's, else the whole college's).
+     * A module whose regulations need another CA/SE split than the scheme gives keeps its plan, and is listed.
+     */
+    @Transactional
+    public SchemeResult applyScheme(Long semesterId) {
+        access.require("apply the assessment scheme", ExamAccess.EXAMS_OFFICE);
+        semesters.findById(semesterId).orElseThrow(() -> new NotFoundException("Semester", semesterId));
+        int checked = 0, changed = 0;
+        List<String> changes = new ArrayList<>(), kept = new ArrayList<>();
+        for (ModuleOffering o : offerings.findBySemesterIdOrderByIdAsc(semesterId)) {
+            if (o.getModule().getAssessmentType() == Module.AssessmentType.COMPETENCE) continue;
+            checked++;
+            String code = o.getModule().getCode();
+            if (o.getStatus() != ModuleOffering.Status.DRAFT || marked(o)) {
+                kept.add(code + ": marks already entered, plan kept");
+                continue;
+            }
+            Long dept = o.getModule().getDepartment() == null ? null : o.getModule().getDepartment().getId();
+            List<AssessmentSchemeService.ItemView> items = schemes.itemsFor(semesterId, dept).orElse(null);
+            if (items == null) {
+                kept.add(code + ": no assessment scheme for " + (o.getModule().getDepartment() == null ? "it" : o.getModule().getDepartment().getName()));
+                continue;
+            }
+            if (schemeFitting(o, o.getRegulationSet()) == null) {
+                Grading.Rules rules = Grading.rules(o.getRegulationSet(), o.getModule());
+                kept.add(code + ": its regulations need CA " + Grading.plain(rules.caWeight()) + " / SE " + Grading.plain(rules.seWeight())
+                        + ", which the scheme does not give");
+                continue;
+            }
+            String before = o.getComponents().stream().map(c -> c.getName() + c.getWeight().stripTrailingZeros().toPlainString() + c.getMaxScore()
+                    + c.getPassMark() + c.getCalendarEventId()).toList().toString();
+            o.getComponents().clear();
+            offerings.flush();
+            plan(o, o.getRegulationSet());
+            String after = o.getComponents().stream().map(c -> c.getName() + c.getWeight().stripTrailingZeros().toPlainString() + c.getMaxScore()
+                    + c.getPassMark() + c.getCalendarEventId()).toList().toString();
+            offerings.save(o);
+            if (!before.equals(after)) {
+                changed++;
+                changes.add(code + ": " + o.getComponents().stream().map(AssessmentComponent::getName).collect(Collectors.joining(", ")));
+            }
+        }
+        audit.record("ASSESSMENT_SCHEME_APPLIED", "Semester", semesterId, Map.of("checked", checked, "changed", changed));
+        return new SchemeResult(checked, changed, grouped(changes), grouped(kept));
+    }
 
     /**
      * The starting plan: one coursework item at the CA weight and the semester examination at the SE weight, both the module's own
@@ -155,7 +239,7 @@ public class OfferingService {
             o.setSemester(sem);
             o.setModule(m);
             o.setRegulationSet(rs);
-            defaultPlan(o, rs);
+            plan(o, rs);
             offerings.save(o);
             created++;
         }
@@ -206,7 +290,7 @@ public class OfferingService {
             o.setSemester(sem);
             o.setModule(m);
             o.setRegulationSet(rs);
-            defaultPlan(o, rs);
+            plan(o, rs);
             offerings.save(o);
             created++;
         }
@@ -292,7 +376,7 @@ public class OfferingService {
             if (!planOk) {
                 o.getComponents().clear();
                 offerings.flush();
-                defaultPlan(o, rs);
+                plan(o, rs);
                 redrawn++;
                 if (sameSet) changes.add(code + ": assessment plan redrawn to CA " + rules.caWeight().stripTrailingZeros().toPlainString()
                         + " / SE " + rules.seWeight().stripTrailingZeros().toPlainString());
@@ -416,6 +500,10 @@ public class OfferingService {
                     + " the CA items must add up to " + Grading.plain(rules.caWeight())
                     + " and the SE items to " + Grading.plain(rules.seWeight()) + " (now " + Grading.plain(ca) + " and " + Grading.plain(se) + ")");
         }
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (ComponentDto d : plan) {
+            if (!names.add(d.name().trim().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT))) throw new BusinessRuleException("ITEM_TWICE", d.name().trim() + " is listed twice");
+        }
         Map<Long, AssessmentComponent> existing = o.getComponents().stream().collect(Collectors.toMap(AssessmentComponent::getId, Function.identity()));
         Set<Long> kept = plan.stream().map(ComponentDto::id).filter(Objects::nonNull).collect(Collectors.toSet());
         for (Long kid : kept) if (!existing.containsKey(kid)) throw new BusinessRuleException("UNKNOWN_COMPONENT", "That assessment item is not part of this module");
@@ -438,6 +526,21 @@ public class OfferingService {
             c.setWeight(d.weight());
             c.setMaxScore(d.maxScore());
             c.setSortOrder(order++);
+            // b203: the item's pass mark, and its marks entry window from an Almanac entry
+            if (d.passMark() != null && d.passMark().compareTo(d.maxScore()) > 0) {
+                throw new BusinessRuleException("PASS_MARK", d.name().trim() + ": the pass mark cannot be more than it is marked out of (" + Grading.plain(d.maxScore()) + ")");
+            }
+            c.setPassMark(d.passMark());
+            if (d.calendarEventId() != null) {
+                LocalDate[] dates = schemes.eventDates(d.calendarEventId(), o.getSemester().getAcademicYear().getId()).orElseThrow();
+                c.setCalendarEventId(d.calendarEventId());
+                c.setEntryOpens(dates[0]);
+                c.setEntryCloses(dates[1]);
+            } else if (c.getCalendarEventId() != null) {
+                c.setCalendarEventId(null);
+                c.setEntryOpens(null);
+                c.setEntryCloses(null);
+            }
             if (d.id() == null) o.getComponents().add(c);
         }
         o.getComponents().sort(Comparator.comparing(AssessmentComponent::getSortOrder));
@@ -911,6 +1014,7 @@ public class OfferingService {
         Map<Long, ModuleResult> res = results.findByOfferingId(o.getId()).stream()
                 .collect(Collectors.toMap(ModuleResult::getModuleRegistrationId, Function.identity()));
         List<StudentRow> rows = new ArrayList<>();
+        List<String> passFlags = new ArrayList<>();
         Map<Long, Boolean> eligible = eligibleByRegistration(o);
         for (ModuleRegistration m : regs) {
             Student s = m.getRegistration().getStudent();
@@ -924,6 +1028,19 @@ public class OfferingService {
                     r == null ? Remark.INCOMPLETE.name() : r.getRemark().name(), reason, el));
         }
         Window w = window(o.getSemester());
+        Map<Long, String> eventTitles = new HashMap<>();
+        List<Long> eventIds = o.getComponents().stream().map(AssessmentComponent::getCalendarEventId).filter(Objects::nonNull).distinct().toList();
+        if (!eventIds.isEmpty()) {
+            jdbc.query("select id, title from calendar_events where id in (" + String.join(",", eventIds.stream().map(String::valueOf).toList()) + ")",
+                    x -> { eventTitles.put(x.getLong(1), x.getString(2)); });
+        }
+        // b203: students below an item's pass mark, for the moderator
+        for (AssessmentComponent c : o.getComponents()) {
+            if (c.getPassMark() == null) continue;
+            long below = cells.values().stream().map(m -> m.get(c.getId())).filter(x -> x != null && x.score() != null && x.score().compareTo(c.getPassMark()) < 0).count();
+            if (below > 0) passFlags.add(below + (below == 1 ? " student is" : " students are") + " below the pass mark of " + c.getName() + " (" + Grading.plain(c.getPassMark())
+                    + " of " + Grading.plain(c.getMaxScore()) + ")");
+        }
         List<ApprovalStageService.Stage> stageList = stages.stages(ApprovalStageService.Flow.MODULE_RESULTS);
         boolean lecturer = isMine(o, access.me()) && o.getStatus() == ModuleOffering.Status.DRAFT;
         Map<Long, String> names = staffNames(o.getStaff().stream().map(OfferingStaff::getUserId).collect(Collectors.toSet()));
@@ -938,12 +1055,26 @@ public class OfferingService {
                 rules.sePassMark(), RegulationService.bands(rs), sem.getMarksEntryOpens(), sem.getMarksEntryCloses(), w.note(),
                 !stageList.isEmpty(),
                 o.getComponents().stream().map(c -> new ComponentDto(c.getId(), c.getName(), c.getCategory(), c.getWeight(), c.getMaxScore(),
-                        c.getEntryOpens(), c.getEntryCloses(), componentNote(w, c))).toList(),
-                rows, stats(rs, rows), o.getSubmittedByName(), o.getSubmittedAt(), o.getHodByName(), o.getHodAt(), o.getBoardByName(), o.getBoardAt(),
+                        c.getEntryOpens(), c.getEntryCloses(), componentNote(w, c), c.getPassMark(), c.getCalendarEventId(),
+                        c.getCalendarEventId() == null ? null : eventTitles.get(c.getCalendarEventId()), isOpen(w, c))).toList(),
+                rows, withFlags(stats(rs, rows), passFlags), o.getSubmittedByName(), o.getSubmittedAt(), o.getHodByName(), o.getHodAt(), o.getBoardByName(), o.getBoardAt(),
                 o.getReturnedNote(), o.getReturnedByName(), o.getReturnedAt(), can, stageList,
                 o.getStatus() == ModuleOffering.Status.HOD_APPROVED && o.getStageNo() < stageList.size() ? stageList.get(o.getStageNo()).name() : null,
                 stages.approvals(ApprovalStageService.Flow.MODULE_RESULTS, o.getId(),
                         o.getStatus() == ModuleOffering.Status.BOARD_APPROVED ? stageList.size() : o.getStatus() == ModuleOffering.Status.HOD_APPROVED ? o.getStageNo() : 0));
+    }
+
+    private static Stats withFlags(Stats s, List<String> more) {
+        if (more.isEmpty()) return s;
+        List<String> flags = new ArrayList<>(s.flags());
+        flags.addAll(more);
+        return new Stats(s.students(), s.graded(), s.passed(), s.passRate(), s.mean(), s.distribution(), flags);
+    }
+
+    /** b203: whether marks can be entered for this item today (its own window, else the semester's). */
+    static boolean isOpen(Window w, AssessmentComponent c) {
+        if (c.getEntryOpens() != null || c.getEntryCloses() != null) return componentOpen(c);
+        return c.getCategory() == AssessmentComponent.Category.CA ? w.caOpen() : w.seOpen();
     }
 
     /** Grade distribution and the flags a moderator should look at (BP-08 step 4). */

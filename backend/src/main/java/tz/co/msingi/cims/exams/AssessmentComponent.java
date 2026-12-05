@@ -49,4 +49,10 @@ public class AssessmentComponent extends TenantScopedEntity {
     private java.time.LocalDate entryOpens;
 
     private java.time.LocalDate entryCloses;
+
+    /** b203: the least mark (out of maxScore) a student should get on this item; below it is flagged. */
+    private BigDecimal passMark;
+
+    /** b203: the Almanac entry whose dates are this item's marks entry window (copied into entryOpens/entryCloses). */
+    private Long calendarEventId;
 }

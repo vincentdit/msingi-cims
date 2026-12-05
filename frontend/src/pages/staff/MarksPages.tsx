@@ -12,10 +12,12 @@ import {
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { almanacLabel, belowPass } from './assessmentScheme';
+import AssessmentSchemeDialog from './AssessmentSchemeDialog';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, download, formatDate, formatDateTime, upload } from '../../api/client';
 import ApplyRegulationsButton from './ApplyRegulations';
-import type { AssessmentComponent, MarksRow, Offering, OfferingStatus, OfferingSummary, ResitMarks, Semester, StaffOption, UploadResult } from '../../api/types';
+import type { AssessmentComponent, SchemeAlmanacEntry, MarksRow, Offering, OfferingStatus, OfferingSummary, ResitMarks, Semester, StaffOption, UploadResult } from '../../api/types';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { ApprovalStagesDialog, ItemWindowDialog } from './ExamRouteDialogs';
@@ -73,6 +75,7 @@ export function MarksPage() {
   const [itemWindow, setItemWindow] = useState(false);
   const [stagesOpen, setStagesOpen] = useState(false);
   const [fromNactvet, setFromNactvet] = useState(false);
+  const [schemeOpen, setSchemeOpen] = useState(false);
   const list = useQuery({
     queryKey: ['staff', 'offerings', semesterId, mine], enabled: !!semesterId,
     queryFn: () => api<OfferingSummary[]>(`/api/exams/offerings?semesterId=${semesterId}${mine ? '&mine=true' : ''}`, staff),
@@ -109,6 +112,9 @@ export function MarksPage() {
             <Tooltip title="Coursework and examination marks NACTVET holds, put into the mark sheets not yet submitted">
               <Button onClick={() => setFromNactvet(true)} sx={{ whiteSpace: 'nowrap' }}>Marks from NACTVET</Button>
             </Tooltip>
+            <Tooltip title="CA items (CAT 1, CAT 2, assignments) and SE papers with weights, pass marks and Almanac marks-entry dates">
+              <Button variant="outlined" onClick={() => setSchemeOpen(true)} sx={{ whiteSpace: 'nowrap' }}>Assessment scheme</Button>
+            </Tooltip>
             <Button onClick={() => setWindowOpen(true)} sx={{ whiteSpace: 'nowrap' }}>Marks entry dates</Button>
             <Button onClick={() => setItemWindow(true)} sx={{ whiteSpace: 'nowrap' }}>Dates per item</Button>
             <Button onClick={() => setStagesOpen(true)} sx={{ whiteSpace: 'nowrap' }}>Approval stages</Button>
@@ -116,7 +122,7 @@ export function MarksPage() {
         )}
         {can(ALLOCATORS) && semesterId && <ApplyRegulationsButton semesterId={semesterId} semesterName={semesters.data?.find((x) => x.id === semesterId)?.name} />}
         {can(ALLOCATORS) && semesterId && (
-          <Tooltip title="Creates a module offering, with the default CA/SE plan, for every module students are registered for">
+          <Tooltip title="Creates a module offering, with the assessment scheme (or the default CA/SE plan), for every module students are registered for">
             <span><Button variant="outlined" onClick={() => setup.mutate()} disabled={setup.isPending} sx={{ whiteSpace: 'nowrap' }}>Set up modules from registrations</Button></span>
           </Tooltip>
         )}
@@ -174,6 +180,8 @@ export function MarksPage() {
           onDone={() => { setWindowOpen(false); semesters.refetch(); }} />
       )}
       {itemWindow && semesterId && <ItemWindowDialog semesterId={semesterId} onClose={() => { setItemWindow(false); qc.invalidateQueries({ queryKey: ['staff', 'offering'] }); }} />}
+      {schemeOpen && semesterId && <AssessmentSchemeDialog semesterId={semesterId} semesterName={semesters.data?.find((x) => x.id === semesterId)?.name}
+        onClose={() => { setSchemeOpen(false); qc.invalidateQueries({ queryKey: ['staff', 'offerings'] }); qc.invalidateQueries({ queryKey: ['staff', 'offering'] }); }} />}
       {stagesOpen && <ApprovalStagesDialog onClose={() => setStagesOpen(false)} />}
       {fromNactvet && semesterId && <NactvetMarksDialog semesterId={semesterId} onClose={() => setFromNactvet(false)} />}
       {assigning && <AssignDialog offering={assigning} onClose={() => setAssigning(null)}
@@ -229,8 +237,6 @@ function AssignDialog({ offering, onClose, onDone }: { offering: { id: number; c
 
 // ============================================================ one module: plan, marks, moderation
 
-type Edits = Record<string, string>;
-const key = (regId: number, compId: number) => `${regId}:${compId}`;
 
 function cellText(row: MarksRow, compId: number) {
   const c = row.scores[String(compId)];
@@ -252,25 +258,13 @@ export function OfferingPage() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['staff', 'offering', id], queryFn: () => api<Offering>(`/api/exams/offerings/${id}`, staff) });
   const o = q.data;
-  const [edits, setEdits] = useState<Edits>({});
+  const [entering, setEntering] = useState<AssessmentComponent | null>(null);
   const [planOpen, setPlanOpen] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const [returning, setReturning] = useState(false);
   const [uploadResult, setUploadResult] = useState<UploadResult | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const put = (x: Offering) => { qc.setQueryData(['staff', 'offering', id], x); qc.invalidateQueries({ queryKey: ['staff', 'offerings'] }); };
-  const save = useMutation({
-    mutationFn: () => {
-      const entries = Object.entries(edits).map(([k, v]) => {
-        const [reg, comp] = k.split(':').map(Number);
-        const c = o!.components.find((x) => x.id === comp)!;
-        const p = parseCell(v, c.maxScore);
-        return { moduleRegistrationId: reg, componentId: comp, score: p.score ?? null, absent: !!p.absent };
-      });
-      return api<Offering>(`/api/exams/offerings/${id}/scores`, { ...staff, method: 'PUT', body: { entries } });
-    },
-    onSuccess: (x) => { put(x); setEdits({}); },
-  });
   const act = useMutation({
     mutationFn: (what: 'submit' | 'hod-approve' | 'approve-stage') => api<Offering>(`/api/exams/offerings/${id}/${what}`, { ...staff, method: 'POST' }),
     onSuccess: put,
@@ -279,35 +273,19 @@ export function OfferingPage() {
     mutationFn: (file: File) => upload<UploadResult>(`/api/exams/offerings/${id}/marks-upload`, 'staff', file),
     onSuccess: (r) => { setUploadResult(r); if (r.updated) q.refetch(); },
   });
-  const dirty = Object.keys(edits).length > 0;
-  useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault(); };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
-
   if (q.isLoading) return <Loading />;
   if (!o) return <ErrorAlert error={q.error} onRetry={() => q.refetch()} />;
   const ownWindow = (c: AssessmentComponent) => !!(c.entryOpens || c.entryCloses);
-  const editable = (c: AssessmentComponent, r?: MarksRow) => (ownWindow(c)
-    ? o.can.submit && (c.entryNote ?? '').startsWith('Open') && (c.category === 'CA' || r?.examEligible !== false)
-    : c.category === 'CA' ? o.can.enterCa : o.can.enterSe && r?.examEligible !== false);
+  const isOpen = (c: AssessmentComponent) => c.open ?? (ownWindow(c) ? (c.entryNote ?? '').startsWith('Open') : c.category === 'CA' ? o.can.enterCa : o.can.enterSe);
+  const editable = (c: AssessmentComponent) => (ownWindow(c) ? o.can.submit && isOpen(c) : c.category === 'CA' ? o.can.enterCa : o.can.enterSe);
   const anyEditable = o.components.some((c) => editable(c));
-  const invalid = Object.entries(edits).some(([k, v]) => {
-    const c = o.components.find((x) => x.id === Number(k.split(':')[1]));
-    return !c || !parseCell(v, c.maxScore).ok;
-  });
+  const entered = (c: AssessmentComponent) => o.rows.filter((r) => { const x = r.scores[String(c.id)]; return x && (x.absent || x.score != null); }).length;
+  const below = (c: AssessmentComponent) => o.rows.filter((r) => belowPass(r.scores[String(c.id)]?.score, c.passMark)).length;
   const stageNames = (o.stages ?? []).map((x) => x.name);
   const steps = ['Marks entry', 'Head of Department', ...stageNames, 'Department approved'];
   const passed = o.stageApprovals ?? [];
   const active = { DRAFT: 0, SUBMITTED: 1, HOD_APPROVED: 2 + passed.length, BOARD_APPROVED: steps.length }[o.status];
   const missing = o.rows.filter((r) => r.remark === 'INCOMPLETE').length;
-  const focusNext = (row: number, col: number) => {
-    const el = document.querySelector<HTMLInputElement>(`input[data-cell="${row + 1}-${col}"]`);
-    el?.focus();
-    el?.select();
-  };
-
   return (
     <Container maxWidth="xl" disableGutters>
       <Button component={StaffLink} to="/staff/marks" startIcon={<ArrowBackIcon />} sx={{ mb: 1 }}>Marks</Button>
@@ -334,7 +312,39 @@ export function OfferingPage() {
         <Alert severity="warning" sx={{ mb: 2 }}><strong>Returned by {o.returnedByName}{o.returnedAt && `, ${formatDateTime(o.returnedAt)}`}:</strong> {o.returnedNote}</Alert>
       )}
       {o.status === 'DRAFT' && <Alert severity={anyEditable ? 'info' : 'warning'} sx={{ mb: 2 }}>{o.marksWindowNote}</Alert>}
-      <ErrorAlert error={save.error ?? act.error ?? send.error} />
+      <ErrorAlert error={act.error ?? send.error} />
+      <Typography variant="subtitle2" sx={{ mb: 1 }}>Assessment items</Typography>
+      <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(3, 1fr)', lg: `repeat(${Math.min(Math.max(o.components.length, 3), 5)}, 1fr)` }, mb: 2 }}>
+        {o.components.map((c) => {
+          const open = isOpen(c);
+          const n = entered(c);
+          const low = below(c);
+          return (
+            <Card key={c.id} variant="outlined" sx={{ borderTop: 3, borderTopColor: c.category === 'CA' ? 'primary.main' : 'secondary.main' }}>
+              <CardContent sx={{ pb: 1, '&:last-child': { pb: 1.5 } }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
+                  <Typography sx={{ fontWeight: 700 }}>{c.name}</Typography>
+                  <Chip size="small" label={c.category} color={c.category === 'CA' ? 'primary' : 'secondary'} variant="outlined" />
+                </Stack>
+                <Typography variant="body2" color="text.secondary">
+                  Weight {num(c.weight)}% · out of {num(c.maxScore)}{c.passMark != null && <> · pass {num(c.passMark)}</>}
+                </Typography>
+                <Typography variant="caption" component="div" color={open ? 'success.main' : 'warning.main'} sx={{ mt: 0.5 }}>
+                  {c.calendarEventTitle ? `${c.calendarEventTitle}: ` : ''}{ownWindow(c) ? c.entryNote : open ? 'Open (semester dates)' : 'Closed (semester dates)'}
+                </Typography>
+                <Typography variant="caption" component="div" color="text.secondary">
+                  {n} of {o.rows.length} entered{low > 0 && <Box component="span" sx={{ color: 'error.main' }}> · {low} below pass</Box>}
+                </Typography>
+                {o.status === 'DRAFT' && (o.can.submit || o.can.enterCa || o.can.enterSe) && (
+                  <Button size="small" variant={editable(c) ? 'contained' : 'outlined'} disabled={!editable(c) || !o.rows.length} onClick={() => setEntering(c)} sx={{ mt: 1 }} fullWidth>
+                    {editable(c) ? (n ? 'Enter / correct marks' : 'Enter marks') : 'Marks entry closed'}
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          );
+        })}
+      </Box>
 
       <Grid container spacing={2}>
         <Grid size={{ xs: 12, xl: 9 }}>
@@ -344,7 +354,7 @@ export function OfferingPage() {
                 <Box>
                   <Typography variant="h6">Assessment plan</Typography>
                   <Typography variant="body2" color="text.secondary">
-                    {o.components.map((c) => `${c.name} ${num(c.weight)}% (${c.category}, out of ${num(c.maxScore)})`).join(' · ')}
+                    CA {num(o.components.filter((c) => c.category === 'CA').reduce((t, c) => t + Number(c.weight), 0))} · SE {num(o.components.filter((c) => c.category === 'SE').reduce((t, c) => t + Number(c.weight), 0))} · {o.components.length} items
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
                     {o.regulation}: pass marks CA {num(o.caPassMark)} of {num(o.caWeight)}, SE {num(o.sePassMark)} of {num(o.seWeight)}; pass grade {o.gradeBands.filter((b) => b.passing).map((b) => b.grade).slice(-1)[0]} or better
@@ -355,7 +365,7 @@ export function OfferingPage() {
                   <Button size="small" startIcon={<DownloadIcon />} onClick={() => download(`/api/exams/offerings/${o.id}/marks-template`, 'staff', `${o.code} ${o.semesterName} marks.xlsx`)}>Excel</Button>
                   {anyEditable && (
                     <>
-                      <Button size="small" startIcon={<UploadIcon />} onClick={() => fileRef.current?.click()} disabled={send.isPending || dirty}>Upload</Button>
+                      <Button size="small" startIcon={<UploadIcon />} onClick={() => fileRef.current?.click()} disabled={send.isPending}>Upload</Button>
                       <input ref={fileRef} type="file" hidden accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                         onChange={(e) => { const f = e.target.files?.[0]; if (f) send.mutate(f); e.target.value = ''; }} />
                     </>
@@ -367,39 +377,24 @@ export function OfferingPage() {
               <Table size="small" stickyHeader>
                 <TableHead><TableRow>
                   <TableCell>Student</TableCell>
-                  {o.components.map((c) => <TableCell key={c.id} align="center" sx={{ minWidth: 92 }}>{c.name}<br /><Typography variant="caption" color="text.secondary">{c.category} · /{num(c.maxScore)}</Typography>
-                    {ownWindow(c) && <Typography variant="caption" component="div" color={(c.entryNote ?? '').startsWith('Open') ? 'success.main' : 'warning.main'}>{c.entryNote}</Typography>}</TableCell>)}
+                  {o.components.map((c) => <TableCell key={c.id} align="center" sx={{ minWidth: 92 }}>{c.name}<br /><Typography variant="caption" color="text.secondary">{c.category} · /{num(c.maxScore)}{c.passMark != null && ` · pass ${num(c.passMark)}`}</Typography></TableCell>)}
                   <TableCell align="right">CA /{num(o.caWeight)}</TableCell><TableCell align="right">SE /{num(o.seWeight)}</TableCell>
                   <TableCell align="right">Total</TableCell><TableCell>Grade</TableCell><TableCell>Result</TableCell>
                 </TableRow></TableHead>
                 <TableBody>
-                  {o.rows.map((r, ri) => (
+                  {o.rows.map((r) => (
                     <TableRow key={r.moduleRegistrationId} hover>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>
                         <Typography variant="body2" sx={{ fontWeight: 600 }}>{r.registrationNo}</Typography>
                         <Typography variant="caption" color="text.secondary">{r.name} · {pcode(r.programmeCode)}</Typography>
                         {r.examEligible === false && <Chip size="small" color="error" variant="outlined" label="Not eligible for exam" sx={{ ml: 0.5, height: 18, fontSize: 11 }} />}
                       </TableCell>
-                      {o.components.map((c, ci) => {
-                        const k = key(r.moduleRegistrationId, c.id!);
-                        const value = edits[k] ?? cellText(r, c.id!);
-                        const bad = edits[k] != null && !parseCell(edits[k], c.maxScore).ok;
+                      {o.components.map((c) => {
+                        const v = cellText(r, c.id!);
+                        const low = belowPass(r.scores[String(c.id)]?.score, c.passMark);
                         return (
-                          <TableCell key={c.id} align="center" sx={{ py: 0.5 }}>
-                            {editable(c, r) ? (
-                              <TextField fullWidth={false} size="small" value={value} error={bad} sx={{ width: 76, '& input': { textAlign: 'center', py: 0.75 },
-                                '& .MuiOutlinedInput-root': { bgcolor: edits[k] != null ? 'action.hover' : undefined } }}
-                                slotProps={{ htmlInput: { 'data-cell': `${ri}-${ci}`, 'aria-label': `${r.registrationNo} ${c.name}`, inputMode: 'decimal' } }}
-                                onChange={(e) => {
-                                  const v = e.target.value;
-                                  setEdits((x) => {
-                                    const n = { ...x };
-                                    if (v === cellText(r, c.id!)) delete n[k]; else n[k] = v;
-                                    return n;
-                                  });
-                                }}
-                                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); focusNext(ri, ci); } }} />
-                            ) : <Typography variant="body2">{value || '—'}</Typography>}
+                          <TableCell key={c.id} align="center" sx={{ py: 0.5, color: low ? 'error.main' : undefined, fontWeight: low ? 700 : undefined, bgcolor: low ? 'rgba(211,47,47,0.06)' : undefined }}>
+                            <Tooltip title={low ? `Below the pass mark of ${num(c.passMark)}` : ''}><span>{v || '—'}</span></Tooltip>
                           </TableCell>
                         );
                       })}
@@ -421,15 +416,12 @@ export function OfferingPage() {
             {(anyEditable || o.can.submit) && (
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent="space-between" alignItems={{ sm: 'center' }} sx={{ p: 2, borderTop: 1, borderColor: 'divider' }}>
                 <Typography variant="body2" color="text.secondary">
-                  {dirty ? `${Object.keys(edits).length} unsaved change${Object.keys(edits).length === 1 ? '' : 's'}` : 'Type a mark, or ABS for absent. Enter moves down.'}
-                  {invalid && <Typography component="span" color="error" variant="body2"> · fix the cells in red</Typography>}
+                  Marks go in one item at a time: use Enter marks on the item while its marks entry is open. Marks below an item's pass mark show in red.
                 </Typography>
                 <Stack direction="row" spacing={1}>
-                  {dirty && <Button onClick={() => setEdits({})}>Discard</Button>}
-                  {anyEditable && <Button variant="contained" disabled={!dirty || invalid || save.isPending} onClick={() => save.mutate()}>Save marks</Button>}
                   {o.can.submit && (
-                    <Tooltip title={missing ? `${missing} student${missing === 1 ? ' has' : 's have'} missing marks` : dirty ? 'Save your changes first' : ''}>
-                      <span><Button variant="outlined" color="success" disabled={!!missing || dirty || act.isPending}
+                    <Tooltip title={missing ? `${missing} student${missing === 1 ? ' has' : 's have'} missing marks` : ''}>
+                      <span><Button variant="outlined" color="success" disabled={!!missing || act.isPending}
                         onClick={() => { if (window.confirm('Submit these results to the Head of Department? You cannot change them unless they are returned to you.')) act.mutate('submit'); }}>
                         Submit to Head of Department</Button></span>
                     </Tooltip>
@@ -482,6 +474,7 @@ export function OfferingPage() {
         </Grid>
       </Grid>
       <ResitMarksCard offeringId={o.id} />
+      {entering && <ItemMarksDialog o={o} c={entering} onClose={() => setEntering(null)} onSaved={(x) => { put(x); setEntering(null); }} />}
       {planOpen && <PlanDialog o={o} onClose={() => setPlanOpen(false)} onSaved={(x) => { put(x); setPlanOpen(false); }} />}
       {assigning && <AssignDialog offering={o} onClose={() => setAssigning(false)} onDone={() => { setAssigning(false); q.refetch(); }} />}
       {returning && <ReturnDialog id={o.id} onClose={() => setReturning(false)} onDone={(x) => { put(x); setReturning(false); }} />}
@@ -520,17 +513,105 @@ export function GradeBars({ distribution, passing }: { distribution: Record<stri
   );
 }
 
+/** b203: marks for one assessment item, one student per line; only the changed lines are sent. */
+function ItemMarksDialog({ o, c, onClose, onSaved }: { o: Offering; c: AssessmentComponent; onClose: () => void; onSaved: (x: Offering) => void }) {
+  const [edits, setEdits] = useState<Record<number, string>>({});
+  const eligible = (r: MarksRow) => c.category === 'CA' || r.examEligible !== false;
+  const save = useMutation({
+    mutationFn: () => api<Offering>(`/api/exams/offerings/${o.id}/scores`, {
+      ...staff, method: 'PUT', body: {
+        entries: Object.entries(edits).map(([reg, v]) => {
+          const p = parseCell(v, c.maxScore);
+          return { moduleRegistrationId: Number(reg), componentId: c.id, score: p.score ?? null, absent: !!p.absent };
+        }),
+      },
+    }),
+    onSuccess: onSaved,
+  });
+  const dirty = Object.keys(edits).length;
+  const invalid = Object.values(edits).some((v) => !parseCell(v, c.maxScore).ok);
+  const rows = o.rows;
+  const value = (r: MarksRow) => edits[r.moduleRegistrationId] ?? cellText(r, c.id!);
+  const low = rows.filter((r) => { const p = parseCell(value(r), c.maxScore); return p.ok && belowPass(p.score, c.passMark); }).length;
+  const close = () => { if (!dirty || window.confirm('Close without saving the marks you typed?')) onClose(); };
+  const next = (i: number) => {
+    const el = document.querySelector<HTMLInputElement>(`input[data-item-row="${i + 1}"]`);
+    el?.focus();
+    el?.select();
+  };
+  return (
+    <Dialog open onClose={close} fullWidth maxWidth="sm">
+      <DialogTitle>{c.name} · {o.code}</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          {c.category === 'CA' ? 'Coursework' : 'Examination'}, weight {num(c.weight)}%. Type each mark out of {num(c.maxScore)}, or ABS for absent; Enter moves down.
+          {c.passMark != null && <> Pass mark {num(c.passMark)}: marks below it show in red and are flagged for the moderator.</>}
+        </Typography>
+        {(c.calendarEventTitle || c.entryNote) && <Alert severity="info" sx={{ mb: 1, py: 0 }}>{c.calendarEventTitle ? `${c.calendarEventTitle}: ` : ''}{c.entryNote}</Alert>}
+        <Table size="small">
+          <TableHead><TableRow><TableCell>Student</TableCell><TableCell align="center" sx={{ width: 120 }}>Mark /{num(c.maxScore)}</TableCell></TableRow></TableHead>
+          <TableBody>
+            {rows.map((r, i) => {
+              const v = value(r);
+              const p = parseCell(v, c.maxScore);
+              const below = p.ok && belowPass(p.score, c.passMark);
+              return (
+                <TableRow key={r.moduleRegistrationId}>
+                  <TableCell sx={{ py: 0.5 }}>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{r.registrationNo}</Typography>
+                    <Typography variant="caption" color="text.secondary">{r.name}</Typography>
+                  </TableCell>
+                  <TableCell align="center" sx={{ py: 0.5 }}>
+                    {eligible(r) ? (
+                      <TextField fullWidth={false} size="small" value={v} error={!p.ok}
+                        sx={{ width: 90, '& input': { textAlign: 'center', py: 0.75, color: below ? 'error.main' : undefined, fontWeight: below ? 700 : undefined },
+                          '& .MuiOutlinedInput-root': { bgcolor: edits[r.moduleRegistrationId] != null ? 'action.hover' : undefined } }}
+                        slotProps={{ htmlInput: { 'data-item-row': i, 'aria-label': `${r.registrationNo} ${c.name}`, inputMode: 'decimal' } }}
+                        autoFocus={i === 0}
+                        onChange={(e) => {
+                          const t = e.target.value;
+                          setEdits((x) => { const n = { ...x }; if (t === cellText(r, c.id!)) delete n[r.moduleRegistrationId]; else n[r.moduleRegistrationId] = t; return n; });
+                        }}
+                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); next(i); } }} />
+                    ) : <Chip size="small" color="error" variant="outlined" label="Not eligible for exam" />}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+        <ErrorAlert error={save.error} />
+      </DialogContent>
+      <DialogActions>
+        <Typography variant="body2" color={invalid ? 'error' : 'text.secondary'} sx={{ flexGrow: 1, pl: 2 }}>
+          {invalid ? `Marks must be 0–${num(c.maxScore)} or ABS` : `${dirty} change${dirty === 1 ? '' : 's'}${c.passMark != null ? ` · ${low} below pass` : ''}`}
+        </Typography>
+        <Button onClick={close}>Cancel</Button>
+        <Button variant="contained" disabled={!dirty || invalid || save.isPending} onClick={() => save.mutate()}>Save marks</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
 function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void; onSaved: (x: Offering) => void }) {
   const [items, setItems] = useState<AssessmentComponent[]>(o.components.map((c) => ({ ...c })));
   const sum = (cat: 'CA' | 'SE') => items.filter((c) => c.category === cat).reduce((s, c) => s + Number(c.weight || 0), 0);
   const ok = sum('CA') === Number(o.caWeight) && sum('SE') === Number(o.seWeight);
   const save = useMutation({
-    mutationFn: () => api<Offering>(`/api/exams/offerings/${o.id}/plan`, { ...staff, method: 'PUT', body: { components: items.map((c) => ({ ...c, weight: Number(c.weight), maxScore: Number(c.maxScore) })) } }),
+    mutationFn: () => api<Offering>(`/api/exams/offerings/${o.id}/plan`, {
+      ...staff, method: 'PUT', body: {
+        components: items.map((c) => ({
+          ...c, weight: Number(c.weight), maxScore: Number(c.maxScore), passMark: c.passMark == null || String(c.passMark) === '' ? null : Number(c.passMark),
+          calendarEventId: c.calendarEventId ?? null,
+        })),
+      },
+    }),
     onSuccess: onSaved,
   });
   const set = (i: number, patch: Partial<AssessmentComponent>) => setItems(items.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+  const almanac = useQuery({ queryKey: ['staff', 'almanac-entries', o.semesterId], enabled: !!o.semesterId, queryFn: () => api<SchemeAlmanacEntry[]>(`/api/exams/semesters/${o.semesterId}/almanac-entries`, staff) });
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="md">
+    <Dialog open onClose={onClose} fullWidth maxWidth="lg">
       <DialogTitle>Assessment plan · {o.code}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
@@ -545,13 +626,23 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
                 <MenuItem value="CA">Coursework (CA)</MenuItem><MenuItem value="SE">Examination (SE)</MenuItem>
               </TextField>
               <TextField fullWidth={false} size="small" type="number" label="Weight %" value={c.weight} onChange={(e) => set(i, { weight: e.target.value as unknown as number })} sx={{ width: 110 }} />
-              <TextField fullWidth={false} size="small" type="number" label="Marked out of" value={c.maxScore} onChange={(e) => set(i, { maxScore: e.target.value as unknown as number })} sx={{ width: 130 }} />
+              <TextField fullWidth={false} size="small" type="number" label="Marked out of" value={c.maxScore} onChange={(e) => set(i, { maxScore: e.target.value as unknown as number })} sx={{ width: 120 }} />
+              <TextField fullWidth={false} size="small" type="number" label="Pass mark" value={c.passMark ?? ''} onChange={(e) => set(i, { passMark: e.target.value === '' ? null : e.target.value as unknown as number })} sx={{ width: 100 }} />
+              <TextField fullWidth={false} select size="small" label="Marks entry (Almanac)" value={c.calendarEventId ?? ''} onChange={(e) => set(i, { calendarEventId: e.target.value === '' ? null : Number(e.target.value) })} sx={{ width: { sm: 220 } }}
+                slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
+                <MenuItem value=""><em>{c.calendarEventId || !(c.entryOpens || c.entryCloses) ? "Semester's dates" : 'Own dates (Dates per item)'}</em></MenuItem>
+                {(almanac.data ?? []).map((a) => <MenuItem key={a.id} value={a.id}>{almanacLabel(a)}</MenuItem>)}
+                {c.calendarEventId && !almanac.data?.some((a) => a.id === c.calendarEventId) && <MenuItem value={c.calendarEventId}>{c.calendarEventTitle ?? 'Almanac entry'}</MenuItem>}
+              </TextField>
               <IconButton aria-label={`Remove ${c.name}`} onClick={() => setItems(items.filter((_, j) => j !== i))} disabled={items.length === 1}><DeleteIcon /></IconButton>
             </Stack>
           ))}
         </Stack>
         <Button startIcon={<AddIcon />} sx={{ mt: 1 }} onClick={() => setItems([...items, { name: `Test ${items.filter((x) => x.category === 'CA').length + 1}`, category: 'CA', weight: 10, maxScore: 100 }])}>Add item</Button>
         <Alert severity={ok ? 'success' : 'warning'} sx={{ mt: 2 }}>CA {num(sum('CA'))} of {num(o.caWeight)} · SE {num(sum('SE'))} of {num(o.seWeight)}</Alert>
+        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
+          Linking an item to an Almanac entry opens its marks entry on the entry's dates, and moving the entry in the Almanac moves them. An item's pass mark flags students below it; passing the module follows the regulations' CA and SE pass marks.
+        </Typography>
         <ErrorAlert error={save.error} />
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!ok || save.isPending || items.some((c) => !c.name.trim())} onClick={() => save.mutate()}>Save plan</Button></DialogActions>

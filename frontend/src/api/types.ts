@@ -1330,7 +1330,39 @@ export interface AssessmentComponent {
   entryOpens?: string;
   entryCloses?: string;
   entryNote?: string;
+  /** b203: the item's own pass mark (on its marked-out-of scale); students below it are flagged for the moderator. */
+  passMark?: number | null;
+  /** b203: the Almanac entry that opens and closes this item's marks entry. */
+  calendarEventId?: number | null;
+  calendarEventTitle?: string | null;
+  /** b203: marks entry for this item is open today. */
+  open?: boolean;
 }
+
+export interface SchemeItem {
+  name: string;
+  category: 'CA' | 'SE';
+  weight: number;
+  maxScore: number;
+  passMark?: number | null;
+  calendarEventId?: number | null;
+  calendarEventTitle?: string | null;
+  opens?: string | null;
+  closes?: string | null;
+}
+
+export interface AssessmentScheme {
+  id: number;
+  departmentId: number | null;
+  departmentName: string | null;
+  caTotal: number;
+  seTotal: number;
+  items: SchemeItem[];
+  updatedByName?: string;
+  updatedAt?: string;
+}
+
+export interface SchemeAlmanacEntry { id: number; title: string; kind: string; startDate: string; endDate: string; semesterName?: string | null }
 
 export interface ApprovalStage { order: number; name: string; role: string }
 export interface StageApproval { order: number; name: string; byName: string; at: string; note?: string }
