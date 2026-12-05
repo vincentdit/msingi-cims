@@ -13,6 +13,7 @@ import {
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
+import ApplyRegulationsButton from './ApplyRegulations';
 import { api, download, formatDate, formatDateTime } from '../../api/client';
 import type {
   Campus, ExamOffering, ExamTimetable, MyTimetable, Person, SemesterTimetable, SessionKind, SittingRequest, SittingView, SlotRequest, SlotView,
@@ -277,6 +278,7 @@ function ClassTimetable() {
         <Box sx={{ flexGrow: 1 }} />
         {t?.canEdit && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing({ kind: 'LECTURE', dayOfWeek: 1, startTime: '08:00', endTime: '10:00' })}>Add a class</Button>}
         {t && can(ALLOCATORS) && <Button startIcon={<PlaylistAddIcon />} disabled={prepare.isPending} onClick={() => prepare.mutate()}>Modules from curricula</Button>}
+        {t && t.offerings.length > 0 && can(ALLOCATORS) && <ApplyRegulationsButton semesterId={t.semesterId} semesterName={t.semesterName} />}
         {t && can(ACADEMIC) && <Button startIcon={<CopyIcon />} onClick={() => setCopyOpen(true)}>Copy a semester</Button>}
         {t && <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/timetable/semesters/${t.semesterId}/export?kind=CLASS`, 'staff', 'class-timetable.xlsx')}>Excel</Button>}
       </Stack>

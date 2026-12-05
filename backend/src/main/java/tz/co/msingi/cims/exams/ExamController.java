@@ -151,6 +151,13 @@ public class ExamController {
         return offerings.setup(req.semesterId());
     }
 
+    /** b201: the modules of a semester (not yet marked) follow the regulations of their programme's department, or the college's, again. */
+    @PostMapping("/api/exams/semesters/{id}/apply-regulations")
+    @PreAuthorize(ALLOCATORS)
+    public OfferingService.RealignResult applyRegulations(@PathVariable Long id) {
+        return offerings.realign(id);
+    }
+
     /** Offerings for the modules the approved curricula place in the semester, before students register (to allocate and timetable). */
     @PostMapping("/api/exams/offerings/from-curricula")
     @PreAuthorize(ALLOCATORS)

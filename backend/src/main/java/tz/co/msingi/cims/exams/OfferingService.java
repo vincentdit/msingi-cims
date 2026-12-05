@@ -237,15 +237,46 @@ public class OfferingService {
      */
     @Transactional
     public int realign() {
-        int changed = 0;
-        for (ModuleOffering o : offerings.findAll()) {
-            if (o.getStatus() != ModuleOffering.Status.DRAFT || marked(o)) continue;
+        return realignAll(null).changed();
+    }
+
+    public record RealignResult(int checked, int changed, int plansRedrawn, List<String> changes, List<String> kept) {
+    }
+
+    /** b201: the Examinations Office applies the regulations again to a semester's modules (after setting up departments' sets). */
+    @Transactional
+    public RealignResult realign(Long semesterId) {
+        access.require("apply examination regulations", ExamAccess.ALLOCATORS);
+        semesters.findById(semesterId).orElseThrow(() -> new NotFoundException("Semester", semesterId));
+        RealignResult r = realignAll(semesterId);
+        audit.record("MODULE_REGULATIONS_APPLIED", "Semester", semesterId, Map.of("checked", r.checked(), "changed", r.changed(), "plans", r.plansRedrawn()));
+        return r;
+    }
+
+    /**
+     * b200: after regulations are added or changed, every module offering with no marks or results yet follows the regulations of its
+     * programme again (its department's own, or the college's); its assessment plan is redrawn when the CA/SE split it needs changed.
+     * Offerings with marks keep what they have.
+     */
+    private RealignResult realignAll(Long semesterId) {
+        int checked = 0, changed = 0, redrawn = 0;
+        List<String> changes = new ArrayList<>(), kept = new ArrayList<>();
+        List<ModuleOffering> list = semesterId == null ? offerings.findAll() : offerings.findBySemesterIdOrderByIdAsc(semesterId);
+        for (ModuleOffering o : list) {
+            String code = o.getModule().getCode();
+            if (o.getModule().getAssessmentType() == Module.AssessmentType.COMPETENCE) continue;
+            checked++;
+            if (o.getStatus() != ModuleOffering.Status.DRAFT || marked(o)) {
+                kept.add(code + ": marks already entered, kept under " + o.getRegulationSet().getName());
+                continue;
+            }
             Programme p = programmeOf(o);
             if (p == null || p.getAwardFamily() != Programme.AwardFamily.NTA) continue;
             RegulationSet rs;
             try {
                 rs = regulations.forProgramme(p, o.getSemester().getAcademicYear());
             } catch (BusinessRuleException e) {
+                kept.add(code + ": " + e.getMessage());
                 continue;
             }
             Grading.Rules rules = Grading.rules(rs, o.getModule());
@@ -254,18 +285,23 @@ public class OfferingService {
             BigDecimal se = o.getComponents().stream().filter(c -> c.getCategory() == AssessmentComponent.Category.SE).map(AssessmentComponent::getWeight)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
             boolean planOk = ca.compareTo(rules.caWeight()) == 0 && se.compareTo(rules.seWeight()) == 0;
-            if (o.getRegulationSet().getId().equals(rs.getId()) && planOk) continue;
+            boolean sameSet = o.getRegulationSet().getId().equals(rs.getId());
+            if (sameSet && planOk) continue;
+            if (!sameSet) changes.add(code + ": now under " + rs.getName());
             o.setRegulationSet(rs);
             if (!planOk) {
                 o.getComponents().clear();
                 offerings.flush();
                 defaultPlan(o, rs);
+                redrawn++;
+                if (sameSet) changes.add(code + ": assessment plan redrawn to CA " + rules.caWeight().stripTrailingZeros().toPlainString()
+                        + " / SE " + rules.seWeight().stripTrailingZeros().toPlainString());
             }
             offerings.save(o);
             changed++;
         }
-        if (changed > 0) audit.record("MODULE_OFFERINGS_REALIGNED", "RegulationSet", null, Map.of("offerings", changed));
-        return changed;
+        if (semesterId == null && changed > 0) audit.record("MODULE_OFFERINGS_REALIGNED", "RegulationSet", null, Map.of("offerings", changed));
+        return new RealignResult(checked, changed, redrawn, grouped(changes), grouped(kept));
     }
 
     /** Marks or results already recorded on the offering. */

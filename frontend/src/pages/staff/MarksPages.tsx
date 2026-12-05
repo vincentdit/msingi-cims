@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, download, formatDate, formatDateTime, upload } from '../../api/client';
+import ApplyRegulationsButton from './ApplyRegulations';
 import type { AssessmentComponent, MarksRow, Offering, OfferingStatus, OfferingSummary, ResitMarks, Semester, StaffOption, UploadResult } from '../../api/types';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
@@ -113,6 +114,7 @@ export function MarksPage() {
             <Button onClick={() => setStagesOpen(true)} sx={{ whiteSpace: 'nowrap' }}>Approval stages</Button>
           </>
         )}
+        {can(ALLOCATORS) && semesterId && <ApplyRegulationsButton semesterId={semesterId} semesterName={semesters.data?.find((x) => x.id === semesterId)?.name} />}
         {can(ALLOCATORS) && semesterId && (
           <Tooltip title="Creates a module offering, with the default CA/SE plan, for every module students are registered for">
             <span><Button variant="outlined" onClick={() => setup.mutate()} disabled={setup.isPending} sx={{ whiteSpace: 'nowrap' }}>Set up modules from registrations</Button></span>
@@ -140,6 +142,7 @@ export function MarksPage() {
                   <TableCell>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{o.code}</Typography>
                     <Typography variant="body2" color="text.secondary">{o.title}</Typography>
+                    <Typography variant="caption" color="text.secondary">{o.regulation}</Typography>
                   </TableCell>
                   <TableCell>{o.lecturers.length ? o.lecturers.map((l) => l.fullName).join(', ') : <Typography variant="body2" color="warning.main">Not allocated</Typography>}</TableCell>
                   <TableCell align="right">{o.students}</TableCell>

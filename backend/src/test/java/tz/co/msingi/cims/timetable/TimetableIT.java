@@ -140,6 +140,13 @@ class TimetableIT {
         assertThat(plan.get(0).get("weight").decimalValue()).isEqualByComparingTo("50");
         assertThat(s.body(s.call(get("/api/exams/regulations/" + general.get("id").asLong()), exams, null)).get("offeringsUsing").asInt()).isZero();
         s.call(post("/api/exams/regulations"), exams, req.toString()).andExpect(jsonPath("$.code").value("OVERLAPPING_REGULATIONS"));
+
+        // b201: applying the regulations to the semester again changes nothing now; a lecturer cannot do it
+        s.call(post("/api/exams/semesters/" + semId + "/apply-regulations"), lecturer, null).andExpect(status().isForbidden());
+        s.call(post("/api/exams/semesters/" + semId + "/apply-regulations"), exams, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.checked").value(3)).andExpect(jsonPath("$.changed").value(0));
+        assertThat(s.body(s.call(get("/api/exams/offerings?semesterId=" + semId), exams, null)).findValuesAsString("regulation"))
+                .containsOnly("NTA Levels 4–5 Examination Regulations for the department");
     }
 
     @Test
