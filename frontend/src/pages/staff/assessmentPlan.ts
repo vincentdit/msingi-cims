@@ -96,9 +96,10 @@ export function planChecks(items: PlanItem[], opts: { caWeight: number; seWeight
   const problems: string[] = [];
   const checks: Check[] = [];
   (['CA', 'SE'] as Category[]).forEach((cat) => {
-    const need = (cat === 'CA' ? opts.caWeight : opts.seWeight) > 0 ? 100 : 0;
+    // b214: weights are shares of the module: the CA groups make the CA weight (e.g. 40%), the SE groups the SE weight
+    const need = r2(Number(cat === 'CA' ? opts.caWeight : opts.seWeight));
     const got = sumOf(items, cat);
-    if (got !== need) problems.push(`${cat} components add up to ${got}% of ${cat}; they must make ${need}%`);
+    if (got !== need) problems.push(`${cat} groups add up to ${got}% of the module; ${cat} is ${need}%`);
   });
   const seen = new Set<string>();
   items.forEach((i) => {
@@ -144,4 +145,55 @@ export function toWithin<T extends { category: string; weight: number }>(items: 
     out[idx[idx.length - 1]] = { ...out[idx[idx.length - 1]], weight: r2(100 - others) };
   }
   return out;
+}
+
+// ---------------------------------------------------------------- b214: the plan by groups, weights as % of the module
+
+/** A total shared equally by n items, to 2 decimals, the last taking the remainder (25 in 3: 8.33, 8.33, 8.34). */
+export function equalShares(total: number, n: number): number[] {
+  if (n <= 0) return [];
+  const each = Math.floor((Number(total) / n) * 100 + 1e-9) / 100;
+  const out = Array.from({ length: n }, () => each);
+  out[n - 1] = r2(Number(total) - each * (n - 1));
+  return out;
+}
+
+export interface Group<T> { category: Category; kind: ComponentKind | null; items: T[]; weight: number }
+
+/** The groups of a part, in the order of TYPES, then any component without a type. */
+export function groupsOf<T extends { category: string; kind?: ComponentKind | null; weight: number }>(items: T[], cat: Category): Group<T>[] {
+  const rows = items.filter((i) => i.category === cat);
+  const out: Group<T>[] = TYPES[cat].map((k) => ({ category: cat, kind: k, items: rows.filter((r) => r.kind === k), weight: 0 })).filter((g) => g.items.length);
+  const none = rows.filter((r) => !r.kind);
+  if (none.length) out.push({ category: cat, kind: null, items: none, weight: 0 });
+  out.forEach((g) => { g.weight = r2(g.items.reduce((s, i) => s + Number(i.weight || 0), 0)); });
+  return out;
+}
+
+/** The items of a group re-weighted to share its weight equally (the assessment plans' "average of the tests"). */
+export function shareGroup<T extends { category: string; kind?: ComponentKind | null; weight: number }>(items: T[], cat: Category, kind: ComponentKind | null, groupWeight: number): T[] {
+  const idx = items.map((i, k) => (i.category === cat && (i.kind ?? null) === kind ? k : -1)).filter((k) => k >= 0);
+  const shares = equalShares(groupWeight, idx.length);
+  const out = [...items];
+  idx.forEach((k, j) => { out[k] = { ...out[k], weight: shares[j] }; });
+  return out;
+}
+
+export interface PaperSection { label?: string; type?: string; questions?: number | null; marks?: number | null }
+
+/** A paper's marks: questions x marks per section. */
+export const paperTotal = (sections: PaperSection[]) => r2(sections.reduce((s, x) => s + Number(x.questions || 0) * Number(x.marks || 0), 0));
+
+/**
+ * Durations the guidelines ask for (HTI Examination Guidelines 2.3.1 e, 2.3.2 b): a theory test or examination of at least two hours at
+ * NTA levels 4-5 and two and a half at level 6; an oral of at most fifteen minutes. Returns a warning or null.
+ */
+export function durationWarning(kind: ComponentKind | null | undefined, minutes: number | null | undefined, ntaLevel?: number | null) {
+  if (!minutes) return null;
+  if (kind === 'THEORY' && ntaLevel) {
+    const need = ntaLevel >= 6 ? 150 : 120;
+    if (minutes < need) return `A theory paper at NTA level ${ntaLevel} takes at least ${need / 60} hours (HTI Guidelines 2.3.1 e)`;
+  }
+  if (kind === 'ORAL' && minutes > 15) return 'An oral takes at most 15 minutes (HTI Guidelines 2.3.2 b)';
+  return null;
 }

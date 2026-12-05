@@ -100,20 +100,34 @@ public final class ExamDtos {
                                @NotNull @DecimalMin(value = "1") @DecimalMax("1000") BigDecimal maxScore,
                                LocalDate entryOpens, LocalDate entryCloses, String entryNote,
                                @DecimalMin("0") BigDecimal passMark, boolean open, AssessmentComponent.Kind kind,
-                               @Size(max = 20) String code, Short plannedWeek) {
+                               @Size(max = 20) String code, Short plannedWeek, Short groupMin, @jakarta.validation.Valid Paper paper) {
         public ComponentDto(Long id, String name, AssessmentComponent.Category category, BigDecimal weight, BigDecimal maxScore) {
-            this(id, name, category, weight, maxScore, null, null, null, null, false, null, null, null);
+            this(id, name, category, weight, maxScore, null, null, null, null, false, null, null, null, null, null);
         }
 
         public ComponentDto(Long id, String name, AssessmentComponent.Category category, BigDecimal weight, BigDecimal maxScore,
                             LocalDate entryOpens, LocalDate entryCloses, String entryNote) {
-            this(id, name, category, weight, maxScore, entryOpens, entryCloses, entryNote, null, false, null, null, null);
+            this(id, name, category, weight, maxScore, entryOpens, entryCloses, entryNote, null, false, null, null, null, null, null);
         }
+    }
+
+    /**
+     * b214: a paper's structure, as the module's assessment plan sets it: duration in minutes, OSPE/OSCE stations and minutes per
+     * station, and sections (A: 20 multiple choice questions of 1 mark ...) whose marks make 100.
+     */
+    public record Paper(@jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(600) Short minutes,
+                        @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(60) Short stations,
+                        @DecimalMin("0.5") @DecimalMax("60") BigDecimal stationMinutes,
+                        @Size(max = 12) List<@jakarta.validation.Valid Section> sections) {
+    }
+
+    public record Section(@Size(max = 10) String label, @Size(max = 60) String type, @NotNull @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(200) Integer questions,
+                          @NotNull @DecimalMin("0.25") @DecimalMax("100") BigDecimal marks) {
     }
 
     /** b213: where a module's assessment plan stands: drafted by the lecturer, approved by the Head of Department. */
     public record PlanState(String status, String submittedByName, OffsetDateTime submittedAt, String decidedByName, OffsetDateTime decidedAt,
-                            String note, boolean canSubmit, boolean canDecide, LocalDate semesterStart, LocalDate examStart) {
+                            String note, boolean canSubmit, boolean canDecide, LocalDate semesterStart, LocalDate examStart, Short ntaLevel) {
     }
 
     public record PlanNote(@Size(max = 500) String note) {

@@ -2,6 +2,7 @@ package tz.co.msingi.cims.exams;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -353,9 +354,42 @@ class ResultsIT {
         // marks go in out of 100; a later change to the plan sends it back for approval
         long wr1 = v.at("/components/0/id").asLong();
         s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, scores(reg.get(c.a), wr1, "75")).andExpect(status().isOk());
+
+        // b214: NACTVET's CA upload workbook (groups with their weight in the module, items by code, contributions) and Form 2
+        byte[] xls = mvc.perform(get("/api/exams/offerings/" + m1 + "/nactvet-ca").header("Authorization", "Bearer " + lecturer).header("X-Tenant", s.tenant))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(xls))) {
+            Sheet sh = wb.getSheetAt(0);
+            assertThat(sh.getRow(1).getCell(4).getStringCellValue()).isEqualTo("Written (25.0%)");
+            assertThat(sh.getRow(2).getCell(4).getStringCellValue()).isEqualTo("WR I");
+            assertThat(sh.getRow(2).getCell(5).getStringCellValue()).isEqualTo("WR II");
+            Row first = null;
+            for (int i = 3; i <= sh.getLastRowNum(); i++) if (sh.getRow(i).getCell(3).getStringCellValue().equals(v.get("rows").get(0).get("name").asString())) first = sh.getRow(i);
+            assertThat(sh.getRow(1).getCell(sh.getRow(1).getLastCellNum() - 1).getStringCellValue()).isEqualTo("CWA(%)");
+            boolean found = false;
+            for (int i = 3; i <= sh.getLastRowNum(); i++) {
+                Cell w = sh.getRow(i).getCell(4);
+                if (w != null && w.getCellType() == org.apache.poi.ss.usermodel.CellType.NUMERIC && w.getNumericCellValue() == 15.0) found = true;   // 75 x 20%
+            }
+            assertThat(found).isTrue();
+        }
+        byte[] pdf = mvc.perform(get("/api/exams/offerings/" + m1 + "/form2").header("Authorization", "Bearer " + lecturer).header("X-Tenant", s.tenant))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        assertThat(new String(pdf, 0, 4)).isEqualTo("%PDF");
         v = s.body(s.call(get("/api/exams/offerings/" + m1), lecturer, null));
         String saved = v.get("components").toString();
-        v = s.body(s.call(put("/api/exams/offerings/" + m1 + "/plan"), lecturer, "{\"components\":" + saved + "}").andExpect(status().isOk()));
+        s.call(put("/api/exams/offerings/" + m1 + "/plan"), lecturer, "{\"components\":" + saved.replaceFirst("\"code\":\"WR I\"", "\"code\":\"WR I\",\"groupMin\":4") + "}")
+                .andExpect(jsonPath("$.code").value("GROUP_MIN"));
+        s.call(put("/api/exams/offerings/" + m1 + "/plan"), lecturer, "{\"components\":" + saved.replaceFirst("\"code\":\"WR I\"",
+                "\"code\":\"WR I\",\"paper\":{\"minutes\":120,\"sections\":[{\"label\":\"A\",\"type\":\"Multiple choice\",\"questions\":20,\"marks\":1}]}") + "}")
+                .andExpect(jsonPath("$.code").value("PAPER_TOTAL"));
+        v = s.body(s.call(put("/api/exams/offerings/" + m1 + "/plan"), lecturer, "{\"components\":" + saved.replaceFirst("\"code\":\"WR I\"",
+                "\"code\":\"WR I\",\"paper\":{\"minutes\":120,\"sections\":[{\"label\":\"A\",\"type\":\"Multiple choice\",\"questions\":20,\"marks\":1},"
+                + "{\"label\":\"B\",\"type\":\"True/false\",\"questions\":4,\"marks\":2.5},{\"label\":\"C\",\"type\":\"Short answer\",\"questions\":4,\"marks\":5},"
+                + "{\"label\":\"D\",\"type\":\"Essay\",\"questions\":2,\"marks\":10},{\"label\":\"E\",\"type\":\"Problem-based\",\"questions\":3,\"marks\":10}]}") + "}")
+                .andExpect(status().isOk()));
+        assertThat(v.at("/components/0/paper/sections")).hasSize(5);
+        assertThat(v.at("/components/0/paper/minutes").asInt()).isEqualTo(120);
         assertThat(v.at("/plan/status").asString()).isEqualTo("DRAFT");
         s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, scores(reg.get(c.b), wr1, "60")).andExpect(jsonPath("$.code").value("PLAN_NOT_APPROVED"));
 

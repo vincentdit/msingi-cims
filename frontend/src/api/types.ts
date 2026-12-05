@@ -1341,7 +1341,14 @@ export interface AssessmentComponent {
   code?: string | null;
   /** b213: the teaching week it is planned for. */
   plannedWeek?: number | null;
+  /** b214: the least number of items the assessment plan asks for in its group (e.g. two theory tests). */
+  groupMin?: number | null;
+  /** b214: the paper's structure. */
+  paper?: Paper | null;
 }
+
+export interface PaperSection { label?: string; type?: string; questions?: number | null; marks?: number | null }
+export interface Paper { minutes?: number | null; stations?: number | null; stationMinutes?: number | null; sections?: PaperSection[] }
 
 export type ComponentKind = 'THEORY' | 'ORAL' | 'PRACTICAL' | 'CLINICAL' | 'ASSIGNMENT' | 'PROJECT' | 'FIELD_WORK' | 'LOGBOOK';
 
@@ -1359,6 +1366,7 @@ export interface PlanState {
   canDecide: boolean;
   semesterStart?: string;
   examStart?: string;
+  ntaLevel?: number | null;
 }
 
 export interface PlanSuggestion { caWeight: number; seWeight: number; components: AssessmentComponent[]; notes: string[] }

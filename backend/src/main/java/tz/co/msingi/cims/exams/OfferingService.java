@@ -138,17 +138,17 @@ public class OfferingService {
             for (int i = 0; i < codes.size(); i++) {
                 AssessmentComponent.Kind k = kindOf(codes.get(i));
                 out.add(new ComponentDto(null, label(k, AssessmentComponent.Category.CA) + " " + roman(numberOf(codes.get(i))), AssessmentComponent.Category.CA,
-                        shares.get(i), HUNDRED, null, null, null, HALF_OF_HUNDRED, false, k, codes.get(i), null));
+                        shares.get(i), HUNDRED, null, null, null, HALF_OF_HUNDRED, false, k, codes.get(i), null, null, null));
             }
         }
         if (m != null && rules.own() && m.examSplit()) {
             out.add(new ComponentDto(null, "Written examination", AssessmentComponent.Category.SE, m.getSeWrittenWeight(), HUNDRED, null, null, null,
-                    HALF_OF_HUNDRED, false, AssessmentComponent.Kind.THEORY, "WR", null));
+                    HALF_OF_HUNDRED, false, AssessmentComponent.Kind.THEORY, "WR", null, null, null));
             out.add(new ComponentDto(null, "Practical examination", AssessmentComponent.Category.SE, m.getSePracticalWeight(), HUNDRED, null, null, null,
-                    HALF_OF_HUNDRED, false, AssessmentComponent.Kind.PRACTICAL, "PR", null));
+                    HALF_OF_HUNDRED, false, AssessmentComponent.Kind.PRACTICAL, "PR", null, null, null));
         } else if (rules.seWeight().signum() > 0) {
             out.add(new ComponentDto(null, "Semester examination", AssessmentComponent.Category.SE, rules.seWeight(), HUNDRED, null, null, null,
-                    HALF_OF_HUNDRED, false, AssessmentComponent.Kind.THEORY, "WR", null));
+                    HALF_OF_HUNDRED, false, AssessmentComponent.Kind.THEORY, "WR", null, null, null));
         }
         return out;
     }
@@ -628,6 +628,7 @@ public class OfferingService {
                 throw new BusinessRuleException("INVALID_WEEK", code + ": the planned week must be between 1 and 30");
             }
         }
+        checkGroupsAndPapers(plan);
         Map<Long, AssessmentComponent> existing = o.getComponents().stream().collect(Collectors.toMap(AssessmentComponent::getId, Function.identity()));
         Set<Long> kept = plan.stream().map(ComponentDto::id).filter(Objects::nonNull).collect(Collectors.toSet());
         for (Long kid : kept) if (!existing.containsKey(kid)) throw new BusinessRuleException("UNKNOWN_COMPONENT", "That assessment component is not part of this module");
@@ -656,6 +657,8 @@ public class OfferingService {
             c.setKind(d.kind());
             c.setCode(code);
             c.setPlannedWeek(d.plannedWeek());
+            c.setGroupMin(d.groupMin());
+            setPaper(c, d.paper());
             c.setSortOrder(order++);
             if (d.id() == null) o.getComponents().add(c);
         }
@@ -668,6 +671,54 @@ public class OfferingService {
         audit.record("ASSESSMENT_PLAN_SAVED", "ModuleOffering", o.getId(), Map.of("module", o.getModule().getCode(),
                 "components", o.getComponents().stream().map(c -> c.getCode() + " " + Grading.plain(c.getWeight())).toList()));
         return view(o);
+    }
+
+    /**
+     * b214: a group (its components of one type in CA or SE) has at least the items its minimum asks for, and a paper's sections make
+     * 100 marks.
+     */
+    static void checkGroupsAndPapers(List<ComponentDto> plan) {
+        Map<String, List<ComponentDto>> groups = plan.stream().filter(d -> d.kind() != null)
+                .collect(Collectors.groupingBy(d -> d.category() + ":" + d.kind(), java.util.LinkedHashMap::new, Collectors.toList()));
+        for (List<ComponentDto> g : groups.values()) {
+            int min = g.stream().map(ComponentDto::groupMin).filter(Objects::nonNull).mapToInt(Short::intValue).max().orElse(0);
+            if (g.size() < min) {
+                throw new BusinessRuleException("GROUP_MIN", label(g.get(0).kind(), g.get(0).category()) + " (" + g.get(0).category()
+                        + "): the assessment plan asks for at least " + min + ", the plan has " + g.size());
+            }
+        }
+        for (ComponentDto d : plan) {
+            if (d.paper() == null || d.paper().sections() == null || d.paper().sections().isEmpty()) continue;
+            BigDecimal total = d.paper().sections().stream().map(x -> x.marks().multiply(BigDecimal.valueOf(x.questions())))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            if (total.compareTo(HUNDRED) != 0) {
+                throw new BusinessRuleException("PAPER_TOTAL", (d.code() == null ? d.name() : formatCode(d.code())) + ": the sections make "
+                        + Grading.plain(total) + " marks; a paper is marked out of 100");
+            }
+        }
+    }
+
+    static ExamDtos.Paper paperOf(AssessmentComponent c) {
+        if (c.getPaperMinutes() == null && c.getPaperStations() == null && c.getPaperStationMinutes() == null
+                && (c.getPaperSections() == null || c.getPaperSections().isEmpty())) return null;
+        List<ExamDtos.Section> sections = c.getPaperSections() == null ? List.of() : c.getPaperSections().stream().map(m -> new ExamDtos.Section(
+                (String) m.get("label"), (String) m.get("type"), m.get("questions") == null ? null : ((Number) m.get("questions")).intValue(),
+                m.get("marks") == null ? null : new BigDecimal(m.get("marks").toString()))).toList();
+        return new ExamDtos.Paper(c.getPaperMinutes(), c.getPaperStations(), c.getPaperStationMinutes(), sections);
+    }
+
+    static void setPaper(AssessmentComponent c, ExamDtos.Paper p) {
+        c.setPaperMinutes(p == null ? null : p.minutes());
+        c.setPaperStations(p == null ? null : p.stations());
+        c.setPaperStationMinutes(p == null ? null : p.stationMinutes());
+        c.setPaperSections(p == null || p.sections() == null || p.sections().isEmpty() ? null : p.sections().stream().map(x -> {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("label", x.label() == null ? "" : x.label().trim());
+            m.put("type", x.type() == null ? "" : x.type().trim());
+            m.put("questions", x.questions());
+            m.put("marks", x.marks());
+            return m;
+        }).collect(Collectors.toCollection(ArrayList::new)));
     }
 
     /** "WR I · Written test 1": how a component is named in messages. */
@@ -1181,7 +1232,7 @@ public class OfferingService {
                 !stageList.isEmpty(),
                 o.getComponents().stream().map(c -> new ComponentDto(c.getId(), c.getName(), c.getCategory(), c.getWeight(), c.getMaxScore(),
                         c.getEntryOpens(), c.getEntryCloses(), componentNote(w, c), c.getPassMark(), approved && isOpen(w, c), c.getKind(), c.getCode(),
-                        c.getPlannedWeek())).toList(),
+                        c.getPlannedWeek(), c.getGroupMin(), paperOf(c))).toList(),
                 rows, withFlags(stats(rs, rows), passFlags), o.getSubmittedByName(), o.getSubmittedAt(), o.getHodByName(), o.getHodAt(), o.getBoardByName(), o.getBoardAt(),
                 o.getReturnedNote(), o.getReturnedByName(), o.getReturnedAt(), can, stageList,
                 o.getStatus() == ModuleOffering.Status.HOD_APPROVED && o.getStageNo() < stageList.size() ? stageList.get(o.getStageNo()).name() : null,
@@ -1200,7 +1251,7 @@ public class OfferingService {
                 sem.getAcademicYear().getId(), sem.getId(), sem.getStartDate()).stream().filter(Objects::nonNull).findFirst().orElse(null);
         return new PlanState(st.name(), o.getPlanSubmittedByName(), o.getPlanSubmittedAt(), o.getPlanDecidedByName(), o.getPlanDecidedAt(), o.getPlanNote(),
                 canEditPlan(o) && (st == ModuleOffering.PlanStatus.DRAFT || st == ModuleOffering.PlanStatus.RETURNED) && !o.getComponents().isEmpty(),
-                canDecidePlan(o) && st == ModuleOffering.PlanStatus.SUBMITTED, sem.getStartDate(), examStart);
+                canDecidePlan(o) && st == ModuleOffering.PlanStatus.SUBMITTED, sem.getStartDate(), examStart, o.getModule().getNtaLevel());
     }
 
     private static Stats withFlags(Stats s, List<String> more) {

@@ -361,6 +361,12 @@ export function OfferingPage() {
                 </Box>
                 <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
                   <Button size="small" startIcon={<DownloadIcon />} onClick={() => download(`/api/exams/offerings/${o.id}/marks-template`, 'staff', `${o.code} ${o.semesterName} marks.xlsx`)}>Excel</Button>
+                  <Tooltip title="CA in NACTVET's upload template: groups with their weights, items by NACTVET code (contributions), CWA">
+                    <Button size="small" startIcon={<DownloadIcon />} onClick={() => download(`/api/exams/offerings/${o.id}/nactvet-ca`, 'staff', `${o.code} ${o.semesterName} CA for NACTVET.xls`)}>NACTVET CA</Button>
+                  </Tooltip>
+                  <Tooltip title="Form 2: Summary of Results for the Module (PDF)">
+                    <Button size="small" startIcon={<DownloadIcon />} onClick={() => download(`/api/exams/offerings/${o.id}/form2`, 'staff', `${o.code} ${o.semesterName} Form 2.pdf`)}>Form 2</Button>
+                  </Tooltip>
                   {anyEditable && (
                     <>
                       <Button size="small" startIcon={<UploadIcon />} onClick={() => fileRef.current?.click()} disabled={send.isPending}>Upload</Button>

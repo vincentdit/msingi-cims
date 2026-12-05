@@ -89,6 +89,17 @@ public class AssessmentComponent extends TenantScopedEntity {
     /** b213: the teaching week it is planned for (CA), counted from the start of the semester. */
     private Short plannedWeek;
 
+    /** b214: the least number of items the curriculum's assessment plan asks for in this component's group (e.g. two theory tests). */
+    private Short groupMin;
+
+    /** b214: the paper's structure: duration, OSPE/OSCE stations, and its sections ([{label, type, questions, marks}]). */
+    private Short paperMinutes;
+    private Short paperStations;
+    private BigDecimal paperStationMinutes;
+
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    private java.util.List<java.util.Map<String, Object>> paperSections;
+
     /** Whether the component counts in the practical component (else the theory component). */
     public boolean practical() {
         return kind != null && kind.practical();

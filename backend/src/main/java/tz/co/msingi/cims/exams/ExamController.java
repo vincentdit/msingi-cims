@@ -76,6 +76,7 @@ public class ExamController {
     private final ResultTrendsService trends;
     private final OfferingService offerings;
     private final PlanTemplateService templates;
+    private final CaReportService caReports;
     private final ResultSheetService sheets;
     private final ResitService resits;
     private final AmendmentService amendments;
@@ -217,6 +218,26 @@ public class ExamController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(name).build().toString())
                 .contentType(MediaType.parseMediaType(XLSX))
                 .body(offerings.template(id));
+    }
+
+    /** b214: the module's CA in NACTVET's upload template (.xls): groups with their weights, items by NACTVET code, CWA. */
+    @GetMapping("/api/exams/offerings/{id}/nactvet-ca")
+    @PreAuthorize(STAFF)
+    public ResponseEntity<byte[]> nactvetCa(@PathVariable Long id) {
+        OfferingView o = offerings.get(id);
+        String name = (o.code() + " " + o.semesterName() + " CA for NACTVET.xls").replaceAll("[^A-Za-z0-9 ._-]", "");
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(name).build().toString())
+                .contentType(MediaType.parseMediaType("application/vnd.ms-excel")).body(caReports.caUpload(id));
+    }
+
+    /** b214: Form 2, Summary of Results for the Module (PDF), as NACTVET prints it. */
+    @GetMapping("/api/exams/offerings/{id}/form2")
+    @PreAuthorize(STAFF)
+    public ResponseEntity<byte[]> form2(@PathVariable Long id) {
+        OfferingView o = offerings.get(id);
+        String name = (o.code() + " " + o.semesterName() + " Form 2.pdf").replaceAll("[^A-Za-z0-9 ._-]", "");
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(name).build().toString())
+                .contentType(MediaType.APPLICATION_PDF).body(caReports.form2(id));
     }
 
     @PostMapping(value = "/api/exams/offerings/{id}/marks-upload", consumes = {XLSX, MediaType.APPLICATION_OCTET_STREAM_VALUE})
