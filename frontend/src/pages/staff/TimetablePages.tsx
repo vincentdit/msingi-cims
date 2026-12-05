@@ -6,6 +6,7 @@ import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd';
 import PublishIcon from '@mui/icons-material/Publish';
 import UnpublishedIcon from '@mui/icons-material/UnpublishedOutlined';
 import {
+  ListSubheader,
   Alert, Autocomplete, Box, Button, Card, CardContent, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel,
   IconButton, MenuItem, Paper, Stack, Switch, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Tooltip,
   Typography, useMediaQuery, useTheme,
@@ -16,7 +17,7 @@ import { useMemo, useState } from 'react';
 import ApplyRegulationsButton from './ApplyRegulations';
 import { api, download, formatDate, formatDateTime } from '../../api/client';
 import type {
-  Campus, ExamOffering, ExamTimetable, MyTimetable, Person, SemesterTimetable, SessionKind, SittingRequest, SittingView, SlotRequest, SlotView,
+  Campus, ExamOffering, ExamTimetable, MyTimetable, Person, Programme, SemesterTimetable, SessionKind, SittingRequest, SittingView, SlotRequest, SlotView,
   TimetableOffering, TimetableWarning, VenueKind, VenueView,
 } from '../../api/types';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
@@ -139,6 +140,52 @@ export function WeekGrid({ slots, highlight, onOpen, showLecturer = true }: {
         ))}
       </Box>
     </Paper>
+  );
+}
+
+/**
+ * b202: the class filter, grouped by department, with the programme's full name, its code, NTA level and the year of study on their own
+ * line; the box shows the short form once chosen.
+ */
+function CohortPicker({ cohorts, value, onChange }: { cohorts: string[]; value: string; onChange: (v: string) => void }) {
+  const programmes = useQuery({ queryKey: ['staff', 'programmes'], queryFn: () => api<Programme[]>('/api/academic/programmes', staff) });
+  const byId = new Map((programmes.data ?? []).map((p) => [p.id, p]));
+  const items = cohorts.map((k) => {
+    const [pid, year] = k.split(':').map(Number);
+    const p = byId.get(pid);
+    return { k, year, p, dept: p?.departmentName ?? 'Other programmes', name: p?.name ?? '', code: p?.displayCode ?? p?.code ?? '' };
+  }).sort((a, b) => a.dept.localeCompare(b.dept) || (a.p?.awardLevel ?? 0) - (b.p?.awardLevel ?? 0) || a.name.localeCompare(b.name) || a.year - b.year);
+  const groups: { dept: string; rows: typeof items }[] = [];
+  items.forEach((x) => { const g = groups[groups.length - 1]; if (g && g.dept === x.dept) g.rows.push(x); else groups.push({ dept: x.dept, rows: [x] }); });
+  const chosen = items.find((x) => x.k === value);
+  return (
+    <TextField fullWidth={false} select size="small" label="Class (programme and year)" value={value} onChange={(e) => onChange(e.target.value)}
+      sx={{ minWidth: 260, maxWidth: { sm: 360 } }}
+      slotProps={{
+        select: {
+          displayEmpty: true,
+          renderValue: () => (chosen ? `${chosen.code ? `${chosen.code} · ` : ''}${chosen.name} · year ${chosen.year}` : 'All classes'),
+          MenuProps: { slotProps: { paper: { sx: { maxHeight: 480, maxWidth: 560 } } } },
+        },
+        inputLabel: { shrink: true },
+      }}>
+      <MenuItem value=""><Typography variant="body2" sx={{ fontWeight: 600 }}>All classes</Typography></MenuItem>
+      {groups.flatMap((g) => [
+        <ListSubheader key={`h-${g.dept}`} sx={{ lineHeight: 2.2, fontSize: 12, fontWeight: 700, color: 'primary.main', textTransform: 'uppercase', letterSpacing: 0.4 }}>
+          {g.dept}
+        </ListSubheader>,
+        ...g.rows.map((x) => (
+          <MenuItem key={x.k} value={x.k} sx={{ py: 0.75, pl: 3, alignItems: 'flex-start', whiteSpace: 'normal' }}>
+            <Box>
+              <Typography variant="body2" sx={{ fontWeight: 500, lineHeight: 1.3 }}>{x.name || x.code}</Typography>
+              <Typography variant="caption" color="text.secondary">
+                {[x.code, x.p ? `${x.p.awardFamily} ${x.p.awardLevel}` : null, `Year ${x.year}`].filter(Boolean).join(' · ')}
+              </Typography>
+            </Box>
+          </MenuItem>
+        )),
+      ])}
+    </TextField>
   );
 }
 
@@ -297,10 +344,7 @@ function ClassTimetable() {
         <Grid container spacing={2}>
           <Grid size={{ xs: 12, lg: 9 }}>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 1.5 }}>
-              <TextField fullWidth={false} select size="small" label="Class (programme and year)" value={cohort} onChange={(e) => setCohort(e.target.value)} sx={{ minWidth: 220 }}>
-                <MenuItem value="">All</MenuItem>
-                {cohorts.map(([k, label]) => <MenuItem key={k} value={k}>{label}</MenuItem>)}
-              </TextField>
+              <CohortPicker cohorts={cohorts.map(([k]) => k)} value={cohort} onChange={setCohort} />
               <TextField fullWidth={false} select size="small" label="Venue" value={venue} onChange={(e) => setVenue(e.target.value === '' ? '' : Number(e.target.value))} sx={{ minWidth: 180 }}>
                 <MenuItem value="">All</MenuItem>
                 {t.venues.map((v) => <MenuItem key={v.id} value={v.id}>{v.code} · {v.name}</MenuItem>)}
@@ -314,7 +358,11 @@ function ClassTimetable() {
             <WeekGrid slots={visible} highlight={highlight} onOpen={t.canEdit ? openSlot : undefined} />
           </Grid>
           <Grid size={{ xs: 12, lg: 3 }}>
-            <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1 }}>Clashes and checks</Typography>
+            <Typography variant="subtitle1" fontWeight={700}>Clashes and checks</Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+              What would go wrong if the timetable were published now: a venue or lecturer booked twice at once, a class with two modules at
+              the same time, a room too small, and modules with no class yet. Show marks the classes concerned.
+            </Typography>
             <Warnings warnings={t.warnings} onShow={(ids) => setHighlight(new Set(ids))} />
           </Grid>
           <Grid size={12}>
