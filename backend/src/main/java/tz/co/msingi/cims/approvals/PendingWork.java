@@ -165,6 +165,7 @@ public class PendingWork {
         m.put("/staff/transfers", "transfers");
         m.put("/staff/appeals", "appeals");
         m.put("/staff/waivers", "waivers");
+        m.put("/staff/collections?tab=waivers", "waivers");
         m.put("/staff/payroll", "payroll");
         m.put("/staff/procurement", "procurement");
         m.put("/staff/welfare", "welfare");

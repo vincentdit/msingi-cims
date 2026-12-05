@@ -65,6 +65,12 @@ public class AdjustmentService {
     private final Messaging messaging;
     private final AuditService audit;
     private final JdbcTemplate jdbc;
+    private final tz.co.msingi.cims.finance.domain.FinanceRepositories.PaymentAllocationRepository allocations;
+    private final tz.co.msingi.cims.finance.domain.FinanceRepositories.ControlNumberRepository controlNumbers;
+
+    /** b196: a debt is written off only for a student who has left: never for one still studying, admitted, postponed or suspended. */
+    static final Set<Student.Status> LEFT = EnumSet.of(Student.Status.DISCONTINUED, Student.Status.WITHDRAWN, Student.Status.DECEASED,
+            Student.Status.COMPLETED, Student.Status.GRADUATED);
 
     // ------------------------------------------------------------------ settings
 
@@ -98,13 +104,80 @@ public class AdjustmentService {
                 .map(i -> new InvoiceOption(i.getId(), i.getInvoiceNo(), i.getDescription(), i.balance(), waivable(i), i.getPaidAmount(),
                         refundableFrom(i))).toList();
         BigDecimal credit = credit(s.getId());
-        return new StudentOptions(s.getId(), s.getRegistrationNo(), s.fullName(), credit, refundable(s.getId(), credit), open);
+        List<AdjustmentDtos.PaymentOption> pays = studentPayments(s.getId()).stream().filter(p -> p.getSource() != Payment.Source.INTERNAL)
+                .sorted(Comparator.comparing(Payment::getPaidAt).reversed())
+                .map(p -> {
+                    String why = whyNotMovable(p);
+                    return new AdjustmentDtos.PaymentOption(p.getId(), p.getReceiptNo(), p.getPaidAt(), p.getAmount(), p.getInvoice().getInvoiceNo(),
+                            p.getChannel(), why == null, why);
+                }).toList();
+        return new StudentOptions(s.getId(), s.getRegistrationNo(), s.fullName(), credit, refundable(s.getId(), credit), open,
+                s.getStatus().name(), LEFT.contains(s.getStatus()), pays);
+    }
+
+    /** Why a payment cannot be moved, or null when it can. */
+    private String whyNotMovable(Payment p) {
+        if (p.getSource() == Payment.Source.INTERNAL) return "Not money received";
+        if (adjustments.existsByPaymentIdAndStatusIn(p.getId(), OPEN)) return "A transfer of it is waiting for approval";
+        BigDecimal allocated = allocations.findByPaymentIdIn(List.of(p.getId())).stream().map(x -> x.getAmount()).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (allocated.add(p.getUnallocatedAmount()).compareTo(p.getAmount()) != 0) return "Part of it was refunded or used as credit";
+        return null;
+    }
+
+    /** b196: the invoice a payment is meant for, by its invoice number or the control number (or payment reference) it was given. */
+    @Transactional(readOnly = true)
+    public AdjustmentDtos.InvoiceLookup findInvoice(String ref) {
+        String r = ref == null ? "" : ref.trim();
+        if (r.isEmpty()) throw new BusinessRuleException("REF_REQUIRED", "Give the invoice number or control number");
+        Invoice inv = invoices.findByInvoiceNoIgnoreCase(r)
+                .or(() -> controlNumbers.findByControlNo(r).map(cn -> cn.getInvoice()))
+                .orElseThrow(() -> new BusinessRuleException("UNKNOWN_INVOICE", "No invoice or control number " + r));
+        return new AdjustmentDtos.InvoiceLookup(inv.getId(), inv.getInvoiceNo(), inv.getPayerType().name(), inv.getPayerName(), inv.getDescription(),
+                inv.getTotalAmount(), inv.balance(), inv.getStatus().name());
+    }
+
+    /** b196: moving a payment paid to the wrong invoice; the whole payment moves once approved. */
+    private AdjustmentView requestTransfer(AdjustmentRequest req, Student s) {
+        if (req.paymentId() == null) throw new BusinessRuleException("PAYMENT_REQUIRED", "Choose the payment to move");
+        if (req.targetInvoiceId() == null) throw new BusinessRuleException("INVOICE_REQUIRED", "Give the invoice the payment was meant for");
+        Payment p = payments.findById(req.paymentId()).orElseThrow(() -> new NotFoundException("Payment", req.paymentId()));
+        Invoice from = p.getInvoice();
+        if (from.getPayerType() != Invoice.PayerType.STUDENT || !from.getPayerId().equals(s.getId())) {
+            throw new BusinessRuleException("NOT_STUDENTS_PAYMENT", "That payment is not on " + s.getRegistrationNo() + "'s invoices");
+        }
+        String why = whyNotMovable(p);
+        if (why != null) throw new BusinessRuleException("NOT_MOVABLE", "Receipt " + p.getReceiptNo() + " cannot be moved: " + why.toLowerCase());
+        Invoice to = invoices.findById(req.targetInvoiceId()).orElseThrow(() -> new NotFoundException("Invoice", req.targetInvoiceId()));
+        if (to.getId().equals(from.getId())) throw new BusinessRuleException("SAME_INVOICE", "The payment is already on " + to.getInvoiceNo());
+        if (VOID.contains(to.getStatus())) throw new BusinessRuleException("INVOICE_VOID", to.getInvoiceNo() + " is cancelled");
+        FinanceAdjustment a = new FinanceAdjustment();
+        a.setAdjustmentNo(number("ADJ"));
+        a.setKind(FinanceAdjustment.Kind.TRANSFER);
+        a.setStudentId(s.getId());
+        a.setInvoiceId(from.getId());
+        a.setPaymentId(p.getId());
+        a.setTargetInvoiceId(to.getId());
+        a.setAmount(p.getAmount());
+        a.setReason(req.reason().trim());
+        a.setEvidenceRef(req.evidenceRef().trim());
+        a.setRequestedById(CurrentUser.requireId());
+        a.setRequestedByName(CurrentUser.name());
+        a.setRequestedAt(OffsetDateTime.now());
+        adjustments.saveAndFlush(a);
+        audit.record("TRANSFER_REQUESTED", "FinanceAdjustment", a.getId(), Map.of("no", a.getAdjustmentNo(), "receiptNo", String.valueOf(p.getReceiptNo()),
+                "from", from.getInvoiceNo(), "to", to.getInvoiceNo(), "amount", p.getAmount()));
+        return view(a);
     }
 
     @Transactional
     public AdjustmentView request(AdjustmentRequest req) {
         if (!has(Role.INSTITUTION_ADMIN, Role.BURSAR, Role.ACCOUNTANT)) throw new AccessDeniedException("Only the bursary records waivers and refunds");
         Student s = student(req.studentId(), req.registrationNo());
+        if (req.kind() == FinanceAdjustment.Kind.TRANSFER) return requestTransfer(req, s);
+        if (req.kind() == FinanceAdjustment.Kind.WRITE_OFF && !LEFT.contains(s.getStatus())) {
+            throw new BusinessRuleException("STILL_STUDYING", s.getRegistrationNo() + " is " + s.getStatus().name().toLowerCase()
+                    + ": a debt is written off only for a student who has left (discontinued, withdrawn, deceased, completed or graduated)");
+        }
         SchemeView scheme = null;
         if (req.schemeId() != null) {
             scheme = scheme(req.schemeId());
@@ -232,8 +305,13 @@ public class AdjustmentService {
             if (a.getAmount().compareTo(room) > 0) {
                 throw new BusinessRuleException("WAIVER_TOO_LARGE", "The invoice now has only TZS " + tzs(room.max(BigDecimal.ZERO)) + " to waive; reject this request and record a new one");
             }
-            a.setDocumentNo(number("CN"));
+            a.setDocumentNo(number(a.getKind() == FinanceAdjustment.Kind.WRITE_OFF ? "WO" : "CN"));
             billing.postDirect(inv, a.getAmount(), Payment.Source.INTERNAL, a.getKind().name(), a.getAdjustmentNo(), a.getDocumentNo(), OffsetDateTime.now());
+        } else if (a.getKind() == FinanceAdjustment.Kind.TRANSFER) {
+            Payment p = payments.findById(a.getPaymentId()).orElseThrow();
+            Invoice to = invoices.findById(a.getTargetInvoiceId()).orElseThrow();
+            a.setDocumentNo(number("PTR"));
+            billing.movePayment(p, to, a.getDocumentNo());
         } else {
             if (a.getInvoiceId() != null) {
                 // a refund of fees paid on an invoice: the invoice is reduced by a credit note and that part of the payment becomes credit
@@ -302,7 +380,10 @@ public class AdjustmentService {
                 a.getDocumentNo(), a.getPaidReference(), a.getPaidAt(), waitingFor(a), can, can,
                 a.getKind() == FinanceAdjustment.Kind.REFUND && a.getStatus() == FinanceAdjustment.Status.APPROVED
                         && has(Role.INSTITUTION_ADMIN, Role.BURSAR, Role.ACCOUNTANT),
-                a.getSchemeId(), a.getSchemeId() == null ? null : schemeName(a.getSchemeId()), a.getOrigin() == null ? null : a.getOrigin().name());
+                a.getSchemeId(), a.getSchemeId() == null ? null : schemeName(a.getSchemeId()), a.getOrigin() == null ? null : a.getOrigin().name(),
+                a.getPaymentId() == null ? null : payments.findById(a.getPaymentId()).map(Payment::getReceiptNo).orElse(null),
+                a.getTargetInvoiceId() == null ? null : invoices.findById(a.getTargetInvoiceId()).map(Invoice::getInvoiceNo).orElse(null),
+                a.getTargetInvoiceId() == null ? null : invoices.findById(a.getTargetInvoiceId()).map(Invoice::getPayerName).orElse(null));
     }
 
     static String waitingFor(FinanceAdjustment a) {
@@ -404,7 +485,7 @@ public class AdjustmentService {
     }
 
     private static String label(FinanceAdjustment.Kind k) {
-        return k.name().toLowerCase(java.util.Locale.ROOT);
+        return k == FinanceAdjustment.Kind.TRANSFER ? "payment transfer" : k.name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
     }
 
     // ------------------------------------------------------------------ discount and scholarship schemes (FR-FIN-08)

@@ -23,7 +23,7 @@ import java.time.OffsetDateTime;
 @Table(name = "payments")
 public class Payment extends TenantScopedEntity {
 
-    public enum Status { RECEIVED, ALLOCATED, UNMATCHED, REVERSED }
+    public enum Status { RECEIVED, ALLOCATED, REVERSED }
 
     /**
      * GEPG: paid through GePG (reconciled); COLLECTION: paid with a CIMS reference into the institution's own mobile money or bank account

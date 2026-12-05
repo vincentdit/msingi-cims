@@ -184,9 +184,9 @@ const GROUPS: { title?: string; items: Item[] }[] = [
   ] },
   { title: 'Finance', items: [
     { page: 'financeOverview', to: '/staff/finance-overview', label: 'Finance overview', icon: <FinanceIcon /> },
-    { page: 'finance', to: '/staff/finance', label: 'Fees', icon: <PaymentsIcon /> },
+    { page: 'finance', to: '/staff/finance', label: 'Fee setup', icon: <PaymentsIcon /> },
+    { page: 'finance', to: '/staff/collections', label: 'Collections', icon: <WaiverIcon /> },
     { page: 'sponsors', to: '/staff/sponsors', label: 'Sponsors', icon: <SponsorIcon /> },
-    { page: 'waivers', to: '/staff/waivers', label: 'Waivers & refunds', icon: <WaiverIcon /> },
   ] },
   { title: 'Staff and property', items: [
     { page: 'hr', to: '/staff/hr', label: 'Human resources', icon: <HrIcon /> },

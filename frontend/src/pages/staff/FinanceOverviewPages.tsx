@@ -39,7 +39,7 @@ const today = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 1
 interface Amount { key: string; label: string; amount: number; count: number }
 interface Milestone { dueDate: string; percent: number; expected: number; passed: boolean }
 interface FinanceDashboard {
-  years: { id: number; code: string }[]; academicYearId?: number; academicYear?: string; billed: number; paid: number; sponsorPending: number; waived: number;
+  years: { id: number; code: string }[]; academicYearId?: number; academicYear?: string; billed: number; paid: number; sponsorPending: number; waived: number; writtenOff: number;
   outstanding: number; percent: number; targets: Milestone[]; currentTarget?: Milestone; onTrack?: boolean;
   programmes: { programmeId?: number; code: string; name?: string; yearOfStudy: number; invoices: number; billed: number; paid: number; sponsorPending: number; balance: number; percent: number }[];
   ageing: Amount[]; topDebtors: { invoiceNo: string; payerName: string; registrationNo?: string; phone?: string; balance: number; daysOverdue: number }[];
@@ -95,7 +95,7 @@ export function FinanceOverviewPage() {
             <Kpi label={`Annual fees ${d.academicYear ?? ''}`} value={formatTzs(d.billed)} hint={`${d.programmes.reduce((n, p) => n + p.invoices, 0)} invoices`} />
             <Kpi label="Paid" value={pct(d.percent)} hint={formatTzs(d.paid)} tone={d.onTrack === false ? 'warning.main' : d.onTrack ? 'success.main' : undefined} />
             <Kpi label="Still owed" value={formatTzs(d.outstanding)} hint={d.sponsorPending > 0 ? `${formatTzs(d.sponsorPending)} due from sponsors` : 'by students'} />
-            <Kpi label="Waived" value={formatTzs(d.waived)} hint="Credit notes on annual fees" />
+            <Kpi label="Waived" value={formatTzs(d.waived)} hint={d.writtenOff > 0 ? `Credit notes; ${formatTzs(d.writtenOff)} written off as well` : 'Credit notes on annual fees'} />
             <Kpi label="Received this month" value={formatTzs(d.cashThisMonth)} hint={`Today ${formatTzs(d.cashToday)}`} />
           </Grid>
           <Grid container spacing={2.5}>
@@ -152,12 +152,12 @@ export function FinanceOverviewPage() {
               <Card>
                 <CardContent>
                   <Typography variant="h6" sx={{ mb: 1 }}>Work in the bursary</Typography>
-                  <WorkRow label={gepg ? 'GePG reconciliation exceptions' : 'Reconciliation exceptions'} value={d.work.reconciliationExceptions} link="/staff/finance" warn />
-                  <WorkRow label="Waivers and refunds waiting" value={d.work.adjustmentsOpen} hint={d.work.adjustmentsOpen ? formatTzs(d.work.adjustmentsOpenAmount) : undefined} link="/staff/waivers" />
-                  <WorkRow label="Refunds to pay out" value={d.work.refundsToPay} link="/staff/waivers" />
+                  <WorkRow label={gepg ? 'GePG reconciliation exceptions' : 'Reconciliation exceptions'} value={d.work.reconciliationExceptions} link="/staff/collections?tab=reconciliation" warn />
+                  <WorkRow label="Waivers and refunds waiting" value={d.work.adjustmentsOpen} hint={d.work.adjustmentsOpen ? formatTzs(d.work.adjustmentsOpenAmount) : undefined} link="/staff/collections?tab=waivers" />
+                  <WorkRow label="Refunds to pay out" value={d.work.refundsToPay} link="/staff/collections?tab=waivers" />
                   <WorkRow label="Sponsor invoices unpaid" value={d.work.sponsorInvoicesOpen} hint={d.work.sponsorInvoicesOpen ? formatTzs(d.work.sponsorOutstanding) : undefined} link="/staff/sponsors" />
                   <WorkRow label="Sponsors' shares not invoiced" value={d.work.sponsorNotInvoiced > 0 ? formatTzs(d.work.sponsorNotInvoiced) : 0} link="/staff/sponsors" />
-                  {gepg && <WorkRow label="Control numbers failed (7 days)" value={d.work.controlNumberFailures} link="/staff/finance" warn />}
+                  {gepg && <WorkRow label="Control numbers failed (7 days)" value={d.work.controlNumberFailures} link="/staff/collections?tab=debtors" warn />}
                   <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
                     Reconciliation last signed off: {d.work.lastSignedOffMonth ? new Date(d.work.lastSignedOffMonth).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : 'never'}
                   </Typography>
@@ -631,14 +631,16 @@ interface Adjustment {
   firstByName?: string; firstAt?: string; secondByName?: string; secondAt?: string; decisionNote?: string; documentNo?: string; paidReference?: string; paidAt?: string;
   waitingFor?: string; canApprove: boolean; canReject: boolean; canMarkPaid: boolean;
   /** Raised by CIMS itself after a status change or a hostel bed change, check-out or cancellation. */
-  origin?: 'STATUS_CHANGE' | 'HOSTEL_CHANGE' | 'HOSTEL_CHECKOUT' | 'HOSTEL_CANCEL';
+  origin?: 'STATUS_CHANGE' | 'HOSTEL_CHANGE' | 'HOSTEL_CHECKOUT' | 'HOSTEL_CANCEL' | 'CLEARANCE';
+  /** A payment transfer: the receipt moved and the invoice it goes to. */
+  receiptNo?: string; targetInvoiceNo?: string; targetPayerName?: string;
 }
 const ORIGIN_LABEL: Record<NonNullable<Adjustment['origin']>, string> = {
   STATUS_CHANGE: 'Raised after a status change', HOSTEL_CHANGE: 'Raised after a hostel bed change', HOSTEL_CHECKOUT: 'Raised at hostel check-out',
-  HOSTEL_CANCEL: 'Raised when a paid hostel bed was cancelled',
+  HOSTEL_CANCEL: 'Raised when a paid hostel bed was cancelled', CLEARANCE: 'Caution money, raised when clearance was complete',
 };
-type AdjKind = 'WAIVER' | 'REFUND' | 'DISCOUNT' | 'SCHOLARSHIP';
-const KIND_NAME: Record<AdjKind, string> = { WAIVER: 'Waiver', REFUND: 'Refund', DISCOUNT: 'Discount', SCHOLARSHIP: 'Scholarship' };
+type AdjKind = 'WAIVER' | 'REFUND' | 'DISCOUNT' | 'SCHOLARSHIP' | 'WRITE_OFF' | 'TRANSFER';
+const KIND_NAME: Record<AdjKind, string> = { WAIVER: 'Waiver', REFUND: 'Refund', DISCOUNT: 'Discount', SCHOLARSHIP: 'Scholarship', WRITE_OFF: 'Write-off', TRANSFER: 'Payment transfer' };
 interface Scheme { id: number; code: string; name: string; kind: 'DISCOUNT' | 'SCHOLARSHIP'; basis: 'PERCENT' | 'FIXED'; value: number; feeCategory?: string; description?: string; active: boolean }
 const schemeText = (x: Scheme) => `${x.basis === 'PERCENT' ? `${x.value}%` : formatTzs(x.value)} of ${x.feeCategory ? `${x.feeCategory.toLowerCase()} fees` : 'the invoice'}`;
 
@@ -647,7 +649,7 @@ const ADJ_STATUS: Record<Adjustment['status'], { label: string; colour: 'default
   APPROVED: { label: 'Approved', colour: 'success' }, REJECTED: { label: 'Rejected', colour: 'error' }, PAID: { label: 'Paid out', colour: 'success' },
 };
 
-export function WaiversPage() {
+export function WaiversPage({ embedded = false }: { embedded?: boolean } = {}) {
   const can = useRoles();
   const qc = useQueryClient();
   const [tab, setTab] = useState<'open' | 'all' | 'schemes'>('open');
@@ -659,11 +661,17 @@ export function WaiversPage() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['staff'] });
   return (
     <>
-      <PageTitle title="Waivers, discounts and refunds" subtitle={`Waivers, discounts, scholarships and refunds: requested by the bursary with evidence; approved by the Bursar, and by the Principal as well above ${settings.data ? formatTzs(settings.data.approvalThreshold) : 'the threshold'}.`}
-        action={<Stack direction="row" spacing={1}>
+      {(() => {
+        const subtitle = `Waivers, discounts, scholarships, refunds, write-offs and payment transfers: requested by the bursary with evidence; approved by the Bursar, and by the Principal as well above ${settings.data ? formatTzs(settings.data.approvalThreshold) : 'the threshold'}.`;
+        const action = <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
           {can(BURSAR) && settings.data && <ThresholdButton value={settings.data.approvalThreshold} onDone={refresh} />}
           {can(BURSARY) && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)}>New request</Button>}
-        </Stack>} />
+        </Stack>;
+        return embedded
+          ? <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} spacing={2} sx={{ mb: 1.5 }}>
+              <Typography variant="body2" color="text.secondary">{subtitle}</Typography>{action}</Stack>
+          : <PageTitle title="Waivers, refunds and transfers" subtitle={subtitle} action={action} />;
+      })()}
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}>
         <Tab value="open" label="Waiting" /><Tab value="all" label="All" /><Tab value="schemes" label="Discount and scholarship schemes" />
       </Tabs>
@@ -684,7 +692,8 @@ export function WaiversPage() {
                     {a.schemeName && <Typography variant="caption" display="block">Scheme: {a.schemeName}</Typography>}
                     {a.origin && <Chip size="small" variant="outlined" color="info" label={ORIGIN_LABEL[a.origin]} sx={{ my: 0.25 }} />}
                     <Typography variant="caption" color="text.secondary" display="block">{a.reason}</Typography>
-                    <Typography variant="caption" color="text.secondary">Evidence: {a.evidenceRef}{a.invoiceNo ? ` · invoice ${a.invoiceNo}` : ''} · by {a.requestedByName}, {formatDateTime(a.requestedAt)}</Typography>
+                    {a.kind === 'TRANSFER' && <Typography variant="caption" display="block">Receipt {a.receiptNo}: from {a.invoiceNo} to {a.targetInvoiceNo} ({a.targetPayerName})</Typography>}
+                    <Typography variant="caption" color="text.secondary">Evidence: {a.evidenceRef}{a.invoiceNo && a.kind !== 'TRANSFER' ? ` · invoice ${a.invoiceNo}` : ''} · by {a.requestedByName}, {formatDateTime(a.requestedAt)}</Typography>
                   </TableCell>
                   <TableCell><Typography variant="body2">{a.studentName}</Typography><Typography variant="caption" color="text.secondary">{a.registrationNo}</Typography></TableCell>
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{formatTzs(a.amount)}{a.needsSecondLevel && <Typography variant="caption" color="text.secondary" display="block">two levels</Typography>}</TableCell>
@@ -692,7 +701,7 @@ export function WaiversPage() {
                     <Chip size="small" color={ADJ_STATUS[a.status].colour} label={ADJ_STATUS[a.status].label} variant={a.status === 'PENDING' || a.status === 'ENDORSED' ? 'outlined' : 'filled'} />
                     {a.firstByName && <Typography variant="caption" display="block" color="text.secondary">{a.status === 'REJECTED' && !a.secondByName ? 'Rejected' : 'Approved'} by {a.firstByName}</Typography>}
                     {a.secondByName && <Typography variant="caption" display="block" color="text.secondary">{a.status === 'REJECTED' ? 'Rejected' : 'Approved'} by {a.secondByName}</Typography>}
-                    {a.documentNo && <Typography variant="caption" display="block">{a.kind === 'REFUND' ? 'Voucher' : 'Credit note'} {a.documentNo}</Typography>}
+                    {a.documentNo && <Typography variant="caption" display="block">{a.kind === 'REFUND' ? 'Voucher' : a.kind === 'TRANSFER' ? 'Transfer' : a.kind === 'WRITE_OFF' ? 'Write-off' : 'Credit note'} {a.documentNo}</Typography>}
                     {a.decisionNote && <Typography variant="caption" display="block" color="text.secondary">“{a.decisionNote}”</Typography>}
                     {a.paidReference && <Typography variant="caption" display="block" color="text.secondary">Paid: {a.paidReference}</Typography>}
                   </TableCell>
@@ -806,14 +815,24 @@ function ThresholdButton({ value, onDone }: { value: number; onDone: () => void 
 interface Options {
   studentId: number; registrationNo: string; name: string; credit: number; refundable: number;
   invoices: { id: number; invoiceNo: string; description: string; balance: number; waivable: number; paid: number; refundable: number }[];
+  status: string; canWriteOff: boolean;
+  payments: { id: number; receiptNo: string; paidAt: string; amount: number; invoiceNo: string; channel?: string; movable: boolean; why?: string }[];
 }
+interface InvoiceLookup { id: number; invoiceNo: string; payerType: string; payerName: string; description: string; total: number; balance: number; status: string }
 
 function AdjustmentDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const [kind, setKind] = useState<AdjKind>('WAIVER');
   const [schemeId, setSchemeId] = useState<number | ''>('');
   const schemes = useQuery({ queryKey: ['staff', 'fee-schemes'], queryFn: () => api<Scheme[]>('/api/finance/fee-schemes', staff) });
   const offered = schemes.data?.filter((x) => x.active && x.kind === kind) ?? [];
-  const credit = kind !== 'REFUND';
+  const transfer = kind === 'TRANSFER';
+  const credit = kind !== 'REFUND' && !transfer;
+  const [paymentId, setPaymentId] = useState<number | ''>('');
+  const [targetRef, setTargetRef] = useState('');
+  const [target, setTarget] = useState<InvoiceLookup | null>(null);
+  const [targetError, setTargetError] = useState<unknown>(null);
+  const findTarget = () => { setTarget(null); setTargetError(null);
+    api<InvoiceLookup>(`/api/finance/adjustments/invoice?ref=${encodeURIComponent(targetRef.trim())}`, staff).then(setTarget).catch(setTargetError); };
   const byScheme = credit && kind !== 'WAIVER' && schemeId !== '';
   const [regNo, setRegNo] = useState('');
   const [lookup, setLookup] = useState('');
@@ -829,13 +848,15 @@ function AdjustmentDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
   const chosen = o?.invoices.find((i) => i.id === invoiceId);
   const max = credit ? chosen?.waivable : fromInvoice ? chosen?.refundable : o?.refundable;
   const save = useMutation({
-    mutationFn: () => api('/api/finance/adjustments', { ...staff, method: 'POST', body: { kind, studentId: o!.studentId, invoiceId: credit || fromInvoice ? invoiceId : undefined,
-      amount: byScheme ? undefined : Number(amount), schemeId: byScheme ? schemeId : undefined, reason: reason.trim(), evidenceRef: evidence.trim() } }),
+    mutationFn: () => api('/api/finance/adjustments', { ...staff, method: 'POST', body: transfer
+      ? { kind, studentId: o!.studentId, paymentId, targetInvoiceId: target?.id, reason: reason.trim(), evidenceRef: evidence.trim() }
+      : { kind, studentId: o!.studentId, invoiceId: credit || fromInvoice ? invoiceId : undefined,
+        amount: byScheme ? undefined : Number(amount), schemeId: byScheme ? schemeId : undefined, reason: reason.trim(), evidenceRef: evidence.trim() } }),
     onSuccess: onDone,
   });
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>New waiver, discount, scholarship or refund</DialogTitle>
+      <DialogTitle>New waiver, refund, write-off or payment transfer</DialogTitle>
       <DialogContent>
         <ErrorAlert error={opts.error ?? save.error} />
         <Stack spacing={2} sx={{ mt: 1 }}>
@@ -844,6 +865,8 @@ function AdjustmentDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
             <MenuItem value="DISCOUNT">Discount (from a discount scheme, or an amount)</MenuItem>
             <MenuItem value="SCHOLARSHIP">Scholarship (from a scholarship scheme)</MenuItem>
             <MenuItem value="REFUND">Refund (pays money back: the student's credit, or fees paid on an invoice)</MenuItem>
+            <MenuItem value="WRITE_OFF">Write-off (a debt that cannot be recovered, for a student who has left)</MenuItem>
+            <MenuItem value="TRANSFER">Payment transfer (a payment made to the wrong invoice)</MenuItem>
           </TextField>
           {(kind === 'DISCOUNT' || kind === 'SCHOLARSHIP') && (
             <TextField select size="small" label="Scheme" value={schemeId} onChange={(e) => setSchemeId(e.target.value === '' ? '' : Number(e.target.value))}
@@ -859,13 +882,34 @@ function AdjustmentDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
           {o && (
             <>
               <Typography variant="body2"><strong>{o.name}</strong> · credit {formatTzs(o.credit)}{o.refundable !== o.credit ? ` (${formatTzs(o.refundable)} refundable)` : ''}</Typography>
+              {kind === 'WRITE_OFF' && !o.canWriteOff && (
+                <Alert severity="warning">{o.name} is {o.status.toLowerCase()}: a debt is written off only for a student who has left (discontinued, withdrawn, deceased, completed or graduated). Record the status change first.</Alert>
+              )}
+              {transfer && (
+                <>
+                  <TextField select size="small" label="Payment to move" value={paymentId} onChange={(e) => setPaymentId(Number(e.target.value))}
+                    helperText="The whole payment moves, with its receipt">
+                    {o.payments.map((p) => <MenuItem key={p.id} value={p.id} disabled={!p.movable}>
+                      {p.receiptNo} · {formatDateTime(p.paidAt)} · {formatTzs(p.amount)} on {p.invoiceNo}{p.why ? ` — ${p.why}` : ''}</MenuItem>)}
+                    {!o.payments.length && <MenuItem disabled value="">No payments received</MenuItem>}
+                  </TextField>
+                  <Stack direction="row" spacing={1}>
+                    <TextField size="small" fullWidth label="Invoice it was meant for" placeholder="Invoice number or control number" value={targetRef}
+                      onChange={(e) => { setTargetRef(e.target.value); setTarget(null); }} onKeyDown={(e) => { if (e.key === 'Enter' && targetRef.trim()) findTarget(); }} />
+                    <Button onClick={findTarget} disabled={!targetRef.trim()}>Find</Button>
+                  </Stack>
+                  <ErrorAlert error={targetError} />
+                  {target && <Alert severity={target.status === 'CANCELLED' ? 'error' : 'info'}>{target.invoiceNo}: {target.payerName} · {target.description} · owes {formatTzs(target.balance)} of {formatTzs(target.total)}</Alert>}
+                  <Alert severity="info">Anything CIMS did because the first invoice was paid (a hostel bed confirmed, for example) is not undone by the transfer.</Alert>
+                </>
+              )}
               {credit && (
                 <TextField select size="small" label="Invoice" value={invoiceId} onChange={(e) => setInvoiceId(Number(e.target.value))}>
                   {o.invoices.filter((i) => i.balance > 0).map((i) => <MenuItem key={i.id} value={i.id}>{i.invoiceNo} · {i.description} · owes {formatTzs(i.balance)}</MenuItem>)}
                   {!o.invoices.some((i) => i.balance > 0) && <MenuItem disabled value="">No invoice with a balance</MenuItem>}
                 </TextField>
               )}
-              {!credit && (
+              {!credit && !transfer && (
                 <FormControlLabel control={<Checkbox checked={fromInvoice} onChange={(e) => { setFromInvoice(e.target.checked); setInvoiceId(''); }} />}
                   label="Refund fees paid on an invoice (the invoice is reduced by a credit note), not the student's credit" />
               )}
@@ -875,7 +919,7 @@ function AdjustmentDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
                   {!o.invoices.some((i) => i.refundable > 0) && <MenuItem disabled value="">No invoice with a payment to refund</MenuItem>}
                 </TextField>
               )}
-              {!byScheme && <TextField size="small" type="number" label="Amount (TZS)" value={amount} onChange={(e) => setAmount(e.target.value)}
+              {!byScheme && !transfer && <TextField size="small" type="number" label="Amount (TZS)" value={amount} onChange={(e) => setAmount(e.target.value)}
                 helperText={max != null ? `At most ${formatTzs(max)}` : undefined} error={max != null && Number(amount) > max} />}
               <RemarkField field="finance.reason" size="small" multiline minRows={2} label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
               <TextField size="small" label="Evidence" placeholder="e.g. board minute, letter reference" value={evidence} onChange={(e) => setEvidence(e.target.value)} />
@@ -884,7 +928,8 @@ function AdjustmentDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
         </Stack>
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" onClick={() => save.mutate()} disabled={!o || (!byScheme && !Number(amount)) || (kind === 'SCHOLARSHIP' && !byScheme) || reason.trim().length < 10 || !evidence.trim() || ((credit || fromInvoice) && !invoiceId) || save.isPending}>Submit</Button></DialogActions>
+        <Button variant="contained" onClick={() => save.mutate()} disabled={!o || (transfer ? !paymentId || !target : (!byScheme && !Number(amount)) || ((credit || fromInvoice) && !invoiceId))
+          || (kind === 'SCHOLARSHIP' && !byScheme) || (kind === 'WRITE_OFF' && !o.canWriteOff) || reason.trim().length < 10 || !evidence.trim() || save.isPending}>Submit</Button></DialogActions>
     </Dialog>
   );
 }
@@ -894,7 +939,7 @@ function DecideDialog({ a, approve, onClose, onDone }: { a: Adjustment; approve:
   const save = useMutation({ mutationFn: () => api(`/api/finance/adjustments/${a.id}/${approve ? 'approve' : 'reject'}`, { ...staff, method: 'POST', body: { note: note || undefined } }), onSuccess: onDone });
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{approve ? 'Approve' : 'Reject'} {a.kind === 'WAIVER' ? 'waiver' : 'refund'} {a.adjustmentNo}</DialogTitle>
+      <DialogTitle>{approve ? 'Approve' : 'Reject'} {KIND_NAME[a.kind].toLowerCase()} {a.adjustmentNo}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" sx={{ mb: 1.5 }}>{a.studentName} ({a.registrationNo}) · {formatTzs(a.amount)}. {a.reason}</Typography>
         {approve && a.needsSecondLevel && a.status === 'PENDING' && <Alert severity="info" sx={{ mb: 1.5 }}>Above the threshold: after you, the Principal approves as well.</Alert>}

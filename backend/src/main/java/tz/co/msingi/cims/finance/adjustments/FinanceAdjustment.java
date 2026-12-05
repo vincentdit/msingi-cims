@@ -22,17 +22,18 @@ import java.time.OffsetDateTime;
 @Table(name = "finance_adjustments")
 public class FinanceAdjustment extends BaseEntity {
 
-    public enum Kind { WAIVER, REFUND, DISCOUNT, SCHOLARSHIP }
+    /** WRITE_OFF and TRANSFER: b196 (a debt written off; a payment moved to the invoice it was meant for). */
+    public enum Kind { WAIVER, REFUND, DISCOUNT, SCHOLARSHIP, WRITE_OFF, TRANSFER }
 
     /** Kinds posted as a credit note against an invoice. */
     public boolean isCredit() {
-        return kind != Kind.REFUND;
+        return kind != Kind.REFUND && kind != Kind.TRANSFER;
     }
 
     public enum Status { PENDING, ENDORSED, APPROVED, REJECTED, PAID }
 
     /** Where CIMS raised the request itself (the bursary still decides it); null when someone in the bursary recorded it. */
-    public enum Origin { STATUS_CHANGE, HOSTEL_CHANGE, HOSTEL_CHECKOUT, HOSTEL_CANCEL }
+    public enum Origin { STATUS_CHANGE, HOSTEL_CHANGE, HOSTEL_CHECKOUT, HOSTEL_CANCEL, CLEARANCE }
 
     @Enumerated(EnumType.STRING)
     private Origin origin;
@@ -50,6 +51,10 @@ public class FinanceAdjustment extends BaseEntity {
     private Long studentId;
 
     private Long invoiceId;
+
+    /** Transfer (b196): the payment moved and the invoice it goes to. */
+    private Long paymentId;
+    private Long targetInvoiceId;
 
     /** The discount or scholarship scheme the amount was worked out from, if any. */
     private Long schemeId;

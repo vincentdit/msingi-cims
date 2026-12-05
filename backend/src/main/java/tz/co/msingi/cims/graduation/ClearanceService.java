@@ -75,6 +75,7 @@ public class ClearanceService {
     private final Messaging messaging;
     private final AuditService audit;
     private final tz.co.msingi.cims.library.LibraryService library;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
     // ------------------------------------------------------------------ offices
 
@@ -341,6 +342,8 @@ public class ClearanceService {
             c.setClearedAt(OffsetDateTime.now());
             audit.record("CLEARANCE_COMPLETED", "Clearance", c.getId(), Map.of("student", s.getRegistrationNo()));
             messaging.event("CLEARANCE_COMPLETE", s.getPhone(), Map.of());
+            // b196: the bursary is offered the caution money back as a refund to approve
+            events.publishEvent(new ClearanceCompletedEvent(c.getId(), s.getId()));
         } else if (!all && c.getStatus() == Clearance.Status.CLEARED) {
             c.setStatus(Clearance.Status.IN_PROGRESS);
             c.setClearedAt(null);

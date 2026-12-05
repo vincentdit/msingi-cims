@@ -13,4 +13,8 @@ public interface AdjustmentRepository extends JpaRepository<FinanceAdjustment, L
     List<FinanceAdjustment> findByStudentIdAndStatusIn(Long studentId, Collection<FinanceAdjustment.Status> statuses);
 
     List<FinanceAdjustment> findByInvoiceIdAndStatusIn(Long invoiceId, Collection<FinanceAdjustment.Status> statuses);
+
+    boolean existsByPaymentIdAndStatusIn(Long paymentId, Collection<FinanceAdjustment.Status> statuses);
+
+    boolean existsByOriginAndOriginId(FinanceAdjustment.Origin origin, Long originId);
 }

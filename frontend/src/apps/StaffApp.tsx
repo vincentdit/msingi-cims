@@ -26,7 +26,7 @@ import { AmendmentsPage } from '../pages/staff/ExamRecordsPages';
 import { AttendancePage, TeachingPage } from '../pages/staff/TeachingPages';
 import { CheckInScreenPage, MyTeachingPage } from '../pages/staff/MyTeachingPages';
 import { CompetencePage, CompetenceUnitPage } from '../pages/staff/CompetencePages';
-import { FinanceOverviewPage, SponsorDetailPage, SponsorsPage, WaiversPage } from '../pages/staff/FinanceOverviewPages';
+import { FinanceOverviewPage, SponsorDetailPage, SponsorsPage } from '../pages/staff/FinanceOverviewPages';
 import { EligibilityPage, OfferingEligibilityPage } from '../pages/staff/EligibilityPages';
 import { ClearancePage } from '../pages/staff/ClearancePages';
 import { GraduationPage, GraduationsPage } from '../pages/staff/GraduationPages';
@@ -121,11 +121,12 @@ export default function StaffApp() {
         <Route path="amendments" element={<AmendmentsPage />} />
         <Route path="curricula" element={<CurriculaPage />} />
         <Route path="curricula/:id" element={<CurriculumEditorPage />} />
-        <Route path="finance" element={<FinancePage />} />
+        <Route path="finance" element={<FinancePage section="setup" />} />
+        <Route path="collections" element={<FinancePage key="collections" section="collections" />} />
         <Route path="finance-overview" element={<FinanceOverviewPage />} />
         <Route path="sponsors" element={<SponsorsPage />} />
         <Route path="sponsors/:id" element={<SponsorDetailPage />} />
-        <Route path="waivers" element={<WaiversPage />} />
+        <Route path="waivers" element={<Navigate to="/staff/collections?tab=waivers" replace />} />
         <Route path="notices" element={<NoticesPage />} />
         <Route path="messages" element={<MessagingPage />} />
         <Route path="reports" element={<ReportsPage />} />

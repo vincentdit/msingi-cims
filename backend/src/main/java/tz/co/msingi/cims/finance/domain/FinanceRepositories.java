@@ -13,6 +13,10 @@ public final class FinanceRepositories {
     public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
         List<Invoice> findByPayerTypeAndPayerIdOrderByCreatedAtDesc(Invoice.PayerType type, Long payerId);
 
+        Optional<Invoice> findByInvoiceNoIgnoreCase(String invoiceNo);
+
+        List<Invoice> findTop100ByPurposeOrderByCreatedAtDesc(String purpose);
+
         List<Invoice> findByPayerTypeAndPayerIdAndPurposeAndStatusNotIn(Invoice.PayerType type, Long payerId, String purpose,
                                                                         java.util.Collection<Invoice.Status> excluded);
 

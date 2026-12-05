@@ -157,6 +157,12 @@ public class FinanceExtrasController {
         return adjustments.options(studentId, registrationNo);
     }
 
+    @GetMapping("/api/finance/adjustments/invoice")
+    @PreAuthorize(BURSARY)
+    public AdjustmentDtos.InvoiceLookup adjustmentInvoice(@RequestParam String ref) {
+        return adjustments.findInvoice(ref);
+    }
+
     @PostMapping("/api/finance/adjustments")
     @PreAuthorize(BURSARY)
     public AdjustmentDtos.AdjustmentView requestAdjustment(@Valid @RequestBody AdjustmentDtos.AdjustmentRequest req) {

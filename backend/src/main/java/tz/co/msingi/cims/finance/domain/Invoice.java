@@ -23,7 +23,8 @@ import java.util.List;
 @Table(name = "invoices")
 public class Invoice extends BaseEntity {
 
-    public enum PayerType { APPLICANT, STUDENT, SPONSOR }
+    /** CUSTOMER (b196): someone who is neither a student nor an applicant, billed a one-off charge (a short course, hall hire). */
+    public enum PayerType { APPLICANT, STUDENT, SPONSOR, CUSTOMER }
 
     public enum Status { ISSUED, PARTIALLY_PAID, PAID, CANCELLED, CREDITED }
 
@@ -104,6 +105,13 @@ public class Invoice extends BaseEntity {
             status = Status.PARTIALLY_PAID;
         }
         return r;
+    }
+
+    /** b196: takes back what a payment moved elsewhere had paid; the status follows what is still paid. */
+    public void removePaid(BigDecimal amount) {
+        paidAmount = paidAmount.subtract(amount);
+        status = paidAmount.compareTo(totalAmount) >= 0 && totalAmount.signum() > 0 ? Status.PAID
+                : paidAmount.signum() > 0 ? Status.PARTIALLY_PAID : Status.ISSUED;
     }
 
     public boolean isPaid() {

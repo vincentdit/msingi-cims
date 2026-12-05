@@ -283,12 +283,13 @@ public class ApprovalsService {
                 if ((pending && !bursar) || (!pending && !principal)) return;
                 boolean own = Objects.equals(rs.getLong("requested_by_id"), me)
                         || (!pending && Objects.equals(rs.getObject("first_by_id") == null ? null : rs.getLong("first_by_id"), me));
-                String what = (rs.getString("kind").charAt(0) + rs.getString("kind").substring(1).toLowerCase()) + " · " + rs.getString("registration_no") + " · TZS "
+                String kind = rs.getString("kind");
+                String what = ("TRANSFER".equals(kind) ? "Payment transfer" : (kind.charAt(0) + kind.substring(1).toLowerCase()).replace('_', '-')) + " · " + rs.getString("registration_no") + " · TZS "
                         + String.format(java.util.Locale.ENGLISH, "%,.0f", rs.getBigDecimal("amount"));
                 out.add(item(pending ? Kind.FIN_ADJUSTMENT : Kind.FIN_ADJUSTMENT_SECOND, rs.getLong("id"), what,
                         pending ? rs.getString("adjustment_no") + " · requested" : rs.getString("adjustment_no") + " · approved by the Bursar; above the threshold",
                         pending ? rs.getString("requested_by_name") : rs.getString("first_by_name"),
-                        rs.getObject(pending ? "requested_at" : "first_at", OffsetDateTime.class), "/staff/waivers", !own,
+                        rs.getObject(pending ? "requested_at" : "first_at", OffsetDateTime.class), "/staff/collections?tab=waivers", !own,
                         own ? "You requested or approved this already; someone else decides it." : null));
             });
         }

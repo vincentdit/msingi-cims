@@ -56,6 +56,7 @@ public class BillingService {
     private final AuditService audit;
     private final Messaging messaging;
     private final tz.co.msingi.cims.finance.fees.FeeRepositories.FeeItemRepository feeItems;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     public record NewInvoice(Invoice.PayerType payerType, Long payerId, String payerName, String payerPhone, String payerEmail,
                              String purpose, Long referenceId, String description, List<Line> lines,
@@ -97,6 +98,8 @@ public class BillingService {
         inv.setDueDate(OffsetDateTime.now().plus(gepgProps.controlNumberValidity()).toLocalDate());
         Invoice saved = invoices.save(inv);
         audit.record("CREATE", "Invoice", saved.getId(), Map.of("invoiceNo", saved.getInvoiceNo(), "amount", saved.getTotalAmount()));
+        // b196: once committed, credit the payer already holds is used on it
+        events.publishEvent(new InvoiceCreatedEvent(tenant.id(), saved.getPayerType(), saved.getPayerId(), saved.getId()));
         return saved;
     }
 
@@ -329,6 +332,7 @@ public class BillingService {
             throw new IllegalArgumentException("Payments against a control number or reference come through recordPayment");
         }
         if (amount == null || amount.signum() <= 0) throw new BusinessRuleException("INVALID_AMOUNT", "The amount must be positive");
+        if (paidAt != null) refuseSignedOff(paidAt.atZoneSameInstant(EAT).toLocalDate(), "record money received in it");
         String code = TenantContext.require().code();
         Payment p = new Payment();
         p.setInvoice(inv);
@@ -364,6 +368,65 @@ public class BillingService {
         }
         if (!wasPaid && inv.isPaid()) events.publishEvent(new InvoicePaidEvent(inv.getId(), inv.getPurpose(), inv.getReferenceId()));
         return p;
+    }
+
+    static final java.time.ZoneId EAT = java.time.ZoneId.of("Africa/Dar_es_Salaam");
+
+    /**
+     * b196: a month the Bursar has signed off after reconciliation is closed: nothing is back-dated into it. Money that arrives late
+     * through GePG or the collector is still taken (it is real money); postings by people are refused.
+     */
+    public void refuseSignedOff(java.time.LocalDate day, String what) {
+        java.time.LocalDate month = day.withDayOfMonth(1);
+        Integer n = jdbc.queryForObject("select count(*) from reconciliation_signoffs where month = ?", Integer.class, month);
+        if (n != null && n > 0) {
+            throw new BusinessRuleException("PERIOD_LOCKED", month.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.ENGLISH))
+                    + " is signed off after reconciliation: CIMS cannot " + what + ". Use a date in an open month.");
+        }
+    }
+
+    /**
+     * b196: moves a payment paid to the wrong invoice (a sibling's control number, the wrong bill) to the invoice it was meant for, after
+     * the approval of the transfer request. The whole payment moves, with its receipt; nothing of it may have been refunded or used as
+     * credit elsewhere. What CIMS did because the first invoice was paid is not undone.
+     */
+    @Transactional
+    public void movePayment(Payment p, Invoice target, String documentNo) {
+        if (p.getSource() == Payment.Source.INTERNAL) throw new BusinessRuleException("NOT_MOVABLE", "Only money received can be moved");
+        Invoice from = p.getInvoice();
+        if (from.getId().equals(target.getId())) throw new BusinessRuleException("SAME_INVOICE", "The payment is already on " + target.getInvoiceNo());
+        if (target.getStatus() == Invoice.Status.CANCELLED || target.getStatus() == Invoice.Status.CREDITED) {
+            throw new BusinessRuleException("INVOICE_VOID", target.getInvoiceNo() + " is cancelled");
+        }
+        List<PaymentAllocation> mine = allocations.findByPaymentIdIn(List.of(p.getId()));
+        BigDecimal allocated = mine.stream().map(PaymentAllocation::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (allocated.add(p.getUnallocatedAmount()).compareTo(p.getAmount()) != 0) {
+            throw new BusinessRuleException("PARTLY_USED", "Part of receipt " + p.getReceiptNo() + " was refunded or used as credit on another invoice, so it cannot be moved");
+        }
+        for (PaymentAllocation a : mine) {
+            InvoiceLine line = a.getInvoiceLine();
+            line.setPaidAmount(line.getPaidAmount().subtract(a.getAmount()));
+            allocations.delete(a);
+        }
+        from.removePaid(allocated);
+        controlNumbers.findByInvoiceIdOrderByIdDesc(from.getId()).stream().filter(cn -> cn.getStatus() == ControlNumber.Status.PAID && !from.isPaid())
+                .forEach(cn -> cn.setStatus(ControlNumber.Status.EXPIRED));
+        boolean wasPaid = target.isPaid();
+        PaymentAllocator.Result allocation = target.applyPayment(p.getAmount());
+        p.setInvoice(target);
+        p.setUnallocatedAmount(allocation.unallocated());
+        payments.save(p);
+        for (PaymentAllocator.Allocation a : allocation.allocations()) {
+            PaymentAllocation pa = new PaymentAllocation();
+            pa.setPayment(p);
+            pa.setInvoiceLine(a.line());
+            pa.setAmount(a.amount());
+            allocations.save(pa);
+        }
+        audit.record("PAYMENT_TRANSFERRED", "Invoice", target.getId(), Map.of("receiptNo", String.valueOf(p.getReceiptNo()), "from", from.getInvoiceNo(),
+                "to", target.getInvoiceNo(), "amount", p.getAmount(), "document", documentNo == null ? "" : documentNo));
+        events.publishEvent(new PaymentPostedEvent(target.getId(), target.getPayerType().name(), target.getPayerId(), p.getId()));
+        if (!wasPaid && target.isPaid()) events.publishEvent(new InvoicePaidEvent(target.getId(), target.getPurpose(), target.getReferenceId()));
     }
 
     @Transactional(readOnly = true)

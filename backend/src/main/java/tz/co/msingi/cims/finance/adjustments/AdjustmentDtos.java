@@ -17,11 +17,26 @@ public final class AdjustmentDtos {
     /** amount may be left out for a discount or scholarship with a scheme: it is worked out from the scheme. */
     public record AdjustmentRequest(@NotNull FinanceAdjustment.Kind kind, Long studentId, @Size(max = 40) String registrationNo, Long invoiceId,
                                     @DecimalMin("1") BigDecimal amount, @NotBlank @Size(min = 10, max = 1000) String reason,
-                                    @NotBlank @Size(max = 300) String evidenceRef, Long schemeId) {
+                                    @NotBlank @Size(max = 300) String evidenceRef, Long schemeId, Long paymentId, Long targetInvoiceId) {
         public AdjustmentRequest(FinanceAdjustment.Kind kind, Long studentId, String registrationNo, Long invoiceId, BigDecimal amount,
                                  String reason, String evidenceRef) {
-            this(kind, studentId, registrationNo, invoiceId, amount, reason, evidenceRef, null);
+            this(kind, studentId, registrationNo, invoiceId, amount, reason, evidenceRef, null, null, null);
         }
+
+        public AdjustmentRequest(FinanceAdjustment.Kind kind, Long studentId, String registrationNo, Long invoiceId, BigDecimal amount,
+                                 String reason, String evidenceRef, Long schemeId) {
+            this(kind, studentId, registrationNo, invoiceId, amount, reason, evidenceRef, schemeId, null, null);
+        }
+    }
+
+    /** b196: a payment of the student's that can be moved to another invoice (movable false with the reason when it cannot). */
+    public record PaymentOption(Long id, String receiptNo, OffsetDateTime paidAt, BigDecimal amount, String invoiceNo, String channel,
+                                boolean movable, String why) {
+    }
+
+    /** b196: the invoice a payment is to be moved to, found by its invoice number or control number. */
+    public record InvoiceLookup(Long id, String invoiceNo, String payerType, String payerName, String description, BigDecimal total,
+                                BigDecimal balance, String status) {
     }
 
     public record SchemeRequest(@NotBlank @jakarta.validation.constraints.Pattern(regexp = "[A-Z0-9_\\-]{2,20}") String code,
@@ -49,12 +64,13 @@ public final class AdjustmentDtos {
                                  boolean needsSecondLevel, String requestedByName, OffsetDateTime requestedAt, String firstByName,
                                  OffsetDateTime firstAt, String secondByName, OffsetDateTime secondAt, String decisionNote, String documentNo,
                                  String paidReference, OffsetDateTime paidAt, String waitingFor, boolean canApprove, boolean canReject,
-                                 boolean canMarkPaid, Long schemeId, String schemeName, String origin) {
+                                 boolean canMarkPaid, Long schemeId, String schemeName, String origin, String receiptNo,
+                                 String targetInvoiceNo, String targetPayerName) {
     }
 
     /** What can be waived or refunded for a student: open invoices and credit. */
     public record StudentOptions(Long studentId, String registrationNo, String name, BigDecimal credit, BigDecimal refundable,
-                                 List<InvoiceOption> invoices) {
+                                 List<InvoiceOption> invoices, String status, boolean canWriteOff, List<PaymentOption> payments) {
     }
 
     /** An invoice of the student: what can be waived on it, and what paid on it can be refunded. */

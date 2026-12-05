@@ -23,10 +23,13 @@ import { NamedListTab, useCategories } from './StructurePages';
 import ReconciliationTab from './ReconciliationTab';
 import { IntakeSelect } from '../../components/YearIntakeFilter';
 import { RemarkField } from '../../components/RemarkField';
+import { useSearchParams } from 'react-router-dom';
+import { WaiversPage } from './FinanceOverviewPages';
+import ChargesTab from './ChargesTab';
 
 const staff = { realm: 'staff' as const };
 const CATEGORIES = ['TUITION', 'REGISTRATION', 'EXAMINATION', 'ACCOMMODATION', 'CAUTION', 'STUDENT_UNION', 'OTHER'];
-type TabKey = 'structures' | 'items' | 'categories' | 'instalments' | 'gates' | 'collections' | 'debtors' | 'reconciliation' | 'methods';
+type TabKey = 'structures' | 'items' | 'categories' | 'instalments' | 'gates' | 'collections' | 'debtors' | 'reconciliation' | 'methods' | 'charges' | 'waivers';
 
 function useRoles() {
   const { user } = useSession();
@@ -37,26 +40,49 @@ function useRoles() {
   };
 }
 
-/** Bursar's office (BP-06): fee structures, items, clearance rules, collections and debtors. */
-export default function FinancePage() {
-  const [tab, setTab] = useState<TabKey>('structures');
+const SETUP_TABS: TabKey[] = ['structures', 'items', 'categories', 'instalments', 'gates', 'methods'];
+const COLLECTION_TABS: TabKey[] = ['collections', 'debtors', 'reconciliation', 'charges', 'waivers'];
+
+/**
+ * Bursar's office (BP-06), in two pages (b196): fee setup (fee structures, items, categories, instalments, clearance rules, payment
+ * methods) and collections (what came in, debtors, reconciliation, one-off charges, waivers, refunds, write-offs and transfers).
+ */
+export default function FinancePage({ section = 'setup' }: { section?: 'setup' | 'collections' }) {
+  const [params, setParams] = useSearchParams();
+  const keys = section === 'setup' ? SETUP_TABS : COLLECTION_TABS;
+  const asked = params.get('tab') as TabKey | null;
+  const tab: TabKey = asked && keys.includes(asked) ? asked : keys[0];
+  const setTab = (v: TabKey) => setParams(v === keys[0] ? {} : { tab: v }, { replace: true });
   const { canEdit, isBursar } = useRoles();
   const gepg = (useInstitution().payment?.mode ?? 'GEPG') === 'GEPG';
+  const pagesOff = useQuery({ queryKey: ['staff', 'pages-off'], staleTime: 120_000, retry: false,
+    queryFn: () => api<{ page: string }[]>('/api/auth/pages-off', staff) });
+  const waiversOn = !(pagesOff.data ?? []).some((p) => p.page === 'waivers');
   return (
     <Container maxWidth="lg" disableGutters>
-      <PageTitle title="Fees" subtitle={gepg
-        ? 'Fee structures approved by the Bursar, billing through GePG, clearance rules, collection reports and daily GePG reconciliation.'
-        : 'Fee structures approved by the Bursar, billing with CIMS payment references into the college’s mobile money and bank accounts, clearance rules, collection reports and daily statement reconciliation.'} />
+      {section === 'setup'
+        ? <PageTitle title="Fee setup" subtitle={gepg
+          ? 'Fee structures approved by the Bursar, fee items, student categories, instalments, clearance rules and how fees are paid (GePG).'
+          : 'Fee structures approved by the Bursar, fee items, student categories, instalments, clearance rules and the college’s mobile money and bank accounts.'} />
+        : <PageTitle title="Collections" subtitle={gepg
+          ? 'What came in, who owes, daily GePG reconciliation, one-off charges, and waivers, refunds, write-offs and payment transfers with their approvals.'
+          : 'What came in, who owes, daily statement reconciliation, one-off charges, and waivers, refunds, write-offs and payment transfers with their approvals.'} />}
       <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" sx={{ mb: 2 }}>
-        <Tab value="structures" label="Fee structures" />
-        <Tab value="items" label="Fee items" />
-        <Tab value="categories" label="Student categories" />
-        <Tab value="instalments" label="Instalments and reminders" />
-        <Tab value="gates" label="Clearance rules" />
-        <Tab value="collections" label="Collections" />
-        <Tab value="debtors" label="Debtors" />
-        <Tab value="reconciliation" label={gepg ? 'GePG reconciliation' : 'Reconciliation'} />
-        <Tab value="methods" label="Payment methods" />
+        {section === 'setup' && [
+          <Tab key="structures" value="structures" label="Fee structures" />,
+          <Tab key="items" value="items" label="Fee items" />,
+          <Tab key="categories" value="categories" label="Student categories" />,
+          <Tab key="instalments" value="instalments" label="Instalments and reminders" />,
+          <Tab key="gates" value="gates" label="Clearance rules" />,
+          <Tab key="methods" value="methods" label="Payment methods" />,
+        ]}
+        {section === 'collections' && [
+          <Tab key="collections" value="collections" label="Collections" />,
+          <Tab key="debtors" value="debtors" label="Debtors" />,
+          <Tab key="reconciliation" value="reconciliation" label={gepg ? 'GePG reconciliation' : 'Reconciliation'} />,
+          <Tab key="charges" value="charges" label="One-off charges" />,
+          waiversOn && <Tab key="waivers" value="waivers" label="Waivers, refunds & transfers" />,
+        ]}
       </Tabs>
       {tab === 'structures' && <StructuresTab />}
       {tab === 'items' && <ItemsTab />}
@@ -66,6 +92,8 @@ export default function FinancePage() {
       {tab === 'collections' && <CollectionsTab />}
       {tab === 'debtors' && <DebtorsTab />}
       {tab === 'reconciliation' && <ReconciliationTab canWork={canEdit} isBursar={isBursar} />}
+      {tab === 'charges' && <ChargesTab canEdit={canEdit} />}
+      {tab === 'waivers' && waiversOn && <WaiversPage embedded />}
       {tab === 'methods' && <PaymentMethodsTab canManage={isBursar} />}
     </Container>
   );

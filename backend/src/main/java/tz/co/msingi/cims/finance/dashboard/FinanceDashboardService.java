@@ -71,7 +71,7 @@ public class FinanceDashboardService {
     }
 
     public record Dashboard(List<YearOption> years, Long academicYearId, String academicYear, BigDecimal billed, BigDecimal paid,
-                            BigDecimal sponsorPending, BigDecimal waived, BigDecimal outstanding, BigDecimal percent, List<Milestone> targets,
+                            BigDecimal sponsorPending, BigDecimal waived, BigDecimal writtenOff, BigDecimal outstanding, BigDecimal percent, List<Milestone> targets,
                             Milestone currentTarget, Boolean onTrack, List<ProgrammeRow> programmes, List<Amount> ageing, List<Debtor> topDebtors,
                             List<Amount> monthly, List<Amount> byPurpose, BigDecimal cashThisMonth, BigDecimal cashToday, Work work, List<Step> next) {
     }
@@ -109,6 +109,10 @@ public class FinanceDashboardService {
         BigDecimal waived = yid == null ? BigDecimal.ZERO : jdbc.queryForObject("""
                 select coalesce(sum(p.amount), 0) from payments p join invoices i on i.id = p.invoice_id
                 where p.source = 'INTERNAL' and p.channel in ('WAIVER', 'DISCOUNT', 'SCHOLARSHIP') and i.purpose = 'ANNUAL_FEES' and i.academic_year_id = ?""", BigDecimal.class, yid);
+        // b196: debts written off for students who left, shown apart from waivers
+        BigDecimal writtenOff = yid == null ? BigDecimal.ZERO : jdbc.queryForObject("""
+                select coalesce(sum(p.amount), 0) from payments p join invoices i on i.id = p.invoice_id
+                where p.source = 'INTERNAL' and p.channel = 'WRITE_OFF' and i.purpose = 'ANNUAL_FEES' and i.academic_year_id = ?""", BigDecimal.class, yid);
         BigDecimal percent = pct(paid, billed);
 
         List<Milestone> targets = yid == null ? List.of() : jdbc.query("select due_date, percent from finance_targets where academic_year_id = ? order by due_date",
@@ -153,7 +157,7 @@ public class FinanceDashboardService {
                 today.atStartOfDay(ZONE).toOffsetDateTime());
 
         Work work = work(today, yid);
-        return new Dashboard(years, yid, year == null ? null : year.code(), billed, paid, sponsor, waived, billed.subtract(paid), percent, targets, current, onTrack,
+        return new Dashboard(years, yid, year == null ? null : year.code(), billed, paid, sponsor, waived, writtenOff, billed.subtract(paid), percent, targets, current, onTrack,
                 rows, ageing, top, monthly, byPurpose, thisMonth, todays, work, next(year, targets, current, percent, onTrack, work, ageing));
     }
 
@@ -206,10 +210,10 @@ public class FinanceDashboardService {
                                    List<Amount> ageing) {
         List<Step> next = new ArrayList<>();
         boolean bursar = has(Role.BURSAR, Role.INSTITUTION_ADMIN);
-        if (w.controlNumberFailures() > 0) next.add(new Step("error", w.controlNumberFailures() + " GePG control number request(s) failed in the last 7 days.", "/staff/finance"));
-        if (w.adjustmentsForMe() > 0) next.add(new Step("warning", w.adjustmentsForMe() + " waiver or refund request(s) wait for your approval.", "/staff/waivers"));
-        if (w.reconciliationExceptions() > 0) next.add(new Step("warning", w.reconciliationExceptions() + " reconciliation exception(s) are open.", "/staff/finance"));
-        if (bursar && !w.lastMonthSignedOff()) next.add(new Step("info", "Last month's reconciliation is not signed off yet.", "/staff/finance"));
+        if (w.controlNumberFailures() > 0) next.add(new Step("error", w.controlNumberFailures() + " GePG control number request(s) failed in the last 7 days.", "/staff/collections?tab=debtors"));
+        if (w.adjustmentsForMe() > 0) next.add(new Step("warning", w.adjustmentsForMe() + " waiver, refund, write-off or transfer request(s) wait for your approval.", "/staff/collections?tab=waivers"));
+        if (w.reconciliationExceptions() > 0) next.add(new Step("warning", w.reconciliationExceptions() + " reconciliation exception(s) are open.", "/staff/collections?tab=reconciliation"));
+        if (bursar && !w.lastMonthSignedOff()) next.add(new Step("info", "Last month's reconciliation is not signed off yet.", "/staff/collections?tab=reconciliation"));
         if (year != null && targets.isEmpty() && bursar) next.add(new Step("info", "Set collection targets for " + year.code() + " to follow collections against them.", null));
         if (Boolean.FALSE.equals(onTrack)) {
             next.add(new Step("warning", "Collections are at " + percent.stripTrailingZeros().toPlainString() + "% of annual fees, behind the "
@@ -217,7 +221,7 @@ public class FinanceDashboardService {
         }
         if (w.sponsorNotInvoiced().signum() > 0) next.add(new Step("info", "TZS " + money(w.sponsorNotInvoiced()) + " of sponsors' shares is not invoiced to the sponsors yet.", "/staff/sponsors"));
         if (w.sponsorInvoicesOpen() > 0) next.add(new Step("info", w.sponsorInvoicesOpen() + " sponsor invoice(s) are unpaid (TZS " + money(w.sponsorOutstanding()) + ").", "/staff/sponsors"));
-        if (w.refundsToPay() > 0) next.add(new Step("info", w.refundsToPay() + " approved refund(s) to pay out and record.", "/staff/waivers"));
+        if (w.refundsToPay() > 0) next.add(new Step("info", w.refundsToPay() + " approved refund(s) to pay out and record.", "/staff/collections?tab=waivers"));
         ageing.stream().filter(a -> "OVER_90".equals(a.key()) && a.count() > 0).findFirst()
                 .ifPresent(a -> next.add(new Step("info", a.count() + " invoice(s) are over 90 days overdue (TZS " + money(a.amount()) + ").", "/staff/reports")));
         if (next.isEmpty()) next.add(new Step("success", "Nothing is waiting in the bursary.", null));

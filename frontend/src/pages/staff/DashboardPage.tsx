@@ -167,7 +167,7 @@ function FinanceSection({ f }: { f: NonNullable<DashboardData['finance']> }) {
     <Section title="Finance" subtitle={f.academicYear ? `Annual fees ${f.academicYear}` : undefined} link="/staff/reports?area=Finance">
       {(f.daysNotReconciled > 0 || f.openExceptions > 0) && (
         <Alert severity="warning" icon={<WarningIcon />} sx={{ mb: 1.5 }}
-          action={<Button color="inherit" size="small" component={StaffLink} to="/staff/finance">Open Fees</Button>}>
+          action={<Button color="inherit" size="small" component={StaffLink} to="/staff/collections?tab=reconciliation">Open reconciliation</Button>}>
           {f.daysNotReconciled > 0 && `${f.daysNotReconciled} day(s) with payments in the last 30 days are not reconciled and closed. `}
           {f.openExceptions > 0 && `${f.openExceptions} reconciliation exception(s) open.`}
         </Alert>
