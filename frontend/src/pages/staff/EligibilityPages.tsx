@@ -23,12 +23,13 @@ const pct = (n?: number | null) => (n == null ? '—' : `${Number(n).toLocaleStr
 
 function RulesLine({ rules }: { rules: EligibilityRules }) {
   const parts = [`attendance of at least ${pct(rules.minAttendancePercent)}`];
-  if (rules.requiresCa) parts.push('every coursework item marked');
-  if (rules.requiresClearance) parts.push('examination fees clearance');
+  if (rules.collegeRequiresCa ?? rules.requiresCa) parts.push('every coursework item marked');
+  if (rules.collegeRequiresClearance ?? rules.requiresClearance) parts.push('examination fees clearance');
   const list = parts.map((x) => tr(x)).join(', ').replace(/, ([^,]*)$/, ` ${tr('and')} $1`);
   return (
     <Typography variant="body2" color="text.secondary">
       To sit an examination a student needs {list}, or an approved exemption.
+      {!!rules.departments?.length && <> {tr('Departments with their own rules')}: {rules.departments.join('; ')}.</>}
       {' '}<Link component={StaffLink} to="/staff/regulations">Change the rules</Link>
     </Typography>
   );

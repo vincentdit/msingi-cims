@@ -232,6 +232,29 @@ class AttendanceAndEligibilityIT {
         JsonNode sms = s.body(s.call(get("/api/messaging/messages?size=100"), viewer, null)).get("content");
         assertThat(sms.findValuesAsString("templateCode").stream().filter("EXAM_NOT_ELIGIBLE"::equals).count()).isEqualTo(8);   // a (no CA yet in two modules), b and c in all three
 
+        // b199: a department sets its own rules (here: 50% attendance, coursework not needed); its students are judged by them
+        long dept = -1;
+        for (JsonNode p : s.body(s.call(get("/api/academic/programmes"), exams, null))) if (p.get("id").asLong() == inst.programmeId()) dept = p.get("departmentId").asLong();
+        String rule = "{\"minAttendancePercent\":50,\"attendanceAlertAfterSessions\":3,\"requiresCa\":false,\"requiresClearance\":true}";
+        s.call(put("/api/exams/settings/eligibility-departments/" + dept), exams, rule).andExpect(status().isForbidden());
+        s.call(put("/api/exams/settings/eligibility-departments/" + dept), admin, "{\"minAttendancePercent\":150,\"attendanceAlertAfterSessions\":3,\"requiresCa\":false,\"requiresClearance\":true}")
+                .andExpect(jsonPath("$.code").value("INVALID_THRESHOLD"));
+        JsonNode rules = s.body(s.call(put("/api/exams/settings/eligibility-departments/" + dept), admin, rule).andExpect(status().isOk()));
+        final long d = dept;
+        JsonNode mine = rules.findParents("departmentId").stream().filter(x -> x.get("departmentId").asLong() == d).findFirst().orElseThrow();
+        assertThat(mine.get("own").asBoolean()).isTrue();
+        assertThat(mine.get("minAttendancePercent").decimalValue()).isEqualByComparingTo("50");
+        assertThat(s.body(s.call(get("/api/exams/eligibility?semesterId=" + c.semesterId), hod, null)).at("/rules/departments/0").asString()).contains("attendance of at least 50%");
+        s.call(post("/api/exams/semesters/" + c.semesterId + "/eligibility"), exams, null).andExpect(status().isOk());
+        Map<String, JsonNode> e2 = byRegNo(s.body(s.call(get("/api/exams/offerings/" + m1 + "/eligibility"), exams, null)).get("students"));
+        assertThat(e2.get(c.b).get("attendanceMet").asBoolean()).isTrue();
+        assertThat(e2.get(c.c).get("caMet").asBoolean()).isTrue();
+        // back to the college's rules: the department's row goes, and the lists are as before
+        JsonNode back = s.body(s.call(delete("/api/exams/settings/eligibility-departments/" + dept), admin, null).andExpect(status().isOk()));
+        assertThat(back.findParents("departmentId").stream().filter(x -> x.get("departmentId").asLong() == d).findFirst().orElseThrow().get("own").asBoolean()).isFalse();
+        s.call(post("/api/exams/semesters/" + c.semesterId + "/eligibility"), exams, null).andExpect(status().isOk());
+        assertThat(byRegNo(s.body(s.call(get("/api/exams/offerings/" + m1 + "/eligibility"), exams, null)).get("students")).get(c.b).get("attendanceMet").asBoolean()).isFalse();
+
         // marks: an ineligible student gets no examination mark (absent is fine)
         s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, scores(reg.get(c.b), se, "70")).andExpect(jsonPath("$.code").value("NOT_ELIGIBLE_FOR_EXAM"));
         JsonNode rows = s.body(s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, scores(reg.get(c.a), se, "70")).andExpect(status().isOk()));

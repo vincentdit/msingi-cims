@@ -789,7 +789,99 @@ function EligibilitySettingsCard({ settings, editable, saving, onSave }: {
             </Button>
           )}
         </Stack>
+        <DepartmentEligibility editable={editable} />
       </CardContent>
     </Card>
+  );
+}
+
+interface DepartmentRule {
+  departmentId: number; departmentName: string; departmentCode?: string; own: boolean; minAttendancePercent: number; attendanceAlertAfterSessions: number;
+  requiresCa: boolean; requiresClearance: boolean; updatedByName?: string; updatedAt?: string;
+}
+
+/** b199: departments whose students need something different (e.g. Health and Allied Sciences asking for more attendance). */
+function DepartmentEligibility({ editable }: { editable: boolean }) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['staff', 'eligibility-departments'], queryFn: () => api<DepartmentRule[]>('/api/exams/settings/eligibility-departments', staff) });
+  const [editing, setEditing] = useState<DepartmentRule | null>(null);
+  const clear = useMutation({
+    mutationFn: (id: number) => api<DepartmentRule[]>(`/api/exams/settings/eligibility-departments/${id}`, { ...staff, method: 'DELETE' }),
+    onSuccess: (v) => qc.setQueryData(['staff', 'eligibility-departments'], v),
+  });
+  const rows = q.data ?? [];
+  if (!rows.length) return null;
+  const yes = (b: boolean) => (b ? 'Yes' : 'No');
+  return (
+    <Box sx={{ mt: 2.5 }}>
+      <Typography variant="subtitle2">By department</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        A student follows the rules of their programme's department. Departments without their own rules follow the college's rules above.
+      </Typography>
+      <ErrorAlert error={q.error ?? clear.error} />
+      <TableContainer>
+        <Table size="small">
+          <TableHead><TableRow>
+            <TableCell>Department</TableCell><TableCell align="right">Minimum attendance</TableCell><TableCell align="right">Warn after</TableCell>
+            <TableCell>Coursework marked</TableCell><TableCell>Fees clearance</TableCell><TableCell>Rules</TableCell><TableCell />
+          </TableRow></TableHead>
+          <TableBody>
+            {rows.map((r) => (
+              <TableRow key={r.departmentId} sx={{ '& td': { color: r.own ? undefined : 'text.secondary' } }}>
+                <TableCell>{r.departmentName}</TableCell>
+                <TableCell align="right">{Number(r.minAttendancePercent)}%</TableCell>
+                <TableCell align="right">{r.attendanceAlertAfterSessions} sessions</TableCell>
+                <TableCell>{yes(r.requiresCa)}</TableCell><TableCell>{yes(r.requiresClearance)}</TableCell>
+                <TableCell>{r.own
+                  ? <Tooltip title={r.updatedByName ? `Set by ${r.updatedByName}${r.updatedAt ? `, ${formatDateTime(r.updatedAt)}` : ''}` : ''}><Chip size="small" color="primary" label="Its own" /></Tooltip>
+                  : <Chip size="small" variant="outlined" label="College's" />}</TableCell>
+                <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                  {editable && <Button size="small" onClick={() => setEditing(r)}>{r.own ? 'Change' : 'Set its own'}</Button>}
+                  {editable && r.own && <Button size="small" color="inherit" disabled={clear.isPending} onClick={() => clear.mutate(r.departmentId)}>Use the college's</Button>}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+      {editing && <DepartmentRuleDialog rule={editing} onClose={() => setEditing(null)}
+        onSaved={(v) => { qc.setQueryData(['staff', 'eligibility-departments'], v); qc.invalidateQueries({ queryKey: ['staff', 'eligibility'] }); setEditing(null); }} />}
+    </Box>
+  );
+}
+
+function DepartmentRuleDialog({ rule, onClose, onSaved }: { rule: DepartmentRule; onClose: () => void; onSaved: (v: DepartmentRule[]) => void }) {
+  const [threshold, setThreshold] = useState(String(Number(rule.minAttendancePercent)));
+  const [after, setAfter] = useState(String(rule.attendanceAlertAfterSessions));
+  const [ca, setCa] = useState(rule.requiresCa);
+  const [fees, setFees] = useState(rule.requiresClearance);
+  const t = Number(threshold), a = Number(after);
+  const tOk = threshold.trim() !== '' && t >= 0 && t <= 100;
+  const aOk = Number.isInteger(a) && a >= 1 && a <= 50;
+  const save = useMutation({
+    mutationFn: () => api<DepartmentRule[]>(`/api/exams/settings/eligibility-departments/${rule.departmentId}`, { ...staff, method: 'PUT',
+      body: { minAttendancePercent: t, attendanceAlertAfterSessions: a, requiresCa: ca, requiresClearance: fees } }),
+    onSuccess: onSaved,
+  });
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle>Examination eligibility: {rule.departmentName}</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>What students of this department's programmes need to sit a semester examination. Applies to the next list generated.</Typography>
+        <ErrorAlert error={save.error} />
+        <Stack spacing={2}>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <TextField size="small" type="number" label="Minimum attendance %" value={threshold} onChange={(e) => setThreshold(e.target.value)} fullWidth
+              error={!tOk} helperText={tOk ? undefined : '0 to 100'} slotProps={{ htmlInput: { min: 0, max: 100, step: 1 } }} />
+            <TextField size="small" type="number" label="Warn students after (sessions)" value={after} onChange={(e) => setAfter(e.target.value)} fullWidth
+              error={!aOk} helperText={aOk ? undefined : '1 to 50'} slotProps={{ htmlInput: { min: 1, max: 50 } }} />
+          </Stack>
+          <FormControlLabel control={<Switch checked={ca} onChange={(e) => setCa(e.target.checked)} />} label="Every coursework item marked" />
+          <FormControlLabel control={<Switch checked={fees} onChange={(e) => setFees(e.target.checked)} />} label="Examination fees clearance" />
+        </Stack>
+      </DialogContent>
+      <DialogActions><Button onClick={onClose}>Cancel</Button>
+        <Button variant="contained" disabled={!tOk || !aOk || save.isPending} onClick={() => save.mutate()}>Save</Button></DialogActions>
+    </Dialog>
   );
 }

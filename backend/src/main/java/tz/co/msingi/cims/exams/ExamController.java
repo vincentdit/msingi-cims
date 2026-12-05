@@ -120,6 +120,25 @@ public class ExamController {
         return regulations.updateSettings(req);
     }
 
+    @GetMapping("/api/exams/settings/eligibility-departments")
+    @PreAuthorize(STAFF)
+    public List<RegulationService.DepartmentRuleView> eligibilityByDepartment() {
+        return regulations.departmentRules();
+    }
+
+    @PutMapping("/api/exams/settings/eligibility-departments/{departmentId}")
+    @PreAuthorize(COMMITTEE)
+    public List<RegulationService.DepartmentRuleView> saveEligibilityForDepartment(@PathVariable Long departmentId,
+                                                                                  @RequestBody RegulationService.DepartmentRuleRequest req) {
+        return regulations.saveDepartmentRule(departmentId, req);
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/api/exams/settings/eligibility-departments/{departmentId}")
+    @PreAuthorize(COMMITTEE)
+    public List<RegulationService.DepartmentRuleView> clearEligibilityForDepartment(@PathVariable Long departmentId) {
+        return regulations.clearDepartmentRule(departmentId);
+    }
+
     // ------------------------------------------------------------------ offerings, plans and marks
 
     @PostMapping("/api/exams/offerings/setup")

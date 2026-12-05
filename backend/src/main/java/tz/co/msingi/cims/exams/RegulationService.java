@@ -44,6 +44,7 @@ public class RegulationService {
     private final ResultSheetRepository sheets;
     private final AcademicYearRepository years;
     private final AuditService audit;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Transactional(readOnly = true)
     public List<RegulationView> list() {
@@ -137,6 +138,80 @@ public class RegulationService {
                 "eligibilityRequiresClearance", out.eligibilityRequiresClearance(), "attendanceAlertAfterSessions", out.attendanceAlertAfterSessions(),
                 "appealWindowDays", out.appealWindowDays(), "appealFee", out.appealFee(), "nvaMaxAttempts", out.nvaMaxAttempts()));
         return out;
+    }
+
+    // ------------------------------------------------------------------ eligibility by department (b199)
+
+    /** The college's eligibility rules and those departments set for themselves. */
+    @Transactional(readOnly = true)
+    public EligibilityRuleBook ruleBook() {
+        ExamSettings s = settings();
+        EligibilityRuleBook.Rule college = new EligibilityRuleBook.Rule(null, null, s.getMinAttendancePercent(), s.getAttendanceAlertAfterSessions(),
+                s.isEligibilityRequiresCa(), s.isEligibilityRequiresClearance());
+        Map<Long, EligibilityRuleBook.Rule> byDept = new java.util.HashMap<>();
+        jdbc.query("""
+                select r.department_id, d.name, r.min_attendance_percent, r.attendance_alert_after_sessions, r.requires_ca, r.requires_clearance
+                from exam_eligibility_rules r join departments d on d.id = r.department_id""", rs -> {
+            byDept.put(rs.getLong(1), new EligibilityRuleBook.Rule(rs.getLong(1), rs.getString(2), rs.getBigDecimal(3), rs.getInt(4), rs.getBoolean(5), rs.getBoolean(6)));
+        });
+        return new EligibilityRuleBook(college, byDept);
+    }
+
+    public record DepartmentRuleView(Long departmentId, String departmentName, String departmentCode, boolean own, BigDecimal minAttendancePercent,
+                                     int attendanceAlertAfterSessions, boolean requiresCa, boolean requiresClearance, String updatedByName,
+                                     java.time.OffsetDateTime updatedAt) {
+    }
+
+    public record DepartmentRuleRequest(BigDecimal minAttendancePercent, Integer attendanceAlertAfterSessions, Boolean requiresCa, Boolean requiresClearance) {
+    }
+
+    /** Every active department with the rules its students follow: its own, or the college's. */
+    @Transactional(readOnly = true)
+    public List<DepartmentRuleView> departmentRules() {
+        EligibilityRuleBook book = ruleBook();
+        return jdbc.query("""
+                select d.id, d.name, d.code, r.updated_by_name, r.updated_at from departments d left join exam_eligibility_rules r on r.department_id = d.id
+                where d.active or r.id is not null order by d.name""", (rs, i) -> {
+            long id = rs.getLong(1);
+            EligibilityRuleBook.Rule r = book.byDepartment().getOrDefault(id, book.college());
+            boolean own = book.byDepartment().containsKey(id);
+            return new DepartmentRuleView(id, rs.getString(2), rs.getString(3), own, r.minAttendancePercent(), r.attendanceAlertAfterSessions(),
+                    r.requiresCa(), r.requiresClearance(), own ? rs.getString(4) : null, own ? rs.getObject(5, java.time.OffsetDateTime.class) : null);
+        });
+    }
+
+    @Transactional
+    public List<DepartmentRuleView> saveDepartmentRule(Long departmentId, DepartmentRuleRequest req) {
+        String name = jdbc.queryForList("select name from departments where id = ?", String.class, departmentId).stream().findFirst()
+                .orElseThrow(() -> new NotFoundException("Department", departmentId));
+        if (req.minAttendancePercent() == null || req.minAttendancePercent().signum() < 0 || req.minAttendancePercent().compareTo(BigDecimal.valueOf(100)) > 0) {
+            throw new BusinessRuleException("INVALID_THRESHOLD", "The attendance threshold must be between 0 and 100%");
+        }
+        if (req.attendanceAlertAfterSessions() == null || req.attendanceAlertAfterSessions() < 1 || req.attendanceAlertAfterSessions() > 50) {
+            throw new BusinessRuleException("INVALID_SETTING", "Warn students after between 1 and 50 sessions");
+        }
+        if (req.requiresCa() == null || req.requiresClearance() == null) throw new BusinessRuleException("INVALID_SETTING", "Say whether coursework and fees clearance are needed");
+        BigDecimal pct = req.minAttendancePercent().setScale(2, java.math.RoundingMode.HALF_UP);
+        jdbc.update("""
+                insert into exam_eligibility_rules (tenant_id, department_id, min_attendance_percent, attendance_alert_after_sessions, requires_ca,
+                                                    requires_clearance, updated_by_name, updated_at)
+                values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, now())
+                on conflict (tenant_id, department_id) do update set min_attendance_percent = excluded.min_attendance_percent,
+                    attendance_alert_after_sessions = excluded.attendance_alert_after_sessions, requires_ca = excluded.requires_ca,
+                    requires_clearance = excluded.requires_clearance, updated_by_name = excluded.updated_by_name, updated_at = now()""",
+                departmentId, pct, req.attendanceAlertAfterSessions(), req.requiresCa(), req.requiresClearance(), CurrentUser.name());
+        audit.record("ELIGIBILITY_RULES_DEPARTMENT", "Department", departmentId, Map.of("department", name, "minAttendancePercent", pct,
+                "attendanceAlertAfterSessions", req.attendanceAlertAfterSessions(), "requiresCa", req.requiresCa(), "requiresClearance", req.requiresClearance()));
+        return departmentRules();
+    }
+
+    /** The department follows the college's rules again. */
+    @Transactional
+    public List<DepartmentRuleView> clearDepartmentRule(Long departmentId) {
+        if (jdbc.update("delete from exam_eligibility_rules where department_id = ?", departmentId) > 0) {
+            audit.record("ELIGIBILITY_RULES_DEPARTMENT_CLEARED", "Department", departmentId, Map.of());
+        }
+        return departmentRules();
     }
 
     public static SettingsView settingsView(ExamSettings s) {

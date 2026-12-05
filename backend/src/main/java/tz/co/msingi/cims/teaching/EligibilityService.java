@@ -76,9 +76,14 @@ public class EligibilityService {
     private final Messaging messaging;
     private final AuditService audit;
 
+    /** The college's rules, with the departments that set their own listed (b199); a column shows when any rule asks for it. */
     public EligibilityRules rules() {
-        ExamSettings s = regulations.settings();
-        return new EligibilityRules(s.getMinAttendancePercent(), s.isEligibilityRequiresCa(), s.isEligibilityRequiresClearance());
+        tz.co.msingi.cims.exams.EligibilityRuleBook book = regulations.ruleBook();
+        var c = book.college();
+        List<String> own = book.byDepartment().values().stream().sorted(java.util.Comparator.comparing(tz.co.msingi.cims.exams.EligibilityRuleBook.Rule::departmentName))
+                .map(r -> r.departmentName() + ": attendance of at least " + AttendanceService.pct(r.minAttendancePercent())
+                        + (r.requiresCa() ? ", every coursework item marked" : "") + (r.requiresClearance() ? ", examination fees clearance" : "")).toList();
+        return new EligibilityRules(c.minAttendancePercent(), book.anyRequiresCa(), book.anyRequiresClearance(), c.requiresCa(), c.requiresClearance(), own);
     }
 
     // ------------------------------------------------------------------ generating the lists
@@ -91,7 +96,7 @@ public class EligibilityService {
     public GenerateResult generate(Long semesterId) {
         access.require("generate examination eligibility lists", ExamAccess.EXAMS_OFFICE);
         Semester sem = semesters.findById(semesterId).orElseThrow(() -> new NotFoundException("Semester", semesterId));
-        ExamSettings settings = regulations.settings();
+        tz.co.msingi.cims.exams.EligibilityRuleBook book = regulations.ruleBook();
         Map<Long, Clearance> clearances = new HashMap<>();
         int done = 0, total = 0, ok = 0, barred = 0, skipped = 0;
         List<String> notes = new ArrayList<>();
@@ -119,21 +124,23 @@ public class EligibilityService {
             for (ModuleRegistration m : regs) {
                 inClass.add(m.getId());
                 Student st = m.getRegistration().getStudent();
+                var rule = book.of(st);
                 List<String> reasons = new ArrayList<>();
                 Tally t = tallies.getOrDefault(m.getId(), Tally.NONE);
-                boolean attendanceMet = !t.below(settings.getMinAttendancePercent());
+                boolean attendanceMet = !t.below(rule.minAttendancePercent());
                 if (!attendanceMet) {
-                    reasons.add("Attendance " + AttendanceService.pct(t.percent()) + " is below " + AttendanceService.pct(settings.getMinAttendancePercent()));
+                    reasons.add("Attendance " + AttendanceService.pct(t.percent()) + " is below " + AttendanceService.pct(rule.minAttendancePercent())
+                            + (rule.departmentName() == null ? "" : " (" + rule.departmentName() + ")"));
                 }
                 boolean caMet = true;
-                if (settings.isEligibilityRequiresCa()) {
+                if (rule.requiresCa()) {
                     Set<Long> have = caDone.getOrDefault(m.getId(), Set.of());
                     List<String> missing = ca.stream().filter(c -> !have.contains(c.getId())).map(AssessmentComponent::getName).toList();
                     caMet = missing.isEmpty();
                     if (!caMet) reasons.add("Continuous assessment incomplete: " + String.join(", ", missing));
                 }
                 boolean clearanceMet = true;
-                if (settings.isEligibilityRequiresClearance()) {
+                if (rule.requiresClearance()) {
                     Clearance c = clearances.computeIfAbsent(st.getId(), k -> accounts.evaluate(st, ClearanceGate.Gate.EXAMINATION, sem.getAcademicYear()));
                     clearanceMet = c.cleared();
                     if (!clearanceMet) reasons.add(c.reason() == null ? "Examination fees clearance not granted" : c.reason());

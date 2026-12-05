@@ -1850,8 +1850,13 @@ export interface WorkloadView {
 
 export interface EligibilityRules {
   minAttendancePercent: number;
+  /** Asked for by the college or by any department (the lists show the column). */
   requiresCa: boolean;
   requiresClearance: boolean;
+  /** b199: the college's own rule, and one line for each department with its own rules. */
+  collegeRequiresCa?: boolean;
+  collegeRequiresClearance?: boolean;
+  departments?: string[];
 }
 
 export interface GenerateEligibilityResult {

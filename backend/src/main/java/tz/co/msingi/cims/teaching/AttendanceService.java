@@ -94,7 +94,10 @@ public class AttendanceService {
         ModuleOffering o = offering(offeringId);
         requireRead(o);
         ExamSettings settings = regulations.settings();
-        BigDecimal threshold = settings.getMinAttendancePercent();
+        var book = regulations.ruleBook();
+        // b199: the module's department's rule heads the page; each student is marked by their own department's rule
+        BigDecimal threshold = o.getModule().getDepartment() == null ? settings.getMinAttendancePercent()
+                : book.byDepartment().getOrDefault(o.getModule().getDepartment().getId(), book.college()).minAttendancePercent();
         List<ModuleRegistration> regs = classList(o);
         List<ClassSession> list = sessions.findByOfferingIdOrderBySessionDateDescStartTimeDesc(o.getId());
         List<AttendanceRecord> recs = records.findByOffering(o.getId());
@@ -115,7 +118,7 @@ public class AttendanceService {
             Tally t = tallies.getOrDefault(m.getId(), Tally.NONE);
             ExamEligibility e = elig.get(m.getId());
             return new StudentAttendance(m.getId(), s.getId(), s.getRegistrationNo(), s.fullName(), s.getProgramme().getCode(), t.counted(),
-                    t.attended(), t.absent(), t.excused(), t.percent(), t.below(threshold), alerted.get(m.getId()),
+                    t.attended(), t.absent(), t.excused(), t.percent(), t.below(book.of(s).minAttendancePercent()), alerted.get(m.getId()),
                     e == null ? null : e.isEligible(), e != null && e.isExempted());
         }).toList();
         Set<Long> inClass = regs.stream().map(ModuleRegistration::getId).collect(Collectors.toSet());
@@ -253,13 +256,14 @@ public class AttendanceService {
 
     /** Warns, once per module, each student whose attendance has fallen below the threshold (BP-07 step 3). */
     void warnLowAttendance(ModuleOffering o) {
-        ExamSettings settings = regulations.settings();
-        BigDecimal threshold = settings.getMinAttendancePercent();
+        var book = regulations.ruleBook();
         Map<Long, Tally> tallies = Tally.byRegistration(records.findByOffering(o.getId()));
         Set<Long> done = alerts.findByOfferingId(o.getId()).stream().map(AttendanceAlert::getModuleRegistrationId).collect(Collectors.toSet());
+        // b199: each student by the rules of their own department
         List<ModuleRegistration> due = classList(o).stream().filter(m -> !done.contains(m.getId())).filter(m -> {
             Tally t = tallies.getOrDefault(m.getId(), Tally.NONE);
-            return t.counted() >= settings.getAttendanceAlertAfterSessions() && t.below(threshold);
+            var rule = book.of(m.getRegistration().getStudent());
+            return t.counted() >= rule.attendanceAlertAfterSessions() && t.below(rule.minAttendancePercent());
         }).toList();
         for (ModuleRegistration m : due) {
             Tally t = tallies.get(m.getId());
@@ -271,7 +275,7 @@ public class AttendanceService {
             alerts.save(a);
             Student s = m.getRegistration().getStudent();
             messaging.event("ATTENDANCE_LOW", s.getPhone(), Map.of("module", o.getModule().getCode(), "percent", pct(t.percent()),
-                    "threshold", pct(threshold)));
+                    "threshold", pct(book.of(s).minAttendancePercent())));
         }
         if (!due.isEmpty()) {
             audit.record("LOW_ATTENDANCE_WARNED", "ModuleOffering", o.getId(), Map.of("module", o.getModule().getCode(), "students", due.size()));
@@ -284,7 +288,7 @@ public class AttendanceService {
     @Transactional(readOnly = true)
     public List<OfferingAttendance> summary(Long semesterId, boolean mineOnly) {
         Long me = access.me();
-        BigDecimal threshold = regulations.settings().getMinAttendancePercent();
+        var book = regulations.ruleBook();
         List<ModuleOffering> visible = offerings.findBySemesterIdOrderByIdAsc(semesterId).stream()
                 .filter(o -> isMine(o, me) || (!mineOnly && oversees(o))).toList();
         if (visible.isEmpty()) return List.of();
@@ -297,12 +301,14 @@ public class AttendanceService {
             Set<Long> inClass = regs.stream().map(ModuleRegistration::getId).collect(Collectors.toSet());
             List<AttendanceRecord> mine = recs.getOrDefault(o.getId(), List.of());
             Map<Long, Tally> t = Tally.byRegistration(mine.stream().filter(r -> inClass.contains(r.getModuleRegistrationId())).toList());
+            Map<Long, BigDecimal> limit = new HashMap<>();
+            regs.forEach(m -> limit.put(m.getId(), book.of(m.getRegistration().getStudent()).minAttendancePercent()));
             Object[] tot = totals.get(o.getId());
             LocalDate last = mine.stream().map(r -> r.getSession().getSessionDate()).max(Comparator.naturalOrder()).orElse(null);
             return new OfferingAttendance(o.getId(), o.getModule().getCode(), o.getModule().getTitle(),
                     o.getModule().getDepartment() == null ? null : o.getModule().getDepartment().getName(), lecturers(o, names), regs.size(),
                     tot == null ? 0 : ((Number) tot[1]).intValue(), tot == null ? 0 : ((Number) tot[2]).intValue(), Tally.average(t.values()),
-                    (int) t.values().stream().filter(x -> x.below(threshold)).count(), isMine(o, me), last);
+                    (int) t.entrySet().stream().filter(x -> x.getValue().below(limit.getOrDefault(x.getKey(), book.college().minAttendancePercent()))).count(), isMine(o, me), last);
         }).toList();
     }
 
@@ -363,7 +369,7 @@ public class AttendanceService {
                 ? regs.stream().max(Comparator.comparing((SemesterRegistration r) -> r.getSemester().getStartDate(), Comparator.nullsFirst(Comparator.naturalOrder()))
                         .thenComparing(r -> r.getSemester().getId())).orElse(null)
                 : regs.stream().filter(r -> r.getSemester().getId().equals(semesterId)).findFirst().orElse(null);
-        BigDecimal threshold = regulations.settings().getMinAttendancePercent();
+        BigDecimal threshold = regulations.ruleBook().of(me).minAttendancePercent();
         if (reg == null) return new MyAttendance(null, null, threshold, false, List.of());
         Semester sem = reg.getSemester();
         Map<Long, Tally> tallies = Tally.byRegistration(records.findByStudentAndSemester(me.getId(), sem.getId()));
