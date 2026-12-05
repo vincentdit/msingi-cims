@@ -1318,6 +1318,7 @@ export interface OfferingSummary {
   regulation: string;
   returnedNote?: string;
   mine: boolean;
+  planStatus?: PlanStatus;
 }
 
 export interface AssessmentComponent {
@@ -1330,43 +1331,41 @@ export interface AssessmentComponent {
   entryOpens?: string;
   entryCloses?: string;
   entryNote?: string;
-  /** b203: the item's own pass mark (on its marked-out-of scale); students below it are flagged for the moderator. */
+  /** The least mark (out of maxScore) a student must get on it to pass the module: 50% (b212). */
   passMark?: number | null;
-  /** b203: the Almanac entry that opens and closes this item's marks entry. */
-  calendarEventId?: number | null;
-  calendarEventTitle?: string | null;
-  /** b203: marks entry for this item is open today. */
+  /** Marks entry for this component is open today (and the plan is approved). */
   open?: boolean;
-  /** b207: type of assessment (HTI Examination Guidelines 2.3). */
+  /** b207/b213: type of assessment. */
   kind?: ComponentKind | null;
+  /** b213: NACTVET's item code, as on Form 2 (WR I, WR II, Assgm I, PR I ...). */
+  code?: string | null;
+  /** b213: the teaching week it is planned for. */
+  plannedWeek?: number | null;
 }
 
-export type ComponentKind = 'THEORY' | 'ORAL' | 'PRACTICAL' | 'CLINICAL' | 'ASSIGNMENT' | 'PROJECT' | 'FIELD_WORK';
+export type ComponentKind = 'THEORY' | 'ORAL' | 'PRACTICAL' | 'CLINICAL' | 'ASSIGNMENT' | 'PROJECT' | 'FIELD_WORK' | 'LOGBOOK';
 
-export interface SchemeItem {
-  name: string;
-  category: 'CA' | 'SE';
-  weight: number;
-  maxScore: number;
-  passMark?: number | null;
-  calendarEventId?: number | null;
-  calendarEventTitle?: string | null;
-  opens?: string | null;
-  closes?: string | null;
+export type PlanStatus = 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'RETURNED';
+
+/** b213: the assessment plan's approval by the Head of Department. */
+export interface PlanState {
+  status: PlanStatus;
+  submittedByName?: string;
+  submittedAt?: string;
+  decidedByName?: string;
+  decidedAt?: string;
+  note?: string;
+  canSubmit: boolean;
+  canDecide: boolean;
+  semesterStart?: string;
+  examStart?: string;
 }
 
-export interface AssessmentScheme {
-  id: number;
-  departmentId: number | null;
-  departmentName: string | null;
-  caTotal: number;
-  seTotal: number;
-  items: SchemeItem[];
-  updatedByName?: string;
-  updatedAt?: string;
-}
+export interface PlanSuggestion { caWeight: number; seWeight: number; components: AssessmentComponent[]; notes: string[] }
 
-export interface SchemeAlmanacEntry { id: number; title: string; kind: string; startDate: string; endDate: string; semesterName?: string | null }
+export interface PlanTemplateItem { category: 'CA' | 'SE'; kind: ComponentKind; code?: string; name?: string; share: number; plannedWeek?: number | null }
+
+export interface PlanTemplate { id: number; name: string; departmentId?: number | null; departmentName?: string | null; items: PlanTemplateItem[]; createdByName?: string; createdAt?: string }
 
 export interface ApprovalStage { order: number; name: string; role: string }
 export interface StageApproval { order: number; name: string; byName: string; at: string; note?: string }
@@ -1447,6 +1446,8 @@ export interface Offering {
   stages: ApprovalStage[];
   waitingAtStage?: string;
   stageApprovals: StageApproval[];
+  /** b213: the assessment plan's approval. */
+  plan: PlanState;
 }
 
 export interface UploadResult {

@@ -7326,5 +7326,18 @@
 "At least %": "Angalau %",
 "The college's": "Ya chuo",
 "Not required": "Haihitajiki",
-"Coursework average (theory and practical)": "Wastani wa kazi za kozi (nadharia na vitendo)"
+"Coursework average (theory and practical)": "Wastani wa kazi za kozi (nadharia na vitendo)",
+"Load from curriculum": "Pakia kutoka mtaala",
+"Templates": "Violezo",
+"Save and submit to HoD": "Hifadhi na wasilisha kwa Mkuu wa Idara",
+"Submit to HoD": "Wasilisha kwa Mkuu wa Idara",
+"Approve plan": "Idhinisha mpango",
+"Define components": "Weka vipengele",
+"Change plan": "Badilisha mpango",
+"How marks are calculated": "Jinsi alama zinavyokokotolewa",
+"Save this plan as a template…": "Hifadhi mpango huu kama kiolezo…",
+"Template name": "Jina la kiolezo",
+"Save template": "Hifadhi kiolezo",
+"Plan not yet approved": "Mpango bado haujaidhinishwa",
+"Oral": "Mdomo"
 }

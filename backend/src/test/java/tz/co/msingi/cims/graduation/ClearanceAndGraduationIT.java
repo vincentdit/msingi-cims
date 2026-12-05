@@ -317,6 +317,7 @@ class ClearanceAndGraduationIT {
         }
         s.call(post("/api/registry/semester-registrations/approve-all"), registrar, "{\"semesterId\":" + semId + "}").andExpect(jsonPath("$.approved").value(3));
         s.call(post("/api/exams/offerings/setup"), exams, "{\"semesterId\":" + semId + "}").andExpect(status().isOk());
+        s.approvePlans(dpa, semId);
         long off = s.body(s.call(get("/api/exams/offerings?semesterId=" + semId), exams, null)).get(0).get("id").asLong();
         s.call(put("/api/exams/offerings/" + off + "/staff"), hod, "{\"userIds\":[" + userId("Staff lecturer") + "]}").andExpect(status().isOk());
         JsonNode v = s.body(s.call(get("/api/exams/offerings/" + off), lecturer, null));

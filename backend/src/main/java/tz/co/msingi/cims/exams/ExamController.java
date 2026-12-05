@@ -75,7 +75,7 @@ public class ExamController {
     private final ApprovalStageService approvalStages;
     private final ResultTrendsService trends;
     private final OfferingService offerings;
-    private final AssessmentSchemeService schemes;
+    private final PlanTemplateService templates;
     private final ResultSheetService sheets;
     private final ResitService resits;
     private final AmendmentService amendments;
@@ -249,36 +249,48 @@ public class ExamController {
         return offerings.approveStage(id, req == null ? null : req.note());
     }
 
-    // ------------------------------------------------------------------ assessment schemes (b203)
+    // ------------------------------------------------------------------ assessment plan: curriculum, approval, templates (b213)
 
-    @GetMapping("/api/exams/semesters/{id}/assessment-schemes")
+    @GetMapping("/api/exams/offerings/{id}/plan/suggestion")
     @PreAuthorize(STAFF)
-    public List<AssessmentSchemeService.SchemeView> assessmentSchemes(@PathVariable Long id) {
-        return schemes.list(id);
+    public ExamDtos.PlanSuggestion planSuggestion(@PathVariable Long id) {
+        return offerings.suggestion(id);
     }
 
-    @PutMapping("/api/exams/semesters/{id}/assessment-schemes")
-    @PreAuthorize(EXAMS_OFFICE)
-    public List<AssessmentSchemeService.SchemeView> saveAssessmentScheme(@PathVariable Long id, @Valid @RequestBody AssessmentSchemeService.SchemeRequest req) {
-        return schemes.save(id, req);
-    }
-
-    @org.springframework.web.bind.annotation.DeleteMapping("/api/exams/semesters/{id}/assessment-schemes")
-    @PreAuthorize(EXAMS_OFFICE)
-    public List<AssessmentSchemeService.SchemeView> deleteAssessmentScheme(@PathVariable Long id, @RequestParam(required = false) Long departmentId) {
-        return schemes.delete(id, departmentId);
-    }
-
-    @PostMapping("/api/exams/semesters/{id}/assessment-schemes/apply")
-    @PreAuthorize(EXAMS_OFFICE)
-    public OfferingService.SchemeResult applyAssessmentScheme(@PathVariable Long id) {
-        return offerings.applyScheme(id);
-    }
-
-    @GetMapping("/api/exams/semesters/{id}/almanac-entries")
+    @PostMapping("/api/exams/offerings/{id}/plan/submit")
     @PreAuthorize(STAFF)
-    public List<AssessmentSchemeService.AlmanacEntry> almanacEntries(@PathVariable Long id) {
-        return schemes.almanacEntries(id);
+    public OfferingView submitPlan(@PathVariable Long id) {
+        return offerings.submitPlan(id);
+    }
+
+    @PostMapping("/api/exams/offerings/{id}/plan/approve")
+    @PreAuthorize(STAFF)
+    public OfferingView approvePlan(@PathVariable Long id, @Valid @RequestBody(required = false) ExamDtos.PlanNote req) {
+        return offerings.approvePlan(id, req == null ? null : req.note());
+    }
+
+    @PostMapping("/api/exams/offerings/{id}/plan/return")
+    @PreAuthorize(STAFF)
+    public OfferingView returnPlan(@PathVariable Long id, @Valid @RequestBody ExamDtos.PlanNote req) {
+        return offerings.returnPlan(id, req.note());
+    }
+
+    @GetMapping("/api/exams/plan-templates")
+    @PreAuthorize(STAFF)
+    public List<ExamDtos.TemplateView> planTemplates() {
+        return templates.list();
+    }
+
+    @PostMapping("/api/exams/plan-templates")
+    @PreAuthorize(STAFF)
+    public List<ExamDtos.TemplateView> savePlanTemplate(@Valid @RequestBody ExamDtos.TemplateRequest req) {
+        return templates.save(req);
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/api/exams/plan-templates/{id}")
+    @PreAuthorize(STAFF)
+    public List<ExamDtos.TemplateView> deletePlanTemplate(@PathVariable Long id) {
+        return templates.delete(id);
     }
 
     @PutMapping("/api/exams/semesters/{id}/component-windows")

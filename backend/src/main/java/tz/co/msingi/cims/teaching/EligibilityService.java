@@ -139,7 +139,7 @@ public class EligibilityService {
                 boolean caMet = true;
                 if (rule.requiresCa()) {
                     Set<Long> have = caDone.getOrDefault(m.getId(), Set.of());
-                    List<String> missing = ca.stream().filter(c -> !have.contains(c.getId())).map(AssessmentComponent::getName).toList();
+                    List<String> missing = ca.stream().filter(c -> !have.contains(c.getId())).map(c -> c.getCode() != null ? c.getCode() : c.getName()).toList();
                     caMet = missing.isEmpty();
                     if (!caMet) reasons.add("Continuous assessment incomplete: " + String.join(", ", missing));
                 }

@@ -54,6 +54,18 @@ public class ModuleOffering extends BaseEntity {
 
     private String returnedNote;
 
+    /** b213: the assessment plan's approval by the Head of Department, before marks are entered. */
+    public enum PlanStatus { DRAFT, SUBMITTED, APPROVED, RETURNED }
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private PlanStatus planStatus = PlanStatus.DRAFT;
+    private String planSubmittedByName;
+    private OffsetDateTime planSubmittedAt;
+    private String planDecidedByName;
+    private OffsetDateTime planDecidedAt;
+    private String planNote;
+
     /** Approval stages passed after the Head of Department (FR-EXM-05). */
     @Column(nullable = false)
     private short stageNo;

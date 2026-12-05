@@ -223,7 +223,7 @@ class AttendanceAndEligibilityIT {
         assertThat(e.get(c.b).get("caMet").asBoolean()).isTrue();
         assertThat(texts(e.get(c.b).get("reasons"))).anyMatch(r -> r.startsWith("Attendance 50%")).anyMatch(r -> r.contains("still to pay"));
         assertThat(e.get(c.c).get("caMet").asBoolean()).isFalse();
-        assertThat(texts(e.get(c.c).get("reasons"))).anyMatch(r -> r.equals("Continuous assessment incomplete: Coursework"));
+        assertThat(texts(e.get(c.c).get("reasons"))).anyMatch(r -> r.equals("Continuous assessment incomplete: WR I"));
         JsonNode overview = s.body(s.call(get("/api/exams/eligibility?semesterId=" + c.semesterId), hod, null));
         assertThat(overview.get("canGenerate").asBoolean()).isFalse();
         JsonNode o1 = overview.get("offerings").findParents("code").stream().filter(x -> x.get("code").asString().equals("ITU 04101")).findFirst().orElseThrow();
@@ -627,6 +627,7 @@ class AttendanceAndEligibilityIT {
         }
         s.call(post("/api/registry/semester-registrations/approve-all"), registrar, "{\"semesterId\":" + semId + "}").andExpect(jsonPath("$.approved").value(3));
         s.call(post("/api/exams/offerings/setup"), exams, "{\"semesterId\":" + semId + "}").andExpect(status().isOk());
+        s.approvePlans(dpa, semId);
         Map<String, Long> off = new HashMap<>();
         s.body(s.call(get("/api/exams/offerings?semesterId=" + semId), exams, null)).forEach(o -> off.put(o.get("code").asString(), o.get("id").asLong()));
         long lecturerId = s.body(s.call(get("/api/exams/staff"), exams, null)).findParents("fullName").stream()

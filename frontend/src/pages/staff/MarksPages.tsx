@@ -1,6 +1,4 @@
-import AddIcon from '@mui/icons-material/Add';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import DownloadIcon from '@mui/icons-material/Download';
 import FlagIcon from '@mui/icons-material/FlagOutlined';
 import GroupIcon from '@mui/icons-material/GroupOutlined';
@@ -12,7 +10,8 @@ import {
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { belowPass, contribution, guessKind, KIND_LABEL, paperCodes, planProblems, split, toTotalWeights, withinOf, type Kind } from './assessmentScheme';
+import { belowPass, TYPE_LABEL, withinOf } from './assessmentPlan';
+import PlanDialog from './PlanDialog';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, download, formatDate, formatDateTime, upload } from '../../api/client';
 import ApplyRegulationsButton from './ApplyRegulations';
@@ -151,6 +150,10 @@ export function MarksPage() {
                   <TableCell>
                     <Chip size="small" color={STAGE_COLOUR[o.status]} label={OFFERING_STAGE[o.status]} />
                     {o.returnedNote && o.status === 'DRAFT' && <Chip size="small" color="warning" variant="outlined" label="Returned" sx={{ ml: 0.5 }} />}
+                    {o.status === 'DRAFT' && o.planStatus && o.planStatus !== 'APPROVED' && (
+                      <Chip size="small" variant="outlined" color={o.planStatus === 'SUBMITTED' ? 'info' : o.planStatus === 'RETURNED' ? 'warning' : 'default'}
+                        label={{ DRAFT: 'Plan: draft', SUBMITTED: 'Plan: for approval', RETURNED: 'Plan: returned', APPROVED: '' }[o.planStatus]} sx={{ ml: 0.5 }} />
+                    )}
                   </TableCell>
                   {can(ALLOCATORS) && (
                     <TableCell align="right" onClick={(e) => e.stopPropagation()}>
@@ -306,12 +309,9 @@ export function OfferingPage() {
       )}
       {o.status === 'DRAFT' && <Alert severity={anyEditable ? 'info' : 'warning'} sx={{ mb: 2 }}>{o.marksWindowNote}</Alert>}
       <ErrorAlert error={act.error ?? send.error} />
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
-        <Typography variant="subtitle2">Assessment components</Typography>
-        {o.can.editPlan && <Button size="small" variant="contained" onClick={() => setPlanOpen(true)}>Define components (CA / SE)</Button>}
-      </Stack>
+      <PlanBar o={o} onEdit={() => setPlanOpen(true)} onChanged={put} />
       <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(3, 1fr)', lg: `repeat(${Math.min(Math.max(o.components.length, 3), 5)}, 1fr)` }, mb: 2 }}>
-        {o.components.map((c, ci) => {
+        {o.components.map((c) => {
           const open = isOpen(c);
           const n = entered(c);
           const low = below(c);
@@ -320,8 +320,8 @@ export function OfferingPage() {
               <CardContent sx={{ pb: 1, '&:last-child': { pb: 1.5 } }}>
                 <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
                   <Box>
-                    <Typography sx={{ fontWeight: 700 }}>{c.name}</Typography>
-                    {c.kind && <Typography variant="caption" color="text.secondary">{paperCodes(o.components)[ci]} · {KIND_LABEL[c.category][c.kind]}</Typography>}
+                    <Typography sx={{ fontWeight: 700 }}>{c.code ?? c.name}</Typography>
+                    <Typography variant="caption" color="text.secondary">{c.code ? c.name : ''}{c.kind && <>{c.code ? ' · ' : ''}{TYPE_LABEL[c.category][c.kind]}</>}{c.plannedWeek ? ` · week ${c.plannedWeek}` : ''}</Typography>
                   </Box>
                   <Chip size="small" label={c.category} color={c.category === 'CA' ? 'primary' : 'secondary'} variant="outlined" />
                 </Stack>
@@ -329,14 +329,14 @@ export function OfferingPage() {
                   {num(withinOf(Number(c.weight), Number(c.category === 'CA' ? o.caWeight : o.seWeight)))}% of {c.category} ({num(c.weight)}% of total) · out of {num(c.maxScore)}{c.passMark != null && <> · pass {num(c.passMark)}</>}
                 </Typography>
                 <Typography variant="caption" component="div" color={open ? 'success.main' : 'warning.main'} sx={{ mt: 0.5 }}>
-                  {c.calendarEventTitle ? `${c.calendarEventTitle}: ` : ''}{ownWindow(c) ? c.entryNote : open ? 'Open (semester dates)' : 'Closed (semester dates)'}
+                  {o.plan?.status !== 'APPROVED' ? 'Waiting for the plan\'s approval' : ownWindow(c) ? c.entryNote : open ? 'Open (semester dates)' : 'Closed (semester dates)'}
                 </Typography>
                 <Typography variant="caption" component="div" color="text.secondary">
                   {n} of {o.rows.length} entered{low > 0 && <Box component="span" sx={{ color: 'error.main' }}> · {low} below pass</Box>}
                 </Typography>
-                {o.status === 'DRAFT' && (o.can.submit || o.can.enterCa || o.can.enterSe) && (
+                {o.status === 'DRAFT' && (o.can.editPlan || o.can.submit || o.can.enterCa || o.can.enterSe) && (
                   <Button size="small" variant={editable(c) ? 'contained' : 'outlined'} disabled={!editable(c) || !o.rows.length} onClick={() => setEntering(c)} sx={{ mt: 1 }} fullWidth>
-                    {editable(c) ? (n ? 'Enter / correct marks' : 'Enter marks') : 'Marks entry closed'}
+                    {editable(c) ? (n ? 'Enter / correct marks' : 'Enter marks') : o.plan?.status !== 'APPROVED' ? 'Plan not yet approved' : 'Marks entry closed'}
                   </Button>
                 )}
               </CardContent>
@@ -375,7 +375,7 @@ export function OfferingPage() {
               <Table size="small" stickyHeader>
                 <TableHead><TableRow>
                   <TableCell>Student</TableCell>
-                  {o.components.map((c) => <TableCell key={c.id} align="center" sx={{ minWidth: 92 }}>{c.name}<br /><Typography variant="caption" color="text.secondary">{c.category} · /{num(c.maxScore)}{c.passMark != null && ` · pass ${num(c.passMark)}`}</Typography></TableCell>)}
+                  {o.components.map((c) => <TableCell key={c.id} align="center" sx={{ minWidth: 92 }}><Tooltip title={c.name}><span>{c.code ?? c.name}</span></Tooltip><br /><Typography variant="caption" color="text.secondary">{c.category} · /{num(c.maxScore)}{c.passMark != null && ` · pass ${num(c.passMark)}`}</Typography></TableCell>)}
                   <TableCell align="right">CA /{num(o.caWeight)}</TableCell><TableCell align="right">SE /{num(o.seWeight)}</TableCell>
                   <TableCell align="right">Total</TableCell><TableCell>Grade</TableCell><TableCell>Result</TableCell>
                 </TableRow></TableHead>
@@ -511,7 +511,55 @@ export function GradeBars({ distribution, passing }: { distribution: Record<stri
   );
 }
 
-/** b203: marks for one assessment item, one student per line; only the changed lines are sent. */
+/** b213: where the module's assessment plan stands, and what the lecturer or the Head of Department can do with it. */
+function PlanBar({ o, onEdit, onChanged }: { o: Offering; onEdit: () => void; onChanged: (x: Offering) => void }) {
+  const [returning, setReturning] = useState(false);
+  const [note, setNote] = useState('');
+  const act = useMutation({
+    mutationFn: (what: 'submit' | 'approve' | 'return') => api<Offering>(`/api/exams/offerings/${o.id}/plan/${what}`, {
+      ...staff, method: 'POST', body: what === 'submit' ? undefined : { note: what === 'return' ? note : null } }),
+    onSuccess: (x) => { setReturning(false); setNote(''); onChanged(x); },
+  });
+  const p = o.plan;
+  const status = p?.status ?? 'DRAFT';
+  const colour = { DRAFT: 'default', SUBMITTED: 'info', APPROVED: 'success', RETURNED: 'warning' } as const;
+  const label = { DRAFT: 'Draft', SUBMITTED: 'With the Head of Department', APPROVED: 'Approved', RETURNED: 'Returned' } as const;
+  const text = status === 'APPROVED' ? `Approved by ${p?.decidedByName ?? 'the Head of Department'}${p?.decidedAt ? `, ${formatDate(p.decidedAt)}` : ''}. Marks can be entered.`
+    : status === 'SUBMITTED' ? `Submitted by ${p?.submittedByName}${p?.submittedAt ? `, ${formatDate(p.submittedAt)}` : ''}: waiting for the Head of Department's approval.`
+      : status === 'RETURNED' ? `Returned by ${p?.decidedByName}: ${p?.note ?? ''}`
+        : 'Define the components as the curriculum sets them and submit the plan to the Head of Department. Marks are entered once it is approved.';
+  return (
+    <Card variant="outlined" sx={{ mb: 1.5 }}>
+      <CardContent sx={{ py: 1.25, '&:last-child': { pb: 1.25 } }}>
+        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'center' }} justifyContent="space-between">
+          <Stack direction="row" spacing={1.5} alignItems="center">
+            <Typography variant="subtitle2" sx={{ whiteSpace: 'nowrap' }}>Assessment plan</Typography>
+            <Chip size="small" color={colour[status]} label={label[status]} />
+            <Typography variant="body2" color={status === 'RETURNED' ? 'warning.main' : 'text.secondary'}>{text}</Typography>
+          </Stack>
+          <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
+            {o.can.editPlan && <Button size="small" variant={status === 'APPROVED' ? 'outlined' : 'contained'} onClick={onEdit}>{status === 'APPROVED' ? 'Change plan' : status === 'SUBMITTED' ? 'Open plan' : 'Define components'}</Button>}
+            {p?.canSubmit && <Button size="small" variant="outlined" disabled={act.isPending} onClick={() => act.mutate('submit')}>Submit to HoD</Button>}
+            {p?.canDecide && <Button size="small" variant="contained" color="success" disabled={act.isPending} onClick={() => act.mutate('approve')}>Approve plan</Button>}
+            {p?.canDecide && <Button size="small" color="warning" onClick={() => setReturning(true)}>Return</Button>}
+          </Stack>
+        </Stack>
+        {status === 'APPROVED' && o.can.editPlan && <Typography variant="caption" color="text.secondary">Changing an approved plan sends it back to the Head of Department for approval.</Typography>}
+        <ErrorAlert error={act.error} />
+      </CardContent>
+      {returning && (
+        <Dialog open onClose={() => setReturning(false)} fullWidth maxWidth="sm">
+          <DialogTitle>Return the assessment plan · {o.code}</DialogTitle>
+          <DialogContent><TextField autoFocus fullWidth multiline minRows={3} sx={{ mt: 1 }} label="What should change?" value={note} onChange={(e) => setNote(e.target.value)} /></DialogContent>
+          <DialogActions><Button onClick={() => setReturning(false)}>Cancel</Button>
+            <Button variant="contained" color="warning" disabled={!note.trim() || act.isPending} onClick={() => act.mutate('return')}>Return to lecturer</Button></DialogActions>
+        </Dialog>
+      )}
+    </Card>
+  );
+}
+
+/** Marks for one assessment component, one student per line; only the changed lines are sent. */
 function ItemMarksDialog({ o, c, onClose, onSaved }: { o: Offering; c: AssessmentComponent; onClose: () => void; onSaved: (x: Offering) => void }) {
   const [edits, setEdits] = useState<Record<number, string>>({});
   const eligible = (r: MarksRow) => c.category === 'CA' || r.examEligible !== false;
@@ -539,13 +587,13 @@ function ItemMarksDialog({ o, c, onClose, onSaved }: { o: Offering; c: Assessmen
   };
   return (
     <Dialog open onClose={close} fullWidth maxWidth="sm">
-      <DialogTitle>{c.name} · {o.code}</DialogTitle>
+      <DialogTitle>{c.code ? `${c.code} · ${c.name}` : c.name} · {o.code}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
           {c.category === 'CA' ? 'Coursework' : 'Examination'}, {num(withinOf(Number(c.weight), Number(c.category === 'CA' ? o.caWeight : o.seWeight)))}% of {c.category} ({num(c.weight)}% of the total mark). Type each mark out of {num(c.maxScore)}, or ABS for absent; Enter moves down; the system weights it.
           {c.passMark != null && <> Pass mark {num(c.passMark)}: a mark below it shows in red and fails the module.</>}
         </Typography>
-        {(c.calendarEventTitle || c.entryNote) && <Alert severity="info" sx={{ mb: 1, py: 0 }}>{c.calendarEventTitle ? `${c.calendarEventTitle}: ` : ''}{c.entryNote}</Alert>}
+        {c.entryNote && <Alert severity="info" sx={{ mb: 1, py: 0 }}>{c.entryNote}</Alert>}
         <Table size="small">
           <TableHead><TableRow><TableCell>Student</TableCell><TableCell align="center" sx={{ width: 120 }}>Mark /{num(c.maxScore)}</TableCell></TableRow></TableHead>
           <TableBody>
@@ -587,118 +635,6 @@ function ItemMarksDialog({ o, c, onClose, onSaved }: { o: Offering; c: Assessmen
         <Button onClick={close}>Cancel</Button>
         <Button variant="contained" disabled={!dirty || invalid || save.isPending} onClick={() => save.mutate()}>Save marks</Button>
       </DialogActions>
-    </Dialog>
-  );
-}
-
-function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void; onSaved: (x: Offering) => void }) {
-  // b211: marks are entered out of 100 (a component that already has marks keeps the scale they were given on); in this dialog a
-  // component's weight is its percentage of CA or SE, and the system weights it: 75 x 30% of CA x 40% = 9
-  const marked = (c: AssessmentComponent) => c.id != null && o.rows.some((r) => { const x = r.scores[String(c.id)]; return !!x && (x.absent || x.score != null); });
-  const catWeight = (cat: 'CA' | 'SE') => Number(cat === 'CA' ? o.caWeight : o.seWeight);
-  const [items, setItems] = useState<AssessmentComponent[]>(o.components.map((c0) => ({
-    ...c0, kind: c0.kind ?? guessKind(c0.name),   // b207: a type suggested from the name for plans made before types
-    weight: withinOf(Number(c0.weight), catWeight(c0.category)),
-  })));
-  const outOf = (c: AssessmentComponent) => (marked(c) ? Number(c.maxScore) : 100);
-  const PASS_SHARE = 50;   // minimum pass: 50% of the component
-  const passOf = (c: AssessmentComponent) => Math.round(outOf(c) * PASS_SHARE / 100 * 100) / 100;
-  const [focus, setFocus] = useState<number | null>(null);
-  const sum = (cat: 'CA' | 'SE') => Math.round(items.filter((c) => c.category === cat).reduce((s, c) => s + Number(c.weight || 0), 0) * 100) / 100;
-  const needed = (cat: 'CA' | 'SE') => (catWeight(cat) > 0 ? 100 : 0);
-  const ok = sum('CA') === needed('CA') && sum('SE') === needed('SE');
-  const problems = planProblems(items.map((c) => ({ ...c, maxScore: outOf(c), passMark: null }))).filter((x) => !x.endsWith('say what it is marked out of'));
-  const save = useMutation({
-    mutationFn: () => {
-      const totals = toTotalWeights(items, Number(o.caWeight), Number(o.seWeight));
-      return api<Offering>(`/api/exams/offerings/${o.id}/plan`, {
-      ...staff, method: 'PUT', body: {
-        components: items.map((c, k) => ({
-          ...c, name: c.name.trim(), weight: totals[k], maxScore: outOf(c), passMark: passOf(c),
-          calendarEventId: c.calendarEventId ?? null,
-        })),
-      },
-      });
-    },
-    onSuccess: onSaved,
-  });
-  const set = (i: number, patch: Partial<AssessmentComponent>) => setItems(items.map((c, j) => (j === i ? { ...c, ...patch } : c)));
-  const add = (category: 'CA' | 'SE', name = '', kind: Kind = 'THEORY') => {
-    const left = Math.max(0, 100 - sum(category));
-    const at = category === 'CA' ? items.filter((x) => x.category === 'CA').length : items.length;
-    const copy = [...items];
-    copy.splice(at, 0, { name, category, weight: (left || '') as unknown as number, maxScore: 100, passMark: 50, kind });
-    setItems(copy);
-    setFocus(name ? null : at);
-  };
-  const codes = paperCodes(items);
-  const section = (cat: 'CA' | 'SE') => {
-    const target = Number(cat === 'CA' ? o.caWeight : o.seWeight);
-    const got = sum(cat);
-    const full = needed(cat);
-    return (
-      <Box key={cat} sx={{ mb: 2.5 }}>
-        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1, pb: 0.5, borderBottom: 1, borderColor: 'divider' }}>
-          <Box>
-            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{cat === 'CA' ? 'Coursework (CA)' : 'Semester Examination (SE)'} · Weight {num(target)}%</Typography>
-            {got !== full && (
-              <Typography variant="caption" color="warning.main">{got < full ? `${num(full - got)}% of ${cat} still to share out` : `${num(got - full)}% more than 100% of ${cat}: reduce a weight`}</Typography>
-            )}
-            {split(items, cat).practical > 0 && (
-              <Typography variant="caption" color="text.secondary"> · theory {num(split(items, cat).theory)}%, practical {num(split(items, cat).practical)}%</Typography>
-            )}
-          </Box>
-          <Button variant="outlined" size="small" startIcon={<AddIcon />} onClick={() => add(cat)}>Add {cat} component</Button>
-        </Stack>
-        <Stack spacing={1.25}>
-          {items.map((c, i) => c.category !== cat ? null : (
-            <Stack key={c.id ?? `new-${i}`} direction={{ xs: 'column', md: 'row' }} spacing={1} alignItems={{ md: 'center' }}>
-              <TextField fullWidth={false} select size="small" label="Type" value={c.kind ?? ''} onChange={(e) => set(i, { kind: (e.target.value || null) as Kind | null })}
-                sx={{ width: { md: 200 } }} slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
-                <MenuItem value=""><em>Not set</em></MenuItem>
-                {(Object.entries(KIND_LABEL[cat]) as [Kind, string][]).map(([k, l]) => <MenuItem key={k} value={k}>{l}</MenuItem>)}
-              </TextField>
-              <TextField size="small" label="Component" placeholder={cat === 'CA' ? 'e.g. Theory test 1, Assignment 1' : 'e.g. Theory paper, Practical examination'} value={c.name}
-                autoFocus={focus === i} onChange={(e) => set(i, { name: e.target.value })} sx={{ flex: 2, minWidth: 160 }}
-                slotProps={{ inputLabel: { shrink: true }, input: { startAdornment: codes[i] ? <Chip size="small" label={codes[i]} sx={{ mr: 1, height: 20, fontWeight: 700 }} /> : undefined } }} />
-              <TextField fullWidth={false} size="small" type="number" label={`Weight (% of ${cat})`} placeholder="e.g. 30" value={c.weight} onChange={(e) => set(i, { weight: e.target.value as unknown as number })}
-                sx={{ width: { md: 190 } }} slotProps={{ inputLabel: { shrink: true }, input: { endAdornment: Number(c.weight) > 0
-                  ? <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>= {num(Number(c.weight) * target / 100)}% of total</Typography> : undefined } }} />
-              <TextField fullWidth={false} size="small" label="Minimum pass" value={`${PASS_SHARE}%`} sx={{ width: { md: 110 } }}
-                slotProps={{ input: { readOnly: true }, inputLabel: { shrink: true } }} />
-              <IconButton aria-label={`Remove ${c.name || 'component'}`} onClick={() => setItems(items.filter((_, j) => j !== i))}><DeleteIcon /></IconButton>
-            </Stack>
-          ))}
-          {!items.some((c) => c.category === cat) && <Typography variant="body2" color="text.secondary">No {cat} component yet.</Typography>}
-        </Stack>
-      </Box>
-    );
-  };
-  return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="lg">
-      <DialogTitle>Assessment plan · {o.code} {o.title}</DialogTitle>
-      <DialogContent>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Define this module's components as its curriculum's assessment plan sets them: theory tests, assignments, oral, practical (OSPE) and clinical (OSCE) tests,
-          project work and field work for coursework; theory and oral/practical/clinical papers for the semester examination. Each component's weight is its percentage of CA
-          or of SE, adding up to 100% in each. Every mark is entered out of 100 and the system weights it: under {o.regulation} CA is {num(o.caWeight)}% and SE {num(o.seWeight)}%,
-          so 75 on a component of 30% of CA counts 75 × 30% × {num(o.caWeight)}% = {num(contribution(75, 30, Number(o.caWeight)))}. A component's minimum pass is 50%.
-          All coursework should be complete two weeks before the semester examination.
-        </Typography>
-        {section('CA')}
-        {section('SE')}
-        <Alert severity={ok && !problems.length ? 'success' : 'warning'}>
-          CA components {num(sum('CA'))}% of 100% · SE components {num(sum('SE'))}% of 100%
-          {problems.length > 0 && <Box component="ul" sx={{ m: 0, pl: 2 }}>{problems.map((p: string) => <li key={p}>{p}</li>)}</Box>}
-        </Alert>
-        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
-          A student must reach every component's minimum pass (50 out of 100) to pass the module, as well as the regulations' CA and SE pass marks ({num(o.caPassMark)} and {num(o.sePassMark)}).
-          Theory tests, assignments and projects make up the theory component; oral, practical, clinical and field work the practical component. A student needs a coursework average
-          of at least 50% in each before the semester examination (HTI Examination Guidelines 4.3.2; set in Examination eligibility).
-        </Typography>
-        <ErrorAlert error={save.error} />
-      </DialogContent>
-      <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!ok || problems.length > 0 || save.isPending} onClick={() => save.mutate()}>Save plan</Button></DialogActions>
     </Dialog>
   );
 }

@@ -113,15 +113,16 @@ class NactvetMarksIT {
         long semId = semesterId;
         String sem = "{\"semesterId\":" + semId + "}";
         s.call(post("/api/exams/offerings/setup"), exams, sem).andExpect(status().isOk());
+        s.approvePlans(dpa, semId);
         Map<String, Long> off = new HashMap<>();
         s.body(s.call(get("/api/exams/offerings?semesterId=" + semId), exams, null)).forEach(o -> off.put(o.get("code").asString(), o.get("id").asLong()));
 
         // the module's own plan: coursework, written and practical papers
         JsonNode v1 = s.body(s.call(get("/api/exams/offerings/" + off.get("ITU 04101")), exams, null));
-        assertThat(v1.get("components").findValuesAsString("name")).containsExactly("Coursework", "Written examination", "Practical examination");
+        assertThat(v1.get("components").findValuesAsString("name")).containsExactly("Written test I", "Written examination", "Practical examination");
         assertThat(v1.get("sePassMark").decimalValue()).isEqualByComparingTo("40");
         JsonNode v2 = s.body(s.call(get("/api/exams/offerings/" + off.get("ITU 04102")), exams, null));
-        assertThat(v2.get("components").findValuesAsString("name")).containsExactly("Coursework", "Semester examination");
+        assertThat(v2.get("components").findValuesAsString("name")).containsExactly("Written test I", "Semester examination");
 
         // what NACTVET holds (the first student's ITU 04101 as in NACTVET's own sample: CA 26.5, WR 67%, PR 61%, SE 37.8)
         nactvet.give(reg[0], "ITU 04101", dec("26.5"), dec("67"), dec("61"), dec("37.8"), true);
@@ -206,6 +207,7 @@ class NactvetMarksIT {
         long semId = semesterId;
         long pid = inst.programmeId();
         s.call(post("/api/exams/offerings/setup"), exams, "{\"semesterId\":" + semId + "}").andExpect(status().isOk());
+        s.approvePlans(dpa, semId);
         String check = "{\"semesterId\":" + semId + ",\"programmeId\":" + pid + ",\"intake\":\"SEPT\"}";
         s.call(post("/api/exams/nactvet-marks/checks"), exams, check).andExpect(jsonPath("$.code").value("NACTVET_ID_MISSING"));
         s.call(put("/api/academic/programmes/" + pid + "/nactvet-programme-id"), hod, "{\"nactvetProgrammeId\":\"" + ID + "\"}").andExpect(status().isOk());

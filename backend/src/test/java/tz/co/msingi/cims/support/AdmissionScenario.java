@@ -133,6 +133,14 @@ public class AdmissionScenario {
         return mvc.perform(req);
     }
 
+    /** b213: the Head of Department's (or the DPA's) approval of every module's assessment plan in the semester, before marks go in. */
+    public void approvePlans(String token, long semesterId) throws Exception {
+        for (JsonNode o : body(call(get("/api/exams/offerings?semesterId=" + semesterId), token, null))) {
+            if ("APPROVED".equals(o.path("planStatus").asString())) continue;
+            call(post("/api/exams/offerings/" + o.get("id").asLong() + "/plan/approve"), token, "{}").andExpect(status().isOk());
+        }
+    }
+
     public JsonNode body(ResultActions r) throws Exception {
         return json.readTree(r.andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
     }

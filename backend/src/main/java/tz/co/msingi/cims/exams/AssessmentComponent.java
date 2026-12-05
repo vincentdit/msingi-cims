@@ -28,10 +28,24 @@ public class AssessmentComponent extends TenantScopedEntity {
      * project work make up the module's theory component; oral, practical (OSPE), clinical (OSCE) and field work its practical component.
      */
     public enum Kind {
-        THEORY, ORAL, PRACTICAL, CLINICAL, ASSIGNMENT, PROJECT, FIELD_WORK;
+        THEORY, ORAL, PRACTICAL, CLINICAL, ASSIGNMENT, PROJECT, FIELD_WORK, LOGBOOK;
 
         public boolean practical() {
-            return this == ORAL || this == PRACTICAL || this == CLINICAL || this == FIELD_WORK;
+            return this == ORAL || this == PRACTICAL || this == CLINICAL || this == FIELD_WORK || this == LOGBOOK;
+        }
+
+        /** NACTVET's item code stem for the type (the number follows in Roman numerals: WR I, WR II). */
+        public String codeStem() {
+            return switch (this) {
+                case THEORY -> "WR";
+                case ASSIGNMENT -> "Assgm";
+                case PRACTICAL -> "PR";
+                case CLINICAL -> "CL";
+                case ORAL -> "OR";
+                case PROJECT -> "PRJ";
+                case FIELD_WORK -> "FR";
+                case LOGBOOK -> "LB";
+            };
         }
     }
 
@@ -62,15 +76,18 @@ public class AssessmentComponent extends TenantScopedEntity {
 
     private java.time.LocalDate entryCloses;
 
-    /** b203: the least mark (out of maxScore) a student should get on this item; below it is flagged. */
+    /** The least mark (out of maxScore) a student must get on this component to pass the module: 50% of it (b212). */
     private BigDecimal passMark;
 
-    /** b203: the Almanac entry whose dates are this item's marks entry window (copied into entryOpens/entryCloses). */
-    private Long calendarEventId;
-
-    /** b207: the type of assessment; none for plans made before it. */
+    /** The type of assessment (b207). */
     @Enumerated(EnumType.STRING)
     private Kind kind;
+
+    /** b213: NACTVET's item code, as on Form 2: WR I, WR II, Assgm I, PR I ... */
+    private String code;
+
+    /** b213: the teaching week it is planned for (CA), counted from the start of the semester. */
+    private Short plannedWeek;
 
     /** Whether the component counts in the practical component (else the theory component). */
     public boolean practical() {

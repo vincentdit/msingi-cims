@@ -1,0 +1,147 @@
+import type { ComponentKind } from '../../api/types';
+
+/**
+ * b213: the assessment plan's rules, as pure functions. A plan has CA and SE components; each has a type and NACTVET's item code
+ * (WR I, WR II, Assgm I, PR I ... as on NACTVET's Form 2), a share of CA or of SE, and is marked out of 100. The system weights each
+ * mark: 75 on a component of 50% of CA, CA being 40%, counts 75 x 50% x 40% = 15.
+ */
+
+export type Category = 'CA' | 'SE';
+
+/** The types each part of the plan takes (HTI Examination Guidelines 2.3; Ndanda COHAS 2.4). */
+export const TYPES: Record<Category, ComponentKind[]> = {
+  CA: ['THEORY', 'ASSIGNMENT', 'PRACTICAL', 'CLINICAL', 'ORAL', 'PROJECT', 'FIELD_WORK', 'LOGBOOK'],
+  SE: ['THEORY', 'PRACTICAL', 'CLINICAL', 'ORAL', 'PROJECT'],
+};
+
+export const TYPE_LABEL: Record<Category, Record<string, string>> = {
+  CA: { THEORY: 'Written', ASSIGNMENT: 'Assignment', PRACTICAL: 'Practical (OSPE)', CLINICAL: 'Clinical (OSCE)', ORAL: 'Oral', PROJECT: 'Project', FIELD_WORK: 'Field work', LOGBOOK: 'Logbook' },
+  SE: { THEORY: 'Theory paper', PRACTICAL: 'Practical paper (OSPE)', CLINICAL: 'Clinical paper (OSCE)', ORAL: 'Oral examination', PROJECT: 'Project / operational research' },
+};
+
+/** NACTVET's code stem for each type; the number follows in Roman numerals (WR I, WR II). */
+export const CODE_STEM: Record<ComponentKind, string> = {
+  THEORY: 'WR', ASSIGNMENT: 'Assgm', PRACTICAL: 'PR', CLINICAL: 'CL', ORAL: 'OR', PROJECT: 'PRJ', FIELD_WORK: 'FR', LOGBOOK: 'LB',
+};
+
+/** Theory tests, assignments and projects make up the theory component; oral, practical, clinical, field work and logbooks the practical one. */
+export const isPractical = (k?: ComponentKind | null) => k === 'ORAL' || k === 'PRACTICAL' || k === 'CLINICAL' || k === 'FIELD_WORK' || k === 'LOGBOOK';
+
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV'];
+export const roman = (n: number) => ROMAN[n] ?? String(n);
+
+/** The same code however spaced or cased: "WRI" and "wr i" are one. */
+export const codeKey = (code?: string | null) => (code ?? '').replace(/\s+/g, '').toUpperCase();
+
+/** The next free code of a type in a part: WR I, then WR II ...; SE papers have no number (WR, PR) unless taken. */
+export function nextCode(items: { category: string; code?: string | null }[], cat: Category, kind: ComponentKind) {
+  const used = new Set(items.filter((i) => i.category === cat).map((i) => codeKey(i.code)));
+  const stem = CODE_STEM[kind];
+  if (cat === 'SE' && !used.has(codeKey(stem))) return stem;
+  for (let n = 1; n < 30; n++) if (!used.has(codeKey(`${stem} ${roman(n)}`))) return `${stem} ${roman(n)}`;
+  return stem;
+}
+
+const r2 = (n: number) => Math.round((n + (n >= 0 ? 1e-9 : -1e-9)) * 100) / 100;
+
+/** A component's percentage of its part (CA or SE), from its share of the total mark. */
+export const withinOf = (totalWeight: number, partWeight: number) => (partWeight > 0 ? r2(Number(totalWeight) / Number(partWeight) * 100) : Number(totalWeight));
+
+/** Shares of the total from percentages of the part, the last of each part taking the remainder (3 x 33.33% of 40 = 13.33 + 13.33 + 13.34). */
+export function toTotalWeights(items: { category: string; weight: number }[], caWeight: number, seWeight: number): number[] {
+  const out = items.map((i) => r2(Number(i.weight || 0) * (i.category === 'CA' ? caWeight : seWeight) / 100));
+  for (const cat of ['CA', 'SE']) {
+    const idx = items.map((i, k) => (i.category === cat ? k : -1)).filter((k) => k >= 0);
+    if (!idx.length || r2(idx.reduce((s, k) => s + Number(items[k].weight || 0), 0)) !== 100) continue;
+    const others = r2(idx.slice(0, -1).reduce((s, k) => s + out[k], 0));
+    out[idx[idx.length - 1]] = r2((cat === 'CA' ? caWeight : seWeight) - others);
+  }
+  return out;
+}
+
+/** What a mark out of 100 adds to the total: 75 on a component of 50% of CA, CA being 40%, adds 15. */
+export const contribution = (mark: number, withinPercent: number, partWeight: number) => r2(mark * withinPercent / 100 * partWeight / 100);
+
+export const sumOf = (items: { category: string; weight: number }[], cat: Category) => r2(items.filter((i) => i.category === cat).reduce((s, i) => s + Number(i.weight || 0), 0));
+
+/** Theory and practical shares of a part, in % of the part. */
+export function split(items: { category: string; kind?: ComponentKind | null; weight: number }[], cat: Category) {
+  let theory = 0, practical = 0;
+  items.filter((i) => i.category === cat).forEach((i) => { if (isPractical(i.kind)) practical += Number(i.weight || 0); else theory += Number(i.weight || 0); });
+  return { theory: r2(theory), practical: r2(practical) };
+}
+
+/** A score below the component's minimum pass (absent and empty cells are not). */
+export const belowPass = (score: number | null | undefined, passMark: number | null | undefined) => score != null && passMark != null && Number(score) < Number(passMark);
+
+export interface PlanItem { category: string; kind?: ComponentKind | null; code?: string | null; name?: string | null; weight: number; plannedWeek?: number | null }
+
+export interface Check { ok: boolean; text: string }
+
+/** The date a planned teaching week ends, counted from the semester's start (week 1 ends 6 days after it). */
+export function weekEnds(semesterStart: string, week: number) {
+  const d = new Date(`${semesterStart}T00:00:00`);
+  d.setDate(d.getDate() + (week - 1) * 7 + 6);
+  return d;
+}
+
+const fmt = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/**
+ * What the plan still needs, and the guideline checks: both parts share 100%, every component has a type and a unique code, the
+ * examination has a practical paper when the curriculum's examination does, and all coursework ends two weeks before the
+ * semester examination (HTI Examination Guidelines 2.3 d). Problems block saving; warnings do not.
+ */
+export function planChecks(items: PlanItem[], opts: { caWeight: number; seWeight: number; practicalPaper?: boolean; semesterStart?: string | null; examStart?: string | null }) {
+  const problems: string[] = [];
+  const checks: Check[] = [];
+  (['CA', 'SE'] as Category[]).forEach((cat) => {
+    const need = (cat === 'CA' ? opts.caWeight : opts.seWeight) > 0 ? 100 : 0;
+    const got = sumOf(items, cat);
+    if (got !== need) problems.push(`${cat} components add up to ${got}% of ${cat}; they must make ${need}%`);
+  });
+  const seen = new Set<string>();
+  items.forEach((i) => {
+    const label = i.code || i.name || 'A component';
+    if (!i.kind) problems.push(`${label}: choose its type`);
+    if (!codeKey(i.code)) problems.push(`${i.name || 'A component'}: give it its NACTVET code, e.g. WR I`);
+    else if (seen.has(`${i.category}:${codeKey(i.code)}`)) problems.push(`${i.code} is used twice in ${i.category}`);
+    seen.add(`${i.category}:${codeKey(i.code)}`);
+    if (!(Number(i.weight) > 0)) problems.push(`${label}: give it a weight`);
+    if (i.plannedWeek != null && String(i.plannedWeek) !== '' && (Number(i.plannedWeek) < 1 || Number(i.plannedWeek) > 30)) problems.push(`${label}: the week must be 1 to 30`);
+  });
+  if (opts.practicalPaper) {
+    const has = items.some((i) => i.category === 'SE' && isPractical(i.kind));
+    checks.push({ ok: has, text: has ? 'The examination has its practical paper, as the curriculum sets' : 'The curriculum\'s examination has a practical paper: add one' });
+  }
+  const weeks = items.filter((i) => i.category === 'CA' && i.plannedWeek).map((i) => Number(i.plannedWeek));
+  if (opts.semesterStart && opts.examStart && weeks.length) {
+    const lastEnd = weekEnds(opts.semesterStart, Math.max(...weeks));
+    const limit = new Date(`${opts.examStart}T00:00:00`);
+    limit.setDate(limit.getDate() - 14);
+    const ok = lastEnd <= limit;
+    checks.push({ ok, text: ok ? `Coursework ends ${fmt(lastEnd)}, two weeks before the examination (${fmt(new Date(`${opts.examStart}T00:00:00`))})`
+      : `Coursework runs to ${fmt(lastEnd)}: it should end by ${fmt(limit)}, two weeks before the examination (HTI Guidelines 2.3 d)` });
+  } else if (!opts.examStart && weeks.length) {
+    checks.push({ ok: true, text: 'Add the semester examination to the Almanac to check that coursework ends two weeks before it' });
+  }
+  return { problems, checks };
+}
+
+/** An example student with the same mark everywhere: their CA and SE totals and the total. */
+export function example(mark: number, caWeight: number, seWeight: number) {
+  return { ca: r2(mark * caWeight / 100), se: r2(mark * seWeight / 100), total: r2(mark) };
+}
+
+/** Percentages of the part from shares of the total, the last of each part taking the remainder so they make exactly 100. */
+export function toWithin<T extends { category: string; weight: number }>(items: T[], caWeight: number, seWeight: number): T[] {
+  const out = items.map((i) => ({ ...i, weight: withinOf(Number(i.weight), i.category === 'CA' ? caWeight : seWeight) }));
+  for (const cat of ['CA', 'SE']) {
+    const idx = out.map((i, k) => (i.category === cat ? k : -1)).filter((k) => k >= 0);
+    const total = r2(items.filter((i) => i.category === cat).reduce((s, i) => s + Number(i.weight || 0), 0));
+    if (!idx.length || total !== (cat === 'CA' ? caWeight : seWeight)) continue;
+    const others = r2(idx.slice(0, -1).reduce((s, k) => s + out[k].weight, 0));
+    out[idx[idx.length - 1]] = { ...out[idx[idx.length - 1]], weight: r2(100 - others) };
+  }
+  return out;
+}

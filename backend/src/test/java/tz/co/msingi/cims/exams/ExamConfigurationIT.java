@@ -84,6 +84,7 @@ class ExamConfigurationIT {
         s.call(post("/api/exams/regulations"), exams, json.writeValueAsString(RegulationDefaults.ntaCertificate(yearId))).andExpect(status().is2xxSuccessful());
         Class c = classOfThree();
         s.call(post("/api/exams/offerings/setup"), exams, "{\"semesterId\":" + c.semesterId + "}").andExpect(status().isOk());
+        s.approvePlans(dpa, c.semesterId);
         Map<String, Long> off = new HashMap<>();
         s.body(s.call(get("/api/exams/offerings?semesterId=" + c.semesterId), exams, null)).forEach(o -> off.put(o.get("code").asString(), o.get("id").asLong()));
         long lecturerId = s.body(s.call(get("/api/exams/staff"), exams, null)).findParents("fullName").stream()

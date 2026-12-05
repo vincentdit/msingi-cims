@@ -36,7 +36,6 @@ public class AcademicCalendarService {
     private final CalendarEventRepository events;
     private final AcademicYearRepository years;
     private final AuditService audit;
-    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Transactional(readOnly = true)
     public CalendarView calendar(Long academicYearId) {
@@ -121,12 +120,7 @@ public class AcademicCalendarService {
     public EventView updateEvent(Long id, EventRequest req) {
         CalendarEvent e = events.findById(id).orElseThrow(() -> new NotFoundException("Calendar event", id));
         applyEvent(e, req);
-        events.flush();
-        // b203: assessment items whose marks entry follows this Almanac entry move with it (those with marks submitted keep theirs)
-        int moved = jdbc.update("""
-                update assessment_components c set entry_opens = ?, entry_closes = ? from module_offerings o
-                where c.calendar_event_id = ? and o.id = c.offering_id and o.status = 'DRAFT'""", e.getStartDate(), e.getEndDate(), e.getId());
-        audit.record("CALENDAR_EVENT_UPDATED", "CalendarEvent", e.getId(), Map.of("title", e.getTitle(), "assessmentItems", moved));
+        audit.record("CALENDAR_EVENT_UPDATED", "CalendarEvent", e.getId(), Map.of("title", e.getTitle()));
         return EventView.of(e);
     }
 

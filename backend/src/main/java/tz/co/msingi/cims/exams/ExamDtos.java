@@ -91,20 +91,48 @@ public final class ExamDtos {
     public record StaffRequest(@NotNull List<Long> userIds) {
     }
 
-    public record ComponentDto(Long id, @NotBlank @Size(max = 80) String name, @NotNull AssessmentComponent.Category category,
+    /**
+     * A component of the assessment plan (b213): its NACTVET item code (WR I, Assgm I, PR I ...), type, optional description, weight as
+     * a share of the total mark, what marks are entered out of (100), the minimum pass, the week it is planned for and its marks entry.
+     */
+    public record ComponentDto(Long id, @Size(max = 80) String name, @NotNull AssessmentComponent.Category category,
                                @NotNull @DecimalMin(value = "0.5") @DecimalMax("100") BigDecimal weight,
                                @NotNull @DecimalMin(value = "1") @DecimalMax("1000") BigDecimal maxScore,
                                LocalDate entryOpens, LocalDate entryCloses, String entryNote,
-                               @DecimalMin("0") BigDecimal passMark, Long calendarEventId, String calendarEventTitle, boolean open,
-                               AssessmentComponent.Kind kind) {
+                               @DecimalMin("0") BigDecimal passMark, boolean open, AssessmentComponent.Kind kind,
+                               @Size(max = 20) String code, Short plannedWeek) {
         public ComponentDto(Long id, String name, AssessmentComponent.Category category, BigDecimal weight, BigDecimal maxScore) {
-            this(id, name, category, weight, maxScore, null, null, null, null, null, null, false, null);
+            this(id, name, category, weight, maxScore, null, null, null, null, false, null, null, null);
         }
 
         public ComponentDto(Long id, String name, AssessmentComponent.Category category, BigDecimal weight, BigDecimal maxScore,
                             LocalDate entryOpens, LocalDate entryCloses, String entryNote) {
-            this(id, name, category, weight, maxScore, entryOpens, entryCloses, entryNote, null, null, null, false, null);
+            this(id, name, category, weight, maxScore, entryOpens, entryCloses, entryNote, null, false, null, null, null);
         }
+    }
+
+    /** b213: where a module's assessment plan stands: drafted by the lecturer, approved by the Head of Department. */
+    public record PlanState(String status, String submittedByName, OffsetDateTime submittedAt, String decidedByName, OffsetDateTime decidedAt,
+                            String note, boolean canSubmit, boolean canDecide, LocalDate semesterStart, LocalDate examStart) {
+    }
+
+    public record PlanNote(@Size(max = 500) String note) {
+    }
+
+    /** b213: what the curriculum gives for the plan: CA/SE weights, the written/practical examination papers, NACTVET's CA item codes. */
+    public record PlanSuggestion(BigDecimal caWeight, BigDecimal seWeight, List<ComponentDto> components, List<String> notes) {
+    }
+
+    public record TemplateItem(@NotNull AssessmentComponent.Category category, @NotNull AssessmentComponent.Kind kind, @Size(max = 20) String code,
+                               @Size(max = 80) String name, @NotNull @DecimalMin("0.5") @DecimalMax("100") BigDecimal share, Short plannedWeek) {
+    }
+
+    public record TemplateRequest(@jakarta.validation.constraints.NotBlank @Size(max = 120) String name, Long departmentId,
+                                  @jakarta.validation.constraints.NotEmpty List<@jakarta.validation.Valid TemplateItem> items) {
+    }
+
+    public record TemplateView(Long id, String name, Long departmentId, String departmentName, List<TemplateItem> items, String createdByName,
+                               OffsetDateTime createdAt) {
     }
 
     public record ComponentWindowRequest(Long offeringId, Long componentId, String name, LocalDate opens, LocalDate closes) {
@@ -136,7 +164,7 @@ public final class ExamDtos {
 
     public record OfferingSummary(Long id, Long semesterId, String semesterName, Long moduleId, String code, String title, BigDecimal credits,
                                   String departmentName, String status, int students, int complete, List<Person> lecturers,
-                                  String regulation, String returnedNote, boolean mine) {
+                                  String regulation, String returnedNote, boolean mine, String planStatus) {
     }
 
     public record ScoreCell(BigDecimal score, boolean absent) {
@@ -163,7 +191,7 @@ public final class ExamDtos {
                                String submittedByName, OffsetDateTime submittedAt, String hodByName, OffsetDateTime hodAt,
                                String boardByName, OffsetDateTime boardAt, String returnedNote, String returnedByName,
                                OffsetDateTime returnedAt, Permissions can, List<ApprovalStageService.Stage> stages, String waitingAtStage,
-                               List<ApprovalStageService.StageApproval> stageApprovals) {
+                               List<ApprovalStageService.StageApproval> stageApprovals, PlanState plan) {
     }
 
     // ------------------------------------------------------------------ class result sheets (FR-EXM-06/07, BP-08 steps 6-9)
