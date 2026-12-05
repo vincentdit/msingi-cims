@@ -79,12 +79,12 @@ class TimetableData {
                 }, semesterId);
         Map<Long, List<Cohort>> cohorts = new HashMap<>();
         jdbc.query("""
-                select distinct o.id, p.id, p.name, cm.year_of_study, cm.category from module_offerings o
+                select distinct o.id, p.id, concat_ws(' · ', nullif(trim(case when p.nactvet_programme_id is null or p.nactvet_programme_id = '' then p.code else p.nactvet_category_code end), ''), p.name), cm.year_of_study, cm.category from module_offerings o
                 join semesters s on s.id = o.semester_id
                 join curriculum_modules cm on cm.module_id = o.module_id and cm.semester_no = s.semester_no
                 join curricula c on c.id = cm.curriculum_id and c.status = 'APPROVED'
                 join programmes p on p.id = c.programme_id
-                where o.semester_id = ? order by p.name, cm.year_of_study""",
+                where o.semester_id = ? order by 3, 4""",
                 r -> {
                     List<Cohort> l = cohorts.computeIfAbsent(r.getLong(1), k -> new ArrayList<>());
                     Cohort c = new Cohort(r.getLong(2), r.getString(3), r.getInt(4), r.getString(5));

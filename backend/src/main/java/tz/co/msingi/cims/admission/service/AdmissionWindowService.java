@@ -354,7 +354,7 @@ public class AdmissionWindowService {
     private static void checkCapacity(Programme p, int capacity) {
         if (p.getAccreditedCapacity() != null && capacity > p.getAccreditedCapacity()) {
             throw new BusinessRuleException("CAPACITY_EXCEEDED",
-                    "Capacity cannot exceed the accredited capacity of " + p.getAccreditedCapacity() + " for " + p.getName());
+                    "Capacity cannot exceed the accredited capacity of " + p.getAccreditedCapacity() + " for " + p.label());
         }
     }
 

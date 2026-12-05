@@ -67,7 +67,7 @@ public class NactvetReturnsService {
             + " where s.status = 'ACTIVE' and s.entry_academic_year_id = ?";
     private static final String CURRENT = " from students s join programmes p on p.id = s.programme_id left join applicants a on a.id = s.applicant_id"
             + " where s.status = 'ACTIVE' and ? is not null";
-    private static final String WHO = "select s.registration_no, concat_ws(' ', s.first_name, s.middle_name, s.surname), p.name, ";
+    private static final String WHO = "select s.registration_no, concat_ws(' ', s.first_name, s.middle_name, s.surname), " + tz.co.msingi.cims.academic.domain.Programme.LABEL_SQL + ", ";
 
     /** The problems looked for; each counts records and lists them (registration no., name, programme, detail). */
     private static final List<Problem> PROBLEMS = List.of(
@@ -117,7 +117,7 @@ public class NactvetReturnsService {
         Registration registration = new Registration(n(r, "students"), n(r, "not_sent"), n(r, "submitted"), n(r, "registered"), n(r, "queried"));
 
         List<SheetRow> sheets = jdbc.query("""
-                select rs.id, p.name, se.name, rs.year_of_study, rs.status,
+                select rs.id, concat_ws(' · ', nullif(trim(case when p.nactvet_programme_id is null or p.nactvet_programme_id = '' then p.code else p.nactvet_category_code end), ''), p.name), se.name, rs.year_of_study, rs.status,
                        (select n.status from nactvet_result_submissions n where n.result_sheet_id = rs.id order by n.id desc limit 1),
                        (select n.submitted_at from nactvet_result_submissions n where n.result_sheet_id = rs.id order by n.id desc limit 1)
                 from result_sheets rs join semesters se on se.id = rs.semester_id join programmes p on p.id = rs.programme_id

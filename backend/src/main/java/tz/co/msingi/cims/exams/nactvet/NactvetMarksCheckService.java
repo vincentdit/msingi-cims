@@ -430,7 +430,7 @@ public class NactvetMarksCheckService implements JobHandler {
         String want = outcome == null || outcome.isBlank() ? null : outcome.trim().toUpperCase(Locale.ROOT);
         List<Line> lines = want == null ? all : want.equals("TO_FIX") ? all.stream().filter(l -> TO_FIX.contains(l.outcome())).toList()
                 : all.stream().filter(l -> l.outcome().equals(want)).toList();
-        return new Comparison(sem.getId(), p.getId(), p.getName(), curricula.nactvetIdOf(p).orElse(null),
+        return new Comparison(sem.getId(), p.getId(), p.label(), curricula.nactvetIdOf(p).orElse(null),
                 NactvetCurriculumImporter.nactvetYear(sem.getAcademicYear()), NactvetMarksService.nactvetSemester(sem),
                 ((Number) counts.get("students")).intValue(), ((Number) counts.get("asked")).intValue(), ((Number) counts.get("failed")).intValue(),
                 totals, modules, lines, latest(semesterId, programmeId).orElse(null));

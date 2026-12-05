@@ -19,6 +19,7 @@ import { api, formatDate, formatDateTime, formatTzs } from '../api/client';
 import type { MyAttendance, Statement, StudentSemesterResult, TokenResponse } from '../api/types';
 import { RequireAuth, useSession } from '../auth/session';
 import { ErrorAlert, Loading } from '../components/common';
+import { programmeLabel } from '../components/programmeCodes';
 import { HowToPay, usePayWords } from '../components/HowToPay';
 import { useInstitution } from '../components/InstitutionContext';
 import { setLanguage } from '../i18n';
@@ -179,7 +180,7 @@ function FamilyHome() {
             <CardContent sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
               <Box sx={{ flexGrow: 1, minWidth: 0 }}>
                 <Typography sx={{ fontWeight: 700 }}>{s.name}</Typography>
-                <Typography variant="body2" color="text.secondary">{s.registrationNo} · {s.programmeName ?? ''} · {t('student.year', { n: s.yearOfStudy })}</Typography>
+                <Typography variant="body2" color="text.secondary">{s.registrationNo} · {programmeLabel(s.programmeCode, s.programmeName)} · {t('student.year', { n: s.yearOfStudy })}</Typography>
                 <Chip size="small" sx={{ mt: 0.75 }} label={s.as === 'SPONSOR' ? t('family.asSponsor') : (s.relation ?? t('family.asGuardian'))} />
               </Box>
               <ChevronRightIcon color="action" />

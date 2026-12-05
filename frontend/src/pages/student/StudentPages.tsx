@@ -19,6 +19,7 @@ import { api, download, formatDate, formatDateTime, formatTzs } from '../../api/
 import type { ChangeRequest, Clearance, Statement, StudentDashboard, StudentNotice, StudentProfile, TokenResponse } from '../../api/types';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, humanise, statusColour } from '../../components/common';
+import { programmeLabel } from '../../components/programmeCodes';
 import StudentAttendanceCard from './StudentAttendanceCard';
 import StudentClearanceCard from './StudentClearanceCard';
 import StudentHostelCard from './StudentHostelCard';
@@ -487,7 +488,7 @@ export function StudentProfilePage() {
           <Typography variant="h6" sx={{ mb: 1 }}>{t('student.programme')}</Typography>
           <Rows rows={[
             [t('student.regNo'), <strong key="r" style={{ fontFamily: 'monospace' }}>{p.registrationNo}</strong>],
-            [t('student.programme'), p.programmeName],
+            [t('student.programme'), programmeLabel(p.programmeCode, p.programmeName)],
             [t('student.award'), p.awardName],
             ['', `${t('student.year', { n: p.yearOfStudy })} · ${p.academicYear} · ${p.intake}`],
             [t('student.status'), <Chip key="s" size="small" color={statusColour(p.status)} label={humanise(p.status)} />],

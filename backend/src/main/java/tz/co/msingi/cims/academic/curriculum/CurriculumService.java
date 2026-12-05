@@ -158,7 +158,7 @@ public class CurriculumService {
         scope.requireProgramme(req.programmeId());
         Programme p = programmes.findById(req.programmeId()).orElseThrow(() -> new NotFoundException("Programme", req.programmeId()));
         if (curricula.existsByProgrammeIdAndStatus(p.getId(), Curriculum.Status.DRAFT)) {
-            throw new BusinessRuleException("DRAFT_EXISTS", "There is already a draft curriculum for " + p.getName() + ": continue that one");
+            throw new BusinessRuleException("DRAFT_EXISTS", "There is already a draft curriculum for " + p.label() + ": continue that one");
         }
         Curriculum c = new Curriculum();
         c.setProgramme(p);
@@ -207,7 +207,7 @@ public class CurriculumService {
         scope.requireProgramme(src.getProgramme().getId());
         if (src.getStatus() == Curriculum.Status.DRAFT) throw new BusinessRuleException("IS_A_DRAFT", "This is already a draft");
         if (curricula.existsByProgrammeIdAndStatus(src.getProgramme().getId(), Curriculum.Status.DRAFT)) {
-            throw new BusinessRuleException("DRAFT_EXISTS", "There is already a draft curriculum for " + src.getProgramme().getName());
+            throw new BusinessRuleException("DRAFT_EXISTS", "There is already a draft curriculum for " + src.getProgramme().label());
         }
         CurriculumRequest req = new CurriculumRequest(src.getProgramme().getId(), src.getEffectiveYear().getId(), src.getNotes(),
                 src.getModules().stream().map(cm -> new CurriculumModuleRequest(cm.getModule().getId(), cm.getYearOfStudy(), cm.getSemesterNo(),

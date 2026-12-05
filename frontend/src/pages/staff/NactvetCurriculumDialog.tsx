@@ -110,7 +110,7 @@ export default function NactvetCurriculumDialog({ onClose }: { onClose: () => vo
                     </TableCell>
                     <TableCell>
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>{pcode(r.code)}</Typography>
-                      <Typography variant="caption" color="text.secondary">{r.name}{nta ? ` · ${r.levels.join(', ')}` : ''}</Typography>
+                      <Typography variant="caption" color="text.secondary">{nta ? r.levels.join(', ') : ''}</Typography>
                       <Box><Link component="button" variant="caption" disabled={running} onClick={() => setByHand(r.id)}>Enter by hand</Link></Box>
                       {r.lastImport && !o && (
                         <Typography variant="caption" component="div" color={r.lastImport.outcome === 'IMPORTED' ? 'text.secondary' : 'error.main'}>

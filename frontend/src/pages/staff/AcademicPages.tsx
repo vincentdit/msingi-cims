@@ -574,7 +574,7 @@ function CurriculumList() {
         {[...byProgramme.entries()].map(([pid, versions]) => (
           <Card key={pid}>
             <CardContent sx={{ pb: 1 }}>
-              <Typography variant="h6">{versions[0].programmeName}</Typography>
+              <Typography variant="h6">{pcode(versions[0].programmeCode)}</Typography>
             </CardContent>
             {versions.map((c) => (
               <CardActionArea key={c.id} component={StaffLink} to={`/staff/curricula/${c.id}`} sx={{ px: 2, py: 1.25, borderTop: 1, borderColor: 'divider' }}>
@@ -611,7 +611,7 @@ function WithoutCurriculum({ programmes, canGet, onGet }: { programmes: Programm
   const [all, setAll] = useState(false);
   const FEW = 5;
   const shown = all ? programmes : programmes.slice(0, FEW);
-  const label = (p: Programme) => p.name;
+  const label = (p: Programme) => pcode(p.code);
   return (
     <Alert severity="warning" action={canGet ? <Button color="inherit" size="small" onClick={onGet} sx={{ whiteSpace: 'nowrap' }}>Get from NACTVET</Button> : undefined}>
       <Typography variant="body2" sx={{ fontWeight: 600 }}>

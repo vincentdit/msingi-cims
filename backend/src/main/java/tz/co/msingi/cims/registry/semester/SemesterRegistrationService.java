@@ -374,7 +374,7 @@ public class SemesterRegistrationService {
     }
 
     private static String label(Curriculum c) {
-        return c.getProgramme().getName() + " curriculum, version " + c.getCurriculumVersion() + " (from " + c.getEffectiveYear().getCode() + ")";
+        return c.getProgramme().label() + " curriculum, version " + c.getCurriculumVersion() + " (from " + c.getEffectiveYear().getCode() + ")";
     }
 
     private RegistrationView view(SemesterRegistration r) {

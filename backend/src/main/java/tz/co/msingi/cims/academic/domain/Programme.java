@@ -53,6 +53,16 @@ public class Programme extends BaseEntity {
     @Column(nullable = false)
     private String name;
 
+    /** b195: how people see a programme: its code (BT0053, never CIMS's internal N code) and its full name, or the name alone. */
+    public String label() {
+        String c = displayCode();
+        return c == null || c.isBlank() ? name : c + " · " + name;
+    }
+
+    /** {@link #label()} in SQL, for a query with the programme as p. */
+    public static final String LABEL_SQL = "concat_ws(' · ', nullif(trim(case when p.nactvet_programme_id is null or p.nactvet_programme_id = '' "
+            + "then p.code else p.nactvet_category_code end), ''), p.name)";
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 3)
     private AwardFamily awardFamily;

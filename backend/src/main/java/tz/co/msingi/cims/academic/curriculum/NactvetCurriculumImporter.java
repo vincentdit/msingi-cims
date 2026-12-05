@@ -143,14 +143,14 @@ public class NactvetCurriculumImporter {
         String intake = intakeIn == null ? "SEPT" : intakeIn.trim().toUpperCase(Locale.ROOT);
         if (!intake.equals("SEPT") && !intake.equals("MARCH")) throw new BusinessRuleException("INTAKE_INVALID", "The intake is SEPT or MARCH");
         if (p.getAwardFamily() != Programme.AwardFamily.NTA) {
-            throw new BusinessRuleException("NOT_NTA", p.getName() + " is an NVA programme; NACTVET gives curricula of NTA programmes only");
+            throw new BusinessRuleException("NOT_NTA", p.label() + " is an NVA programme; NACTVET gives curricula of NTA programmes only");
         }
         String nactvetId = read.execute(x -> {
             String stored = storedId(programmeId);
             return stored != null ? stored : fromCatalogue(p.getNactvetCode()).orElse(null);
         });
         if (nactvetId == null) {
-            throw new BusinessRuleException("NACTVET_ID_MISSING", p.getName() + " has no NACTVET programme ID: give it first (it is on NACTVET's programme list)");
+            throw new BusinessRuleException("NACTVET_ID_MISSING", p.label() + " has no NACTVET programme ID: give it first (it is on NACTVET's programme list)");
         }
         String academicYear = nactvetYear(year);
 
@@ -175,7 +175,7 @@ public class NactvetCurriculumImporter {
             return new ImportResult(programmeId, p.getCode(), "FAILED", null, null, false, 0, 0, 0, got == null ? List.of() : got.slots(), List.of(), msg);
         }
         if (got == null || got.empty()) {
-            String msg = "NACTVET has no curriculum for " + p.getName() + " (" + intake + " intake) in " + String.join(", ", tried)
+            String msg = "NACTVET has no curriculum for " + p.label() + " (" + intake + " intake) in " + String.join(", ", tried)
                     + ". Ask NACTVET to publish it, or enter the curriculum by hand.";
             record(programmeId, null, academicYear, intake, "FAILED", got == null ? List.of() : got.slots(), 0, 0, msg);
             return new ImportResult(programmeId, p.getCode(), "FAILED", null, null, false, 0, 0, 0, got == null ? List.of() : got.slots(), List.of(), msg);

@@ -412,7 +412,7 @@ function TamisemiTab() {
                 <TableRow key={l.id}>
                   <TableCell><IndexNo value={l.indexNumber} /></TableCell>
                   <TableCell>{l.name}<Typography variant="caption" color="text.secondary" component="div">{[l.sex, l.dateOfBirth].filter(Boolean).join(' · ')}</Typography></TableCell>
-                  <TableCell>{l.programmeCode ? (l.programmeName || pcode(l.programmeCode)) : <Typography variant="body2" color="warning.main">{l.programmeName ?? 'Not named'}: not in CIMS</Typography>}</TableCell>
+                  <TableCell>{l.programmeCode ? pcode(l.programmeCode) : <Typography variant="body2" color="warning.main">{l.programmeName ?? 'Not named'}: not in CIMS</Typography>}</TableCell>
                   <TableCell>{l.phone ?? '—'}</TableCell>
                   <TableCell>{[l.district, l.region].filter(Boolean).join(', ') || '—'}</TableCell>
                 </TableRow>

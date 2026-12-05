@@ -428,7 +428,7 @@ public class CompetenceService {
         access.require("see award eligibility", ExamAccess.EXAMS_OFFICE[0], ExamAccess.EXAMS_OFFICE[1], Role.DEPUTY_PRINCIPAL_ACADEMIC, Role.MANAGEMENT_VIEWER);
         Semester sem = semesters.findById(semesterId).orElseThrow(() -> new NotFoundException("Semester", semesterId));
         Programme p = programmes.findById(programmeId).orElseThrow(() -> new NotFoundException("Programme", programmeId));
-        if (p.getAwardFamily() != Programme.AwardFamily.NVA) throw new BusinessRuleException("NOT_NVA", p.getName() + " is not an NVA programme");
+        if (p.getAwardFamily() != Programme.AwardFamily.NVA) throw new BusinessRuleException("NOT_NVA", p.label() + " is not an NVA programme");
         List<SemesterRegistration> klass = registrations.classOf(semesterId, programmeId, year, APPROVED);
         Set<Long> studentIds = klass.stream().map(r -> r.getStudent().getId()).collect(Collectors.toSet());
         // every module each trainee has registered for (approved), up to this semester
@@ -502,7 +502,7 @@ public class CompetenceService {
             head.setFont(bold);
             head.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
             head.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-            sh.createRow(0).createCell(0).setCellValue(l.programmeName() + " · year " + l.yearOfStudy() + " · " + l.semesterName());
+            sh.createRow(0).createCell(0).setCellValue(l.programmeCode() + " " + l.programmeName() + " · year " + l.yearOfStudy() + " · " + l.semesterName());
             sh.createRow(1).createCell(0).setCellValue((l.award() == null ? "" : l.award() + " · ") + (l.confirmedAt() == null ? "Not yet confirmed"
                     : "Confirmed by " + l.confirmedByName() + " on " + l.confirmedAt().atZoneSameInstant(ZONE).toLocalDate()));
             String[] cols = {"No.", "Registration no.", "Name", "Sex", "Units competent", "Units registered", "Eligible for the award", "Outstanding"};

@@ -181,7 +181,7 @@ public class AdmissionLetterService {
         LetterContent content = new LetterContent(tenant.getName(), tenant.getShortName(), tenant.getNactvetRegNo(),
                 tenant.getContactPhone(), tenant.getContactEmail(), String.valueOf(branding.getOrDefault("primaryColor", "")),
                 letterNo, edition, LocalDate.now(ZONE), ap.fullName(), address(ap), app.getReferenceNo(), app.getNactvetVerificationNo(),
-                p.getName(), p.getAwardName(), p.getNactvetCode(), p.getDurationSemesters(), w.getAcademicYear().getCode(),
+                p.getName(), p.getAwardName(), p.displayCode(), p.getDurationSemesters(), w.getAcademicYear().getCode(),
                 w.getIntake().getName(), app.placeAcceptedAt(), w.getJoiningInstructions(), code, verificationUrl(tenant, code))
                 .withWording(Map.of(
                         LetterTemplateService.ADMISSION_INTRO, introFor(letterTemplates.body(LetterTemplateService.ADMISSION_INTRO), app.getNactvetVerificationNo()),

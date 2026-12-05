@@ -482,7 +482,7 @@ public class SponsorService {
         BigDecimal share = inv == null ? BigDecimal.ZERO : share(x, inv);
         BigDecimal invoiced = inv == null ? BigDecimal.ZERO : invoices.sponsorInvoiced(inv.getId());
         BigDecimal pending = inv == null ? BigDecimal.ZERO : invoices.sponsorPending(inv.getId());
-        return new SponsorshipView(x.getId(), st.getId(), st.getRegistrationNo(), st.fullName(), st.getProgramme().getName(), y.getId(), y.getCode(),
+        return new SponsorshipView(x.getId(), st.getId(), st.getRegistrationNo(), st.fullName(), st.getProgramme().label(), y.getId(), y.getCode(),
                 x.getCoveragePercent(), x.getCapAmount(), x.feeItems(), x.getReference(), x.getStatus().name(), share, invoiced, invoiced.subtract(pending), pending,
                 inv == null ? "No fees invoice for " + y.getCode() + " yet" : null);
     }

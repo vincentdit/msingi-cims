@@ -97,7 +97,7 @@ public class CurriculumEntryService {
             }
         }
         rows.sort(Comparator.comparingInt(EntryModule::year).thenComparingInt(EntryModule::semester).thenComparing(EntryModule::code));
-        String shown = p.getName();
+        String shown = p.label();
         return new Entry(p.getId(), shown, Math.max(1, (p.getDurationSemesters() + 1) / 2), p.getDurationSemesters(), lv,
                 v == null ? null : v.id(), v == null ? null : (int) v.curriculumVersion(), v == null ? "NONE" : v.status(),
                 v == null ? null : v.effectiveYearId(), v == null ? null : v.effectiveYear(), rows, new ArrayList<>(slots.values()),
@@ -278,7 +278,7 @@ public class CurriculumEntryService {
 
     private CurriculumView requireDraft(Programme p) {
         return draft(p.getId()).map(c -> curriculumService.get(c.getId()))
-                .orElseThrow(() -> bad("NO_DRAFT", p.getName() + " has no draft curriculum: add a module first"));
+                .orElseThrow(() -> bad("NO_DRAFT", p.label() + " has no draft curriculum: add a module first"));
     }
 
     /** The programme's draft; else a new version of its approved curriculum; else a new curriculum for the chosen year. */

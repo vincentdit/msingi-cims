@@ -4,7 +4,7 @@ import { api } from '../api/client';
 import type { Programme } from '../api/types';
 
 /**
- * What people see for a programme (b194: its full name; before, NACTVET's category code, b95). CIMS keeps its own code for its internal use (for programmes from NACTVET, "N" and the
+ * What people see for a programme (b195: NACTVET's category code with the full name, e.g. "BT0053 · Basic Technician Certificate in …"; b95: the code alone). CIMS keeps its own code for its internal use (for programmes from NACTVET, "N" and the
  * NACTVET programme ID); screens show NACTVET's category code instead, exactly as NACTVET gives it (it can repeat, and is empty
  * when NACTVET gives none: NACTVET is asked to correct those). The staff layout loads the college's programmes once.
  */
@@ -12,10 +12,16 @@ const shown = new Map<string, string>();
 
 export function setProgrammeCodes(list: Programme[]) {
   shown.clear();
-  for (const p of list) shown.set(p.code, p.name || p.displayCode || p.code);
+  for (const p of list) shown.set(p.code, programmeLabel(p.displayCode ?? p.code, p.name));
 }
 
-/** The programme's full name for its CIMS code (no codes are shown: b194). */
+/** "BT0053 · Full name", or the name alone when there is no code to show (never CIMS's internal N code or NACTVET's long ID). */
+export function programmeLabel(code?: string | null, name?: string | null): string {
+  const c = code && code !== '—' && !/^N[0-9A-F]{4,25}(-\d+)?$/.test(code) && !/^[0-9a-f]{16,}$/i.test(code) ? code : '';
+  return [c, name].filter(Boolean).join(' · ') || code || '';
+}
+
+/** The programme's code and full name for its CIMS code (b195). */
 export function pcode(code?: string | null): string {
   if (!code) return '';
   const s = shown.get(code);

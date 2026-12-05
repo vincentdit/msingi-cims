@@ -57,7 +57,10 @@ public final class AdmissionLetterRenderer {
         v.put("acceptedDate", c.acceptedAt() == null ? "" : DATE.format(c.acceptedAt().atZoneSameInstant(ZONE)));
         v.put("programmeName", c.programmeName());
         v.put("awardName", c.awardName());
-        v.put("programmeCode", nz(c.programmeNactvetCode()));
+        // b195: the programme's code (BT0053) and its full name; NACTVET's long programme ID (on letters issued before b194) is not shown
+        String code = nz(c.programmeNactvetCode()).trim();
+        boolean showCode = !code.isEmpty() && !code.matches("(?i)[0-9a-f]{16,}");
+        v.put("programmeLabel", showCode ? code + " · " + c.programmeName() : c.programmeName());
         v.put("duration", duration(c.durationSemesters()));
         v.put("academicYear", c.academicYear());
         v.put("intake", c.intake());

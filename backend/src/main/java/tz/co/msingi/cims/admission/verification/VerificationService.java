@@ -588,7 +588,7 @@ public class VerificationService {
         if (a.getSelectedWindowProgramme() == null) {
             out.add("No selected programme");
         } else if (nactvetId(a.getSelectedWindowProgramme().getProgramme()) == null) {
-            out.add("Programme " + a.getSelectedWindowProgramme().getProgramme().getName() + " has no NACTVET programme ID");
+            out.add("Programme " + a.getSelectedWindowProgramme().getProgramme().label() + " has no NACTVET programme ID");
         }
         if (blank(tenant.getNactvetRegNo())) out.add("Institution NACTVET registration number not set");
         // b107: selected by another body with the eligibility check: only eligible ones go to NACTVET
