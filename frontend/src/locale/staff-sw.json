@@ -7429,5 +7429,6 @@
 "Every coursework item at least its minimum pass (ABS counts 0)": "Kila kipengele cha kazi za kozi angalau alama yake ya chini ya kufaulu (ABS ni 0)",
 "These phones can sign in at the family portal with a code by SMS and see the student's fees, results and attendance.": "Simu hizi zinaweza kuingia kwenye tovuti ya familia kwa namba ya siri kwa SMS na kuona ada, matokeo na mahudhurio ya mwanafunzi.",
 "{0} · sees fees, results and attendance · last signed in {1}": "{0} · anaona ada, matokeo na mahudhurio · aliingia mwisho {1}",
-"{0} · sees fees, results and attendance · has not signed in": "{0} · anaona ada, matokeo na mahudhurio · hajaingia bado"
+"{0} · sees fees, results and attendance · has not signed in": "{0} · anaona ada, matokeo na mahudhurio · hajaingia bado",
+"What each student owed (positive) or had paid in excess (negative) when the institution moved to CIMS, with the old system's payment reference (receipt or transaction number) and payment method (Mobile money, M-Pesa, Tigo Pesa, Airtel Money, HaloPesa, T-Pesa, Bank, Cash, Cheque, GePG or Other) where known. A balance owed becomes an invoice; a credit is used against the next invoice.": "Kiasi kila mwanafunzi alichodaiwa (chanya) au alicholipa zaidi (hasi) taasisi ilipohamia CIMS, pamoja na kumbukumbu ya malipo ya mfumo wa zamani (namba ya risiti au muamala) na njia ya malipo (Mobile money, M-Pesa, Tigo Pesa, Airtel Money, HaloPesa, T-Pesa, Benki, Taslimu, Hundi, GePG au Nyingine) pale inapojulikana. Deni huwa ankara; ziada hutumika kwenye ankara inayofuata."
 }

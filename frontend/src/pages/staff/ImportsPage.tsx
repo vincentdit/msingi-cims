@@ -33,7 +33,7 @@ const KINDS: { kind: Kind; label: string; roles: string[]; intro: string }[] = [
   { kind: 'GRADUATES', label: 'Past graduates', roles: ['INSTITUTION_ADMIN', 'REGISTRAR'],
     intro: 'Graduates from before CIMS, one row per graduate, after their student records (and results) are imported: graduation year and ceremony date, award, classification, CGPA, certificate number and AVN. Each year becomes an approved list "Past graduates <year>", so tracer studies, alumni and the AVN check cover them; no certificate is printed.' },
   { kind: 'BALANCES', label: 'Opening balances', roles: ['INSTITUTION_ADMIN', 'BURSAR', 'ACCOUNTANT'],
-    intro: 'What each student owed (positive) or had paid in excess (negative) when the institution moved to CIMS. A balance owed becomes an invoice; a credit is used against the next invoice.' },
+    intro: 'What each student owed (positive) or had paid in excess (negative) when the institution moved to CIMS, with the old system\'s payment reference (receipt or transaction number) and payment method (Mobile money, M-Pesa, Tigo Pesa, Airtel Money, HaloPesa, T-Pesa, Bank, Cash, Cheque, GePG or Other) where known. A balance owed becomes an invoice; a credit is used against the next invoice.' },
   { kind: 'SELECTIONS', label: 'External selections', roles: ['INSTITUTION_ADMIN', 'ADMISSIONS_OFFICER'],
     intro: 'Students selected for the institution by another body (TAMISEMI for government institutions, the Ministry of Health, a sponsor…). They join the admission window as selected, go to NACTVET verification and receive offers like other applicants; they are told by SMS to sign up with their index number.' },
 ];

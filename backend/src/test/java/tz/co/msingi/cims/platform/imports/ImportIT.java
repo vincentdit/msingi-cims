@@ -154,7 +154,12 @@ class ImportIT {
         assertThat(g3.get("errors").toString()).contains("Already on a graduation list in CIMS");
 
         // opening balances: owed and in credit, by the Bursar's office, signed off by another member of it
-        String balances = "registration_no,amount,as_at,description\nOLD/19/0001,350000,2026-06-30,\nOLD/19/0002,-20000,2026-06-30,Overpaid in 2025/2026\n";
+        // b217: with the old system's payment reference and method; a method not on the list is refused
+        String wrongMethod = "registration_no,amount,as_at,description,payment_reference,payment_method\nOLD/19/0001,350000,2026-06-30,,RCT 1,Pigeon\n";
+        JsonNode wrong = s.body(upload(accountant, "BALANCES", "balances.csv", wrongMethod.getBytes(StandardCharsets.UTF_8), null));
+        assertThat(wrong.toString()).contains("Choose one of: Mobile money, M-Pesa");
+        String balances = "registration_no,amount,as_at,description,payment_reference,payment_method\nOLD/19/0001,350000,2026-06-30,,,\n"
+                + "OLD/19/0002,-20000,2026-06-30,Overpaid in 2025/2026,RCT/2026/00451,mpesa\n";
         JsonNode bal = s.body(upload(accountant, "BALANCES", "balances.csv", balances.getBytes(StandardCharsets.UTF_8), null).andExpect(status().isCreated()));
         upload(registrar, "BALANCES", "balances.csv", balances.getBytes(StandardCharsets.UTF_8), null).andExpect(status().isForbidden());
         s.call(post("/api/imports/batches/" + bal.get("id").asLong() + "/apply"), bursar, null)
@@ -165,6 +170,9 @@ class ImportIT {
         assertThat(db(() -> jdbc.queryForObject("""
                 select sum(p.unallocated_amount) from payments p join invoices i on i.id = p.invoice_id
                 where i.payer_id = (select id from students where registration_no = 'OLD/19/0002')""", BigDecimal.class))).isEqualByComparingTo("20000");
+        assertThat(db(() -> jdbc.queryForObject("""
+                select p.psp_receipt_no || ' ' || p.channel from payments p join invoices i on i.id = p.invoice_id
+                where i.payer_id = (select id from students where registration_no = 'OLD/19/0002')""", String.class))).isEqualTo("RCT/2026/00451 M-Pesa");
 
         // the migrated student (no application in CIMS) sees the portal and the opening balance, and can get its payment reference
         s.call(get("/api/student/dashboard"), studentToken, null).andExpect(status().isOk());

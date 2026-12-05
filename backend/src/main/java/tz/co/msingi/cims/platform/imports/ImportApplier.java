@@ -242,6 +242,12 @@ class ImportApplier {
             String asAt = DATE.format(LocalDate.parse(r.get("asAt")));
             String desc = r.get("description") != null ? r.get("description")
                     : (amount.signum() > 0 ? "Balance brought forward as at " : "Credit brought forward as at ") + asAt;
+            // b217: the old system's payment reference and method, kept with the balance
+            String ref = r.get("paymentReference"), method = r.get("paymentMethod");
+            if (ref != null || method != null) {
+                String paid = " · " + (ref != null ? "Ref " + ref : "") + (ref != null && method != null ? ", " : "") + (method != null ? method : "");
+                desc = desc.length() + paid.length() > 200 ? desc.substring(0, Math.max(0, 200 - paid.length())) + paid : desc + paid;
+            }
             Long studentId = ((Number) s.get("id")).longValue();
             Invoice inv = billing.createInvoice(new BillingService.NewInvoice(Invoice.PayerType.STUDENT, studentId, (String) s.get("name"),
                     (String) s.get("phone"), (String) s.get("email"), "OPENING_BALANCE", null, desc,
@@ -251,7 +257,8 @@ class ImportApplier {
                 invoices++;
             } else {
                 // money the student paid in excess before CIMS: held as credit and used against the next invoice
-                billing.postDirect(inv, amount.negate(), Payment.Source.INTERNAL, "Opening balance", "Credit brought forward " + asAt, null,
+                billing.postDirect(inv, amount.negate(), "Bank".equals(method) ? Payment.Source.BANK : Payment.Source.INTERNAL,
+                        method != null ? method : "Opening balance", ref != null ? ref : "Credit brought forward " + asAt, null,
                         LocalDate.parse(r.get("asAt")).atStartOfDay().atOffset(ZoneOffset.ofHours(3)));
                 credit = credit.add(amount.negate());
                 credits++;

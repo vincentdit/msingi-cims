@@ -31,7 +31,7 @@ class ImportValidator {
                     "disability", "next_of_kin_name", "next_of_kin_phone", "next_of_kin_relation"),
             Kind.RESULTS, List.of("registration_no", "academic_year", "semester", "year_of_study", "module_code", "module_title", "credits",
                     "marks", "grade", "points", "gpa", "cgpa", "decision"),
-            Kind.BALANCES, List.of("registration_no", "amount", "as_at", "description"),
+            Kind.BALANCES, List.of("registration_no", "amount", "as_at", "description", "payment_reference", "payment_method"),
             Kind.SELECTIONS, SelectionTemplate.COLUMNS.stream().map(SelectionTemplate::csvName).toList(),
             // b136: graduates from before CIMS (their students and results are imported first)
             Kind.GRADUATES, List.of("registration_no", "graduation_year", "ceremony_date", "award_name", "classification", "cgpa", "completed_semester",
@@ -43,7 +43,7 @@ class ImportValidator {
                     "", "Juma Mwinyi", "0754321098", "Father"),
             Kind.DETAILS, List.of("DEMO/NTA4/24/0001", "NS0387/0024/2021", "S0101/0023", "2021", "", "", "", "", "", "", "", "", "", ""),
             Kind.RESULTS, List.of("DEMO/NTA4/24/0001", "2024/2025", "1", "1", "ITU 04101", "Computer Applications", "12", "68", "B", "3", "3.4", "3.4", "PASS"),
-            Kind.BALANCES, List.of("DEMO/NTA4/24/0001", "350000", "2026-06-30", "Fees balance from the old system"),
+            Kind.BALANCES, List.of("DEMO/NTA4/24/0001", "350000", "2026-06-30", "Fees balance from the old system", "RCT/2026/00451", "M-Pesa"),
             Kind.SELECTIONS, SelectionTemplate.COLUMNS.stream().map(SelectionTemplate.Col::example).toList(),
             Kind.GRADUATES, List.of("DEMO/NTA6/21/0001", "2024", "2024-11-23", "Ordinary Diploma in Information Technology", "Upper Second Class", "3.8",
                     "2023/2024 Semester 2", "CERT/2024/0001", "AVN0001234"));
@@ -322,6 +322,35 @@ class ImportValidator {
         if (asAt != null && asAt.isAfter(LocalDate.now())) c.err(line, "as_at", "Cannot be in the future");
         out.put("asAt", asAt == null ? null : asAt.toString());
         out.put("description", text(c, line, r, "description", "description", 200, false));
+        // b217: the old system's receipt or transaction number, and how it was paid (both optional)
+        out.put("paymentReference", text(c, line, r, "paymentreference", "payment_reference", 60, false));
+        out.put("paymentMethod", paymentMethod(c, line, r));
+    }
+
+    /** How money was paid, as the old system wrote it: mobile money networks, bank, cash and so on. */
+    static final List<String> PAYMENT_METHODS = List.of("Mobile money", "M-Pesa", "Tigo Pesa", "Airtel Money", "HaloPesa", "T-Pesa", "Bank",
+            "Cash", "Cheque", "GePG", "Other");
+
+    private String paymentMethod(Ctx c, int line, Map<String, String> r) {
+        String v = text(c, line, r, "paymentmethod", "payment_method", 30, false);
+        if (v == null) return null;
+        String k = v.toLowerCase(Locale.ROOT).replaceAll("[^a-z]", "");
+        String m = switch (k) {
+            case "mobile", "mobilemoney", "mobilepayment", "simu", "pesaxsimu" -> "Mobile money";
+            case "mpesa", "vodacom", "vodacommpesa" -> "M-Pesa";
+            case "tigopesa", "tigo", "mixx", "mixxbyyas", "yas" -> "Tigo Pesa";
+            case "airtel", "airtelmoney" -> "Airtel Money";
+            case "halopesa", "halotel" -> "HaloPesa";
+            case "tpesa", "ttcl" -> "T-Pesa";
+            case "bank", "bankdeposit", "banktransfer", "deposit", "crdb", "nmb", "nbc", "eft" -> "Bank";
+            case "cash" -> "Cash";
+            case "cheque", "check" -> "Cheque";
+            case "gepg", "controlnumber" -> "GePG";
+            case "other" -> "Other";
+            default -> null;
+        };
+        if (m == null) c.err(line, "payment_method", "Choose one of: " + String.join(", ", PAYMENT_METHODS));
+        return m;
     }
 
     // ---------------------------------------------------------------- selections
