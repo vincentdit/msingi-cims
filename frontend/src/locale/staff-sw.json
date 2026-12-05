@@ -7241,7 +7241,18 @@
 "open the menu:": "fungua menyu:",
 "before you confirm.": "kabla ya kuthibitisha.",
 "Check the name": "Hakiki jina",
-"Load the filled workbook": "Pakia kitabu cha kazi kilichojazwa",
-"NACTVET cannot be reached: fill the curriculum workbook instead": "NACTVET haipatikani: jaza kitabu cha kazi cha mtaala badala yake",
-"NACTVET not reachable, or an NVA programme? Use the curriculum workbook": "NACTVET haipatikani, au ni programu ya NVA? Tumia kitabu cha kazi cha mtaala"
+"Enter by hand": "Ingiza kwa mkono",
+"Add module": "Ongeza moduli",
+"Add a module": "Ongeza moduli",
+"Before approval:": "Kabla ya kuidhinishwa:",
+"Open the draft to send for approval": "Fungua rasimu ili kuituma kwa uidhinishaji",
+"Module code": "Msimbo wa moduli",
+"Module title": "Jina la moduli",
+"Core or elective": "Lazima au ya hiari",
+"CA weight %": "Uzito wa CA %",
+"SE weight %": "Uzito wa SE %",
+"CA pass mark": "Alama ya kufaulu CA",
+"SE pass mark": "Alama ya kufaulu SE",
+"Delete from this curriculum": "Futa kwenye mtaala huu",
+"No curriculum yet: the first module starts the draft": "Bado hakuna mtaala: moduli ya kwanza inaanzisha rasimu"
 }

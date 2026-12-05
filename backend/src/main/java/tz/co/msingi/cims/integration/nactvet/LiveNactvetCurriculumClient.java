@@ -82,12 +82,41 @@ public class LiveNactvetCurriculumClient implements NactvetCurriculumClient {
                 return parse(root);
             } catch (NactvetUnavailableException e) {
                 throw e;
+            } catch (org.springframework.web.client.HttpStatusCodeException e) {
+                // b191: NACTVET answers 404 {"code":404,"message":"No data found"} when it has no curriculum for the year, level and semester:
+                // an answer, not an outage
+                String said = said(e.getResponseBodyAsString());
+                int status = e.getStatusCode().value();
+                if (status == 404) {
+                    return new Semester(null, null, List.of(), "NACTVET has no curriculum for " + level + " semester " + semester + " in " + academicYear
+                            + " (" + intake + " intake)" + (said == null ? "" : ": " + said));
+                }
+                if (status == 401 || status == 403) {
+                    throw new NactvetUnavailableException("NACTVET refused the curriculum request (" + (said == null ? "HTTP " + status : said)
+                            + "). Check NACTE_AUTHORIZATION and NACTE_API_CODE.", e);
+                }
+                last = e;
+                log.warn("NACTVET curriculum {} {} {} attempt {}/{} answered HTTP {}: {}", level, semester, intake, attempt, MAX_ATTEMPTS, status, said);
+                if (status < 500) {
+                    throw new NactvetUnavailableException("NACTVET answered the curriculum request with HTTP " + status + (said == null ? "" : ": " + said), e);
+                }
             } catch (RuntimeException e) {
                 last = e;
                 log.warn("NACTVET curriculum {} {} {} attempt {}/{} failed: {}", level, semester, intake, attempt, MAX_ATTEMPTS, e.getMessage());
             }
         }
-        throw new NactvetUnavailableException("NACTVET did not answer the curriculum request. Check that this server can reach www.nacte.go.tz.", last);
+        throw new NactvetUnavailableException("NACTVET did not answer the curriculum request" + (last == null || last.getMessage() == null ? "" : " ("
+                + last.getMessage().replaceAll("\\s+", " ").substring(0, Math.min(120, last.getMessage().replaceAll("\\s+", " ").length())) + ")")
+                + ". Try again later.", last);
+    }
+
+    /** The message in NACTVET's answer, e.g. "No data found" from {"code":404,"message":"No data found"}. */
+    static String said(String body) {
+        if (body == null || body.isBlank()) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"message\"\\s*:\\s*\"([^\"]{1,200})\"").matcher(body);
+        if (m.find()) return m.group(1);
+        String t = body.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
+        return t.isEmpty() ? null : t.substring(0, Math.min(120, t.length()));
     }
 
     static Semester parse(JsonNode root) {

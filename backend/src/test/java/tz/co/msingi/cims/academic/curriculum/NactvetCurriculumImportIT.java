@@ -20,6 +20,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -106,62 +107,58 @@ class NactvetCurriculumImportIT {
     }
 
     @Test
-    void whenNactvetCannotBeReachedTheCollegeFillsTheCurriculumWorkbook() throws Exception {
-        s.call(get("/api/academic/curriculum-workbook"), lecturer, null).andExpect(status().isForbidden());
-        byte[] blank = s.call(get("/api/academic/curriculum-workbook?programmeIds=" + inst.programmeId()), hod, null).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsByteArray();
-        byte[] filled;
-        try (org.apache.poi.xssf.usermodel.XSSFWorkbook wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(blank))) {
-            org.apache.poi.ss.usermodel.Sheet sh = wb.getSheet("Curriculum");
-            assertThat(sh.getRow(1).getCell(0).getNumericCellValue()).isEqualTo((double) inst.programmeId());
-            assertThat(sh.getRow(1).getCell(4).getStringCellValue()).isEqualTo("NTA4");                 // year 1 semester 1, empty to fill
-            assertThat(sh.getRow(2).getCell(3).getNumericCellValue()).isEqualTo(2.0);
-            // semester 1: two modules (the second added under it with year and semester left blank); semester 2: one elective
-            row(sh.getRow(1), "WKB 04101", "Communication Skills", 10, "Core", 40, 60, 20, 30);
-            org.apache.poi.ss.usermodel.Row added = sh.createRow(sh.getLastRowNum() + 1);
-            added.createCell(0).setCellValue(inst.programmeId());
-            row(added, "WKB 04102", "Computer Applications", 12, "Core", null, null, null, null);
-            added.createCell(2).setCellValue(1);
-            added.createCell(3).setCellValue(1);
-            row(sh.getRow(2), "WKB 04201", "Entrepreneurship", 8, "Elective", 50, 40, 20, 30);          // weights do not add up: kept
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-            wb.write(out);
-            filled = out.toByteArray();
-        }
-        var load = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/academic/curriculum-workbook");
-        load.file(new org.springframework.mock.web.MockMultipartFile("file", "curriculum.xlsx", "application/octet-stream", filled));
-        load.param("effectiveYearId", String.valueOf(yearId)).param("intake", "SEPT");
-        JsonNode r = s.body(s.call(load, hod, null).andExpect(status().isOk()));
-        assertThat(r.size()).isEqualTo(1);
-        assertThat(r.at("/0/outcome").asString()).isEqualTo("IMPORTED");
-        assertThat(r.at("/0/modulesPlaced").asInt()).isEqualTo(3);
-        assertThat(r.at("/0/notes").toString()).contains("add up to 90");
-        long cid = r.at("/0/curriculumId").asLong();
-        JsonNode cur = s.body(s.call(get("/api/academic/curricula/" + cid), hod, null));
-        assertThat(cur.get("status").asString()).isEqualTo("DRAFT");
-        assertThat(cur.get("notes").asString()).contains("curriculum workbook");
-        assertThat(db(() -> jdbc.queryForObject("select ca_weight from modules where code = 'WKB 04101'", BigDecimal.class))).isEqualByComparingTo("40");
-        assertThat(db(() -> jdbc.queryForObject("select count(*) from integration_calls where system = 'NACTVET_CURRICULUM'", Integer.class))).isZero();
-        // the workbook again shows what CIMS now has
-        byte[] again = s.call(get("/api/academic/curriculum-workbook?programmeIds=" + inst.programmeId()), hod, null).andReturn().getResponse().getContentAsByteArray();
-        try (org.apache.poi.xssf.usermodel.XSSFWorkbook wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(again))) {
-            assertThat(wb.getSheet("Curriculum").getRow(1).getCell(5).getStringCellValue()).isEqualTo("WKB 04101");
-        }
-        var bad = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/academic/curriculum-workbook");
-        bad.file(new org.springframework.mock.web.MockMultipartFile("file", "x.xlsx", "application/octet-stream", "not excel".getBytes()));
-        bad.param("effectiveYearId", String.valueOf(yearId));
-        s.call(bad, hod, null).andExpect(jsonPath("$.code").value("WORKBOOK_UNREADABLE"));
+    void nactvetWithoutTheYearsCurriculumGivesTheOneStillInForce() throws Exception {
+        String body = "{\"effectiveYearId\":" + yearId + ",\"intake\":\"SEPT\"}";
+        s.call(put("/api/academic/programmes/" + inst.programmeId() + "/nactvet-programme-id"), hod, "{\"nactvetProgrammeId\":\"nodata0001\"}").andExpect(status().isOk());
+        JsonNode none = s.body(s.call(post("/api/academic/programmes/" + inst.programmeId() + "/nactvet-curriculum"), hod, body).andExpect(status().isOk()));
+        assertThat(none.get("outcome").asString()).isEqualTo("FAILED");
+        assertThat(none.get("message").asString()).contains("NACTVET has no curriculum", "2027/2028", "2022/2023", "enter the curriculum by hand");
+        s.call(put("/api/academic/programmes/" + inst.programmeId() + "/nactvet-programme-id"), hod, "{\"nactvetProgrammeId\":\"pastcurric0001\"}").andExpect(status().isOk());
+        JsonNode r = s.body(s.call(post("/api/academic/programmes/" + inst.programmeId() + "/nactvet-curriculum"), hod, body).andExpect(status().isOk()));
+        assertThat(r.get("outcome").asString()).isEqualTo("IMPORTED");
+        assertThat(r.get("notes").get(0).asString()).isEqualTo("NACTVET has no curriculum for 2027/2028; its 2025/2026 curriculum, still in force, was used");
+        assertThat(NactvetCurriculumImporter.yearsToAsk("2026/2027")).startsWith("2026/2027", "2025/2026").hasSize(6);
+        assertThat(tz.co.msingi.cims.integration.nactvet.LiveNactvetCurriculumClientTestAccess.said("\n{\"code\":404,\"message\":\"No data found\"}")).isEqualTo("No data found");
     }
 
-    private static void row(org.apache.poi.ss.usermodel.Row r, String code, String title, int credits, String kind, Integer ca, Integer se, Integer cap, Integer sep) {
-        r.createCell(5).setCellValue(code);
-        r.createCell(6).setCellValue(title);
-        r.createCell(7).setCellValue(credits);
-        r.createCell(8).setCellValue(kind);
-        if (ca != null) r.createCell(9).setCellValue(ca);
-        if (se != null) r.createCell(10).setCellValue(se);
-        if (cap != null) r.createCell(11).setCellValue(cap);
-        if (sep != null) r.createCell(12).setCellValue(sep);
+    @Test
+    void theCurriculumEnteredByHandModuleByModuleWithEachFieldChecked() throws Exception {
+        String base = "/api/academic/programmes/" + inst.programmeId() + "/curriculum-entry";
+        s.call(get(base), lecturer, null).andExpect(status().isForbidden());
+        s.call(get(base), hod, null).andExpect(jsonPath("$.status").value("NONE")).andExpect(jsonPath("$.slots.length()").value(2))
+                .andExpect(jsonPath("$.slots[0].level").value("NTA4"));
+        java.util.function.BiFunction<String, String, String> mod = (code, extra) -> "{\"effectiveYearId\":" + yearId + ",\"year\":1,\"semester\":1,\"code\":\"" + code
+                + "\",\"title\":\"Communication Skills\",\"credits\":10,\"category\":\"CORE\",\"caWeight\":40,\"seWeight\":60,\"caPassMark\":20,\"sePassMark\":30" + extra + "}";
+        // each field checked
+        s.call(post(base + "/modules"), hod, mod.apply("X1", "")).andExpect(jsonPath("$.code").value("CODE_INVALID"));
+        s.call(post(base + "/modules"), hod, mod.apply("cdt 04101", ",\"year\":3")).andExpect(jsonPath("$.code").value("YEAR_INVALID"));
+        s.call(post(base + "/modules"), hod, mod.apply("cdt 04101", ",\"credits\":10.3")).andExpect(jsonPath("$.code").value("CREDITS_INVALID"));
+        s.call(post(base + "/modules"), hod, mod.apply("cdt 04101", ",\"seWeight\":50")).andExpect(jsonPath("$.code").value("WEIGHTS_INVALID"));
+        s.call(post(base + "/modules"), hod, mod.apply("cdt 04101", ",\"caPassMark\":45")).andExpect(jsonPath("$.code").value("PASS_MARKS_INVALID"));
+        s.call(post(base + "/modules"), hod, mod.apply("cdt 04101", ",\"category\":\"OPTIONAL\"")).andExpect(jsonPath("$.code").value("CATEGORY_INVALID"));
+        s.call(post(base + "/modules"), hod, mod.apply("cdt 04101", ",\"title\":\"12\"")).andExpect(jsonPath("$.code").value("TITLE_INVALID"));
+        // added: the draft is started, the code tidied
+        JsonNode e = s.body(s.call(post(base + "/modules"), hod, mod.apply("cdt  04101", "")).andExpect(status().isOk()));
+        assertThat(e.get("status").asString()).isEqualTo("DRAFT");
+        assertThat(e.at("/modules/0/code").asString()).isEqualTo("CDT 04101");
+        assertThat(e.at("/slots/0/coreCredits").decimalValue()).isEqualByComparingTo("10");
+        s.call(post(base + "/modules"), hod, mod.apply("CDT 04101", "")).andExpect(jsonPath("$.code").value("MODULE_ALREADY_IN"));
+        e = s.body(s.call(post(base + "/modules"), hod, mod.apply("CDT 04201", ",\"semester\":2,\"title\":\"Entrepreneurship\",\"category\":\"ELECTIVE\"")));
+        long row = e.at("/modules/1/id").asLong();
+        // edited, disabled (approval then stops on it), enabled, deleted
+        e = s.body(s.call(put(base + "/modules/" + row), hod, mod.apply("CDT 04201", ",\"semester\":2,\"title\":\"Entrepreneurship Skills\",\"credits\":12")));
+        assertThat(e.at("/modules/1/title").asString()).isEqualTo("Entrepreneurship Skills");
+        assertThat(e.at("/modules/1/category").asString()).isEqualTo("CORE");
+        row = e.at("/modules/1/id").asLong();                                   // the draft's rows are saved again
+        e = s.body(s.call(post(base + "/modules/" + row + "/disable"), hod, null));
+        assertThat(e.at("/modules/1/active").asBoolean()).isFalse();
+        assertThat(e.get("problems").toString()).contains("CDT 04201 is inactive");
+        e = s.body(s.call(post(base + "/modules/" + row + "/enable"), hod, null));
+        assertThat(e.at("/modules/1/active").asBoolean()).isTrue();
+        e = s.body(s.call(delete(base + "/modules/" + row), hod, null));
+        assertThat(e.get("modules").size()).isEqualTo(1);
+        // the draft is the programme's curriculum, approved by someone else as usual
+        assertThat(s.body(s.call(get("/api/academic/curricula/" + e.get("curriculumId").asLong()), hod, null)).get("notes").asString()).contains("by hand");
     }
 
     @Test

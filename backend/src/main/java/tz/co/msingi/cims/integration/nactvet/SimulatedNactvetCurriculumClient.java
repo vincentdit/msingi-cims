@@ -21,6 +21,11 @@ public class SimulatedNactvetCurriculumClient implements NactvetCurriculumClient
     @Override
     public Semester fetch(String programmeId, String academicYear, String level, String semester, String intake) {
         if (programmeId == null || programmeId.isBlank()) return new Semester(null, null, List.of(), "programme_id is required");
+        // like NACTVET (b191): "No data found" for a year it has no curriculum for; an id starting "past" has one only in 2025/2026, "nodata" none
+        if (programmeId.startsWith("nodata") || (programmeId.startsWith("past") && !academicYear.startsWith("2025"))) {
+            return new Semester(null, null, List.of(), "NACTVET has no curriculum for " + level + " semester " + semester + " in " + academicYear
+                    + " (" + intake + " intake): No data found");
+        }
         String lv = level.replaceAll("\\D", "");
         String sem = "ONE".equals(semester) ? "1" : "2";
         String prefix = "S" + programmeId.substring(0, Math.min(2, programmeId.length())).toUpperCase();

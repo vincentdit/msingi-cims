@@ -154,24 +154,80 @@ public class NactvetCurriculumImporter {
         }
         String academicYear = nactvetYear(year);
 
-        // 1. ask NACTVET for every level and semester of the programme (outside any database transaction)
+        // 1. ask NACTVET for every level and semester of the programme (outside any database transaction). NACTVET keeps a curriculum
+        //    under the year it was registered: when it has none for the chosen year, the years before are asked too (b191).
         List<String> lv = levels(p);
+        Fetched got = null;
+        List<String> tried = new ArrayList<>();
+        try {
+            for (String ay : yearsToAsk(academicYear)) {
+                tried.add(ay);
+                Fetched f = fetchYear(nactvetId, ay, intake, p.getDurationSemesters(), lv);
+                if (got == null) got = f;
+                if (!f.empty()) {
+                    got = f;
+                    break;
+                }
+            }
+        } catch (NactvetUnavailableException e) {
+            String msg = e.getMessage();
+            record(programmeId, null, academicYear, intake, "FAILED", got == null ? List.of() : got.slots(), 0, 0, msg);
+            return new ImportResult(programmeId, p.getCode(), "FAILED", null, null, false, 0, 0, 0, got == null ? List.of() : got.slots(), List.of(), msg);
+        }
+        if (got == null || got.empty()) {
+            String msg = "NACTVET has no curriculum for " + p.getCode() + " (" + intake + " intake) in " + String.join(", ", tried)
+                    + ". Ask NACTVET to publish it, or enter the curriculum by hand.";
+            record(programmeId, null, academicYear, intake, "FAILED", got == null ? List.of() : got.slots(), 0, 0, msg);
+            return new ImportResult(programmeId, p.getCode(), "FAILED", null, null, false, 0, 0, 0, got == null ? List.of() : got.slots(), List.of(), msg);
+        }
+        List<Slot> slots = got.slots();
+        Map<String, List<Placed>> bySlot = got.bySlot();
+        Set<String> fields = got.fields();
+        String curriculumCode = got.curriculumCode();
+        List<Slot> finalSlots = slots;
+        String usedYear = got.academicYear().equals(academicYear) ? null : got.academicYear();
+
+        // 2. modules and the draft curriculum, in one transaction
+        String code = curriculumCode;
+        TransactionTemplate tx = new TransactionTemplate(txm);
+        try {
+            ImportResult r = tx.execute(x -> write(p, year, usedYear == null ? academicYear : usedYear, intake, nactvetId, code, finalSlots, bySlot, fields));
+            if (usedYear == null || r == null) return r;
+            List<String> notes = new ArrayList<>();
+            notes.add("NACTVET has no curriculum for " + academicYear + "; its " + usedYear + " curriculum, still in force, was used");
+            notes.addAll(r.notes());
+            return new ImportResult(r.programmeId(), r.programmeCode(), r.outcome(), r.curriculumId(), r.curriculumVersion(), r.replacedDraft(),
+                    r.modulesCreated(), r.modulesUpdated(), r.modulesPlaced(), r.slots(), notes, r.message());
+        } catch (BusinessRuleException e) {
+            record(programmeId, null, academicYear, intake, "FAILED", finalSlots, 0, 0, e.getMessage());
+            throw e;
+        }
+    }
+
+    private record Fetched(String academicYear, List<Slot> slots, Map<String, List<Placed>> bySlot, Set<String> fields, String curriculumCode) {
+        boolean empty() {
+            return bySlot.values().stream().allMatch(List::isEmpty);
+        }
+    }
+
+    /** The chosen year and the five before it (2026/2027, 2025/2026, ...): a curriculum stays in force for several years. */
+    static List<String> yearsToAsk(String academicYear) {
+        List<String> out = new ArrayList<>();
+        Matcher m = YEAR.matcher(academicYear);
+        int start = m.find() ? Integer.parseInt(m.group(1)) : java.time.Year.now().getValue();
+        for (int i = 0; i <= 5; i++) out.add((start - i) + "/" + (start - i + 1));
+        return out;
+    }
+
+    private Fetched fetchYear(String nactvetId, String academicYear, String intake, int semesters, List<String> lv) {
         List<Slot> slots = new ArrayList<>();
         Map<String, List<Placed>> bySlot = new LinkedHashMap<>();
         Set<String> fields = new LinkedHashSet<>();
         String curriculumCode = null;
-        for (int i = 1; i <= p.getDurationSemesters(); i++) {
+        for (int i = 1; i <= semesters; i++) {
             int y = (i + 1) / 2, sem = i % 2 == 1 ? 1 : 2;
-            if (sem > 2) continue;
             String level = lv.get(Math.min(y, lv.size()) - 1);
-            NactvetCurriculumClient.Semester s;
-            try {
-                s = nactvet.fetch(nactvetId, academicYear, level, sem == 1 ? "ONE" : "TWO", intake);
-            } catch (NactvetUnavailableException e) {
-                String msg = e.getMessage();
-                record(programmeId, null, academicYear, intake, "FAILED", slots, 0, 0, msg);
-                return new ImportResult(programmeId, p.getCode(), "FAILED", null, null, false, 0, 0, 0, slots, List.of(), msg);
-            }
+            NactvetCurriculumClient.Semester s = nactvet.fetch(nactvetId, academicYear, level, sem == 1 ? "ONE" : "TWO", intake);
             List<Placed> here = new ArrayList<>();
             for (NactvetCurriculumClient.ModuleRow m : s.modules()) {
                 here.add(new Placed(m, (short) y, (short) sem, level));
@@ -181,120 +237,10 @@ public class NactvetCurriculumImporter {
             if (curriculumCode == null && s.curriculumCode() != null) curriculumCode = s.curriculumCode();
             slots.add(new Slot(y, sem, level, s.curriculumCode(), here.size(),
                     here.isEmpty() ? (s.message() == null ? "NACTVET has no modules for this semester" : s.message()) : null));
+            // nothing for the first semester of the year: NACTVET has no curriculum for the year at all; do not ask for the rest
+            if (i == 1 && here.isEmpty()) break;
         }
-        if (bySlot.values().stream().allMatch(List::isEmpty)) {
-            String msg = "NACTVET has no curriculum for " + p.getCode() + " in " + academicYear + " (" + intake + " intake)";
-            record(programmeId, null, academicYear, intake, "FAILED", slots, 0, 0, msg);
-            return new ImportResult(programmeId, p.getCode(), "FAILED", null, null, false, 0, 0, 0, slots, List.of(), msg);
-        }
-
-        // 2. modules and the draft curriculum, in one transaction
-        String code = curriculumCode;
-        TransactionTemplate tx = new TransactionTemplate(txm);
-        try {
-            return tx.execute(x -> write(p, year, academicYear, intake, nactvetId, code, slots, bySlot, fields, FROM_NACTVET));
-        } catch (BusinessRuleException e) {
-            record(programmeId, null, academicYear, intake, "FAILED", slots, 0, 0, e.getMessage());
-            throw e;
-        }
-    }
-
-    /**
-     * b190: when NACTVET cannot be reached, the college enters the NACTVET-approved curriculum in CIMS's curriculum workbook (downloaded
-     * for the programmes, filled from the curriculum document) and loads it: each programme in it gets its draft curriculum exactly as an
-     * import from NACTVET would make it, approved as usual. Any programme, NTA or NVA.
-     */
-    public List<ImportResult> importWorkbook(byte[] xlsx, Long effectiveYearId, String intakeIn) {
-        TransactionTemplate read = new TransactionTemplate(txm);
-        read.setReadOnly(true);
-        AcademicYear year = read.execute(x -> years.findById(effectiveYearId == null ? -1L : effectiveYearId)
-                .orElseThrow(() -> new BusinessRuleException("YEAR_REQUIRED", "Choose the academic year the curriculum is for")));
-        String intake = intakeIn == null ? "SEPT" : intakeIn.trim().toUpperCase(Locale.ROOT);
-        if (!intake.equals("SEPT") && !intake.equals("MARCH")) throw new BusinessRuleException("INTAKE_INVALID", "The intake is SEPT or MARCH");
-        String academicYear = nactvetYear(year);
-        CurriculumWorkbook.Parsed parsed = CurriculumWorkbook.read(xlsx);
-        if (parsed.programmes().isEmpty()) {
-            throw new BusinessRuleException("WORKBOOK_EMPTY", "The workbook has no modules: fill in the Curriculum sheet (one row per module) and load it again. "
-                    + String.join(" ", parsed.problems()));
-        }
-        List<ImportResult> out = new ArrayList<>();
-        for (Map.Entry<Long, List<CurriculumWorkbook.Line>> e : parsed.programmes().entrySet()) {
-            Long programmeId = e.getKey();
-            Programme p = read.execute(x -> programmes.findById(programmeId).orElse(null));
-            if (p == null) {
-                out.add(new ImportResult(programmeId, "?", "FAILED", null, null, false, 0, 0, 0, List.of(), List.of(), "No programme with this CIMS reference: download the workbook again"));
-                continue;
-            }
-            try {
-                scope.requireProgramme(programmeId);
-            } catch (RuntimeException denied) {
-                out.add(new ImportResult(programmeId, p.getCode(), "FAILED", null, null, false, 0, 0, 0, List.of(), List.of(), "Not one of your programmes"));
-                continue;
-            }
-            int years = Math.max(1, (p.getDurationSemesters() + 1) / 2);
-            List<String> lv = p.getAwardFamily() == Programme.AwardFamily.NTA ? levels(p) : List.of();
-            Map<String, List<Placed>> bySlot = new LinkedHashMap<>();
-            List<String> rowNotes = new ArrayList<>(parsed.problemsFor(programmeId));
-            for (CurriculumWorkbook.Line l : e.getValue()) {
-                if (l.year() < 1 || l.year() > years || l.semester() < 1 || l.semester() > 2) {
-                    rowNotes.add("Row " + l.row() + " (" + l.code() + "): year " + l.year() + " semester " + l.semester() + " is outside the programme's " + years + " year(s)");
-                    continue;
-                }
-                String level = l.level() != null ? l.level() : lv.isEmpty() ? "" : lv.get(Math.min(l.year(), lv.size()) - 1);
-                bySlot.computeIfAbsent(l.year() + "/" + l.semester(), k -> new ArrayList<>()).add(new Placed(
-                        new NactvetCurriculumClient.ModuleRow(l.code(), l.title(), l.credits(), l.elective(), null, l.assessment()),
-                        (short) l.year(), (short) l.semester(), level));
-            }
-            List<Slot> slots = new ArrayList<>();
-            for (int i = 1; i <= p.getDurationSemesters(); i++) {
-                int y = (i + 1) / 2, sem = i % 2 == 1 ? 1 : 2;
-                List<Placed> here = bySlot.getOrDefault(y + "/" + sem, List.of());
-                slots.add(new Slot(y, sem, lv.isEmpty() ? "" : lv.get(Math.min(y, lv.size()) - 1), null, here.size(), here.isEmpty() ? "No modules in the workbook for this semester" : null));
-            }
-            if (bySlot.isEmpty()) {
-                out.add(new ImportResult(programmeId, p.getCode(), "FAILED", null, null, false, 0, 0, 0, slots, rowNotes, "No usable rows for this programme"));
-                continue;
-            }
-            try {
-                ImportResult r = new TransactionTemplate(txm).execute(x -> write(p, year, academicYear, intake, null, null, slots, bySlot, Set.of(), FROM_WORKBOOK));
-                List<String> notes = new ArrayList<>(rowNotes);
-                notes.addAll(r.notes());
-                out.add(new ImportResult(r.programmeId(), r.programmeCode(), r.outcome(), r.curriculumId(), r.curriculumVersion(), r.replacedDraft(),
-                        r.modulesCreated(), r.modulesUpdated(), r.modulesPlaced(), r.slots(), notes, r.message()));
-            } catch (BusinessRuleException ex) {
-                record(programmeId, null, academicYear, intake, "FAILED", slots, 0, 0, ex.getMessage());
-                out.add(new ImportResult(programmeId, p.getCode(), "FAILED", null, null, false, 0, 0, 0, slots, rowNotes, ex.getMessage()));
-            }
-        }
-        return out;
-    }
-
-    /** b190: the curriculum workbook for the chosen programmes (all of the user's when none), with what CIMS already has filled in. */
-    @Transactional(readOnly = true)
-    public byte[] workbook(List<Long> programmeIds) {
-        var mine = scope.current();
-        List<CurriculumWorkbook.Block> blocks = new ArrayList<>();
-        for (Programme p : programmes.findAll()) {
-            if (!p.isActive() || !mine.programme(p)) continue;
-            if (programmeIds != null && !programmeIds.isEmpty() && !programmeIds.contains(p.getId())) continue;
-            List<String> lv = p.getAwardFamily() == Programme.AwardFamily.NTA ? levels(p) : List.of();
-            List<CurriculumWorkbook.Line> lines = new ArrayList<>();
-            curricula.findByProgrammeIdOrderByCurriculumVersionDesc(p.getId()).stream().findFirst().ifPresent(c -> c.getModules().stream()
-                    .sorted(java.util.Comparator.comparingInt((CurriculumModule cm) -> cm.getYearOfStudy()).thenComparingInt(cm -> cm.getSemesterNo())
-                            .thenComparing(cm -> cm.getModule().getCode()))
-                    .forEach(cm -> {
-                        Module m = cm.getModule();
-                        lines.add(new CurriculumWorkbook.Line(0, cm.getYearOfStudy(), cm.getSemesterNo(),
-                                lv.isEmpty() ? null : lv.get(Math.min(cm.getYearOfStudy(), lv.size()) - 1), m.getCode(), m.getTitle(), m.getCredits(),
-                                cm.getCategory() == CurriculumModule.Category.ELECTIVE,
-                                new NactvetCurriculumClient.Assessment(m.getCaWeight(), m.getSeWeight(), m.getCaPassMark(), m.getSePassMark(), null, null)));
-                    }));
-            String shown = p.displayCode() == null || p.displayCode().isBlank() ? p.getName() : p.displayCode() + " · " + p.getName();
-            blocks.add(new CurriculumWorkbook.Block(p.getId(), shown, Math.max(1, (p.getDurationSemesters() + 1) / 2), lv, lines));
-        }
-        blocks.sort(java.util.Comparator.comparing(CurriculumWorkbook.Block::programme, String.CASE_INSENSITIVE_ORDER));
-        if (blocks.isEmpty()) throw new BusinessRuleException("NO_PROGRAMMES", "None of the chosen programmes is yours");
-        return CurriculumWorkbook.write(blocks);
+        return new Fetched(academicYear, slots, bySlot, fields, curriculumCode);
     }
 
     /** NACTVET's CA and SE weights, pass marks and examination papers onto the module; true when anything changed. */
@@ -320,15 +266,10 @@ public class NactvetCurriculumImporter {
     private record Placed(NactvetCurriculumClient.ModuleRow row, short year, short semester, String level) {
     }
 
-    static final String FROM_NACTVET = "NACTVET";
-    static final String FROM_WORKBOOK = "the college's curriculum workbook";
-
     private ImportResult write(Programme p0, AcademicYear year, String academicYear, String intake, String nactvetId, String curriculumCode, List<Slot> slots,
-                               Map<String, List<Placed>> bySlot, Set<String> fields, String source) {
-        boolean nactvetSource = FROM_NACTVET.equals(source);
-        String giver = nactvetSource ? "NACTVET" : "The workbook";
+                               Map<String, List<Placed>> bySlot, Set<String> fields) {
         Programme p = programmes.findById(p0.getId()).orElseThrow();
-        if (nactvetId != null && storedId(p.getId()) == null) {
+        if (storedId(p.getId()) == null) {
             jdbc.update("update programmes set nactvet_programme_id = ? where id = ?", nactvetId, p.getId());
             nactvetLink.refresh(p.getId());
         }
@@ -348,8 +289,7 @@ public class NactvetCurriculumImporter {
                     badCodes.add(mcode);
                     continue;
                 }
-                String digits = pl.level() == null ? "" : pl.level().replaceAll("\\D", "");
-                Short ntaLevel = digits.isEmpty() ? null : Short.valueOf(digits);
+                Short ntaLevel = Short.valueOf(pl.level().replaceAll("\\D", ""));
                 String title = r.title() == null || r.title().isBlank() ? mcode : cut(r.title(), 200);
                 Optional<Module> existing = modules.findByCodeIgnoreCase(mcode);
                 Module m;
@@ -366,11 +306,11 @@ public class NactvetCurriculumImporter {
                             changed = true;
                         }
                     } else if (r.credits() != null && r.credits().compareTo(m.getCredits()) != 0) {
-                        notes.add(mcode + ": " + giver + " gives " + plain(r.credits()) + " credits; CIMS keeps " + plain(m.getCredits())
+                        notes.add(mcode + ": NACTVET gives " + plain(r.credits()) + " credits; CIMS keeps " + plain(m.getCredits())
                                 + " because an approved curriculum uses it");
                     }
                     if ((!fixed.contains(m.getId()) || !m.hasOwnWeights()) && applyAssessment(m, r.assessment())) changed = true;
-                    if (m.getNtaLevel() == null && ntaLevel != null) {
+                    if (m.getNtaLevel() == null) {
                         m.setNtaLevel(ntaLevel);
                         changed = true;
                     }
@@ -395,8 +335,7 @@ public class NactvetCurriculumImporter {
                     m.setNtaLevel(ntaLevel);
                     m.setAssessmentType(Module.AssessmentType.GRADED);
                     m.setDepartment(p.getDepartment());
-                    m.setDescription(nactvetSource ? "From NACTVET" + (curriculumCode == null ? "" : " curriculum " + curriculumCode) + "."
-                            : "Entered from " + FROM_WORKBOOK + ".");
+                    m.setDescription("From NACTVET" + (curriculumCode == null ? "" : " curriculum " + curriculumCode) + ".");
                     m.setActive(true);
                     applyAssessment(m, r.assessment());
                     modules.save(m);
@@ -412,29 +351,27 @@ public class NactvetCurriculumImporter {
         }
         modules.flush();
         if (!noCredits.isEmpty()) {
-            notes.add("Left out (" + giver + " gave no credits" + (fields.isEmpty() ? "" : "; its fields: " + String.join(", ", fields)) + "): "
+            notes.add("Left out (NACTVET gave no credits" + (fields.isEmpty() ? "" : "; its fields: " + String.join(", ", fields)) + "): "
                     + String.join(", ", noCredits));
         }
         if (!badCodes.isEmpty()) notes.add("Left out (module code not usable): " + String.join(", ", badCodes));
         if (!twice.isEmpty()) notes.add("Listed in more than one semester, kept in the first: " + String.join(", ", twice));
-        if (placed.isEmpty()) throw new BusinessRuleException("NO_USABLE_MODULES", "None of " + (nactvetSource ? "NACTVET's" : "the workbook's") + " modules could be used. " + String.join(" ", notes));
+        if (placed.isEmpty()) throw new BusinessRuleException("NO_USABLE_MODULES", "None of NACTVET's modules could be used. " + String.join(" ", notes));
 
         String fetched = LocalDate.now(TZ).format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH));
-        String note = cut(nactvetSource
-                ? "From NACTVET" + (curriculumCode == null ? "" : " curriculum " + curriculumCode) + ", " + academicYear + ", " + intake + " intake, fetched " + fetched + " by " + CurrentUser.name() + "."
-                : "Entered from " + FROM_WORKBOOK + " (NACTVET-approved curriculum), " + academicYear + ", " + intake + " intake, loaded " + fetched + " by " + CurrentUser.name() + ".", 1000);
+        String note = cut("From NACTVET" + (curriculumCode == null ? "" : " curriculum " + curriculumCode) + ", " + academicYear + ", " + intake
+                + " intake, fetched " + fetched + " by " + CurrentUser.name() + ".", 1000);
         Optional<Curriculum> draft = curricula.findByProgrammeIdOrderByCurriculumVersionDesc(p.getId()).stream()
                 .filter(c -> c.getStatus() == Curriculum.Status.DRAFT).findFirst();
         CurriculumRequest req = new CurriculumRequest(p.getId(), year.getId(), note, placed, List.of());
         CurriculumView view = draft.isPresent() ? curriculumService.update(draft.get().getId(), req) : curriculumService.create(req);
-        if (nactvetSource) jdbc.update("update curricula set nactvet_curriculum_code = ?, nactvet_fetched_at = now() where id = ?", cut(curriculumCode, 60), view.id());
+        jdbc.update("update curricula set nactvet_curriculum_code = ?, nactvet_fetched_at = now() where id = ?", cut(curriculumCode, 60), view.id());
         if (view.slots().stream().anyMatch(s -> s.electives() > 0)) {
             notes.add("Some semesters have electives: say in the draft how many a student takes before it is approved");
         }
-        String message = placed.size() + " modules in draft v" + view.curriculumVersion() + (draft.isPresent() ? " (the earlier draft was replaced)" : "")
-                + (nactvetSource ? "" : ", from the curriculum workbook");
+        String message = placed.size() + " modules in draft v" + view.curriculumVersion() + (draft.isPresent() ? " (the earlier draft was replaced)" : "");
         record(p.getId(), view.id(), academicYear, intake, "IMPORTED", slots, created, updated, message);
-        audit.record(nactvetSource ? "CURRICULUM_IMPORTED_FROM_NACTVET" : "CURRICULUM_IMPORTED_FROM_WORKBOOK", "Curriculum", view.id(),
+        audit.record("CURRICULUM_IMPORTED_FROM_NACTVET", "Curriculum", view.id(),
                 Map.of("programme", p.getCode(), "year", academicYear, "intake", intake, "modules", placed.size(), "created", created));
         return new ImportResult(p.getId(), p.getCode(), "IMPORTED", view.id(), (int) view.curriculumVersion(), draft.isPresent(), created, updated,
                 placed.size(), slots, notes, message);

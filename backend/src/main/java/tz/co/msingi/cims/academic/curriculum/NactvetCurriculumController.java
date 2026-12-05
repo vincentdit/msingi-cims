@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,6 +25,7 @@ public class NactvetCurriculumController {
     private static final String PREPARE = "hasAnyRole('INSTITUTION_ADMIN','DEPUTY_PRINCIPAL_ACADEMIC','HEAD_OF_DEPARTMENT','PROGRAMME_COORDINATOR')";
 
     private final NactvetCurriculumImporter importer;
+    private final CurriculumEntryService entry;
 
     public record ImportRequest(Long effectiveYearId, String intake) {
     }
@@ -44,23 +46,38 @@ public class NactvetCurriculumController {
         return importer.setNactvetId(id, r.nactvetProgrammeId());
     }
 
-    @Operation(summary = "The curriculum workbook to fill when NACTVET cannot be reached (b190): the chosen programmes, all yours when none")
-    @GetMapping(value = "/curriculum-workbook", produces = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    // b191: the curriculum entered by hand, module by module, when NACTVET has not published it
+
+    @Operation(summary = "The programme's draft curriculum as entered by hand: modules by year and semester, with totals")
+    @GetMapping("/programmes/{id}/curriculum-entry")
     @PreAuthorize(PREPARE)
-    public org.springframework.http.ResponseEntity<byte[]> workbook(@org.springframework.web.bind.annotation.RequestParam(required = false) List<Long> programmeIds) {
-        return org.springframework.http.ResponseEntity.ok()
-                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"curriculum-workbook.xlsx\"")
-                .contentType(org.springframework.http.MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-                .body(importer.workbook(programmeIds));
+    public CurriculumEntryService.Entry entry(@PathVariable Long id) {
+        return entry.entry(id);
     }
 
-    @Operation(summary = "Load the filled curriculum workbook: each programme in it gets its draft curriculum, as from NACTVET")
-    @PostMapping(value = "/curriculum-workbook", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Add a module to the programme's draft curriculum (a draft is started when there is none)")
+    @PostMapping("/programmes/{id}/curriculum-entry/modules")
     @PreAuthorize(PREPARE)
-    public List<NactvetCurriculumImporter.ImportResult> loadWorkbook(@org.springframework.web.bind.annotation.RequestPart("file") org.springframework.web.multipart.MultipartFile file,
-                                                                     @org.springframework.web.bind.annotation.RequestParam Long effectiveYearId,
-                                                                     @org.springframework.web.bind.annotation.RequestParam(defaultValue = "SEPT") String intake) throws java.io.IOException {
-        return importer.importWorkbook(file.getBytes(), effectiveYearId, intake);
+    public CurriculumEntryService.Entry addModule(@PathVariable Long id, @RequestBody CurriculumEntryService.ModuleInput in) {
+        return entry.add(id, in);
+    }
+
+    @PutMapping("/programmes/{id}/curriculum-entry/modules/{rowId}")
+    @PreAuthorize(PREPARE)
+    public CurriculumEntryService.Entry editModule(@PathVariable Long id, @PathVariable Long rowId, @RequestBody CurriculumEntryService.ModuleInput in) {
+        return entry.edit(id, rowId, in);
+    }
+
+    @DeleteMapping("/programmes/{id}/curriculum-entry/modules/{rowId}")
+    @PreAuthorize(PREPARE)
+    public CurriculumEntryService.Entry deleteModule(@PathVariable Long id, @PathVariable Long rowId) {
+        return entry.delete(id, rowId);
+    }
+
+    @PostMapping("/programmes/{id}/curriculum-entry/modules/{rowId}/{action:disable|enable}")
+    @PreAuthorize(PREPARE)
+    public CurriculumEntryService.Entry setActive(@PathVariable Long id, @PathVariable Long rowId, @PathVariable String action) {
+        return entry.setActive(id, rowId, "enable".equals(action));
     }
 
     @Operation(summary = "Get the programme's curriculum from NACTVET into its draft curriculum for the year (intake SEPT or MARCH)")
