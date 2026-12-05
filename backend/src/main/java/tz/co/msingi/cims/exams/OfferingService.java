@@ -194,8 +194,12 @@ public class OfferingService {
         Grading.Rules rules = Grading.rules(rs, m);
         if (rules.caWeight().signum() > 0) o.getComponents().add(component(o, "Coursework", AssessmentComponent.Category.CA, rules.caWeight(), 0));
         if (rules.own() && m.examSplit()) {
-            o.getComponents().add(component(o, "Written examination", AssessmentComponent.Category.SE, m.getSeWrittenWeight(), 1));
-            o.getComponents().add(component(o, "Practical examination", AssessmentComponent.Category.SE, m.getSePracticalWeight(), 2));
+            AssessmentComponent written = component(o, "Written examination", AssessmentComponent.Category.SE, m.getSeWrittenWeight(), 1);
+            written.setKind(AssessmentComponent.Kind.THEORY);
+            AssessmentComponent practical = component(o, "Practical examination", AssessmentComponent.Category.SE, m.getSePracticalWeight(), 2);
+            practical.setKind(AssessmentComponent.Kind.PRACTICAL);
+            o.getComponents().add(written);
+            o.getComponents().add(practical);
         } else if (rules.seWeight().signum() > 0) {
             o.getComponents().add(component(o, "Semester examination", AssessmentComponent.Category.SE, rules.seWeight(), 1));
         }
@@ -535,6 +539,7 @@ public class OfferingService {
                 throw new BusinessRuleException("PASS_MARK", d.name().trim() + ": the pass mark cannot be more than it is marked out of (" + Grading.plain(d.maxScore()) + ")");
             }
             c.setPassMark(d.passMark());
+            c.setKind(d.kind());
             if (d.calendarEventId() != null) {
                 LocalDate[] dates = schemes.eventDates(d.calendarEventId(), o.getSemester().getAcademicYear().getId()).orElseThrow();
                 c.setCalendarEventId(d.calendarEventId());
@@ -1060,7 +1065,7 @@ public class OfferingService {
                 !stageList.isEmpty(),
                 o.getComponents().stream().map(c -> new ComponentDto(c.getId(), c.getName(), c.getCategory(), c.getWeight(), c.getMaxScore(),
                         c.getEntryOpens(), c.getEntryCloses(), componentNote(w, c), c.getPassMark(), c.getCalendarEventId(),
-                        c.getCalendarEventId() == null ? null : eventTitles.get(c.getCalendarEventId()), isOpen(w, c))).toList(),
+                        c.getCalendarEventId() == null ? null : eventTitles.get(c.getCalendarEventId()), isOpen(w, c), c.getKind())).toList(),
                 rows, withFlags(stats(rs, rows), passFlags), o.getSubmittedByName(), o.getSubmittedAt(), o.getHodByName(), o.getHodAt(), o.getBoardByName(), o.getBoardAt(),
                 o.getReturnedNote(), o.getReturnedByName(), o.getReturnedAt(), can, stageList,
                 o.getStatus() == ModuleOffering.Status.HOD_APPROVED && o.getStageNo() < stageList.size() ? stageList.get(o.getStageNo()).name() : null,

@@ -7315,5 +7315,13 @@
 "Coursework (CA) components": "Vipengele vya kazi za kozi (CA)",
 "Examination (SE) components": "Vipengele vya mtihani (SE)",
 "Examples:": "Mifano:",
-"Semester Examination (SE)": "Mtihani wa muhula (SE)"
+"Semester Examination (SE)": "Mtihani wa muhula (SE)",
+"Coursework average": "Wastani wa kazi za kozi",
+"Theory test": "Jaribio la nadharia",
+"Theory paper": "Karatasi ya nadharia",
+"Oral test": "Jaribio la mdomo",
+"Oral examination": "Mtihani wa mdomo",
+"Field work": "Kazi ya uwandani",
+"Project work": "Kazi ya mradi",
+"At least %": "Angalau %"
 }

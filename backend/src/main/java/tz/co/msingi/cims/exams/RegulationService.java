@@ -168,19 +168,26 @@ public class RegulationService {
                 s.isEligibilityRequiresCa(), s.isEligibilityRequiresClearance());
         Map<Long, EligibilityRuleBook.Rule> byDept = new java.util.HashMap<>();
         jdbc.query("""
-                select r.department_id, d.name, r.min_attendance_percent, r.attendance_alert_after_sessions, r.requires_ca, r.requires_clearance
+                select r.department_id, d.name, r.min_attendance_percent, r.attendance_alert_after_sessions, r.requires_ca, r.requires_clearance,
+                       r.ca_min_percent
                 from exam_eligibility_rules r join departments d on d.id = r.department_id""", rs -> {
-            byDept.put(rs.getLong(1), new EligibilityRuleBook.Rule(rs.getLong(1), rs.getString(2), rs.getBigDecimal(3), rs.getInt(4), rs.getBoolean(5), rs.getBoolean(6)));
+            byDept.put(rs.getLong(1), new EligibilityRuleBook.Rule(rs.getLong(1), rs.getString(2), rs.getBigDecimal(3), rs.getInt(4), rs.getBoolean(5), rs.getBoolean(6),
+                    rs.getBigDecimal(7)));
         });
         return new EligibilityRuleBook(college, byDept);
     }
 
     public record DepartmentRuleView(Long departmentId, String departmentName, String departmentCode, boolean own, BigDecimal minAttendancePercent,
                                      int attendanceAlertAfterSessions, boolean requiresCa, boolean requiresClearance, String updatedByName,
-                                     java.time.OffsetDateTime updatedAt) {
+                                     java.time.OffsetDateTime updatedAt, BigDecimal caMinPercent) {
     }
 
-    public record DepartmentRuleRequest(BigDecimal minAttendancePercent, Integer attendanceAlertAfterSessions, Boolean requiresCa, Boolean requiresClearance) {
+    /** caMinPercent (b207): the least CA average in the theory component, and the practical one where there is one; null for none. */
+    public record DepartmentRuleRequest(BigDecimal minAttendancePercent, Integer attendanceAlertAfterSessions, Boolean requiresCa, Boolean requiresClearance,
+                                        BigDecimal caMinPercent) {
+        public DepartmentRuleRequest(BigDecimal minAttendancePercent, Integer attendanceAlertAfterSessions, Boolean requiresCa, Boolean requiresClearance) {
+            this(minAttendancePercent, attendanceAlertAfterSessions, requiresCa, requiresClearance, null);
+        }
     }
 
     /** Every active department with the rules its students follow: its own, or the college's. */
@@ -194,7 +201,8 @@ public class RegulationService {
             EligibilityRuleBook.Rule r = book.byDepartment().getOrDefault(id, book.college());
             boolean own = book.byDepartment().containsKey(id);
             return new DepartmentRuleView(id, rs.getString(2), rs.getString(3), own, r.minAttendancePercent(), r.attendanceAlertAfterSessions(),
-                    r.requiresCa(), r.requiresClearance(), own ? rs.getString(4) : null, own ? rs.getObject(5, java.time.OffsetDateTime.class) : null);
+                    r.requiresCa(), r.requiresClearance(), own ? rs.getString(4) : null, own ? rs.getObject(5, java.time.OffsetDateTime.class) : null,
+                    r.caMinPercent());
         });
     }
 
@@ -209,17 +217,22 @@ public class RegulationService {
             throw new BusinessRuleException("INVALID_SETTING", "Warn students after between 1 and 50 sessions");
         }
         if (req.requiresCa() == null || req.requiresClearance() == null) throw new BusinessRuleException("INVALID_SETTING", "Say whether coursework and fees clearance are needed");
+        if (req.caMinPercent() != null && (req.caMinPercent().signum() < 0 || req.caMinPercent().compareTo(BigDecimal.valueOf(100)) > 0)) {
+            throw new BusinessRuleException("INVALID_THRESHOLD", "The coursework average must be between 0 and 100%");
+        }
         BigDecimal pct = req.minAttendancePercent().setScale(2, java.math.RoundingMode.HALF_UP);
         jdbc.update("""
                 insert into exam_eligibility_rules (tenant_id, department_id, min_attendance_percent, attendance_alert_after_sessions, requires_ca,
-                                                    requires_clearance, updated_by_name, updated_at)
-                values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, now())
+                                                    requires_clearance, ca_min_percent, updated_by_name, updated_at)
+                values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, now())
                 on conflict (tenant_id, department_id) do update set min_attendance_percent = excluded.min_attendance_percent,
                     attendance_alert_after_sessions = excluded.attendance_alert_after_sessions, requires_ca = excluded.requires_ca,
-                    requires_clearance = excluded.requires_clearance, updated_by_name = excluded.updated_by_name, updated_at = now()""",
-                departmentId, pct, req.attendanceAlertAfterSessions(), req.requiresCa(), req.requiresClearance(), CurrentUser.name());
+                    requires_clearance = excluded.requires_clearance, ca_min_percent = excluded.ca_min_percent,
+                    updated_by_name = excluded.updated_by_name, updated_at = now()""",
+                departmentId, pct, req.attendanceAlertAfterSessions(), req.requiresCa(), req.requiresClearance(), req.caMinPercent(), CurrentUser.name());
         audit.record("ELIGIBILITY_RULES_DEPARTMENT", "Department", departmentId, Map.of("department", name, "minAttendancePercent", pct,
-                "attendanceAlertAfterSessions", req.attendanceAlertAfterSessions(), "requiresCa", req.requiresCa(), "requiresClearance", req.requiresClearance()));
+                "attendanceAlertAfterSessions", req.attendanceAlertAfterSessions(), "requiresCa", req.requiresCa(), "requiresClearance", req.requiresClearance(),
+                "caMinPercent", req.caMinPercent() == null ? "none" : req.caMinPercent()));
         return departmentRules();
     }
 

@@ -68,3 +68,76 @@ export function planProblems(items: { name: string; weight: number; maxScore: nu
   });
   return out;
 }
+
+// ---------------------------------------------------------------- b207: types of assessment (HTI Examination Guidelines, 2020)
+
+export type Kind = 'THEORY' | 'ORAL' | 'PRACTICAL' | 'CLINICAL' | 'ASSIGNMENT' | 'PROJECT' | 'FIELD_WORK';
+
+export const KIND_LABEL: Record<'CA' | 'SE', Partial<Record<Kind, string>>> = {
+  CA: { THEORY: 'Theory test', ASSIGNMENT: 'Assignment', ORAL: 'Oral test', PRACTICAL: 'Practical test (OSPE)', CLINICAL: 'Clinical test (OSCE)', PROJECT: 'Project work / operational research', FIELD_WORK: 'Field work' },
+  SE: { THEORY: 'Theory paper', ORAL: 'Oral examination', PRACTICAL: 'Practical examination (OSPE)', CLINICAL: 'Clinical examination (OSCE)', PROJECT: 'Project work / operational research' },
+};
+
+const CODE: Record<Kind, string> = { THEORY: 'T', ORAL: 'O', PRACTICAL: 'P', CLINICAL: 'C', ASSIGNMENT: 'A', PROJECT: 'PR', FIELD_WORK: 'F' };
+
+/** Theory tests, assignments and projects make up the theory component; oral, practical, clinical and field work the practical one. */
+export const isPractical = (k?: Kind | null) => k === 'ORAL' || k === 'PRACTICAL' || k === 'CLINICAL' || k === 'FIELD_WORK';
+
+export const EXAMPLES: Record<'CA' | 'SE', [string, Kind][]> = {
+  CA: [['Theory test 1', 'THEORY'], ['Theory test 2', 'THEORY'], ['Assignment 1', 'ASSIGNMENT'], ['Practical test (OSPE)', 'PRACTICAL'],
+    ['Clinical test (OSCE)', 'CLINICAL'], ['Oral test', 'ORAL'], ['Project work', 'PROJECT'], ['Field work', 'FIELD_WORK']],
+  SE: [['Theory paper', 'THEORY'], ['Practical examination (OSPE)', 'PRACTICAL'], ['Clinical examination (OSCE)', 'CLINICAL'], ['Oral examination', 'ORAL'],
+    ['Project / operational research', 'PROJECT']],
+};
+
+/** Paper codes as on the module score list (T1 = Test 1, P1 = Practical 1), numbered within CA and within SE. */
+export function paperCodes(items: { category: string; kind?: Kind | null }[]): (string | null)[] {
+  const seen: Record<string, number> = {};
+  return items.map((i) => {
+    if (!i.kind) return null;
+    const k = `${i.category}:${i.kind}`;
+    seen[k] = (seen[k] ?? 0) + 1;
+    return `${CODE[i.kind]}${seen[k]}`;
+  });
+}
+
+/** Weight of the theory and the practical component of a category. */
+export function split(items: { category: string; kind?: Kind | null; weight: number }[], cat: 'CA' | 'SE') {
+  const r = { theory: 0, practical: 0 };
+  items.filter((i) => i.category === cat).forEach((i) => { if (isPractical(i.kind)) r.practical += Number(i.weight || 0); else r.theory += Number(i.weight || 0); });
+  return { theory: Math.round(r.theory * 100) / 100, practical: Math.round(r.practical * 100) / 100 };
+}
+
+/**
+ * "All CA shall be completed two weeks before the start of SE" (Guidelines 2.3 d): the latest CA marks entry must close at least 14 days
+ * before the semester examination starts (the earliest SE component's Almanac entry, else the year's Examinations entry for the semester).
+ */
+export function twoWeekProblem(items: { category: string; calendarEventId?: number | null; name: string }[],
+  almanac: { id: number; kind: string; startDate: string; endDate: string }[]): string | null {
+  const byId = new Map(almanac.map((a) => [a.id, a]));
+  const caEnds = items.filter((i) => i.category === 'CA' && i.calendarEventId && byId.get(i.calendarEventId))
+    .map((i) => ({ name: i.name, end: byId.get(i.calendarEventId!)!.endDate }));
+  if (!caEnds.length) return null;
+  const seStarts = items.filter((i) => i.category === 'SE' && i.calendarEventId && byId.get(i.calendarEventId)).map((i) => byId.get(i.calendarEventId!)!.startDate);
+  const exam = seStarts.length ? seStarts.sort()[0] : almanac.filter((a) => a.kind === 'EXAMINATIONS').map((a) => a.startDate).sort()[0];
+  if (!exam) return null;
+  const limit = new Date(`${exam}T00:00:00`);
+  limit.setDate(limit.getDate() - 14);
+  const late = caEnds.filter((c) => new Date(`${c.end}T00:00:00`) > limit);
+  if (!late.length) return null;
+  const d = limit.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return `${late.map((c) => c.name).join(', ')}: coursework should be complete two weeks before the semester examination, i.e. by ${d}`;
+}
+
+/** A likely type from a component's name, for plans made before types (b207); null when nothing fits. */
+export function guessKind(name: string): Kind | null {
+  const n = name.toLowerCase();
+  if (/osce|clinical/.test(n)) return 'CLINICAL';
+  if (/ospe|practical|lab/.test(n)) return 'PRACTICAL';
+  if (/oral|viva/.test(n)) return 'ORAL';
+  if (/field|attachment|log ?book/.test(n)) return 'FIELD_WORK';
+  if (/project|research/.test(n)) return 'PROJECT';
+  if (/assignment|essay|presentation/.test(n)) return 'ASSIGNMENT';
+  if (/test|cat\b|cat ?\d|theory|paper|written|exam|quiz/.test(n)) return 'THEORY';
+  return null;
+}

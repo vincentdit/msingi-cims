@@ -40,3 +40,36 @@ describe('module plan', () => {
     expect(p).toContain('cat 1: give it a weight');
   });
 });
+
+describe('HTI guideline helpers', () => {
+  it('codes papers as T1, P1 within CA and SE', async () => {
+    const { paperCodes } = await import('./assessmentScheme');
+    expect(paperCodes([{ category: 'CA', kind: 'THEORY' }, { category: 'CA', kind: 'THEORY' }, { category: 'CA', kind: 'PRACTICAL' }, { category: 'SE', kind: 'THEORY' }, { category: 'CA', kind: null }]))
+      .toEqual(['T1', 'T2', 'P1', 'T1', null]);
+  });
+  it('splits weights into theory and practical', async () => {
+    const { split } = await import('./assessmentScheme');
+    expect(split([{ category: 'CA', kind: 'THEORY', weight: 10 }, { category: 'CA', kind: 'ASSIGNMENT', weight: 10 }, { category: 'CA', kind: 'CLINICAL', weight: 20 }], 'CA'))
+      .toEqual({ theory: 20, practical: 20 });
+  });
+  it('wants coursework done two weeks before the semester examination', async () => {
+    const { twoWeekProblem } = await import('./assessmentScheme');
+    const almanac = [{ id: 1, kind: 'MARKS_ENTRY', startDate: '2027-01-04', endDate: '2027-01-29' }, { id: 2, kind: 'EXAMINATIONS', startDate: '2027-02-08', endDate: '2027-02-19' },
+      { id: 3, kind: 'MARKS_ENTRY', startDate: '2027-01-04', endDate: '2027-01-22' }];
+    expect(twoWeekProblem([{ category: 'CA', calendarEventId: 1, name: 'CAT 2' }], almanac)).toContain('CAT 2: coursework should be complete two weeks before');
+    expect(twoWeekProblem([{ category: 'CA', calendarEventId: 3, name: 'CAT 2' }], almanac)).toBeNull();
+    expect(twoWeekProblem([{ category: 'CA', calendarEventId: null, name: 'CAT 2' }], almanac)).toBeNull();
+  });
+});
+
+describe('guessKind', () => {
+  it('reads the type from the name', async () => {
+    const { guessKind } = await import('./assessmentScheme');
+    expect(guessKind('CAT 1')).toBe('THEORY');
+    expect(guessKind('Semester examination')).toBe('THEORY');
+    expect(guessKind('Practical examination')).toBe('PRACTICAL');
+    expect(guessKind('OSCE')).toBe('CLINICAL');
+    expect(guessKind('Assignment 2')).toBe('ASSIGNMENT');
+    expect(guessKind('Coursework')).toBeNull();
+  });
+});

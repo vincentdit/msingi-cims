@@ -1337,7 +1337,11 @@ export interface AssessmentComponent {
   calendarEventTitle?: string | null;
   /** b203: marks entry for this item is open today. */
   open?: boolean;
+  /** b207: type of assessment (HTI Examination Guidelines 2.3). */
+  kind?: ComponentKind | null;
 }
+
+export type ComponentKind = 'THEORY' | 'ORAL' | 'PRACTICAL' | 'CLINICAL' | 'ASSIGNMENT' | 'PROJECT' | 'FIELD_WORK';
 
 export interface SchemeItem {
   name: string;

@@ -812,6 +812,8 @@ function EligibilitySettingsCard({ settings, editable, saving, onSave }: {
 interface DepartmentRule {
   departmentId: number; departmentName: string; departmentCode?: string; own: boolean; minAttendancePercent: number; attendanceAlertAfterSessions: number;
   requiresCa: boolean; requiresClearance: boolean; updatedByName?: string; updatedAt?: string;
+  /** b207: the least coursework average in the theory component, and the practical one where there is one. */
+  caMinPercent?: number | null;
 }
 
 /** b199: departments whose students need something different (e.g. Health and Allied Sciences asking for more attendance). */
@@ -837,7 +839,7 @@ function DepartmentEligibility({ editable }: { editable: boolean }) {
         <Table size="small">
           <TableHead><TableRow>
             <TableCell>Department</TableCell><TableCell align="right">Minimum attendance</TableCell><TableCell align="right">Warn after</TableCell>
-            <TableCell>Coursework marked</TableCell><TableCell>Fees clearance</TableCell><TableCell>Rules</TableCell><TableCell />
+            <TableCell>Coursework marked</TableCell><TableCell>Coursework average</TableCell><TableCell>Fees clearance</TableCell><TableCell>Rules</TableCell><TableCell />
           </TableRow></TableHead>
           <TableBody>
             {rows.map((r) => (
@@ -845,7 +847,7 @@ function DepartmentEligibility({ editable }: { editable: boolean }) {
                 <TableCell>{r.departmentName}</TableCell>
                 <TableCell align="right">{Number(r.minAttendancePercent)}%</TableCell>
                 <TableCell align="right">{r.attendanceAlertAfterSessions} sessions</TableCell>
-                <TableCell>{yes(r.requiresCa)}</TableCell><TableCell>{yes(r.requiresClearance)}</TableCell>
+                <TableCell>{yes(r.requiresCa)}</TableCell><TableCell>{r.caMinPercent != null ? `${Number(r.caMinPercent)}% theory and practical` : '—'}</TableCell><TableCell>{yes(r.requiresClearance)}</TableCell>
                 <TableCell>{r.own
                   ? <Tooltip title={r.updatedByName ? `Set by ${r.updatedByName}${r.updatedAt ? `, ${formatDateTime(r.updatedAt)}` : ''}` : ''}><Chip size="small" color="primary" label="Its own" /></Tooltip>
                   : <Chip size="small" variant="outlined" label="College's" />}</TableCell>
@@ -869,12 +871,16 @@ function DepartmentRuleDialog({ rule, onClose, onSaved }: { rule: DepartmentRule
   const [after, setAfter] = useState(String(rule.attendanceAlertAfterSessions));
   const [ca, setCa] = useState(rule.requiresCa);
   const [fees, setFees] = useState(rule.requiresClearance);
+  const [avgOn, setAvgOn] = useState(rule.caMinPercent != null);
+  const [avg, setAvg] = useState(String(rule.caMinPercent != null ? Number(rule.caMinPercent) : 50));
+  const v = Number(avg);
+  const vOk = !avgOn || (avg.trim() !== '' && v >= 0 && v <= 100);
   const t = Number(threshold), a = Number(after);
   const tOk = threshold.trim() !== '' && t >= 0 && t <= 100;
   const aOk = Number.isInteger(a) && a >= 1 && a <= 50;
   const save = useMutation({
     mutationFn: () => api<DepartmentRule[]>(`/api/exams/settings/eligibility-departments/${rule.departmentId}`, { ...staff, method: 'PUT',
-      body: { minAttendancePercent: t, attendanceAlertAfterSessions: a, requiresCa: ca, requiresClearance: fees } }),
+      body: { minAttendancePercent: t, attendanceAlertAfterSessions: a, requiresCa: ca, requiresClearance: fees, caMinPercent: avgOn ? v : null } }),
     onSuccess: onSaved,
   });
   return (
@@ -891,11 +897,18 @@ function DepartmentRuleDialog({ rule, onClose, onSaved }: { rule: DepartmentRule
               error={!aOk} helperText={aOk ? undefined : '1 to 50'} slotProps={{ htmlInput: { min: 1, max: 50 } }} />
           </Stack>
           <FormControlLabel control={<Switch checked={ca} onChange={(e) => setCa(e.target.checked)} />} label="Every coursework item marked" />
+          <Box>
+            <FormControlLabel control={<Switch checked={avgOn} onChange={(e) => setAvgOn(e.target.checked)} />} label="Coursework average in the theory component, and in the practical component where the module has one" />
+            {avgOn && (
+              <TextField size="small" type="number" label="At least %" value={avg} onChange={(e) => setAvg(e.target.value)} error={!vOk} sx={{ mt: 1, width: 160 }}
+                helperText={vOk ? 'HTI Examination Guidelines 4.3.2: 50%' : '0 to 100'} slotProps={{ htmlInput: { min: 0, max: 100, step: 1 } }} />
+            )}
+          </Box>
           <FormControlLabel control={<Switch checked={fees} onChange={(e) => setFees(e.target.checked)} />} label="Examination fees clearance" />
         </Stack>
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" disabled={!tOk || !aOk || save.isPending} onClick={() => save.mutate()}>Save</Button></DialogActions>
+        <Button variant="contained" disabled={!tOk || !aOk || !vOk || save.isPending} onClick={() => save.mutate()}>Save</Button></DialogActions>
     </Dialog>
   );
 }

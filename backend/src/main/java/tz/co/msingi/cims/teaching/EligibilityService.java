@@ -82,8 +82,10 @@ public class EligibilityService {
         var c = book.college();
         List<String> own = book.byDepartment().values().stream().sorted(java.util.Comparator.comparing(tz.co.msingi.cims.exams.EligibilityRuleBook.Rule::departmentName))
                 .map(r -> r.departmentName() + ": attendance of at least " + AttendanceService.pct(r.minAttendancePercent())
-                        + (r.requiresCa() ? ", every coursework item marked" : "") + (r.requiresClearance() ? ", examination fees clearance" : "")).toList();
-        return new EligibilityRules(c.minAttendancePercent(), book.anyRequiresCa(), book.anyRequiresClearance(), c.requiresCa(), c.requiresClearance(), own);
+                        + (r.requiresCa() ? ", every coursework item marked" : "")
+                        + (r.caMinPercent() == null ? "" : ", coursework average of at least " + AttendanceService.pct(r.caMinPercent()) + " in theory and in practical")
+                        + (r.requiresClearance() ? ", examination fees clearance" : "")).toList();
+        return new EligibilityRules(c.minAttendancePercent(), book.anyRequiresCa() || book.anyCaMinimum(), book.anyRequiresClearance(), c.requiresCa(), c.requiresClearance(), own);
     }
 
     // ------------------------------------------------------------------ generating the lists
@@ -111,9 +113,11 @@ public class EligibilityService {
             Map<Long, Tally> tallies = Tally.byRegistration(records.findByOffering(o.getId()));
             List<AssessmentComponent> ca = o.getComponents().stream().filter(c -> c.getCategory() == AssessmentComponent.Category.CA).toList();
             Map<Long, Set<Long>> caDone = new HashMap<>();
+            Map<Long, Map<Long, java.math.BigDecimal>> caScores = new HashMap<>();
             for (AssessmentScore s : scores.findByOffering(o.getId())) {
                 if (s.getComponent().getCategory() == AssessmentComponent.Category.CA && !s.isAbsent() && s.getScore() != null) {
                     caDone.computeIfAbsent(s.getModuleRegistrationId(), k -> new HashSet<>()).add(s.getComponent().getId());
+                    caScores.computeIfAbsent(s.getModuleRegistrationId(), k -> new HashMap<>()).put(s.getComponent().getId(), s.getScore());
                 }
             }
             Set<Long> exempted = exemptions.findByOfferingIdInAndStatus(List.of(o.getId()), EligibilityExemption.Status.APPROVED).stream()
@@ -138,6 +142,13 @@ public class EligibilityService {
                     List<String> missing = ca.stream().filter(c -> !have.contains(c.getId())).map(AssessmentComponent::getName).toList();
                     caMet = missing.isEmpty();
                     if (!caMet) reasons.add("Continuous assessment incomplete: " + String.join(", ", missing));
+                }
+                if (rule.caMinPercent() != null) {
+                    List<String> short_ = caShortfall(ca, caScores.getOrDefault(m.getId(), Map.of()), rule.caMinPercent());
+                    if (!short_.isEmpty()) {
+                        caMet = false;
+                        reasons.addAll(short_);
+                    }
                 }
                 boolean clearanceMet = true;
                 if (rule.requiresClearance()) {
@@ -345,5 +356,31 @@ public class EligibilityService {
         return new ExemptionView(x.getId(), o.getId(), o.getModule().getCode(), x.getModuleRegistrationId(), x.getStudentId(),
                 s == null ? null : s.getRegistrationNo(), s == null ? null : s.fullName(), x.getReason(), x.getStatus().name(), x.getRequestedByName(),
                 x.getRequestedAt(), x.getDecidedByName(), x.getDecidedAt(), x.getDecisionNote(), e == null ? List.of() : e.getDetail(), canDecide);
+    }
+
+    /**
+     * b207 (Examination Guidelines for Health Training Institutions 4.3.2 e and f): the student's aggregate CA average in the theory
+     * component, and in the practical component where the module has one, must reach the minimum. A component not marked counts as 0.
+     * Returns the reasons it is not met (empty when it is).
+     */
+    static List<String> caShortfall(List<AssessmentComponent> ca, Map<Long, java.math.BigDecimal> scored, java.math.BigDecimal min) {
+        List<String> out = new ArrayList<>();
+        for (boolean practical : new boolean[]{false, true}) {
+            List<AssessmentComponent> part = ca.stream().filter(c -> c.practical() == practical).toList();
+            if (part.isEmpty()) continue;
+            java.math.BigDecimal got = java.math.BigDecimal.ZERO, max = java.math.BigDecimal.ZERO;
+            for (AssessmentComponent c : part) {
+                max = max.add(c.getMaxScore());
+                java.math.BigDecimal v = scored.get(c.getId());
+                if (v != null) got = got.add(v);
+            }
+            if (max.signum() == 0) continue;
+            java.math.BigDecimal pct = got.multiply(java.math.BigDecimal.valueOf(100)).divide(max, 1, java.math.RoundingMode.HALF_UP);
+            if (pct.compareTo(min) < 0) {
+                out.add((practical ? "Practical" : "Theory") + " coursework average " + pct.stripTrailingZeros().toPlainString() + "% is below "
+                        + min.stripTrailingZeros().toPlainString() + "%");
+            }
+        }
+        return out;
     }
 }

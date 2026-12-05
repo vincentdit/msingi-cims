@@ -89,14 +89,15 @@ public final class ExamDtos {
                                @NotNull @DecimalMin(value = "0.5") @DecimalMax("100") BigDecimal weight,
                                @NotNull @DecimalMin(value = "1") @DecimalMax("1000") BigDecimal maxScore,
                                LocalDate entryOpens, LocalDate entryCloses, String entryNote,
-                               @DecimalMin("0") BigDecimal passMark, Long calendarEventId, String calendarEventTitle, boolean open) {
+                               @DecimalMin("0") BigDecimal passMark, Long calendarEventId, String calendarEventTitle, boolean open,
+                               AssessmentComponent.Kind kind) {
         public ComponentDto(Long id, String name, AssessmentComponent.Category category, BigDecimal weight, BigDecimal maxScore) {
-            this(id, name, category, weight, maxScore, null, null, null, null, null, null, false);
+            this(id, name, category, weight, maxScore, null, null, null, null, null, null, false, null);
         }
 
         public ComponentDto(Long id, String name, AssessmentComponent.Category category, BigDecimal weight, BigDecimal maxScore,
                             LocalDate entryOpens, LocalDate entryCloses, String entryNote) {
-            this(id, name, category, weight, maxScore, entryOpens, entryCloses, entryNote, null, null, null, false);
+            this(id, name, category, weight, maxScore, entryOpens, entryCloses, entryNote, null, null, null, false, null);
         }
     }
 

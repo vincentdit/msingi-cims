@@ -23,6 +23,18 @@ public class AssessmentComponent extends TenantScopedEntity {
 
     public enum Category { CA, SE }
 
+    /**
+     * b207: the type of assessment (Examination Guidelines for Health Training Institutions, 2.3). Theory tests or papers, assignments and
+     * project work make up the module's theory component; oral, practical (OSPE), clinical (OSCE) and field work its practical component.
+     */
+    public enum Kind {
+        THEORY, ORAL, PRACTICAL, CLINICAL, ASSIGNMENT, PROJECT, FIELD_WORK;
+
+        public boolean practical() {
+            return this == ORAL || this == PRACTICAL || this == CLINICAL || this == FIELD_WORK;
+        }
+    }
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "offering_id")
     private ModuleOffering offering;
@@ -55,4 +67,13 @@ public class AssessmentComponent extends TenantScopedEntity {
 
     /** b203: the Almanac entry whose dates are this item's marks entry window (copied into entryOpens/entryCloses). */
     private Long calendarEventId;
+
+    /** b207: the type of assessment; none for plans made before it. */
+    @Enumerated(EnumType.STRING)
+    private Kind kind;
+
+    /** Whether the component counts in the practical component (else the theory component). */
+    public boolean practical() {
+        return kind != null && kind.practical();
+    }
 }

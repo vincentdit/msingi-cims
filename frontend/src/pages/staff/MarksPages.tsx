@@ -12,7 +12,7 @@ import {
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { almanacLabel, belowPass, planProblems } from './assessmentScheme';
+import { almanacLabel, belowPass, EXAMPLES, guessKind, KIND_LABEL, paperCodes, planProblems, split, twoWeekProblem, type Kind } from './assessmentScheme';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, download, formatDate, formatDateTime, upload } from '../../api/client';
 import ApplyRegulationsButton from './ApplyRegulations';
@@ -311,7 +311,7 @@ export function OfferingPage() {
         {o.can.editPlan && <Button size="small" variant="contained" onClick={() => setPlanOpen(true)}>Define components (CA / SE)</Button>}
       </Stack>
       <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(3, 1fr)', lg: `repeat(${Math.min(Math.max(o.components.length, 3), 5)}, 1fr)` }, mb: 2 }}>
-        {o.components.map((c) => {
+        {o.components.map((c, ci) => {
           const open = isOpen(c);
           const n = entered(c);
           const low = below(c);
@@ -319,7 +319,10 @@ export function OfferingPage() {
             <Card key={c.id} variant="outlined" sx={{ borderTop: 3, borderTopColor: c.category === 'CA' ? 'primary.main' : 'secondary.main' }}>
               <CardContent sx={{ pb: 1, '&:last-child': { pb: 1.5 } }}>
                 <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
-                  <Typography sx={{ fontWeight: 700 }}>{c.name}</Typography>
+                  <Box>
+                    <Typography sx={{ fontWeight: 700 }}>{c.name}</Typography>
+                    {c.kind && <Typography variant="caption" color="text.secondary">{paperCodes(o.components)[ci]} · {KIND_LABEL[c.category][c.kind]}</Typography>}
+                  </Box>
                   <Chip size="small" label={c.category} color={c.category === 'CA' ? 'primary' : 'secondary'} variant="outlined" />
                 </Stack>
                 <Typography variant="body2" color="text.secondary">
@@ -591,8 +594,11 @@ function ItemMarksDialog({ o, c, onClose, onSaved }: { o: Offering; c: Assessmen
 function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void; onSaved: (x: Offering) => void }) {
   // b206: a component is marked out of its weight; one that already has marks keeps the scale they were given on
   const marked = (c: AssessmentComponent) => c.id != null && o.rows.some((r) => { const x = r.scores[String(c.id)]; return !!x && (x.absent || x.score != null); });
-  const [items, setItems] = useState<AssessmentComponent[]>(o.components.map((c) => (marked(c) || c.passMark == null || Number(c.maxScore) === Number(c.weight) ? { ...c }
-    : { ...c, passMark: Math.round(Number(c.passMark) * Number(c.weight) / Number(c.maxScore) * 100) / 100 })));
+  const [items, setItems] = useState<AssessmentComponent[]>(o.components.map((c0) => {
+    const c = { ...c0, kind: c0.kind ?? guessKind(c0.name) };   // b207: a type suggested from the name for plans made before types
+    return marked(c) || c.passMark == null || Number(c.maxScore) === Number(c.weight) ? c
+      : { ...c, passMark: Math.round(Number(c.passMark) * Number(c.weight) / Number(c.maxScore) * 100) / 100 };
+  }));
   const outOf = (c: AssessmentComponent) => (marked(c) ? Number(c.maxScore) : Number(c.weight || 0));
   const [focus, setFocus] = useState<number | null>(null);
   const sum = (cat: 'CA' | 'SE') => Math.round(items.filter((c) => c.category === cat).reduce((s, c) => s + Number(c.weight || 0), 0) * 100) / 100;
@@ -610,15 +616,15 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
     onSuccess: onSaved,
   });
   const set = (i: number, patch: Partial<AssessmentComponent>) => setItems(items.map((c, j) => (j === i ? { ...c, ...patch } : c)));
-  const add = (category: 'CA' | 'SE', name = '') => {
+  const add = (category: 'CA' | 'SE', name = '', kind: Kind = 'THEORY') => {
     const left = Math.max(0, Number(category === 'CA' ? o.caWeight : o.seWeight) - sum(category));
     const at = category === 'CA' ? items.filter((x) => x.category === 'CA').length : items.length;
     const copy = [...items];
-    copy.splice(at, 0, { name, category, weight: left, maxScore: left, passMark: null });
+    copy.splice(at, 0, { name, category, weight: left, maxScore: left, passMark: null, kind });
     setItems(copy);
     setFocus(name ? null : at);
   };
-  const EXAMPLES = { CA: ['CAT 1', 'CAT 2', 'Assignment 1', 'Assignment 2', 'Practical', 'Presentation', 'Project'], SE: ['Written examination', 'Practical examination', 'Oral examination'] };
+  const codes = paperCodes(items);
   const almanac = useQuery({ queryKey: ['staff', 'almanac-entries', o.semesterId], enabled: !!o.semesterId, queryFn: () => api<SchemeAlmanacEntry[]>(`/api/exams/semesters/${o.semesterId}/almanac-entries`, staff) });
   const section = (cat: 'CA' | 'SE') => {
     const target = Number(cat === 'CA' ? o.caWeight : o.seWeight);
@@ -631,14 +637,23 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
             <Typography variant="caption" color={got === target ? 'success.main' : 'warning.main'}>
               {got === target ? `Components share all ${num(target)}` : got < target ? `${num(target - got)} of ${num(target)} still to share out` : `${num(got - target)} more than ${num(target)}: reduce a weight`}
             </Typography>
+            {split(items, cat).practical > 0 && (
+              <Typography variant="caption" color="text.secondary"> · theory {num(split(items, cat).theory)}, practical {num(split(items, cat).practical)}</Typography>
+            )}
           </Box>
           <Button variant="outlined" size="small" startIcon={<AddIcon />} onClick={() => add(cat)}>Add {cat} component</Button>
         </Stack>
         <Stack spacing={1.25}>
           {items.map((c, i) => c.category !== cat ? null : (
             <Stack key={c.id ?? `new-${i}`} direction={{ xs: 'column', md: 'row' }} spacing={1} alignItems={{ md: 'center' }}>
-              <TextField size="small" label="Component" placeholder={cat === 'CA' ? 'e.g. CAT 1, CAT 2, Assignment 1' : 'e.g. Written, Practical'} value={c.name}
-                autoFocus={focus === i} onChange={(e) => set(i, { name: e.target.value })} sx={{ flex: 2, minWidth: 160 }} slotProps={{ inputLabel: { shrink: true } }} />
+              <TextField fullWidth={false} select size="small" label="Type" value={c.kind ?? ''} onChange={(e) => set(i, { kind: (e.target.value || null) as Kind | null })}
+                sx={{ width: { md: 200 } }} slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
+                <MenuItem value=""><em>Not set</em></MenuItem>
+                {(Object.entries(KIND_LABEL[cat]) as [Kind, string][]).map(([k, l]) => <MenuItem key={k} value={k}>{l}</MenuItem>)}
+              </TextField>
+              <TextField size="small" label="Component" placeholder={cat === 'CA' ? 'e.g. Theory test 1, Assignment 1' : 'e.g. Theory paper, Practical examination'} value={c.name}
+                autoFocus={focus === i} onChange={(e) => set(i, { name: e.target.value })} sx={{ flex: 2, minWidth: 160 }}
+                slotProps={{ inputLabel: { shrink: true }, input: { startAdornment: codes[i] ? <Chip size="small" label={codes[i]} sx={{ mr: 1, height: 20, fontWeight: 700 }} /> : undefined } }} />
               <TextField fullWidth={false} size="small" type="number" label={`Weight (of ${num(target)})`} value={c.weight} onChange={(e) => set(i, { weight: e.target.value as unknown as number })} sx={{ width: { md: 115 } }} />
               <TextField fullWidth={false} size="small" type="number" label="Minimum pass" value={c.passMark ?? ''} onChange={(e) => set(i, { passMark: e.target.value === '' ? null : e.target.value as unknown as number })}
                 slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>of {num(outOf(c))}</Typography> }, inputLabel: { shrink: true } }}
@@ -654,11 +669,11 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
           ))}
           {!items.some((c) => c.category === cat) && <Typography variant="body2" color="text.secondary">No {cat} component yet.</Typography>}
         </Stack>
-        {EXAMPLES[cat].some((x) => !items.some((c) => c.name.trim().toLowerCase() === x.toLowerCase())) && (
+        {EXAMPLES[cat].some(([x]) => !items.some((c) => c.name.trim().toLowerCase() === x.toLowerCase())) && (
           <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" alignItems="center" sx={{ mt: 1 }}>
             <Typography variant="caption" color="text.secondary">Examples:</Typography>
-            {EXAMPLES[cat].filter((x) => !items.some((c) => c.name.trim().toLowerCase() === x.toLowerCase())).map((x) => (
-              <Chip key={x} size="small" variant="outlined" icon={<AddIcon />} label={x} onClick={() => add(cat, x)} />
+            {EXAMPLES[cat].filter(([x]) => !items.some((c) => c.name.trim().toLowerCase() === x.toLowerCase())).map(([x, k]) => (
+              <Chip key={x} size="small" variant="outlined" icon={<AddIcon />} label={x} onClick={() => add(cat, x, k)} />
             ))}
           </Stack>
         )}
@@ -670,12 +685,14 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
       <DialogTitle>Assessment plan · {o.code} {o.title}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Define this module's components, such as CAT 1, CAT 2, Assignment 1 and Assignment 2 for coursework, and the examination papers. Under {o.regulation} the CA
-          components add up to {num(o.caWeight)} and the SE components to {num(o.seWeight)}. Each component is marked out of its weight (CAT 1 of weight 10 is marked
-          out of 10) and its marks are entered on their own while its Almanac entry is open.
+          Define this module's components as its curriculum's assessment plan sets them: theory tests, assignments, oral, practical (OSPE) and clinical (OSCE) tests,
+          project work and field work for coursework; theory and oral/practical/clinical papers for the semester examination. Under {o.regulation} the CA components add up
+          to {num(o.caWeight)} and the SE components to {num(o.seWeight)}. Each is marked out of its weight (a theory test of weight 10 is marked out of 10) and its marks
+          are entered on their own while its Almanac entry is open; all coursework should be complete two weeks before the semester examination.
         </Typography>
         {section('CA')}
         {section('SE')}
+        {almanac.data && twoWeekProblem(items, almanac.data) && <Alert severity="warning" sx={{ mb: 1 }}>{twoWeekProblem(items, almanac.data)}</Alert>}
         {almanac.data && !almanac.data.some((a) => a.kind === 'MARKS_ENTRY') && (
           <Alert severity="info" sx={{ mb: 1 }}>The Almanac has no Marks entry entries yet. Add them in Academic calendar (kind Marks entry), e.g. "CAT 1 marks entry", to give each component its own dates.</Alert>
         )}
@@ -685,6 +702,8 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
         </Alert>
         <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
           A component's minimum pass flags students below it for the moderator; passing the module follows the regulations' CA and SE pass marks ({num(o.caPassMark)} and {num(o.sePassMark)}).
+          Theory tests, assignments and projects make up the theory component; oral, practical, clinical and field work the practical component. Where the department asks for it
+          (Examination eligibility), a student needs a coursework average of at least 50% in each before the semester examination (HTI Examination Guidelines 4.3.2).
         </Typography>
         <ErrorAlert error={save.error} />
       </DialogContent>

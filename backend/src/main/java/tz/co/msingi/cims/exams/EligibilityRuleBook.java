@@ -13,7 +13,12 @@ public record EligibilityRuleBook(Rule college, Map<Long, Rule> byDepartment) {
 
     /** departmentId and departmentName are null for the college's rules. */
     public record Rule(Long departmentId, String departmentName, BigDecimal minAttendancePercent, int attendanceAlertAfterSessions,
-                       boolean requiresCa, boolean requiresClearance) {
+                       boolean requiresCa, boolean requiresClearance, BigDecimal caMinPercent) {
+        /** b207: the least aggregate CA average in the theory component, and in the practical component where there is one; null for none. */
+        public Rule(Long departmentId, String departmentName, BigDecimal minAttendancePercent, int attendanceAlertAfterSessions,
+                    boolean requiresCa, boolean requiresClearance) {
+            this(departmentId, departmentName, minAttendancePercent, attendanceAlertAfterSessions, requiresCa, requiresClearance, null);
+        }
     }
 
     public Rule of(Student s) {
@@ -24,6 +29,10 @@ public record EligibilityRuleBook(Rule college, Map<Long, Rule> byDepartment) {
     /** True when any department's rule (or the college's) asks for it: the lists then show the column. */
     public boolean anyRequiresCa() {
         return college.requiresCa() || byDepartment.values().stream().anyMatch(Rule::requiresCa);
+    }
+
+    public boolean anyCaMinimum() {
+        return college.caMinPercent() != null || byDepartment.values().stream().anyMatch(r -> r.caMinPercent() != null);
     }
 
     public boolean anyRequiresClearance() {

@@ -249,6 +249,17 @@ class AttendanceAndEligibilityIT {
         Map<String, JsonNode> e2 = byRegNo(s.body(s.call(get("/api/exams/offerings/" + m1 + "/eligibility"), exams, null)).get("students"));
         assertThat(e2.get(c.b).get("attendanceMet").asBoolean()).isTrue();
         assertThat(e2.get(c.c).get("caMet").asBoolean()).isTrue();
+        // b207 (HTI guidelines 4.3.2): a coursework average of at least 50% in the theory component; c has no CA marks
+        s.call(put("/api/exams/settings/eligibility-departments/" + dept), admin, rule.replace("}", ",\"caMinPercent\":101}"))
+                .andExpect(jsonPath("$.code").value("INVALID_THRESHOLD"));
+        rules = s.body(s.call(put("/api/exams/settings/eligibility-departments/" + dept), admin, rule.replace("}", ",\"caMinPercent\":50}")).andExpect(status().isOk()));
+        assertThat(rules.findParents("departmentId").stream().filter(x -> x.get("departmentId").asLong() == d).findFirst().orElseThrow().get("caMinPercent").decimalValue())
+                .isEqualByComparingTo("50");
+        s.call(post("/api/exams/semesters/" + c.semesterId + "/eligibility"), exams, null).andExpect(status().isOk());
+        e2 = byRegNo(s.body(s.call(get("/api/exams/offerings/" + m1 + "/eligibility"), exams, null)).get("students"));
+        assertThat(e2.get(c.a).get("caMet").asBoolean()).isTrue();
+        assertThat(e2.get(c.c).get("caMet").asBoolean()).isFalse();
+        assertThat(e2.get(c.c).get("reasons").toString()).contains("Theory coursework average 0% is below 50%");
         // back to the college's rules: the department's row goes, and the lists are as before
         JsonNode back = s.body(s.call(delete("/api/exams/settings/eligibility-departments/" + dept), admin, null).andExpect(status().isOk()));
         assertThat(back.findParents("departmentId").stream().filter(x -> x.get("departmentId").asLong() == d).findFirst().orElseThrow().get("own").asBoolean()).isFalse();
