@@ -284,7 +284,7 @@ public class NactvetCurriculumImporter {
         for (List<Placed> list : bySlot.values()) {
             for (Placed pl : list) {
                 NactvetCurriculumClient.ModuleRow r = pl.row();
-                String mcode = r.code().trim().toUpperCase(Locale.ROOT);
+                String mcode = moduleCode(r.code());
                 if (!MODULE_CODE.matcher(mcode).matches()) {
                     badCodes.add(mcode);
                     continue;
@@ -434,6 +434,11 @@ public class NactvetCurriculumImporter {
                   modules_updated, message, imported_by_name)
                 values (cims_current_tenant(), ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?)""", programmeId, curriculumId, academicYear, intake, outcome,
                 mapper.writeValueAsString(slots), created, updated, cut(message, 1000), CurrentUser.name()));
+    }
+
+    /** b192: NACTVET's code tidied: a stray comma, dot or semicolon (GST,06105) becomes a space, spaces are single, letters capital. */
+    static String moduleCode(String raw) {
+        return raw == null ? "" : raw.trim().replaceAll("[,.;:]+", " ").replaceAll("\\s+", " ").trim().toUpperCase(Locale.ROOT);
     }
 
     private static String plain(BigDecimal v) {

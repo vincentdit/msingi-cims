@@ -118,6 +118,8 @@ class NactvetCurriculumImportIT {
         assertThat(r.get("outcome").asString()).isEqualTo("IMPORTED");
         assertThat(r.get("notes").get(0).asString()).isEqualTo("NACTVET has no curriculum for 2027/2028; its 2025/2026 curriculum, still in force, was used");
         assertThat(NactvetCurriculumImporter.yearsToAsk("2026/2027")).startsWith("2026/2027", "2025/2026").hasSize(6);
+        assertThat(NactvetCurriculumImporter.moduleCode(" gst,06105 ")).isEqualTo("GST 06105");
+        assertThat(NactvetCurriculumImporter.moduleCode("CDT  04101")).isEqualTo("CDT 04101");
         assertThat(tz.co.msingi.cims.integration.nactvet.LiveNactvetCurriculumClientTestAccess.said("\n{\"code\":404,\"message\":\"No data found\"}")).isEqualTo("No data found");
     }
 
