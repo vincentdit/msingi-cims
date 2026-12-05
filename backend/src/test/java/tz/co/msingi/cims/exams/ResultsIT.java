@@ -231,6 +231,8 @@ class ResultsIT {
         r3 = rows(v3);
         assertThat(r3.get(c.c).get("caCleared").asBoolean()).isFalse();
         assertThat(r3.get(c.c).get("caReasons").get(0).asString()).isEqualTo("Theory coursework average 30% is below 50%");
+        assertThat(r3.get(c.c).get("caReasons").toString()).contains("Coursework 12 of 40 is below the pass mark of 20")
+                .contains("Below the minimum pass: WR I 30 (minimum 50)");
         s.call(put("/api/exams/offerings/" + m3 + "/scores"), lecturer, scores(c3, se3, "80")).andExpect(jsonPath("$.code").value("NOT_CLEARED_FOR_SE"));
         r3 = rows(s.body(s.call(put("/api/exams/offerings/" + m3 + "/scores"), lecturer, "{\"entries\":[" + entry(a3, se3, "90") + ","
                 + entry(b3, se3, "70") + "]}").andExpect(status().isOk())));

@@ -7424,5 +7424,7 @@
 "Every coursework item marked (ABS for a student who missed one)": "Kila kipengele cha kazi za kozi kimewekewa alama (ABS kwa aliyekosa)",
 "A student who missed a coursework item is not cleared": "Mwanafunzi aliyekosa kipengele cha kazi za kozi haruhusiwi",
 "Coursework average of at least {0}% in theory, and in practical where the module has it": "Wastani wa kazi za kozi wa angalau {0}% katika nadharia, na vitendo pale moduli inapokuwa navyo",
-"Departments with their own rules follow them": "Idara zenye kanuni zao hufuata kanuni hizo"
+"Departments with their own rules follow them": "Idara zenye kanuni zao hufuata kanuni hizo",
+"Coursework total of at least the pass mark ({0} of {1})": "Jumla ya kazi za kozi angalau alama ya kufaulu ({0} kati ya {1})",
+"Every coursework item at least its minimum pass (ABS counts 0)": "Kila kipengele cha kazi za kozi angalau alama yake ya chini ya kufaulu (ABS ni 0)"
 }

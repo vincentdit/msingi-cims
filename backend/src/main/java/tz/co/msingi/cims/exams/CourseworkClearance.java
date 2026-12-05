@@ -9,8 +9,10 @@ import java.util.Map;
 /**
  * b215: whether a student's coursework clears them for the semester examination, by the college's (or the department's) rules:
  * every coursework item marked (ABS counts as missed when the rules ask for complete coursework), and the coursework average of at
- * least the minimum (50% unless set otherwise) in the theory component and in the practical component where there is one. Averages
- * are weighted as the assessment plan weights the items: 60 on a 6% test and 80 on a 12% assignment average 73.3%.
+ * least the minimum (50% unless set otherwise) in the theory component and in the practical component where there is one, the
+ * coursework total at least the regulations' CA pass mark (e.g. 30 of 60), and every coursework item at least its minimum pass
+ * (50 of 100; ABS counts 0). Averages are weighted as the assessment plan weights the items: 60 on a 6% test and 80 on a 12%
+ * assignment average 73.3%. The college (or department) switches the minimum off with 0; completeness still applies then.
  */
 public final class CourseworkClearance {
 
@@ -21,6 +23,12 @@ public final class CourseworkClearance {
 
     /** Why the student is not cleared; empty when cleared. */
     public static List<String> reasons(List<AssessmentComponent> ca, Map<Long, Grading.Score> scores, EligibilityRuleBook.Rule rule) {
+        return reasons(ca, scores, rule, null);
+    }
+
+    /** caPassMark: the regulations' CA pass mark on the module's scale (30 of 60); null to leave it out. */
+    public static List<String> reasons(List<AssessmentComponent> ca, Map<Long, Grading.Score> scores, EligibilityRuleBook.Rule rule,
+                                       BigDecimal caPassMark) {
         List<String> out = new ArrayList<>();
         List<String> missing = new ArrayList<>(), absent = new ArrayList<>();
         for (AssessmentComponent c : ca) {
@@ -36,6 +44,28 @@ public final class CourseworkClearance {
                 if (v != null && !v.absent() && v.score() != null) scored.put(k, v.score());
             });
             out.addAll(shortfall(ca, scored, rule.caMinPercent()));
+            // b215: the regulations' CA pass mark, and every item's minimum pass
+            if (missing.isEmpty()) {
+                BigDecimal total = BigDecimal.ZERO;
+                for (AssessmentComponent c : ca) {
+                    BigDecimal v = scored.get(c.getId());
+                    if (v != null && c.getMaxScore() != null && c.getMaxScore().signum() > 0 && c.getWeight() != null) {
+                        total = total.add(v.multiply(c.getWeight()).divide(c.getMaxScore(), 6, RoundingMode.HALF_UP));
+                    }
+                }
+                total = total.setScale(2, RoundingMode.HALF_UP);
+                if (caPassMark != null && total.compareTo(caPassMark) < 0) {
+                    BigDecimal of = ca.stream().map(c -> c.getWeight() == null ? BigDecimal.ZERO : c.getWeight()).reduce(BigDecimal.ZERO, BigDecimal::add);
+                    out.add("Coursework " + Grading.plain(total) + " of " + Grading.plain(of) + " is below the pass mark of " + Grading.plain(caPassMark));
+                }
+                List<String> below = new ArrayList<>();
+                for (AssessmentComponent c : ca) {
+                    if (c.getPassMark() == null) continue;
+                    BigDecimal v = scored.getOrDefault(c.getId(), BigDecimal.ZERO);
+                    if (v.compareTo(c.getPassMark()) < 0) below.add(label(c) + " " + Grading.plain(v) + " (minimum " + Grading.plain(c.getPassMark()) + ")");
+                }
+                if (!below.isEmpty()) out.add("Below the minimum pass: " + String.join(", ", below));
+            }
         }
         return out;
     }

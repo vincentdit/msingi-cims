@@ -1365,6 +1365,10 @@ public class OfferingService {
         return componentNote(w, c);
     }
 
+    private static String cap(String s, int n) {
+        return s.length() <= n ? s : s.substring(0, n - 1) + "…";
+    }
+
     private static boolean changes(AssessmentScore s, ScoreEntry e) {
         if (s == null) return e.absent() || e.score() != null;
         if (s.isAbsent() != e.absent()) return true;
@@ -1390,8 +1394,13 @@ public class OfferingService {
         EligibilityRuleBook book = regulations.ruleBook();
         Set<Long> exempted = eligibility.findByOfferingId(o.getId()).stream().filter(e -> e.isExempted() && e.isEligible())
                 .map(e -> e.getModuleRegistrationId()).collect(Collectors.toSet());
+        Map<Long, BigDecimal> passMarks = new HashMap<>();
         for (ModuleRegistration m : regs) {
-            List<String> why = CourseworkClearance.reasons(ca, byReg.getOrDefault(m.getId(), Map.of()), book.of(m.getRegistration().getStudent()));
+            Programme prog = m.getRegistration().getStudent().getProgramme();
+            // the CA pass mark of the student's regulations (as their result is graded), on the module's weights
+            BigDecimal caPass = passMarks.computeIfAbsent(prog.getId(), k -> Grading.rules(prog.getAwardFamily() == Programme.AwardFamily.NTA
+                    ? regulations.forProgramme(prog, o.getSemester().getAcademicYear()) : o.getRegulationSet(), o.getModule()).caPassMark());
+            List<String> why = CourseworkClearance.reasons(ca, byReg.getOrDefault(m.getId(), Map.of()), book.of(m.getRegistration().getStudent()), caPass);
             // an exemption granted on the eligibility list clears the student, once every coursework mark is in
             if (exempted.contains(m.getId()) && why.stream().noneMatch(x -> x.startsWith("Coursework marks missing"))) why = List.of();
             out.put(m.getId(), why);
@@ -1408,6 +1417,9 @@ public class OfferingService {
         if (r.requiresCa()) out.add("A student who missed a coursework item is not cleared");
         if (r.caMinPercent() != null && r.caMinPercent().signum() > 0) {
             out.add("Coursework average of at least " + Grading.plain(r.caMinPercent()) + "% in theory, and in practical where the module has it");
+            Grading.Rules rules = Grading.rules(o.getRegulationSet(), o.getModule());
+            out.add("Coursework total of at least the pass mark (" + Grading.plain(rules.caPassMark()) + " of " + Grading.plain(rules.caWeight()) + ")");
+            out.add("Every coursework item at least its minimum pass (ABS counts 0)");
         }
         if (!book.byDepartment().isEmpty()) out.add("Departments with their own rules follow them");
         return out;
@@ -1433,7 +1445,7 @@ public class OfferingService {
             points = lowest.getPoints();
         }
         return new Grading.ModuleOutcome(out.caTotal(), out.seTotal(), out.total(), grade, points, Remark.FAIL,
-                "Not cleared for the semester examination: " + String.join("; ", why));
+                cap("Not cleared for the semester examination: " + String.join("; ", why), 500));
     }
 
     /** b213: the plan's approval, what the signed-in person may do with it, and the dates its weeks are counted against. */
