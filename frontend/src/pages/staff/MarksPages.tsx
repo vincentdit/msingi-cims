@@ -628,6 +628,7 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
     setItems(copy);
     setFocus(name ? null : at);
   };
+  const codes = paperCodes(items);
   const section = (cat: 'CA' | 'SE') => {
     const target = Number(cat === 'CA' ? o.caWeight : o.seWeight);
     const got = sum(cat);
@@ -653,9 +654,10 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
                 <MenuItem value=""><em>Not set</em></MenuItem>
                 {(Object.entries(KIND_LABEL[cat]) as [Kind, string][]).map(([k, l]) => <MenuItem key={k} value={k}>{l}</MenuItem>)}
               </TextField>
-              <TextField size="small" label="Component" value={c.name}
-                autoFocus={focus === i} onChange={(e) => set(i, { name: e.target.value })} sx={{ flex: 2, minWidth: 160 }} slotProps={{ inputLabel: { shrink: true } }} />
-              <TextField fullWidth={false} size="small" type="number" label="Weight %" value={c.weight} onChange={(e) => set(i, { weight: e.target.value as unknown as number })} sx={{ width: { md: 115 } }} />
+              <TextField size="small" label="Component" placeholder={cat === 'CA' ? 'e.g. Theory test 1, Assignment 1' : 'e.g. Theory paper, Practical examination'} value={c.name}
+                autoFocus={focus === i} onChange={(e) => set(i, { name: e.target.value })} sx={{ flex: 2, minWidth: 160 }}
+                slotProps={{ inputLabel: { shrink: true }, input: { startAdornment: codes[i] ? <Chip size="small" label={codes[i]} sx={{ mr: 1, height: 20, fontWeight: 700 }} /> : undefined } }} />
+              <TextField fullWidth={false} size="small" type="number" label="Weight %" placeholder="e.g. 10" slotProps={{ inputLabel: { shrink: true } }} value={c.weight} onChange={(e) => set(i, { weight: e.target.value as unknown as number })} sx={{ width: { md: 115 } }} />
               <TextField fullWidth={false} size="small" label="Minimum pass %" value={Number(c.weight) > 0 ? `${num(passPctOf(c))}%` : ''} sx={{ width: { md: 150 } }}
                 slotProps={{ input: { readOnly: true, endAdornment: Number(c.weight) > 0
                   ? <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>50% of {num(c.weight)}%</Typography> : undefined }, inputLabel: { shrink: true } }} />
