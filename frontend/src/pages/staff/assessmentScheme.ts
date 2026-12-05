@@ -57,7 +57,7 @@ export function planProblems(items: { name: string; weight: number; maxScore: nu
   const seen = new Set<string>();
   items.forEach((i) => {
     const k = i.name.trim().replace(/\s+/g, ' ').toLowerCase();
-    if (!k) { if (!out.includes('Name every component, e.g. CAT 1')) out.push('Name every component, e.g. CAT 1'); }
+    if (!k) { if (!out.includes('Name every component, e.g. Theory test 1')) out.push('Name every component, e.g. Theory test 1'); }
     else if (seen.has(k)) out.push(`${i.name.trim()} is listed twice`);
     seen.add(k);
     if (!(Number(i.weight) > 0)) out.push(`${i.name.trim() || 'A component'}: give it a weight`);

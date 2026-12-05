@@ -12,11 +12,11 @@ import {
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { almanacLabel, belowPass, EXAMPLES, guessKind, KIND_LABEL, paperCodes, planProblems, split, twoWeekProblem, type Kind } from './assessmentScheme';
+import { belowPass, guessKind, KIND_LABEL, paperCodes, planProblems, split, type Kind } from './assessmentScheme';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, download, formatDate, formatDateTime, upload } from '../../api/client';
 import ApplyRegulationsButton from './ApplyRegulations';
-import type { AssessmentComponent, SchemeAlmanacEntry, MarksRow, Offering, OfferingStatus, OfferingSummary, ResitMarks, Semester, StaffOption, UploadResult } from '../../api/types';
+import type { AssessmentComponent, MarksRow, Offering, OfferingStatus, OfferingSummary, ResitMarks, Semester, StaffOption, UploadResult } from '../../api/types';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { ApprovalStagesDialog, ItemWindowDialog } from './ExamRouteDialogs';
@@ -600,15 +600,19 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
       : { ...c, passMark: Math.round(Number(c.passMark) * Number(c.weight) / Number(c.maxScore) * 100) / 100 };
   }));
   const outOf = (c: AssessmentComponent) => (marked(c) ? Number(c.maxScore) : Number(c.weight || 0));
+  // b209: a component's minimum pass is 50% of its weight, worked out from the weight entered
+  const PASS_SHARE = 50;
+  const passOf = (c: AssessmentComponent) => Math.round(outOf(c) * PASS_SHARE / 100 * 100) / 100;
+  const passPctOf = (c: AssessmentComponent) => Math.round(Number(c.weight || 0) * PASS_SHARE / 100 * 100) / 100;
   const [focus, setFocus] = useState<number | null>(null);
   const sum = (cat: 'CA' | 'SE') => Math.round(items.filter((c) => c.category === cat).reduce((s, c) => s + Number(c.weight || 0), 0) * 100) / 100;
   const ok = sum('CA') === Number(o.caWeight) && sum('SE') === Number(o.seWeight);
-  const problems = planProblems(items.map((c) => ({ ...c, maxScore: outOf(c) }))).filter((x) => !x.endsWith('say what it is marked out of'));
+  const problems = planProblems(items.map((c) => ({ ...c, maxScore: outOf(c), passMark: null }))).filter((x) => !x.endsWith('say what it is marked out of'));
   const save = useMutation({
     mutationFn: () => api<Offering>(`/api/exams/offerings/${o.id}/plan`, {
       ...staff, method: 'PUT', body: {
         components: items.map((c) => ({
-          ...c, name: c.name.trim(), weight: Number(c.weight), maxScore: outOf(c), passMark: c.passMark == null || String(c.passMark) === '' ? null : Number(c.passMark),
+          ...c, name: c.name.trim(), weight: Number(c.weight), maxScore: outOf(c), passMark: outOf(c) > 0 ? passOf(c) : null,
           calendarEventId: c.calendarEventId ?? null,
         })),
       },
@@ -620,12 +624,10 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
     const left = Math.max(0, Number(category === 'CA' ? o.caWeight : o.seWeight) - sum(category));
     const at = category === 'CA' ? items.filter((x) => x.category === 'CA').length : items.length;
     const copy = [...items];
-    copy.splice(at, 0, { name, category, weight: left, maxScore: left, passMark: null, kind });
+    copy.splice(at, 0, { name, category, weight: (left || '') as unknown as number, maxScore: left, passMark: null, kind });
     setItems(copy);
     setFocus(name ? null : at);
   };
-  const codes = paperCodes(items);
-  const almanac = useQuery({ queryKey: ['staff', 'almanac-entries', o.semesterId], enabled: !!o.semesterId, queryFn: () => api<SchemeAlmanacEntry[]>(`/api/exams/semesters/${o.semesterId}/almanac-entries`, staff) });
   const section = (cat: 'CA' | 'SE') => {
     const target = Number(cat === 'CA' ? o.caWeight : o.seWeight);
     const got = sum(cat);
@@ -633,10 +635,10 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
       <Box key={cat} sx={{ mb: 2.5 }}>
         <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1, pb: 0.5, borderBottom: 1, borderColor: 'divider' }}>
           <Box>
-            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{cat === 'CA' ? 'Coursework (CA)' : 'Semester Examination (SE)'} · weight {num(target)}</Typography>
-            <Typography variant="caption" color={got === target ? 'success.main' : 'warning.main'}>
-              {got === target ? `Components share all ${num(target)}` : got < target ? `${num(target - got)} of ${num(target)} still to share out` : `${num(got - target)} more than ${num(target)}: reduce a weight`}
-            </Typography>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{cat === 'CA' ? 'Coursework (CA)' : 'Semester Examination (SE)'} · Weight {num(target)}%</Typography>
+            {got !== target && (
+              <Typography variant="caption" color="warning.main">{got < target ? `${num(target - got)}% still to share out` : `${num(got - target)}% more than ${num(target)}%: reduce a weight`}</Typography>
+            )}
             {split(items, cat).practical > 0 && (
               <Typography variant="caption" color="text.secondary"> · theory {num(split(items, cat).theory)}, practical {num(split(items, cat).practical)}</Typography>
             )}
@@ -651,32 +653,17 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
                 <MenuItem value=""><em>Not set</em></MenuItem>
                 {(Object.entries(KIND_LABEL[cat]) as [Kind, string][]).map(([k, l]) => <MenuItem key={k} value={k}>{l}</MenuItem>)}
               </TextField>
-              <TextField size="small" label="Component" placeholder={cat === 'CA' ? 'e.g. Theory test 1, Assignment 1' : 'e.g. Theory paper, Practical examination'} value={c.name}
-                autoFocus={focus === i} onChange={(e) => set(i, { name: e.target.value })} sx={{ flex: 2, minWidth: 160 }}
-                slotProps={{ inputLabel: { shrink: true }, input: { startAdornment: codes[i] ? <Chip size="small" label={codes[i]} sx={{ mr: 1, height: 20, fontWeight: 700 }} /> : undefined } }} />
-              <TextField fullWidth={false} size="small" type="number" label={`Weight (of ${num(target)})`} value={c.weight} onChange={(e) => set(i, { weight: e.target.value as unknown as number })} sx={{ width: { md: 115 } }} />
-              <TextField fullWidth={false} size="small" type="number" label="Minimum pass" value={c.passMark ?? ''} onChange={(e) => set(i, { passMark: e.target.value === '' ? null : e.target.value as unknown as number })}
-                slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>of {num(outOf(c))}</Typography> }, inputLabel: { shrink: true } }}
-                sx={{ width: { md: 130 } }} />
-              <TextField fullWidth={false} select size="small" label="Marks entry (Almanac)" value={c.calendarEventId ?? ''} onChange={(e) => set(i, { calendarEventId: e.target.value === '' ? null : Number(e.target.value) })} sx={{ flex: 3, minWidth: 220 }}
-                slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
-                <MenuItem value=""><em>{c.calendarEventId || !(c.entryOpens || c.entryCloses) ? "The semester's marks entry dates" : 'Own dates (Dates per item)'}</em></MenuItem>
-                {(almanac.data ?? []).map((a) => <MenuItem key={a.id} value={a.id}>{almanacLabel(a)}</MenuItem>)}
-                {c.calendarEventId && !almanac.data?.some((a) => a.id === c.calendarEventId) && <MenuItem value={c.calendarEventId}>{c.calendarEventTitle ?? 'Almanac entry'}</MenuItem>}
-              </TextField>
+              <TextField size="small" label="Component" value={c.name}
+                autoFocus={focus === i} onChange={(e) => set(i, { name: e.target.value })} sx={{ flex: 2, minWidth: 160 }} slotProps={{ inputLabel: { shrink: true } }} />
+              <TextField fullWidth={false} size="small" type="number" label="Weight %" value={c.weight} onChange={(e) => set(i, { weight: e.target.value as unknown as number })} sx={{ width: { md: 115 } }} />
+              <TextField fullWidth={false} size="small" label="Minimum pass %" value={Number(c.weight) > 0 ? `${num(passPctOf(c))}%` : ''} sx={{ width: { md: 150 } }}
+                slotProps={{ input: { readOnly: true, endAdornment: Number(c.weight) > 0
+                  ? <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>50% of {num(c.weight)}%</Typography> : undefined }, inputLabel: { shrink: true } }} />
               <IconButton aria-label={`Remove ${c.name || 'component'}`} onClick={() => setItems(items.filter((_, j) => j !== i))}><DeleteIcon /></IconButton>
             </Stack>
           ))}
           {!items.some((c) => c.category === cat) && <Typography variant="body2" color="text.secondary">No {cat} component yet.</Typography>}
         </Stack>
-        {EXAMPLES[cat].some(([x]) => !items.some((c) => c.name.trim().toLowerCase() === x.toLowerCase())) && (
-          <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" alignItems="center" sx={{ mt: 1 }}>
-            <Typography variant="caption" color="text.secondary">Examples:</Typography>
-            {EXAMPLES[cat].filter(([x]) => !items.some((c) => c.name.trim().toLowerCase() === x.toLowerCase())).map(([x, k]) => (
-              <Chip key={x} size="small" variant="outlined" icon={<AddIcon />} label={x} onClick={() => add(cat, x, k)} />
-            ))}
-          </Stack>
-        )}
       </Box>
     );
   };
@@ -687,21 +674,17 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           Define this module's components as its curriculum's assessment plan sets them: theory tests, assignments, oral, practical (OSPE) and clinical (OSCE) tests,
           project work and field work for coursework; theory and oral/practical/clinical papers for the semester examination. Under {o.regulation} the CA components add up
-          to {num(o.caWeight)} and the SE components to {num(o.seWeight)}. Each is marked out of its weight (a theory test of weight 10 is marked out of 10) and its marks
-          are entered on their own while its Almanac entry is open; all coursework should be complete two weeks before the semester examination.
+          to {num(o.caWeight)}% and the SE components to {num(o.seWeight)}%. Each component's weight is a percentage of the total mark and it is marked out of it (a theory test
+          of 10% is marked out of 10); its minimum pass is worked out as 50% of its weight. All coursework should be complete two weeks before the semester examination.
         </Typography>
         {section('CA')}
         {section('SE')}
-        {almanac.data && twoWeekProblem(items, almanac.data) && <Alert severity="warning" sx={{ mb: 1 }}>{twoWeekProblem(items, almanac.data)}</Alert>}
-        {almanac.data && !almanac.data.some((a) => a.kind === 'MARKS_ENTRY') && (
-          <Alert severity="info" sx={{ mb: 1 }}>The Almanac has no Marks entry entries yet. Add them in Academic calendar (kind Marks entry), e.g. "CAT 1 marks entry", to give each component its own dates.</Alert>
-        )}
         <Alert severity={ok && !problems.length ? 'success' : 'warning'}>
-          CA {num(sum('CA'))} of {num(o.caWeight)} · SE {num(sum('SE'))} of {num(o.seWeight)}
+          CA {num(sum('CA'))}% of {num(o.caWeight)}% · SE {num(sum('SE'))}% of {num(o.seWeight)}%
           {problems.length > 0 && <Box component="ul" sx={{ m: 0, pl: 2 }}>{problems.map((p: string) => <li key={p}>{p}</li>)}</Box>}
         </Alert>
         <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
-          A component's minimum pass flags students below it for the moderator; passing the module follows the regulations' CA and SE pass marks ({num(o.caPassMark)} and {num(o.sePassMark)}).
+          A component's minimum pass (50% of its weight) flags students below it for the moderator; passing the module follows the regulations' CA and SE pass marks ({num(o.caPassMark)} and {num(o.sePassMark)}).
           Theory tests, assignments and projects make up the theory component; oral, practical, clinical and field work the practical component. A student needs a coursework average
           of at least 50% in each before the semester examination (HTI Examination Guidelines 4.3.2; set in Examination eligibility).
         </Typography>

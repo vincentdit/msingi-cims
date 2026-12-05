@@ -1262,6 +1262,7 @@ public class OfferingService {
         c.setCategory(cat);
         c.setWeight(weight);
         c.setMaxScore(weight);   // b206: marked out of its weight
+        c.setPassMark(weight.divide(BigDecimal.valueOf(2), 2, java.math.RoundingMode.HALF_UP));   // b209: minimum pass is 50% of the weight
         c.setSortOrder((short) order);
         return c;
     }
