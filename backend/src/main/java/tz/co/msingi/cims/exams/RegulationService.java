@@ -143,6 +143,12 @@ public class RegulationService {
             if (req.appealFee().signum() < 0) throw new BusinessRuleException("INVALID_SETTING", "The appeal fee cannot be negative");
             s.setAppealFee(req.appealFee().setScale(2, java.math.RoundingMode.HALF_UP));
         }
+        if (req.caMinPercent() != null) {
+            if (req.caMinPercent().signum() < 0 || req.caMinPercent().compareTo(BigDecimal.valueOf(100)) > 0) {
+                throw new BusinessRuleException("INVALID_THRESHOLD", "The coursework average must be between 0 and 100%");
+            }
+            s.setCaMinPercent(req.caMinPercent().signum() == 0 ? null : req.caMinPercent().setScale(2, java.math.RoundingMode.HALF_UP));
+        }
         if (req.nvaMaxAttempts() != null) {
             if (req.nvaMaxAttempts() < 1 || req.nvaMaxAttempts() > 6) {
                 throw new BusinessRuleException("INVALID_SETTING", "NVA tasks may be assessed between 1 and 6 times");
@@ -154,7 +160,8 @@ public class RegulationService {
         audit.record("EXAM_SETTINGS_UPDATED", "ExamSettings", s.getId(), Map.of("useDepartmentBoard", out.useDepartmentBoard(),
                 "minAttendancePercent", out.minAttendancePercent(), "eligibilityRequiresCa", out.eligibilityRequiresCa(),
                 "eligibilityRequiresClearance", out.eligibilityRequiresClearance(), "attendanceAlertAfterSessions", out.attendanceAlertAfterSessions(),
-                "appealWindowDays", out.appealWindowDays(), "appealFee", out.appealFee(), "nvaMaxAttempts", out.nvaMaxAttempts()));
+                "appealWindowDays", out.appealWindowDays(), "appealFee", out.appealFee(), "nvaMaxAttempts", out.nvaMaxAttempts(),
+                "caMinPercent", out.caMinPercent() == null ? "off" : out.caMinPercent()));
         return out;
     }
 
@@ -165,21 +172,24 @@ public class RegulationService {
     public EligibilityRuleBook ruleBook() {
         ExamSettings s = settings();
         EligibilityRuleBook.Rule college = new EligibilityRuleBook.Rule(null, null, s.getMinAttendancePercent(), s.getAttendanceAlertAfterSessions(),
-                s.isEligibilityRequiresCa(), s.isEligibilityRequiresClearance());
+                s.isEligibilityRequiresCa(), s.isEligibilityRequiresClearance(), s.getCaMinPercent());
         Map<Long, EligibilityRuleBook.Rule> byDept = new java.util.HashMap<>();
         jdbc.query("""
                 select r.department_id, d.name, r.min_attendance_percent, r.attendance_alert_after_sessions, r.requires_ca, r.requires_clearance,
                        r.ca_min_percent
                 from exam_eligibility_rules r join departments d on d.id = r.department_id""", rs -> {
+            // b208: no value of its own follows the college's; 0 switches it off for the department
+            BigDecimal own = rs.getBigDecimal(7);
+            BigDecimal caMin = own == null ? college.caMinPercent() : own.signum() == 0 ? null : own;
             byDept.put(rs.getLong(1), new EligibilityRuleBook.Rule(rs.getLong(1), rs.getString(2), rs.getBigDecimal(3), rs.getInt(4), rs.getBoolean(5), rs.getBoolean(6),
-                    rs.getBigDecimal(7)));
+                    caMin));
         });
         return new EligibilityRuleBook(college, byDept);
     }
 
     public record DepartmentRuleView(Long departmentId, String departmentName, String departmentCode, boolean own, BigDecimal minAttendancePercent,
                                      int attendanceAlertAfterSessions, boolean requiresCa, boolean requiresClearance, String updatedByName,
-                                     java.time.OffsetDateTime updatedAt, BigDecimal caMinPercent) {
+                                     java.time.OffsetDateTime updatedAt, BigDecimal caMinPercent, boolean caMinFromCollege) {
     }
 
     /** caMinPercent (b207): the least CA average in the theory component, and the practical one where there is one; null for none. */
@@ -195,14 +205,14 @@ public class RegulationService {
     public List<DepartmentRuleView> departmentRules() {
         EligibilityRuleBook book = ruleBook();
         return jdbc.query("""
-                select d.id, d.name, d.code, r.updated_by_name, r.updated_at from departments d left join exam_eligibility_rules r on r.department_id = d.id
+                select d.id, d.name, d.code, r.updated_by_name, r.updated_at, r.ca_min_percent from departments d left join exam_eligibility_rules r on r.department_id = d.id
                 where d.active or r.id is not null order by d.name""", (rs, i) -> {
             long id = rs.getLong(1);
             EligibilityRuleBook.Rule r = book.byDepartment().getOrDefault(id, book.college());
             boolean own = book.byDepartment().containsKey(id);
             return new DepartmentRuleView(id, rs.getString(2), rs.getString(3), own, r.minAttendancePercent(), r.attendanceAlertAfterSessions(),
                     r.requiresCa(), r.requiresClearance(), own ? rs.getString(4) : null, own ? rs.getObject(5, java.time.OffsetDateTime.class) : null,
-                    r.caMinPercent());
+                    r.caMinPercent(), !own || rs.getBigDecimal(6) == null);
         });
     }
 
@@ -247,7 +257,7 @@ public class RegulationService {
 
     public static SettingsView settingsView(ExamSettings s) {
         return new SettingsView(s.isUseDepartmentBoard(), s.getMinAttendancePercent(), s.isEligibilityRequiresCa(), s.isEligibilityRequiresClearance(),
-                (int) s.getAttendanceAlertAfterSessions(), (int) s.getAppealWindowDays(), s.getAppealFee(), (int) s.getNvaMaxAttempts());
+                (int) s.getAttendanceAlertAfterSessions(), (int) s.getAppealWindowDays(), s.getAppealFee(), (int) s.getNvaMaxAttempts(), s.getCaMinPercent());
     }
 
     /**

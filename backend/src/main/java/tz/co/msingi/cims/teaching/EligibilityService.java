@@ -85,7 +85,7 @@ public class EligibilityService {
                         + (r.requiresCa() ? ", every coursework item marked" : "")
                         + (r.caMinPercent() == null ? "" : ", coursework average of at least " + AttendanceService.pct(r.caMinPercent()) + " in theory and in practical")
                         + (r.requiresClearance() ? ", examination fees clearance" : "")).toList();
-        return new EligibilityRules(c.minAttendancePercent(), book.anyRequiresCa() || book.anyCaMinimum(), book.anyRequiresClearance(), c.requiresCa(), c.requiresClearance(), own);
+        return new EligibilityRules(c.minAttendancePercent(), book.anyRequiresCa() || book.anyCaMinimum(), book.anyRequiresClearance(), c.requiresCa(), c.requiresClearance(), own, c.caMinPercent());
     }
 
     // ------------------------------------------------------------------ generating the lists

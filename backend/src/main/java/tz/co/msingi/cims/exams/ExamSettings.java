@@ -42,6 +42,13 @@ public class ExamSettings extends BaseEntity {
     @Column(nullable = false)
     private short attendanceAlertAfterSessions = 4;
 
+    /**
+     * b208: the least coursework average in the theory component, and in the practical component where the module has one, before
+     * the semester examination (HTI Examination Guidelines 4.3.2); null when not asked for.
+     */
+    @Column(precision = 5, scale = 2)
+    private java.math.BigDecimal caMinPercent = new java.math.BigDecimal("50");
+
     /** NVA: how many times a task may be assessed (the first attempt and re-assessments). */
     @Column(nullable = false)
     private short nvaMaxAttempts = 3;

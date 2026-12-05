@@ -1719,6 +1719,8 @@ export interface ExamSettings {
   appealWindowDays: number;
   nvaMaxAttempts: number;
   appealFee: number;
+  /** b208: coursework average needed in theory and practical before the semester examination (HTI Guidelines 4.3.2); null when off. */
+  caMinPercent?: number | null;
 }
 
 export interface RegisterLine {
@@ -1899,6 +1901,8 @@ export interface EligibilityRules {
   collegeRequiresCa?: boolean;
   collegeRequiresClearance?: boolean;
   departments?: string[];
+  /** b208: the college's coursework average in theory and practical; null when off. */
+  collegeCaMinPercent?: number | null;
 }
 
 export interface GenerateEligibilityResult {

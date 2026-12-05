@@ -24,6 +24,7 @@ const pct = (n?: number | null) => (n == null ? '—' : `${Number(n).toLocaleStr
 function RulesLine({ rules }: { rules: EligibilityRules }) {
   const parts = [`attendance of at least ${pct(rules.minAttendancePercent)}`];
   if (rules.collegeRequiresCa ?? rules.requiresCa) parts.push('every coursework item marked');
+  if (rules.collegeCaMinPercent != null) parts.push(`a coursework average of at least ${pct(rules.collegeCaMinPercent)} in theory and in practical`);
   if (rules.collegeRequiresClearance ?? rules.requiresClearance) parts.push('examination fees clearance');
   const list = parts.map((x) => tr(x)).join(', ').replace(/, ([^,]*)$/, ` ${tr('and')} $1`);
   return (

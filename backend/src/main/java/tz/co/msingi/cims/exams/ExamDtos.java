@@ -65,7 +65,13 @@ public final class ExamDtos {
     /** Fields left out (null) keep their current value. */
     public record SettingsView(Boolean useDepartmentBoard, BigDecimal minAttendancePercent, Boolean eligibilityRequiresCa,
                                Boolean eligibilityRequiresClearance, Integer attendanceAlertAfterSessions, Integer appealWindowDays,
-                               BigDecimal appealFee, Integer nvaMaxAttempts) {
+                               BigDecimal appealFee, Integer nvaMaxAttempts, BigDecimal caMinPercent) {
+        /** caMinPercent (b208): the coursework average needed in theory and practical; 0 switches it off. */
+        public SettingsView(Boolean useDepartmentBoard, BigDecimal minAttendancePercent, Boolean eligibilityRequiresCa, Boolean eligibilityRequiresClearance,
+                            Integer attendanceAlertAfterSessions, Integer appealWindowDays, BigDecimal appealFee, Integer nvaMaxAttempts) {
+            this(useDepartmentBoard, minAttendancePercent, eligibilityRequiresCa, eligibilityRequiresClearance, attendanceAlertAfterSessions, appealWindowDays,
+                    appealFee, nvaMaxAttempts, null);
+        }
     }
 
     // ------------------------------------------------------------------ offerings, plans and marks (FR-EXM-01/02/03/05)

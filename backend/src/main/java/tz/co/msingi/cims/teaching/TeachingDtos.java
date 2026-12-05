@@ -106,7 +106,7 @@ public final class TeachingDtos {
      * college's own rule; departments: one line for each department with its own rules (b199).
      */
     public record EligibilityRules(BigDecimal minAttendancePercent, boolean requiresCa, boolean requiresClearance, boolean collegeRequiresCa,
-                                   boolean collegeRequiresClearance, List<String> departments) {
+                                   boolean collegeRequiresClearance, List<String> departments, BigDecimal collegeCaMinPercent) {
     }
 
     public record GenerateResult(int offerings, int students, int eligible, int notEligible, int skipped, List<String> notes) {

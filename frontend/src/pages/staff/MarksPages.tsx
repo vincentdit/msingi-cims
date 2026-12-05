@@ -702,8 +702,8 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
         </Alert>
         <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
           A component's minimum pass flags students below it for the moderator; passing the module follows the regulations' CA and SE pass marks ({num(o.caPassMark)} and {num(o.sePassMark)}).
-          Theory tests, assignments and projects make up the theory component; oral, practical, clinical and field work the practical component. Where the department asks for it
-          (Examination eligibility), a student needs a coursework average of at least 50% in each before the semester examination (HTI Examination Guidelines 4.3.2).
+          Theory tests, assignments and projects make up the theory component; oral, practical, clinical and field work the practical component. A student needs a coursework average
+          of at least 50% in each before the semester examination (HTI Examination Guidelines 4.3.2; set in Examination eligibility).
         </Typography>
         <ErrorAlert error={save.error} />
       </DialogContent>

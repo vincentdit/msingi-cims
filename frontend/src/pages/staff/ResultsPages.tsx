@@ -779,11 +779,16 @@ function EligibilitySettingsCard({ settings, editable, saving, onSave }: {
   const [after, setAfter] = useState(String(settings.attendanceAlertAfterSessions));
   const [ca, setCa] = useState(settings.eligibilityRequiresCa);
   const [fees, setFees] = useState(settings.eligibilityRequiresClearance);
+  const [avgOn, setAvgOn] = useState(settings.caMinPercent != null);
+  const [avg, setAvg] = useState(String(settings.caMinPercent != null ? Number(settings.caMinPercent) : 50));
   const t = Number(threshold);
   const a = Number(after);
-  const valid = threshold !== '' && t >= 0 && t <= 100 && Number.isInteger(a) && a >= 1 && a <= 50;
+  const v = Number(avg);
+  const vOk = !avgOn || (avg.trim() !== '' && v > 0 && v <= 100);
+  const valid = threshold !== '' && t >= 0 && t <= 100 && Number.isInteger(a) && a >= 1 && a <= 50 && vOk;
+  const caMin = avgOn ? v : null;
   const changed = t !== Number(settings.minAttendancePercent) || a !== settings.attendanceAlertAfterSessions || ca !== settings.eligibilityRequiresCa
-    || fees !== settings.eligibilityRequiresClearance;
+    || fees !== settings.eligibilityRequiresClearance || caMin !== (settings.caMinPercent == null ? null : Number(settings.caMinPercent));
   return (
     <Card sx={{ mb: 2 }}>
       <CardContent>
@@ -798,11 +803,23 @@ function EligibilitySettingsCard({ settings, editable, saving, onSave }: {
           <FormControlLabel disabled={!editable} control={<Switch checked={fees} onChange={(e) => setFees(e.target.checked)} />} label="Examination fees clearance" />
           {editable && (
             <Button variant="outlined" disabled={!valid || !changed || saving}
-              onClick={() => onSave({ minAttendancePercent: t, attendanceAlertAfterSessions: a, eligibilityRequiresCa: ca, eligibilityRequiresClearance: fees })}>
+              onClick={() => onSave({ minAttendancePercent: t, attendanceAlertAfterSessions: a, eligibilityRequiresCa: ca, eligibilityRequiresClearance: fees, caMinPercent: caMin ?? 0 })}>
               Save
             </Button>
           )}
         </Stack>
+        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }} sx={{ mt: 1.5 }}>
+          <FormControlLabel disabled={!editable} control={<Switch checked={avgOn} onChange={(e) => setAvgOn(e.target.checked)} />}
+            label="Coursework average in the theory component, and in the practical component where the module has one" />
+          {avgOn && (
+            <TextField size="small" type="number" label="At least %" value={avg} onChange={(e) => setAvg(e.target.value)} disabled={!editable} error={!vOk}
+              sx={{ width: { md: 130 } }} slotProps={{ htmlInput: { min: 1, max: 100, step: 1 } }} />
+          )}
+        </Stack>
+        <Typography variant="caption" color="text.secondary" component="div">
+          Every programme, as the HTI Examination Guidelines (4.3.2) ask: 50% unless changed. Theory tests, assignments and projects make up the theory component;
+          oral, practical, clinical and field work the practical component (the types are set in each module's assessment plan).
+        </Typography>
         <DepartmentEligibility editable={editable} />
       </CardContent>
     </Card>
@@ -812,8 +829,10 @@ function EligibilitySettingsCard({ settings, editable, saving, onSave }: {
 interface DepartmentRule {
   departmentId: number; departmentName: string; departmentCode?: string; own: boolean; minAttendancePercent: number; attendanceAlertAfterSessions: number;
   requiresCa: boolean; requiresClearance: boolean; updatedByName?: string; updatedAt?: string;
-  /** b207: the least coursework average in the theory component, and the practical one where there is one. */
+  /** b207: the least coursework average in the theory component, and the practical one where there is one (what applies). */
   caMinPercent?: number | null;
+  /** b208: the department follows the college's coursework average. */
+  caMinFromCollege?: boolean;
 }
 
 /** b199: departments whose students need something different (e.g. Health and Allied Sciences asking for more attendance). */
@@ -847,7 +866,7 @@ function DepartmentEligibility({ editable }: { editable: boolean }) {
                 <TableCell>{r.departmentName}</TableCell>
                 <TableCell align="right">{Number(r.minAttendancePercent)}%</TableCell>
                 <TableCell align="right">{r.attendanceAlertAfterSessions} sessions</TableCell>
-                <TableCell>{yes(r.requiresCa)}</TableCell><TableCell>{r.caMinPercent != null ? `${Number(r.caMinPercent)}% theory and practical` : '—'}</TableCell><TableCell>{yes(r.requiresClearance)}</TableCell>
+                <TableCell>{yes(r.requiresCa)}</TableCell><TableCell>{r.caMinPercent != null ? `${Number(r.caMinPercent)}% theory and practical` : 'Not required'}{r.own && r.caMinFromCollege ? " (college's)" : ''}</TableCell><TableCell>{yes(r.requiresClearance)}</TableCell>
                 <TableCell>{r.own
                   ? <Tooltip title={r.updatedByName ? `Set by ${r.updatedByName}${r.updatedAt ? `, ${formatDateTime(r.updatedAt)}` : ''}` : ''}><Chip size="small" color="primary" label="Its own" /></Tooltip>
                   : <Chip size="small" variant="outlined" label="College's" />}</TableCell>
@@ -871,16 +890,17 @@ function DepartmentRuleDialog({ rule, onClose, onSaved }: { rule: DepartmentRule
   const [after, setAfter] = useState(String(rule.attendanceAlertAfterSessions));
   const [ca, setCa] = useState(rule.requiresCa);
   const [fees, setFees] = useState(rule.requiresClearance);
-  const [avgOn, setAvgOn] = useState(rule.caMinPercent != null);
+  // b208: follow the college's coursework average, set the department's own, or not require it
+  const [avgMode, setAvgMode] = useState<'college' | 'own' | 'off'>(!rule.own || rule.caMinFromCollege ? 'college' : rule.caMinPercent == null ? 'off' : 'own');
   const [avg, setAvg] = useState(String(rule.caMinPercent != null ? Number(rule.caMinPercent) : 50));
   const v = Number(avg);
-  const vOk = !avgOn || (avg.trim() !== '' && v >= 0 && v <= 100);
+  const vOk = avgMode !== 'own' || (avg.trim() !== '' && v > 0 && v <= 100);
   const t = Number(threshold), a = Number(after);
   const tOk = threshold.trim() !== '' && t >= 0 && t <= 100;
   const aOk = Number.isInteger(a) && a >= 1 && a <= 50;
   const save = useMutation({
     mutationFn: () => api<DepartmentRule[]>(`/api/exams/settings/eligibility-departments/${rule.departmentId}`, { ...staff, method: 'PUT',
-      body: { minAttendancePercent: t, attendanceAlertAfterSessions: a, requiresCa: ca, requiresClearance: fees, caMinPercent: avgOn ? v : null } }),
+      body: { minAttendancePercent: t, attendanceAlertAfterSessions: a, requiresCa: ca, requiresClearance: fees, caMinPercent: avgMode === 'own' ? v : avgMode === 'off' ? 0 : null } }),
     onSuccess: onSaved,
   });
   return (
@@ -897,13 +917,17 @@ function DepartmentRuleDialog({ rule, onClose, onSaved }: { rule: DepartmentRule
               error={!aOk} helperText={aOk ? undefined : '1 to 50'} slotProps={{ htmlInput: { min: 1, max: 50 } }} />
           </Stack>
           <FormControlLabel control={<Switch checked={ca} onChange={(e) => setCa(e.target.checked)} />} label="Every coursework item marked" />
-          <Box>
-            <FormControlLabel control={<Switch checked={avgOn} onChange={(e) => setAvgOn(e.target.checked)} />} label="Coursework average in the theory component, and in the practical component where the module has one" />
-            {avgOn && (
-              <TextField size="small" type="number" label="At least %" value={avg} onChange={(e) => setAvg(e.target.value)} error={!vOk} sx={{ mt: 1, width: 160 }}
-                helperText={vOk ? 'HTI Examination Guidelines 4.3.2: 50%' : '0 to 100'} slotProps={{ htmlInput: { min: 0, max: 100, step: 1 } }} />
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <TextField select size="small" label="Coursework average (theory and practical)" value={avgMode} onChange={(e) => setAvgMode(e.target.value as 'college' | 'own' | 'off')} fullWidth>
+              <MenuItem value="college">The college's</MenuItem>
+              <MenuItem value="own">Its own</MenuItem>
+              <MenuItem value="off">Not required</MenuItem>
+            </TextField>
+            {avgMode === 'own' && (
+              <TextField size="small" type="number" label="At least %" value={avg} onChange={(e) => setAvg(e.target.value)} error={!vOk} sx={{ width: 160 }}
+                slotProps={{ htmlInput: { min: 1, max: 100, step: 1 } }} />
             )}
-          </Box>
+          </Stack>
           <FormControlLabel control={<Switch checked={fees} onChange={(e) => setFees(e.target.checked)} />} label="Examination fees clearance" />
         </Stack>
       </DialogContent>

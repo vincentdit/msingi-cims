@@ -235,7 +235,9 @@ class AttendanceAndEligibilityIT {
         // b199: a department sets its own rules (here: 50% attendance, coursework not needed); its students are judged by them
         long dept = -1;
         for (JsonNode p : s.body(s.call(get("/api/academic/programmes"), exams, null))) if (p.get("id").asLong() == inst.programmeId()) dept = p.get("departmentId").asLong();
-        String rule = "{\"minAttendancePercent\":50,\"attendanceAlertAfterSessions\":3,\"requiresCa\":false,\"requiresClearance\":true}";
+        // b208: the college asks for a 50% coursework average by default; this department switches it off (0)
+        assertThat(s.body(s.call(get("/api/exams/settings"), exams, null)).get("caMinPercent").decimalValue()).isEqualByComparingTo("50");
+        String rule = "{\"minAttendancePercent\":50,\"attendanceAlertAfterSessions\":3,\"requiresCa\":false,\"requiresClearance\":true,\"caMinPercent\":0}";
         s.call(put("/api/exams/settings/eligibility-departments/" + dept), exams, rule).andExpect(status().isForbidden());
         s.call(put("/api/exams/settings/eligibility-departments/" + dept), admin, "{\"minAttendancePercent\":150,\"attendanceAlertAfterSessions\":3,\"requiresCa\":false,\"requiresClearance\":true}")
                 .andExpect(jsonPath("$.code").value("INVALID_THRESHOLD"));
@@ -250,16 +252,19 @@ class AttendanceAndEligibilityIT {
         assertThat(e2.get(c.b).get("attendanceMet").asBoolean()).isTrue();
         assertThat(e2.get(c.c).get("caMet").asBoolean()).isTrue();
         // b207 (HTI guidelines 4.3.2): a coursework average of at least 50% in the theory component; c has no CA marks
-        s.call(put("/api/exams/settings/eligibility-departments/" + dept), admin, rule.replace("}", ",\"caMinPercent\":101}"))
+        s.call(put("/api/exams/settings/eligibility-departments/" + dept), admin, rule.replace("0}", "101}"))
                 .andExpect(jsonPath("$.code").value("INVALID_THRESHOLD"));
-        rules = s.body(s.call(put("/api/exams/settings/eligibility-departments/" + dept), admin, rule.replace("}", ",\"caMinPercent\":50}")).andExpect(status().isOk()));
+        rules = s.body(s.call(put("/api/exams/settings/eligibility-departments/" + dept), admin, rule.replace(",\"caMinPercent\":0", "")).andExpect(status().isOk()));
         assertThat(rules.findParents("departmentId").stream().filter(x -> x.get("departmentId").asLong() == d).findFirst().orElseThrow().get("caMinPercent").decimalValue())
                 .isEqualByComparingTo("50");
         s.call(post("/api/exams/semesters/" + c.semesterId + "/eligibility"), exams, null).andExpect(status().isOk());
         e2 = byRegNo(s.body(s.call(get("/api/exams/offerings/" + m1 + "/eligibility"), exams, null)).get("students"));
         assertThat(e2.get(c.a).get("caMet").asBoolean()).isTrue();
         assertThat(e2.get(c.c).get("caMet").asBoolean()).isFalse();
+        // no value of its own: the college's 50% applies
         assertThat(e2.get(c.c).get("reasons").toString()).contains("Theory coursework average 0% is below 50%");
+        assertThat(rules.findParents("departmentId").stream().filter(x -> x.get("departmentId").asLong() == d).findFirst().orElseThrow().get("caMinFromCollege").asBoolean())
+                .isTrue();
         // back to the college's rules: the department's row goes, and the lists are as before
         JsonNode back = s.body(s.call(delete("/api/exams/settings/eligibility-departments/" + dept), admin, null).andExpect(status().isOk()));
         assertThat(back.findParents("departmentId").stream().filter(x -> x.get("departmentId").asLong() == d).findFirst().orElseThrow().get("own").asBoolean()).isFalse();
