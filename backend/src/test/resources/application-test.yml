@@ -6,6 +6,8 @@ spring:
   flyway:
     clean-disabled: false
 cims:
+  curriculum:
+    enforce-standard: false   # tests build tiny curricula; CurriculumStandardIT turns NACTVET's credit standard on
   nactvet:
     verification:
       shared-page-minutes: 0      # a pull never takes a page read before it was asked for (tests pull the same pages again)

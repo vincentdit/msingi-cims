@@ -1125,6 +1125,10 @@ export interface Curriculum {
   electiveRules: ElectiveRule[];
   slots: CurriculumSlot[];
   problems: string[];
+  /** b193: worth checking, not stopping approval */
+  warnings: string[];
+  /** b193: each year's credits against NACTVET's standard (120 a year for NTA programmes) */
+  years: { yearOfStudy: number; least: number; most: number; required?: number; meetsStandard: boolean }[];
 }
 
 export interface CurriculumSummary {
@@ -1138,6 +1142,8 @@ export interface CurriculumSummary {
   modules: number;
   totalCredits: number;
   approvedAt?: string;
+  /** b193: what stops approval (a draft) or goes against NACTVET's standard (an approved one) */
+  flags: string[];
 }
 
 export interface SemesterInfo {

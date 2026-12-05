@@ -7254,5 +7254,9 @@
 "CA pass mark": "Alama ya kufaulu CA",
 "SE pass mark": "Alama ya kufaulu SE",
 "Delete from this curriculum": "Futa kwenye mtaala huu",
-"No curriculum yet: the first module starts the draft": "Bado hakuna mtaala: moduli ya kwanza inaanzisha rasimu"
+"No curriculum yet: the first module starts the draft": "Bado hakuna mtaala: moduli ya kwanza inaanzisha rasimu",
+"Against the standard": "Kinyume na kiwango",
+"Worth checking against the curriculum document:": "Inafaa kukaguliwa dhidi ya hati ya mtaala:",
+"Against NACTVET's standard (approved before the check):": "Kinyume na kiwango cha NACTVET (kiliidhinishwa kabla ya ukaguzi huu):",
+"put it right in a new version.": "rekebisha kwenye toleo jipya."
 }

@@ -584,6 +584,12 @@ function CurriculumList() {
                   <Typography variant="body2" sx={{ flexGrow: 1 }} color="text.secondary">
                     From {c.effectiveYear} intake · {c.modules} modules · {num(c.totalCredits)} credits
                   </Typography>
+                  {c.flags?.length > 0 && (
+                    <Tooltip title={<Box component="ul" sx={{ m: 0, pl: 2 }}>{c.flags.map((f) => <li key={f}>{f}</li>)}</Box>}>
+                      <Chip size="small" color={c.status === 'DRAFT' ? 'error' : 'warning'} variant="outlined"
+                        label={c.status === 'DRAFT' ? `${c.flags.length} to put right` : 'Against the standard'} />
+                    </Tooltip>
+                  )}
                   <Typography variant="body2" color="text.secondary" sx={{ display: { xs: 'none', sm: 'block' } }}>
                     {c.approvedAt ? `Approved ${formatDate(c.approvedAt)}` : 'Not approved'}
                   </Typography>
@@ -846,6 +852,26 @@ export function CurriculumEditorPage() {
           <Box component="ul" sx={{ m: 0, pl: 2 }}>{c.problems.map((p) => <li key={p}>{p}</li>)}</Box>
         </Alert>
       ) : <Alert severity="success" sx={{ mb: 2 }}>Complete{dirty ? ' as last saved' : ''}: ready for approval by the Deputy Principal (Academic){c.createdByName ? `, not ${c.createdByName}` : ''}.</Alert>)}
+      {c.years?.some((y) => y.required != null) && (
+        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
+          {c.years.filter((y) => y.required != null).map((y) => (
+            <Chip key={y.yearOfStudy} color={y.meetsStandard ? 'success' : 'error'} variant={y.meetsStandard ? 'outlined' : 'filled'}
+              label={`Year ${y.yearOfStudy}: ${y.least === y.most ? num(y.least) : `${num(y.least)}–${num(y.most)}`} of ${num(y.required!)} credits`} />
+          ))}
+        </Stack>
+      )}
+      {c.status !== 'DRAFT' && c.problems.length > 0 && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          <strong>Against NACTVET's standard (approved before the check):</strong> put it right in a new version.
+          <Box component="ul" sx={{ m: 0, pl: 2 }}>{c.problems.map((p) => <li key={p}>{p}</li>)}</Box>
+        </Alert>
+      )}
+      {c.warnings?.length > 0 && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          <strong>Worth checking against the curriculum document:</strong>
+          <Box component="ul" sx={{ m: 0, pl: 2 }}>{c.warnings.map((p) => <li key={p}>{p}</li>)}</Box>
+        </Alert>
+      )}
       {c.status !== 'DRAFT' && c.approvedAt && (
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           Prepared by {c.createdByName ?? '—'} · approved by {c.approvedByName} on {formatDateTime(c.approvedAt)}{c.retiredAt && ` · retired ${formatDate(c.retiredAt)}`}

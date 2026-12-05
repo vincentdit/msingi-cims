@@ -12,6 +12,7 @@ import tz.co.msingi.cims.academic.curriculum.CurriculumDtos.ElectiveRuleRequest;
 import tz.co.msingi.cims.academic.curriculum.CurriculumDtos.ModuleRequest;
 import tz.co.msingi.cims.academic.curriculum.CurriculumDtos.ModuleView;
 import tz.co.msingi.cims.academic.curriculum.CurriculumDtos.SlotView;
+import tz.co.msingi.cims.academic.curriculum.CurriculumDtos.YearCredits;
 import tz.co.msingi.cims.academic.curriculum.CurriculumRepositories.CurriculumModuleRepository;
 import tz.co.msingi.cims.academic.curriculum.CurriculumRepositories.CurriculumRepository;
 import tz.co.msingi.cims.academic.curriculum.CurriculumRepositories.ModuleRepository;
@@ -141,7 +142,8 @@ public class CurriculumService {
                 : curricula.findByProgrammeIdOrderByCurriculumVersionDesc(programmeId);
         return list.stream().filter(c -> mine.programme(c.getProgramme())).map(c -> new CurriculumSummary(c.getId(), c.getProgramme().getId(), c.getProgramme().getCode(), c.getProgramme().getName(),
                 c.getCurriculumVersion(), c.getEffectiveYear().getCode(), c.getStatus().name(), c.getModules().size(),
-                c.getModules().stream().map(cm -> cm.getModule().getCredits()).reduce(BigDecimal.ZERO, BigDecimal::add), c.getApprovedAt())).toList();
+                c.getModules().stream().map(cm -> cm.getModule().getCredits()).reduce(BigDecimal.ZERO, BigDecimal::add), c.getApprovedAt(),
+                c.getStatus() == Curriculum.Status.DRAFT ? problems(c) : enforceStandard ? standardProblems(c) : List.of())).toList();
     }
 
     @Transactional(readOnly = true)
@@ -286,10 +288,113 @@ public class CurriculumService {
         return semester <= 2 && (year - 1) * 2 + semester <= programmeSemesters;
     }
 
-    /** What stops approval: empty semesters, electives without a rule, rules that cannot be met, inactive modules. */
-    static List<String> problems(Curriculum c) {
-        return slots(c).stream().flatMap(s -> s.problems().stream().map(p -> "Year " + s.yearOfStudy() + " semester " + s.semesterNo() + ": " + p))
+    /**
+     * What stops approval: empty semesters, electives without a rule, rules that cannot be met, inactive modules, and (b193) anything
+     * against NACTVET's standard: a year of study with more or fewer credits than required, modules without CA/SE weights.
+     */
+    /**
+     * b193: whether NACTVET's credit standard stops approval (on in every deployment; integration tests that build tiny curricula turn it
+     * off, and the standard's own test turns it on).
+     */
+    @org.springframework.beans.factory.annotation.Value("${cims.curriculum.enforce-standard:true}")
+    boolean enforceStandard = true;
+
+    List<String> problems(Curriculum c) {
+        List<String> out = slots(c).stream().flatMap(s -> s.problems().stream().map(p -> "Year " + s.yearOfStudy() + " semester " + s.semesterNo() + ": " + p))
                 .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        if (enforceStandard) out.addAll(standardProblems(c));
+        return out;
+    }
+
+    /** NACTVET's standard for NTA programmes: 120 credits for each year of study (60 a semester), as set by the NACTVET TVET Qualifications Framework. */
+    public static final BigDecimal CREDITS_PER_YEAR = BigDecimal.valueOf(120);
+    static final BigDecimal CREDITS_PER_SEMESTER = BigDecimal.valueOf(60);
+
+    /** b193: the curriculum against the standard; these stop approval. */
+    static List<String> standardProblems(Curriculum c) {
+        List<String> out = new ArrayList<>();
+        for (YearCredits y : yearCredits(c)) {
+            if (y.required() == null || y.meetsStandard()) continue;
+            String has = y.least().compareTo(y.most()) == 0 ? plain(y.least()) : plain(y.least()) + " to " + plain(y.most());
+            boolean over = y.least().compareTo(y.required()) > 0;
+            out.add("Year " + y.yearOfStudy() + ": " + has + " credits, " + (over ? "more" : "fewer") + " than the " + plain(y.required())
+                    + " NACTVET requires for a year of study" + (over ? " (" + plain(y.least().subtract(y.required())) + " too many)"
+                    : " (" + plain(y.required().subtract(y.most())) + " short)"));
+        }
+        c.getModules().stream().map(CurriculumModule::getModule).filter(m -> m.getCaWeight() == null || m.getSeWeight() == null).map(Module::getCode)
+                .distinct().sorted().forEach(code -> out.add(code + " has no CA/SE weights: set them in the module catalogue"));
+        return out;
+    }
+
+    /** b193: worth checking, but not stopping approval: an uneven semester, a module at another NTA level, a title twice. */
+    static List<String> warnings(Curriculum c) {
+        List<String> out = new ArrayList<>();
+        if (!nta(c)) return out;
+        List<String> lv = NactvetCurriculumImporter.levels(c.getProgramme());
+        for (SlotView s : slots(c)) {
+            BigDecimal least = s.coreCredits().add(leastElectiveCredits(c, s.yearOfStudy(), s.semesterNo(), s.minElectives()));
+            boolean wholeYear = (s.yearOfStudy() - 1) * 2 + 2 <= c.getProgramme().getDurationSemesters();
+            if (wholeYear && s.core() + s.electives() > 0 && least.compareTo(CREDITS_PER_SEMESTER) != 0) {
+                out.add("Year " + s.yearOfStudy() + " semester " + s.semesterNo() + ": " + plain(least) + " credits (NACTVET semesters are usually "
+                        + plain(CREDITS_PER_SEMESTER) + ")");
+            }
+        }
+        for (CurriculumModule cm : c.getModules()) {
+            Short level = cm.getModule().getNtaLevel();
+            String expected = lv.get(Math.min(cm.getYearOfStudy(), lv.size()) - 1).replaceAll("\\D", "");
+            if (level != null && !String.valueOf(level).equals(expected)) {
+                out.add(cm.getModule().getCode() + " is an NTA " + level + " module in year " + cm.getYearOfStudy() + " (NTA " + expected + ")");
+            }
+        }
+        Map<String, Long> titles = c.getModules().stream().collect(java.util.stream.Collectors.groupingBy(
+                cm -> cm.getModule().getTitle().trim().toLowerCase(java.util.Locale.ROOT), java.util.stream.Collectors.counting()));
+        titles.forEach((t, n) -> {
+            if (n > 1) out.add("\"" + t + "\" appears " + n + " times");
+        });
+        return out;
+    }
+
+    /** Each year's credits: core, plus the fewest and the most elective credits the elective rules allow. */
+    static List<YearCredits> yearCredits(Curriculum c) {
+        List<YearCredits> out = new ArrayList<>();
+        int semesters = Math.max(1, c.getProgramme().getDurationSemesters());
+        int years = (semesters + 1) / 2;
+        Map<String, ElectiveRule> rules = new HashMap<>();
+        c.getElectiveRules().forEach(r -> rules.put(r.getYearOfStudy() + "/" + r.getSemesterNo(), r));
+        for (int y = 1; y <= years; y++) {
+            BigDecimal least = BigDecimal.ZERO, most = BigDecimal.ZERO;
+            int semsThisYear = Math.min(2, semesters - (y - 1) * 2);
+            for (int sem = 1; sem <= semsThisYear; sem++) {
+                int yy = y, ss = sem;
+                List<CurriculumModule> here = c.getModules().stream().filter(cm -> cm.getYearOfStudy() == yy && cm.getSemesterNo() == ss).toList();
+                BigDecimal core = here.stream().filter(cm -> cm.getCategory() == CurriculumModule.Category.CORE).map(cm -> cm.getModule().getCredits())
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                ElectiveRule rule = rules.get(y + "/" + sem);
+                List<BigDecimal> el = here.stream().filter(cm -> cm.getCategory() == CurriculumModule.Category.ELECTIVE).map(cm -> cm.getModule().getCredits())
+                        .sorted().toList();
+                int min = rule == null ? 0 : Math.min(rule.getMinElectives(), el.size()), max = rule == null ? 0 : Math.min(rule.getMaxElectives(), el.size());
+                least = least.add(core).add(el.subList(0, min).stream().reduce(BigDecimal.ZERO, BigDecimal::add));
+                most = most.add(core).add(el.subList(el.size() - max, el.size()).stream().reduce(BigDecimal.ZERO, BigDecimal::add));
+            }
+            BigDecimal required = nta(c) ? CREDITS_PER_YEAR.multiply(BigDecimal.valueOf(semsThisYear)).divide(BigDecimal.valueOf(2)) : null;
+            boolean meets = required == null || (least.compareTo(required) <= 0 && most.compareTo(required) >= 0);
+            out.add(new YearCredits(y, least, most, required, meets));
+        }
+        return out;
+    }
+
+    private static BigDecimal leastElectiveCredits(Curriculum c, int year, int sem, Short minElectives) {
+        if (minElectives == null || minElectives <= 0) return BigDecimal.ZERO;
+        return c.getModules().stream().filter(cm -> cm.getYearOfStudy() == year && cm.getSemesterNo() == sem && cm.getCategory() == CurriculumModule.Category.ELECTIVE)
+                .map(cm -> cm.getModule().getCredits()).sorted().limit(minElectives).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static boolean nta(Curriculum c) {
+        return c.getProgramme().getAwardFamily() == tz.co.msingi.cims.academic.domain.Programme.AwardFamily.NTA;
+    }
+
+    private static String plain(BigDecimal v) {
+        return v.stripTrailingZeros().toPlainString();
     }
 
     static List<SlotView> slots(Curriculum c) {
@@ -328,7 +433,8 @@ public class CurriculumService {
                 c.getStatus().name(), c.getNotes(), c.getCreatedByName(), c.getApprovedAt(), c.getApprovedByName(), c.getRetiredAt(),
                 c.getStatus() == Curriculum.Status.DRAFT && !Objects.equals(c.getCreatedBy(), me), onIt, mods,
                 c.getElectiveRules().stream().map(r -> new ElectiveRuleRequest(r.getYearOfStudy(), r.getSemesterNo(), r.getMinElectives(),
-                        r.getMaxElectives())).toList(), slots(c), problems(c));
+                        r.getMaxElectives())).toList(), slots(c), c.getStatus() == Curriculum.Status.DRAFT ? problems(c) : enforceStandard ? standardProblems(c) : List.of(),
+                warnings(c), yearCredits(c));
     }
 
     private Curriculum require(Long id) {

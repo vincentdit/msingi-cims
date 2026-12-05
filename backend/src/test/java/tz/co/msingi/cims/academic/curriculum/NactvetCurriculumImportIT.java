@@ -38,6 +38,7 @@ class NactvetCurriculumImportIT {
     @Autowired TestData data;
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate tx;
+    @Autowired CurriculumService curricula;
 
     AdmissionScenario s;
     TestData.Institution inst;
@@ -161,6 +162,38 @@ class NactvetCurriculumImportIT {
         assertThat(e.get("modules").size()).isEqualTo(1);
         // the draft is the programme's curriculum, approved by someone else as usual
         assertThat(s.body(s.call(get("/api/academic/curricula/" + e.get("curriculumId").asLong()), hod, null)).get("notes").asString()).contains("by hand");
+    }
+
+    @Test
+    void aCurriculumAgainstNactvetsCreditStandardIsFlaggedAndCannotBeApproved() throws Exception {
+        CurriculumService target = org.springframework.test.util.AopTestUtils.getTargetObject(curricula);
+        target.enforceStandard = true;
+        try {
+            String base = "/api/academic/programmes/" + inst.programmeId() + "/curriculum-entry";
+            java.util.function.BiFunction<String, String, String> mod = (code, extra) -> "{\"effectiveYearId\":" + yearId + ",\"year\":1,\"semester\":1,\"code\":\""
+                    + code + "\",\"title\":\"Module " + code + "\",\"credits\":30,\"category\":\"CORE\",\"caWeight\":40,\"seWeight\":60,\"caPassMark\":20,\"sePassMark\":30" + extra + "}";
+            s.call(post(base + "/modules"), hod, mod.apply("STD 04101", "")).andExpect(status().isOk());
+            s.call(post(base + "/modules"), hod, mod.apply("STD 04102", ",\"credits\":29")).andExpect(status().isOk());
+            s.call(post(base + "/modules"), hod, mod.apply("STD 04201", ",\"semester\":2")).andExpect(status().isOk());
+            JsonNode e = s.body(s.call(post(base + "/modules"), hod, mod.apply("STD 04202", ",\"semester\":2")).andExpect(status().isOk()));
+            long cid = e.get("curriculumId").asLong();
+            // 119 credits for the year: flagged, approval refused, shown in the list too
+            JsonNode cur = s.body(s.call(get("/api/academic/curricula/" + cid), hod, null));
+            assertThat(cur.get("problems").toString()).contains("Year 1: 119 credits, fewer than the 120 NACTVET requires for a year of study (1 short)");
+            assertThat(cur.get("warnings").toString()).contains("Year 1 semester 1: 59 credits");
+            assertThat(cur.at("/years/0/meetsStandard").asBoolean()).isFalse();
+            s.call(post("/api/academic/curricula/" + cid + "/approve"), dpa, null).andExpect(jsonPath("$.code").value("CURRICULUM_INCOMPLETE"));
+            assertThat(s.body(s.call(get("/api/academic/curricula"), hod, null)).at("/0/flags").toString()).contains("119 credits");
+            // put right: 120, approved
+            long row = 0;
+            for (JsonNode m : e.get("modules")) if ("STD 04102".equals(m.get("code").asString())) row = m.get("id").asLong();
+            s.call(put(base + "/modules/" + row), hod, mod.apply("STD 04102", "")).andExpect(status().isOk());
+            cur = s.body(s.call(get("/api/academic/curricula/" + cid), hod, null));
+            assertThat(cur.get("problems").size()).isZero();
+            s.call(post("/api/academic/curricula/" + cid + "/approve"), dpa, null).andExpect(jsonPath("$.status").value("APPROVED"));
+        } finally {
+            target.enforceStandard = false;
+        }
     }
 
     @Test

@@ -119,10 +119,15 @@ public final class CurriculumDtos {
                                  short curriculumVersion, Long effectiveYearId, String effectiveYear, String status, String notes,
                                  String createdByName, OffsetDateTime approvedAt, String approvedByName, OffsetDateTime retiredAt,
                                  boolean canApprove, long studentsOnIt, List<CurriculumModuleView> modules, List<ElectiveRuleRequest> electiveRules,
-                                 List<SlotView> slots, List<String> problems) {
+                                 List<SlotView> slots, List<String> problems, List<String> warnings, List<YearCredits> years) {
+    }
+
+    /** b193: a year of study's credits against NACTVET's standard (core plus the electives a student takes, fewest to most). */
+    public record YearCredits(int yearOfStudy, BigDecimal least, BigDecimal most, BigDecimal required, boolean meetsStandard) {
     }
 
     public record CurriculumSummary(Long id, Long programmeId, String programmeCode, String programmeName, short curriculumVersion,
-                                    String effectiveYear, String status, int modules, BigDecimal totalCredits, OffsetDateTime approvedAt) {
+                                    String effectiveYear, String status, int modules, BigDecimal totalCredits, OffsetDateTime approvedAt,
+                                    List<String> flags) {
     }
 }
