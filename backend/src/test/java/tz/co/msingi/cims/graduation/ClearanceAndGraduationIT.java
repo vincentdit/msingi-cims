@@ -327,7 +327,7 @@ class ClearanceAndGraduationIT {
         StringBuilder e = new StringBuilder();
         for (int i = 0; i < 3; i++) {
             if (i > 0) e.append(',');
-            e.append(entry(reg.get(regNos[i]), ca, marks[i])).append(',').append(entry(reg.get(regNos[i]), se, marks[i]));
+            e.append(entry(reg.get(regNos[i]), ca, pct(marks[i], 40))).append(',').append(entry(reg.get(regNos[i]), se, pct(marks[i], 60)));
         }
         s.call(put("/api/exams/offerings/" + off + "/scores"), lecturer, "{\"entries\":[" + e + "]}").andExpect(status().isOk());
         s.call(post("/api/exams/offerings/" + off + "/submit"), lecturer, null).andExpect(status().isOk());
@@ -349,6 +349,12 @@ class ClearanceAndGraduationIT {
     private static String officeBody(String code, String name, String kind, int order, Long staffId) {
         return "{\"code\":\"" + code + "\",\"name\":\"" + name + "\",\"kind\":\"" + kind + "\",\"sortOrder\":" + order + ",\"active\":true,\"staffUserIds\":["
                 + (staffId == null ? "" : staffId) + "]}";
+    }
+
+    /** b206: a default item is marked out of its weight; a mark given out of 100 on that scale. */
+    private static String pct(String mark, int weight) {
+        if (mark.equals("ABS")) return mark;
+        return new java.math.BigDecimal(mark).multiply(java.math.BigDecimal.valueOf(weight)).divide(java.math.BigDecimal.valueOf(100)).stripTrailingZeros().toPlainString();
     }
 
     private static String entry(long reg, long comp, String score) {

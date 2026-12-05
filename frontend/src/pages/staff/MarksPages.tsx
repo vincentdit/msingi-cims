@@ -589,16 +589,20 @@ function ItemMarksDialog({ o, c, onClose, onSaved }: { o: Offering; c: Assessmen
 }
 
 function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void; onSaved: (x: Offering) => void }) {
-  const [items, setItems] = useState<AssessmentComponent[]>(o.components.map((c) => ({ ...c })));
+  // b206: a component is marked out of its weight; one that already has marks keeps the scale they were given on
+  const marked = (c: AssessmentComponent) => c.id != null && o.rows.some((r) => { const x = r.scores[String(c.id)]; return !!x && (x.absent || x.score != null); });
+  const [items, setItems] = useState<AssessmentComponent[]>(o.components.map((c) => (marked(c) || c.passMark == null || Number(c.maxScore) === Number(c.weight) ? { ...c }
+    : { ...c, passMark: Math.round(Number(c.passMark) * Number(c.weight) / Number(c.maxScore) * 100) / 100 })));
+  const outOf = (c: AssessmentComponent) => (marked(c) ? Number(c.maxScore) : Number(c.weight || 0));
   const [focus, setFocus] = useState<number | null>(null);
   const sum = (cat: 'CA' | 'SE') => Math.round(items.filter((c) => c.category === cat).reduce((s, c) => s + Number(c.weight || 0), 0) * 100) / 100;
   const ok = sum('CA') === Number(o.caWeight) && sum('SE') === Number(o.seWeight);
-  const problems = planProblems(items);
+  const problems = planProblems(items.map((c) => ({ ...c, maxScore: outOf(c) }))).filter((x) => !x.endsWith('say what it is marked out of'));
   const save = useMutation({
     mutationFn: () => api<Offering>(`/api/exams/offerings/${o.id}/plan`, {
       ...staff, method: 'PUT', body: {
         components: items.map((c) => ({
-          ...c, name: c.name.trim(), weight: Number(c.weight), maxScore: Number(c.maxScore), passMark: c.passMark == null || String(c.passMark) === '' ? null : Number(c.passMark),
+          ...c, name: c.name.trim(), weight: Number(c.weight), maxScore: outOf(c), passMark: c.passMark == null || String(c.passMark) === '' ? null : Number(c.passMark),
           calendarEventId: c.calendarEventId ?? null,
         })),
       },
@@ -610,7 +614,7 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
     const left = Math.max(0, Number(category === 'CA' ? o.caWeight : o.seWeight) - sum(category));
     const at = category === 'CA' ? items.filter((x) => x.category === 'CA').length : items.length;
     const copy = [...items];
-    copy.splice(at, 0, { name, category, weight: left, maxScore: category === 'CA' ? 30 : 100, passMark: null });
+    copy.splice(at, 0, { name, category, weight: left, maxScore: left, passMark: null });
     setItems(copy);
     setFocus(name ? null : at);
   };
@@ -636,10 +640,8 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
               <TextField size="small" label="Component" placeholder={cat === 'CA' ? 'e.g. CAT 1, CAT 2, Assignment 1' : 'e.g. Written, Practical'} value={c.name}
                 autoFocus={focus === i} onChange={(e) => set(i, { name: e.target.value })} sx={{ flex: 2, minWidth: 160 }} slotProps={{ inputLabel: { shrink: true } }} />
               <TextField fullWidth={false} size="small" type="number" label={`Weight (of ${num(target)})`} value={c.weight} onChange={(e) => set(i, { weight: e.target.value as unknown as number })} sx={{ width: { md: 115 } }} />
-              <TextField fullWidth={false} size="small" type="number" label="Marked out of" value={c.maxScore} onChange={(e) => set(i, { maxScore: e.target.value as unknown as number })} sx={{ width: { md: 115 } }} />
               <TextField fullWidth={false} size="small" type="number" label="Minimum pass" value={c.passMark ?? ''} onChange={(e) => set(i, { passMark: e.target.value === '' ? null : e.target.value as unknown as number })}
-                slotProps={{ input: { endAdornment: c.passMark != null && String(c.passMark) !== '' && Number(c.maxScore) > 0
-                  ? <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{Math.round(Number(c.passMark) / Number(c.maxScore) * 100)}%</Typography> : undefined }, inputLabel: { shrink: true } }}
+                slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>of {num(outOf(c))}</Typography> }, inputLabel: { shrink: true } }}
                 sx={{ width: { md: 130 } }} />
               <TextField fullWidth={false} select size="small" label="Marks entry (Almanac)" value={c.calendarEventId ?? ''} onChange={(e) => set(i, { calendarEventId: e.target.value === '' ? null : Number(e.target.value) })} sx={{ flex: 3, minWidth: 220 }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
@@ -669,8 +671,8 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           Define this module's components, such as CAT 1, CAT 2, Assignment 1 and Assignment 2 for coursework, and the examination papers. Under {o.regulation} the CA
-          components add up to {num(o.caWeight)} and the SE components to {num(o.seWeight)}. Each is marked out of its own number and scaled to its weight; its marks are
-          entered on their own while its Almanac entry is open.
+          components add up to {num(o.caWeight)} and the SE components to {num(o.seWeight)}. Each component is marked out of its weight (CAT 1 of weight 10 is marked
+          out of 10) and its marks are entered on their own while its Almanac entry is open.
         </Typography>
         {section('CA')}
         {section('SE')}

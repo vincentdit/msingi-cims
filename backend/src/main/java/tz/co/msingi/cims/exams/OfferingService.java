@@ -521,6 +521,10 @@ public class OfferingService {
             if (d.id() != null && c.getCategory() != d.category() && scores.countByComponentId(c.getId()) > 0) {
                 throw new BusinessRuleException("COMPONENT_HAS_MARKS", c.getName() + " already has marks: its category cannot change");
             }
+            if (d.id() != null && c.getMaxScore().compareTo(d.maxScore()) != 0 && scores.countByComponentId(c.getId()) > 0) {
+                throw new BusinessRuleException("COMPONENT_HAS_MARKS", c.getName() + " already has marks out of " + Grading.plain(c.getMaxScore())
+                        + ": clear them before changing what it is marked out of");
+            }
             c.setName(d.name().trim());
             c.setCategory(d.category());
             c.setWeight(d.weight());
@@ -1252,7 +1256,7 @@ public class OfferingService {
         c.setName(name);
         c.setCategory(cat);
         c.setWeight(weight);
-        c.setMaxScore(new BigDecimal("100"));
+        c.setMaxScore(weight);   // b206: marked out of its weight
         c.setSortOrder((short) order);
         return c;
     }
