@@ -10,7 +10,7 @@ import {
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, download, formatDate, formatDateTime } from '../../api/client';
 import {
@@ -23,6 +23,8 @@ import { StaffLink } from '../../components/StaffLink';
 import NactvetGpaDialog from './NactvetGpaDialog';
 import { pcode } from '../../components/programmeCodes';
 import { RemarkField } from '../../components/RemarkField';
+import { regulationName, suggestLevels } from './regulationSuggest';
+import type { Programme } from '../../api/types';
 
 interface NactvetPreview {
   programmeId: string; level: string; semester: string; academicYear: number; intake: string; attendance: string; candidatesChecked: boolean;
@@ -510,6 +512,7 @@ export function RegulationsPage() {
     onSuccess: () => settings.refetch(),
   });
   const [form, setForm] = useState<RegForm | null>(null);
+  const programmes = useQuery({ queryKey: ['staff', 'programmes'], enabled: editor, queryFn: () => api<Programme[]>('/api/academic/programmes', staff) });
   const fromSet = (r: Regulation, asNew: boolean): RegForm => ({
     ...(asNew ? {} : { id: r.id }), name: r.name, awardFamily: r.awardFamily, levelFrom: r.levelFrom, levelTo: r.levelTo, effectiveYearId: r.effectiveYearId,
     caWeight: r.caWeight, seWeight: r.seWeight, caPassPercent: r.caPassPercent, sePassPercent: r.sePassPercent, gpaDecimals: r.gpaDecimals,
@@ -520,7 +523,7 @@ export function RegulationsPage() {
     <Container maxWidth="lg" disableGutters>
       <PageTitle title="Examination regulations" subtitle="Grading scales, CA/SE weights and pass marks, GPA, classification and progression rules per award level, by the academic year they apply from."
         action={editor && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setForm({
-          name: '', awardFamily: 'NTA', levelFrom: 4, levelTo: 5, effectiveYearId: 0, caWeight: 40, seWeight: 60, caPassPercent: 50, sePassPercent: 50,
+          name: '', ...suggestLevels(programmes.data ?? [], list.data ?? []), effectiveYearId: 0, caWeight: 40, seWeight: 60, caPassPercent: 50, sePassPercent: 50,
           gpaDecimals: 1, gpaRounding: 'ROUND', suppMaxFailedPercent: 50, suppMaxGrade: 'C', discontinueGpaBelow: 2, notes: '',
           gradeBands: [{ grade: 'A', minMark: 80, maxMark: 100, points: 4, remark: 'Excellent', passing: true }, { grade: 'B', minMark: 65, maxMark: 79, points: 3, remark: 'Good', passing: true },
             { grade: 'C', minMark: 50, maxMark: 64, points: 2, remark: 'Average', passing: true }, { grade: 'D', minMark: 40, maxMark: 49, points: 1, remark: 'Poor', passing: false },
@@ -593,6 +596,22 @@ export function RegulationsPage() {
 function RegulationDialog({ form: initial, onClose, onSaved }: { form: RegForm; onClose: () => void; onSaved: () => void }) {
   const [f, setF] = useState<RegForm>(initial);
   const years = useQuery({ queryKey: ['staff', 'years'], queryFn: () => api<AcademicYear[]>('/api/academic/years', staff) });
+  // b198: a new set starts in the current academic year; its name follows the award, levels and year until someone types their own
+  const [ownName, setOwnName] = useState(!!initial.name.trim());
+  const yearCode = years.data?.find((y) => y.id === f.effectiveYearId)?.code;
+  const suggested = regulationName(f.awardFamily, f.levelFrom, f.levelTo, yearCode);
+  useEffect(() => {
+    if (!f.id && !f.effectiveYearId && years.data?.length) {
+      const y = years.data.find((x) => x.current) ?? years.data[0];
+      setF((v) => ({ ...v, effectiveYearId: y.id }));
+    }
+  }, [years.data, f.id, f.effectiveYearId]);
+  useEffect(() => { if (!ownName) setF((v) => (v.name === suggested ? v : { ...v, name: suggested })); }, [ownName, suggested]);
+  const bandsOk = (() => {
+    const seen = new Array(101).fill(0);
+    f.gradeBands.forEach((b) => { for (let m = Math.max(0, b.minMark); m <= Math.min(100, b.maxMark); m++) seen[m]++; });
+    return seen.every((n) => n === 1);
+  })();
   const save = useMutation({
     mutationFn: () => api(f.id ? `/api/exams/regulations/${f.id}` : '/api/exams/regulations', {
       ...staff, method: f.id ? 'PUT' : 'POST', body: { ...f, suppMaxGrade: f.suppMaxGrade || null, discontinueGpaBelow: f.discontinueGpaBelow === ('' as unknown) ? null : f.discontinueGpaBelow },
@@ -606,11 +625,14 @@ function RegulationDialog({ form: initial, onClose, onSaved }: { form: RegForm; 
   const band = (i: number, patch: Partial<GradeBand>) => setF({ ...f, gradeBands: f.gradeBands.map((b, j) => (j === i ? { ...b, ...patch } : b)) });
   const cls = (i: number, patch: Partial<ClassificationBand>) => setF({ ...f, classifications: f.classifications.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="md">
+    <Dialog open onClose={onClose} fullWidth maxWidth="lg">
       <DialogTitle>{f.id ? 'Edit regulations' : 'New regulations'}</DialogTitle>
       <DialogContent dividers>
         <Grid container spacing={2}>
-          <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth size="small" label="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Grid>
+          <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth size="small" label="Name" value={f.name}
+            onChange={(e) => { setOwnName(!!e.target.value.trim()); setF({ ...f, name: e.target.value }); }}
+            helperText={ownName ? (f.name !== suggested ? <>Suggested: {suggested} · <Box component="span" sx={{ cursor: 'pointer', color: 'primary.main' }} onClick={() => setOwnName(false)}>use it</Box></> : undefined)
+              : 'Filled in from the award, levels and year; type to change it'} /></Grid>
           <Grid size={{ xs: 4, sm: 2 }}><TextField select fullWidth size="small" label="Award" value={f.awardFamily} onChange={(e) => setF({ ...f, awardFamily: e.target.value as 'NTA' | 'NVA' })}>
             <MenuItem value="NTA">NTA</MenuItem><MenuItem value="NVA">NVA</MenuItem></TextField></Grid>
           <Grid size={{ xs: 4, sm: 2 }}><TextField fullWidth size="small" type="number" label="From level" value={f.levelFrom} onChange={(e) => setF({ ...f, levelFrom: Number(e.target.value) })} /></Grid>
@@ -630,37 +652,60 @@ function RegulationDialog({ form: initial, onClose, onSaved }: { form: RegForm; 
             {n('discontinueGpaBelow', 'Discontinue below GPA', 180, 'Else repeat')}
           </Stack></Grid>
         </Grid>
-        <Typography variant="subtitle2" sx={{ mt: 2, mb: 1 }}>Grading scale (whole marks 0–100, each exactly once)</Typography>
-        <Stack spacing={1}>
-          {f.gradeBands.map((b, i) => (
-            <Stack key={i} direction="row" spacing={1} alignItems="center">
-              <TextField fullWidth={false} size="small" label="Grade" value={b.grade} sx={{ width: 80 }} onChange={(e) => band(i, { grade: e.target.value.toUpperCase() })} />
-              <TextField fullWidth={false} size="small" type="number" label="From" value={b.minMark} sx={{ width: 80 }} onChange={(e) => band(i, { minMark: Number(e.target.value) })} />
-              <TextField fullWidth={false} size="small" type="number" label="To" value={b.maxMark} sx={{ width: 80 }} onChange={(e) => band(i, { maxMark: Number(e.target.value) })} />
-              <TextField fullWidth={false} size="small" type="number" label="Points" value={b.points} sx={{ width: 80 }} onChange={(e) => band(i, { points: Number(e.target.value) })} />
-              <TextField size="small" label="Remark" value={b.remark ?? ''} sx={{ flexGrow: 1 }} onChange={(e) => band(i, { remark: e.target.value })} />
-              <FormControlLabel control={<Checkbox checked={b.passing} onChange={(e) => band(i, { passing: e.target.checked })} />} label="Pass" />
-              <IconButton aria-label={`Remove grade ${b.grade}`} onClick={() => setF({ ...f, gradeBands: f.gradeBands.filter((_, j) => j !== i) })}><DeleteIcon /></IconButton>
-            </Stack>
-          ))}
-        </Stack>
+        <Typography variant="subtitle2" sx={{ mt: 2.5 }}>Grading scale</Typography>
+        <Typography variant="caption" color={bandsOk ? 'text.secondary' : 'error.main'} sx={{ display: 'block', mb: 1 }}>
+          {bandsOk ? 'Whole marks 0 to 100, each in exactly one grade.' : 'Every whole mark from 0 to 100 must be in exactly one grade: check the From and To marks.'}
+        </Typography>
+        <Box sx={{ overflowX: 'auto' }}>
+          <Table size="small" sx={{ minWidth: 640, '& td': { borderBottom: 0, px: 0.5, py: 0.5 }, '& th': { px: 0.5, py: 0.5, fontWeight: 600, color: 'text.secondary' } }}>
+            <TableHead><TableRow>
+              <TableCell sx={{ width: 90 }}>Grade</TableCell><TableCell sx={{ width: 110 }}>From mark</TableCell><TableCell sx={{ width: 110 }}>To mark</TableCell>
+              <TableCell sx={{ width: 100 }}>Points</TableCell><TableCell>Remark</TableCell><TableCell sx={{ width: 90 }}>Pass</TableCell><TableCell sx={{ width: 48 }} />
+            </TableRow></TableHead>
+            <TableBody>
+              {f.gradeBands.map((b, i) => (
+                <TableRow key={i}>
+                  <TableCell><TextField size="small" fullWidth value={b.grade} onChange={(e) => band(i, { grade: e.target.value.toUpperCase() })}
+                    slotProps={{ htmlInput: { 'aria-label': `Grade ${i + 1}`, maxLength: 3, style: { fontWeight: 700 } } }} /></TableCell>
+                  <TableCell><TextField size="small" fullWidth type="number" value={b.minMark} onChange={(e) => band(i, { minMark: Number(e.target.value) })}
+                    slotProps={{ htmlInput: { 'aria-label': `From mark of ${b.grade || 'grade'}`, min: 0, max: 100 } }} /></TableCell>
+                  <TableCell><TextField size="small" fullWidth type="number" value={b.maxMark} onChange={(e) => band(i, { maxMark: Number(e.target.value) })}
+                    slotProps={{ htmlInput: { 'aria-label': `To mark of ${b.grade || 'grade'}`, min: 0, max: 100 } }} /></TableCell>
+                  <TableCell><TextField size="small" fullWidth type="number" value={b.points} onChange={(e) => band(i, { points: Number(e.target.value) })}
+                    slotProps={{ htmlInput: { 'aria-label': `Points of ${b.grade || 'grade'}`, min: 0, step: 0.5 } }} /></TableCell>
+                  <TableCell><TextField size="small" fullWidth value={b.remark ?? ''} onChange={(e) => band(i, { remark: e.target.value })}
+                    slotProps={{ htmlInput: { 'aria-label': `Remark of ${b.grade || 'grade'}` } }} /></TableCell>
+                  <TableCell><Checkbox checked={b.passing} onChange={(e) => band(i, { passing: e.target.checked })} slotProps={{ input: { 'aria-label': `${b.grade || 'grade'} is a pass` } }} /></TableCell>
+                  <TableCell><IconButton aria-label={`Remove grade ${b.grade}`} onClick={() => setF({ ...f, gradeBands: f.gradeBands.filter((_, j) => j !== i) })}><DeleteIcon /></IconButton></TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Box>
         <Button startIcon={<AddIcon />} size="small" onClick={() => setF({ ...f, gradeBands: [...f.gradeBands, { grade: '', minMark: 0, maxMark: 0, points: 0, remark: '', passing: false }] })}>Add grade</Button>
-        <Typography variant="subtitle2" sx={{ mt: 2, mb: 1 }}>Award classification (by GPA)</Typography>
-        <Stack spacing={1}>
-          {f.classifications.map((c, i) => (
-            <Stack key={i} direction="row" spacing={1} alignItems="center">
-              <TextField size="small" label="Class" value={c.name} sx={{ flexGrow: 1 }} onChange={(e) => cls(i, { name: e.target.value })} />
-              <TextField fullWidth={false} size="small" type="number" label="From GPA" value={c.minGpa} sx={{ width: 110 }} onChange={(e) => cls(i, { minGpa: Number(e.target.value) })} />
-              <TextField fullWidth={false} size="small" type="number" label="To GPA" value={c.maxGpa} sx={{ width: 110 }} onChange={(e) => cls(i, { maxGpa: Number(e.target.value) })} />
-              <IconButton aria-label={`Remove ${c.name}`} onClick={() => setF({ ...f, classifications: f.classifications.filter((_, j) => j !== i) })}><DeleteIcon /></IconButton>
-            </Stack>
-          ))}
-        </Stack>
+        <Typography variant="subtitle2" sx={{ mt: 2.5, mb: 1 }}>Award classification (by GPA)</Typography>
+        <Box sx={{ overflowX: 'auto' }}>
+          <Table size="small" sx={{ minWidth: 480, '& td': { borderBottom: 0, px: 0.5, py: 0.5 }, '& th': { px: 0.5, py: 0.5, fontWeight: 600, color: 'text.secondary' } }}>
+            <TableHead><TableRow><TableCell>Class</TableCell><TableCell sx={{ width: 120 }}>From GPA</TableCell><TableCell sx={{ width: 120 }}>To GPA</TableCell><TableCell sx={{ width: 48 }} /></TableRow></TableHead>
+            <TableBody>
+              {f.classifications.map((c, i) => (
+                <TableRow key={i}>
+                  <TableCell><TextField size="small" fullWidth value={c.name} onChange={(e) => cls(i, { name: e.target.value })} slotProps={{ htmlInput: { 'aria-label': `Class ${i + 1}` } }} /></TableCell>
+                  <TableCell><TextField size="small" fullWidth type="number" value={c.minGpa} onChange={(e) => cls(i, { minGpa: Number(e.target.value) })}
+                    slotProps={{ htmlInput: { 'aria-label': `From GPA of ${c.name || 'class'}`, step: 0.1, min: 0 } }} /></TableCell>
+                  <TableCell><TextField size="small" fullWidth type="number" value={c.maxGpa} onChange={(e) => cls(i, { maxGpa: Number(e.target.value) })}
+                    slotProps={{ htmlInput: { 'aria-label': `To GPA of ${c.name || 'class'}`, step: 0.1, min: 0 } }} /></TableCell>
+                  <TableCell><IconButton aria-label={`Remove ${c.name}`} onClick={() => setF({ ...f, classifications: f.classifications.filter((_, j) => j !== i) })}><DeleteIcon /></IconButton></TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Box>
         <Button startIcon={<AddIcon />} size="small" onClick={() => setF({ ...f, classifications: [...f.classifications, { name: '', minGpa: 0, maxGpa: 0 }] })}>Add class</Button>
         <RemarkField field="results.notes" fullWidth multiline minRows={2} size="small" sx={{ mt: 2 }} label="Notes (e.g. approval reference)" value={f.notes ?? ''} onChange={(e) => setF({ ...f, notes: e.target.value })} />
         <ErrorAlert error={save.error} />
       </DialogContent>
-      <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={save.isPending || !f.name.trim() || !f.effectiveYearId} onClick={() => save.mutate()}>Save</Button></DialogActions>
+      <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={save.isPending || !f.name.trim() || !f.effectiveYearId || !bandsOk} onClick={() => save.mutate()}>Save</Button></DialogActions>
     </Dialog>
   );
 }
