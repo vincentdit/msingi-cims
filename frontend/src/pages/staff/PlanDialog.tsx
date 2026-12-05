@@ -1,12 +1,14 @@
 import AddIcon from '@mui/icons-material/Add';
 import CheckCircleIcon from '@mui/icons-material/CheckCircleOutline';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
+import PaperIcon from '@mui/icons-material/DescriptionOutlined';
 import RemoveIcon from '@mui/icons-material/Remove';
 import WarningIcon from '@mui/icons-material/ReportProblemOutlined';
 import {
   Alert, Box, Button, Chip, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Menu, MenuItem, Stack, Table, TableBody, TableCell,
   TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { api } from '../../api/client';
@@ -131,76 +133,132 @@ export default function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClo
     setTplMenu(null);
   };
 
+  /** The part's weight as a bar: one segment per group (theory blue, practical green), the rest still to share out in grey. */
+  const allocation = (cat: Category, w: number, groups: ReturnType<typeof groupsOf<Row>>) => (
+    <Box sx={{ display: 'flex', height: 8, borderRadius: 4, overflow: 'hidden', bgcolor: 'action.hover', mt: 1 }} role="img"
+      aria-label={groups.map((g) => `${g.kind ? TYPE_LABEL[cat][g.kind] : 'Type not set'} ${num(g.weight)}%`).join(', ')}>
+      {groups.map((g, i) => (
+        <Tooltip key={g.kind ?? 'none'} title={`${g.kind ? TYPE_LABEL[cat][g.kind] : 'Type not set'} ${num(g.weight)}%`}>
+          <Box sx={{ width: `${Math.min(100, (g.weight / w) * 100)}%`, bgcolor: isPractical(g.kind) ? 'secondary.main' : 'primary.main',
+            opacity: 1 - (i % 3) * 0.22, borderRight: '2px solid', borderColor: 'background.paper' }} />
+        </Tooltip>
+      ))}
+    </Box>
+  );
+
   const part = (cat: Category) => {
     const w = partWeight(cat);
     if (w <= 0) return null;
     const groups = groupsOf(items, cat);
     const sp = split(items, cat);
     const got = sumOf(items, cat);
+    const balanced = Math.abs(got - w) < 0.005;
+    const cols = { xs: '1fr 1fr', md: cat === 'CA' ? '112px minmax(160px, 1fr) 88px 76px 150px 40px' : '112px minmax(160px, 1fr) 88px 150px 40px' };
     return (
-      <Box sx={{ mb: 2.5 }}>
-        <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'baseline' }} sx={{ pb: 0.5, mb: 1.5, borderBottom: 2, borderColor: cat === 'CA' ? 'primary.main' : 'secondary.main' }}>
-          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{cat === 'CA' ? 'Coursework (CA)' : 'Semester examination (SE)'} · {num(w)}% of the module</Typography>
-          <Typography variant="caption" color={got === w ? 'text.secondary' : 'warning.main'}>
-            {groups.map((g) => `${g.kind ? TYPE_LABEL[cat][g.kind] : 'Type not set'} ${num(g.weight)}%`).join(' + ') || 'No groups yet'} = {num(got)}% of {num(w)}%
-            {sp.practical > 0 && sp.theory > 0 && ` (theory ${num(sp.theory)}%, practical ${num(sp.practical)}%)`}
-          </Typography>
-        </Stack>
-        <Stack spacing={1.5}>
-          {groups.map((g) => (
-            <Box key={g.kind ?? 'none'} sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 1.25 }}>
-              <Stack direction={{ xs: 'column', md: 'row' }} spacing={1} alignItems={{ md: 'center' }} sx={{ mb: 1.25 }}>
-                <Typography sx={{ fontWeight: 700, flex: 1 }}>{g.kind ? `${TYPE_LABEL[cat][g.kind]} · ${CODE_STEM[g.kind]}` : 'Type not set'}</Typography>
-                <TextField size="small" type="number" label="Weight (% of module)" value={g.weight || ''} placeholder="e.g. 10"
-                  onChange={(e) => setGroupWeight(cat, g.kind, Number(e.target.value))} sx={{ width: { md: 220 } }}
-                  slotProps={{ inputLabel: { shrink: true }, input: { endAdornment: g.weight > 0
-                    ? <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>= {num(g.weight / w * 100)}% of {cat}</Typography> : undefined } }} />
-                {cat === 'CA' && (
-                  <Tooltip title="The least number of items the curriculum's assessment plan asks for, e.g. a minimum of two theory tests">
-                    <TextField size="small" type="number" label="Minimum items" value={g.items[0]?.groupMin ?? ''} placeholder="—"
-                      onChange={(e) => setGroupMin(cat, g.kind, e.target.value === '' ? null : Number(e.target.value))} sx={{ width: { md: 120 } }}
-                      slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: 1, max: 10 } }} />
-                  </Tooltip>
-                )}
-                {g.kind && (
-                  <Stack direction="row" alignItems="center" spacing={0.5}>
-                    <IconButton size="small" aria-label="One item fewer" disabled={g.items.length < 2 || marked(g.items[g.items.length - 1])}
-                      onClick={() => removeItem(g.items[g.items.length - 1])}><RemoveIcon fontSize="small" /></IconButton>
-                    <Typography variant="body2" sx={{ minWidth: 64, textAlign: 'center' }}>{g.items.length} item{g.items.length === 1 ? '' : 's'}</Typography>
-                    <IconButton size="small" aria-label="One item more" onClick={() => addItem(cat, g.kind!)}><AddIcon fontSize="small" /></IconButton>
-                  </Stack>
-                )}
-              </Stack>
-              <Stack spacing={1}>
-                {g.items.map((c) => (
-                  <Stack key={c.key} direction={{ xs: 'column', md: 'row' }} spacing={1} alignItems={{ md: 'center' }}>
-                    {!g.kind && (
-                      <TextField select size="small" label="Type" value="" onChange={(e) => set(c.key, { kind: e.target.value as ComponentKind, code: nextCode(items, cat, e.target.value as ComponentKind) })}
-                        sx={{ width: { md: 170 } }}>{TYPES[cat].map((t) => <MenuItem key={t} value={t}>{TYPE_LABEL[cat][t]}</MenuItem>)}</TextField>
-                    )}
-                    <TextField size="small" label="NACTVET code" value={c.code ?? ''} onChange={(e) => set(c.key, { code: e.target.value })} sx={{ width: { md: 130 } }}
-                      error={!codeKey(c.code) || items.filter((x) => x.category === cat && codeKey(x.code) === codeKey(c.code)).length > 1}
-                      slotProps={{ inputLabel: { shrink: true }, htmlInput: { maxLength: 20, style: { fontWeight: 700 } } }} />
-                    <TextField size="small" label="Description" value={c.name ?? ''} onChange={(e) => set(c.key, { name: e.target.value })} sx={{ flex: 1, minWidth: 160 }}
-                      placeholder={g.kind ? (cat === 'CA' ? `e.g. ${TYPE_LABEL.CA[g.kind]} on wound care` : TYPE_LABEL.SE[g.kind]) : ''} slotProps={{ inputLabel: { shrink: true } }} />
-                    <Typography variant="body2" color="text.secondary" sx={{ width: { md: 120 }, whiteSpace: 'nowrap' }}>{num(Number(c.weight))}% of module</Typography>
-                    {cat === 'CA' && (
-                      <TextField size="small" type="number" label="Week" value={c.plannedWeek ?? ''} placeholder="e.g. 6" onChange={(e) => set(c.key, { plannedWeek: e.target.value === '' ? null : Number(e.target.value) })}
-                        sx={{ width: { md: 80 } }} slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: 1, max: 30 } }} />
-                    )}
-                    <Button size="small" onClick={() => setPaperOf(c)} sx={{ whiteSpace: 'nowrap' }} color={c.paper ? 'primary' : 'inherit'}>
-                      {c.paper ? `Paper${c.paper.minutes ? ` · ${c.paper.minutes} min` : ''}${c.paper.sections?.length ? ` · ${c.paper.sections.length} sections` : ''}` : 'Paper'}
-                    </Button>
-                    <IconButton aria-label={`Remove ${c.code}`} disabled={marked(c)} title={marked(c) ? 'It has marks' : undefined}
-                      onClick={() => removeItem(c)}><DeleteIcon fontSize="small" /></IconButton>
-                  </Stack>
-                ))}
-              </Stack>
+      <Box sx={{ mb: 3 }}>
+        <Box sx={{ mb: 1.5 }}>
+          <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'flex-end' }} spacing={0.5}>
+            <Box>
+              <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1.4, letterSpacing: 1 }}>{cat === 'CA' ? 'Coursework (CA)' : 'Semester examination (SE)'}</Typography>
+              <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.2 }}>{num(w)}% of the module</Typography>
             </Box>
-          ))}
+            <Stack direction="row" spacing={1} alignItems="center">
+              {sp.practical > 0 && sp.theory > 0 && <Typography variant="caption" color="text.secondary">theory {num(sp.theory)}% · practical {num(sp.practical)}%</Typography>}
+              <Chip size="small" icon={balanced ? <CheckCircleIcon /> : <WarningIcon />} color={balanced ? 'success' : 'warning'} variant="outlined"
+                label={`${num(got)} of ${num(w)}% shared out`} />
+            </Stack>
+          </Stack>
+          {allocation(cat, w, groups)}
+        </Box>
+        <Stack spacing={1.5}>
+          {groups.map((g) => {
+            const practical = isPractical(g.kind);
+            const unequal = g.items.length > 1 && new Set(g.items.map((i) => Number(i.weight))).size > 1;
+            return (
+              <Box key={g.kind ?? 'none'} sx={{ border: 1, borderColor: 'divider', borderLeft: 4, borderLeftColor: practical ? 'secondary.main' : 'primary.main',
+                borderRadius: 2, bgcolor: 'background.paper', overflow: 'hidden' }}>
+                <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'center' }} sx={{ px: 2, py: 1.25, bgcolor: 'action.hover' }}>
+                  <Stack direction="row" spacing={1} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography sx={{ fontWeight: 700 }}>{g.kind ? TYPE_LABEL[cat][g.kind] : 'Type not set'}</Typography>
+                    {g.kind && <Chip size="small" label={CODE_STEM[g.kind]} variant="outlined" sx={{ fontFamily: 'monospace', fontWeight: 700, height: 22 }} />}
+                    <Typography variant="caption" color={practical ? 'secondary.main' : 'primary.main'} sx={{ fontWeight: 600 }}>{practical ? 'practical' : 'theory'}</Typography>
+                  </Stack>
+                  <Stack direction="row" spacing={1.5} alignItems="center" useFlexGap flexWrap="wrap">
+                    <TextField size="small" type="number" label="Weight (% of module)" value={g.weight || ''} placeholder="e.g. 10"
+                      onChange={(e) => setGroupWeight(cat, g.kind, Number(e.target.value))} sx={{ width: 150, bgcolor: 'background.paper' }}
+                      slotProps={{ inputLabel: { shrink: true }, input: { endAdornment: <Typography variant="body2" color="text.secondary">%</Typography> } }} />
+                    {g.weight > 0 && <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap', minWidth: 76 }}>= {num(g.weight / w * 100)}% of {cat}</Typography>}
+                    {cat === 'CA' && (
+                      <Tooltip title="The least number of items the curriculum's assessment plan asks for, e.g. a minimum of two theory tests">
+                        <TextField size="small" type="number" label="Minimum items" value={g.items[0]?.groupMin ?? ''} placeholder="Any"
+                          onChange={(e) => setGroupMin(cat, g.kind, e.target.value === '' ? null : Number(e.target.value))} sx={{ width: 116, bgcolor: 'background.paper' }}
+                          slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: 1, max: 10 } }} />
+                      </Tooltip>
+                    )}
+                    {g.kind && (
+                      <Stack direction="row" alignItems="center" sx={{ border: 1, borderColor: 'divider', borderRadius: 5, bgcolor: 'background.paper' }}>
+                        <IconButton size="small" aria-label="One item fewer" disabled={g.items.length < 2 || marked(g.items[g.items.length - 1])}
+                          onClick={() => removeItem(g.items[g.items.length - 1])}><RemoveIcon fontSize="small" /></IconButton>
+                        <Typography variant="body2" sx={{ minWidth: 56, textAlign: 'center', fontWeight: 600 }}>{g.items.length} item{g.items.length === 1 ? '' : 's'}</Typography>
+                        <IconButton size="small" aria-label="One item more" onClick={() => addItem(cat, g.kind!)}><AddIcon fontSize="small" /></IconButton>
+                      </Stack>
+                    )}
+                  </Stack>
+                </Stack>
+                <Box sx={{ px: 2, pt: 1, pb: 1.25 }}>
+                  <Box sx={{ display: { xs: 'none', md: 'grid' }, gridTemplateColumns: cols.md, columnGap: 1.5, pb: 0.5 }}>
+                    {['NACTVET code', 'Description', 'Weight', ...(cat === 'CA' ? ['Week'] : []), 'Paper', ''].map((h) => (
+                      <Typography key={h} variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>{h}</Typography>
+                    ))}
+                  </Box>
+                  {g.items.map((c) => (
+                    <Box key={c.key} sx={{ display: 'grid', gridTemplateColumns: cols, columnGap: 1.5, rowGap: 1, alignItems: 'center', py: 0.75,
+                      '& + &': { borderTop: 1, borderColor: 'divider' } }}>
+                      {!g.kind ? (
+                        <TextField select size="small" label="Type" value="" onChange={(e) => set(c.key, { kind: e.target.value as ComponentKind, code: nextCode(items, cat, e.target.value as ComponentKind) })}>
+                          {TYPES[cat].map((t) => <MenuItem key={t} value={t}>{TYPE_LABEL[cat][t]}</MenuItem>)}
+                        </TextField>
+                      ) : (
+                        <TextField size="small" value={c.code ?? ''} onChange={(e) => set(c.key, { code: e.target.value })}
+                          error={!codeKey(c.code) || items.filter((x) => x.category === cat && codeKey(x.code) === codeKey(c.code)).length > 1}
+                          slotProps={{ htmlInput: { maxLength: 20, 'aria-label': 'NACTVET code', style: { fontWeight: 700 } } }} />
+                      )}
+                      <TextField size="small" value={c.name ?? ''} onChange={(e) => set(c.key, { name: e.target.value })} sx={{ gridColumn: { xs: 'span 2', md: 'auto' } }}
+                        placeholder={g.kind ? (cat === 'CA' ? `e.g. ${TYPE_LABEL.CA[g.kind]} on wound care` : TYPE_LABEL.SE[g.kind]) : 'Description'}
+                        slotProps={{ htmlInput: { 'aria-label': 'Description' } }} />
+                      <Box>
+                        <Chip size="small" label={`${num(Number(c.weight))}%`} title={`${num(Number(c.weight))}% of module`}
+                          sx={{ fontWeight: 700, bgcolor: (t) => alpha(practical ? t.palette.secondary.main : t.palette.primary.main, 0.1) }} />
+                      </Box>
+                      {cat === 'CA' && (
+                        <TextField size="small" type="number" value={c.plannedWeek ?? ''} placeholder="Wk" onChange={(e) => set(c.key, { plannedWeek: e.target.value === '' ? null : Number(e.target.value) })}
+                          slotProps={{ htmlInput: { min: 1, max: 30, 'aria-label': 'Week' } }} />
+                      )}
+                      <Button size="small" variant={c.paper ? 'contained' : 'outlined'} disableElevation color={c.paper ? 'primary' : 'inherit'} startIcon={<PaperIcon fontSize="small" />}
+                        onClick={() => setPaperOf(c)} sx={{ whiteSpace: 'nowrap', justifySelf: 'start', borderColor: 'divider', ...(c.paper ? {} : { color: 'text.secondary' }) }}>
+                        {c.paper ? [c.paper.minutes ? `${c.paper.minutes} min` : null, c.paper.sections?.length ? `${c.paper.sections.length} sections` : null].filter(Boolean).join(' · ') || 'Paper' : 'Paper'}
+                      </Button>
+                      <IconButton size="small" aria-label={`Remove ${c.code}`} disabled={marked(c)} title={marked(c) ? 'It has marks' : undefined}
+                        onClick={() => removeItem(c)} sx={{ justifySelf: 'end' }}><DeleteIcon fontSize="small" /></IconButton>
+                    </Box>
+                  ))}
+                  {unequal && (
+                    <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5 }}>
+                      <Typography variant="caption" color="warning.main">The items do not share the group's {num(g.weight)}% equally.</Typography>
+                      <Button size="small" onClick={() => setGroupWeight(cat, g.kind, g.weight)}>Share equally</Button>
+                    </Stack>
+                  )}
+                </Box>
+              </Box>
+            );
+          })}
         </Stack>
-        <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" sx={{ mt: 1.25 }}>
-          {TYPES[cat].filter((t) => !groups.some((g) => g.kind === t)).map((t) => <Button key={t} size="small" variant="outlined" startIcon={<AddIcon />} onClick={() => addItem(cat, t)}>{TYPE_LABEL[cat][t]}</Button>)}
+        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center" sx={{ mt: 1.5 }}>
+          {TYPES[cat].some((t) => !groups.some((g) => g.kind === t)) && <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5 }}>Add a group:</Typography>}
+          {TYPES[cat].filter((t) => !groups.some((g) => g.kind === t)).map((t) => (
+            <Chip key={t} icon={<AddIcon />} label={TYPE_LABEL[cat][t]} onClick={() => addItem(cat, t)} variant="outlined" clickable
+              sx={{ borderStyle: 'dashed', '&:hover': { borderStyle: 'solid' } }} />
+          ))}
         </Stack>
       </Box>
     );
@@ -208,16 +266,26 @@ export default function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClo
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="lg">
-      <DialogTitle sx={{ pb: 0.5 }}>Assessment plan · {o.code} {o.title}</DialogTitle>
-      <DialogContent>
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1} justifyContent="space-between" alignItems={{ md: 'center' }} sx={{ mb: 2 }}>
-          <Typography variant="body2" color="text.secondary">
-            CA {num(o.caWeight)}% · SE {num(o.seWeight)}% of the module ({o.regulation}) · marks out of 100 · every component: minimum pass 50%
-            {' · '}<Box component="span" sx={{ color: 'primary.main', cursor: 'pointer' }} onClick={() => setHowOpen(!howOpen)}>How marks are calculated</Box>
-          </Typography>
-          <Stack direction="row" spacing={1}>
+      <DialogTitle sx={{ pb: 1, borderBottom: 1, borderColor: 'divider' }}>
+        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} justifyContent="space-between" alignItems={{ md: 'center' }}>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="overline" color="text.secondary" sx={{ letterSpacing: 1, lineHeight: 1.4 }}>Assessment plan</Typography>
+            <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.25 }}>{o.code} · {o.title}</Typography>
+            <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" alignItems="center" sx={{ mt: 0.75 }}>
+              <Chip size="small" color="primary" label={`CA ${num(o.caWeight)}%`} sx={{ fontWeight: 700 }} />
+              <Chip size="small" color="secondary" label={`SE ${num(o.seWeight)}%`} sx={{ fontWeight: 700 }} />
+              <Chip size="small" variant="outlined" label="Marks out of 100" />
+              <Chip size="small" variant="outlined" label="Pass 50% per component" />
+              <Typography variant="caption" color="text.secondary">{o.regulation}</Typography>
+              <Box component="button" type="button" onClick={() => setHowOpen(!howOpen)}
+                sx={{ border: 0, p: 0, bgcolor: 'transparent', color: 'primary.main', cursor: 'pointer', font: 'inherit', fontSize: 12, textDecoration: 'underline' }}>
+                How marks are calculated
+              </Box>
+            </Stack>
+          </Box>
+          <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
             <Button size="small" variant="outlined" onClick={() => suggestion.mutate()} disabled={suggestion.isPending || locked}>Load from curriculum</Button>
-            <Button size="small" onClick={(e) => setTplMenu(e.currentTarget)} disabled={locked}>Templates</Button>
+            <Button size="small" variant="outlined" color="inherit" onClick={(e) => setTplMenu(e.currentTarget)} disabled={locked} sx={{ borderColor: 'divider' }}>Templates</Button>
             <Menu anchorEl={tplMenu} open={!!tplMenu} onClose={() => setTplMenu(null)}>
               {(templates.data ?? []).map((t) => (
                 <MenuItem key={t.id} onClick={() => applyTemplate(t)}>
@@ -230,6 +298,8 @@ export default function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClo
             </Menu>
           </Stack>
         </Stack>
+      </DialogTitle>
+      <DialogContent sx={{ pt: '20px !important' }}>
         <Collapse in={howOpen}>
           <Alert severity="info" sx={{ mb: 2 }}>
             As in the curriculum's assessment plan and NACTVET's CA template, each group has a weight in the module (e.g. Written 10%, Assignment 5%, Clinical 25%)
@@ -244,7 +314,8 @@ export default function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClo
         {notes.length > 0 && <Alert severity="info" sx={{ mb: 2 }} onClose={() => setNotes([])}>{notes.map((n) => <div key={n}>{n}</div>)}</Alert>}
         {part('CA')}
         {part('SE')}
-        <Box sx={{ p: 1.5, borderRadius: 1, bgcolor: 'action.hover' }}>
+        <Box sx={{ p: 2, borderRadius: 2, border: 1, borderColor: allProblems.length ? 'warning.light' : 'success.light', bgcolor: (t) => alpha(allProblems.length ? t.palette.warning.main : t.palette.success.main, 0.05), '& > .MuiStack-root + .MuiStack-root': { mt: 0.5 } }}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.75 }}>Checks</Typography>
           {allProblems.map((p) => <Stack key={p} direction="row" spacing={1} alignItems="center"><WarningIcon fontSize="small" color="warning" /><Typography variant="body2">{p}</Typography></Stack>)}
           {checks.map((c) => <Stack key={c.text} direction="row" spacing={1} alignItems="center">{c.ok ? <CheckCircleIcon fontSize="small" color="success" /> : <WarningIcon fontSize="small" color="warning" />}<Typography variant="body2">{c.text}</Typography></Stack>)}
           {items.map((c) => ({ c, w: durationWarning(c.kind, c.paper?.minutes, o.plan?.ntaLevel) })).filter((x) => x.w).map(({ c, w }) => (
@@ -264,8 +335,9 @@ export default function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClo
           </Stack>
         )}
       </DialogContent>
-      <DialogActions>
-        <Chip size="small" label={`Plan: ${{ DRAFT: 'draft', SUBMITTED: 'with the Head of Department', APPROVED: 'approved', RETURNED: 'returned' }[o.plan?.status ?? 'DRAFT']}`} sx={{ mr: 'auto', ml: 2 }} />
+      <DialogActions sx={{ px: 3, py: 1.5, borderTop: 1, borderColor: 'divider' }}>
+        <Chip size="small" label={`Plan: ${{ DRAFT: 'draft', SUBMITTED: 'with the Head of Department', APPROVED: 'approved', RETURNED: 'returned' }[o.plan?.status ?? 'DRAFT']}`} sx={{ mr: 'auto', fontWeight: 600 }}
+          color={({ DRAFT: 'default', SUBMITTED: 'info', APPROVED: 'success', RETURNED: 'warning' } as const)[o.plan?.status ?? 'DRAFT']} />
         <Button onClick={onClose}>Cancel</Button>
         <Button disabled={locked || allProblems.length > 0 || save.isPending} onClick={() => save.mutate(false)}>Save draft</Button>
         {!o.plan?.canDecide && <Button variant="contained" disabled={locked || allProblems.length > 0 || save.isPending} onClick={() => save.mutate(true)}>Save and submit to HoD</Button>}

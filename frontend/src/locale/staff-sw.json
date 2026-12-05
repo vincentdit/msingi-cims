@@ -7389,5 +7389,17 @@
 "As the module's assessment plan sets it. The paper is marked out of 100 and converted to the component's weight.": "Kama mpango wa tathmini wa moduli unavyoweka. Karatasi husahihishwa kwa alama 100 na kubadilishwa kuwa uzito wa kipengele.",
 "Use the usual A–E layout (MCQ, true/false, short answer, essay, scenarios)": "Tumia mpangilio wa kawaida wa A–E (chaguo nyingi, kweli/si kweli, majibu mafupi, insha, visa)",
 "NACTVET CA": "CA ya NACTVET",
-"Form 2": "Fomu 2"
+"Form 2": "Fomu 2",
+"Add a group:": "Ongeza kundi:",
+"Share equally": "Gawa sawa",
+"The items do not share the group's {0}% equally.": "Vipengele havigawani {0}% ya kundi kwa usawa.",
+"{0} of {1}% shared out": "{0} kati ya {1}% imegawanywa",
+"Pass 50% per component": "Kufaulu 50% kwa kila kipengele",
+"Marks out of 100": "Alama kati ya 100",
+"theory {0}% · practical {1}%": "nadharia {0}% · vitendo {1}%",
+"theory": "nadharia",
+"practical": "vitendo",
+"Wk": "Wk",
+"{0} min · {1} sections": "dakika {0} · sehemu {1}",
+"{0} sections": "sehemu {0}"
 }
