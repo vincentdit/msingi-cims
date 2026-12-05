@@ -166,12 +166,12 @@ class ResultsIT {
         long m2 = off.get("ITU 04102");
         byte[] template = mvc.perform(get("/api/exams/offerings/" + m2 + "/marks-template").header("Authorization", "Bearer " + lecturer)
                 .header("X-Tenant", s.tenant)).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
-        Map<String, String[]> bad = Map.of(c.a, new String[]{"32", "42"}, c.b, new String[]{"24", "120"}, "XX/0000", new String[]{"20", "30"});
+        Map<String, String[]> bad = Map.of(c.a, new String[]{"80", "70"}, c.b, new String[]{"60", "120"}, "XX/0000", new String[]{"50", "50"});
         JsonNode up = s.body(mvc.perform(post("/api/exams/offerings/" + m2 + "/marks-upload").header("Authorization", "Bearer " + lecturer)
                 .header("X-Tenant", s.tenant).contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet").content(fill(template, bad))));
         assertThat(up.get("updated").asInt()).isZero();
-        assertThat(up.get("errors").findValuesAsString("message")).anyMatch(m -> m.contains("120 is outside 0–60")).anyMatch(m -> m.contains("XX/0000 is not registered"));
-        Map<String, String[]> good = Map.of(c.a, new String[]{"32", "42"}, c.b, new String[]{"24", "18"}, c.c, new String[]{"28", "36"});
+        assertThat(up.get("errors").findValuesAsString("message")).anyMatch(m -> m.contains("120 is outside 0–100")).anyMatch(m -> m.contains("XX/0000 is not registered"));
+        Map<String, String[]> good = Map.of(c.a, new String[]{"80", "70"}, c.b, new String[]{"60", "30"}, c.c, new String[]{"70", "60"});
         up = s.body(mvc.perform(post("/api/exams/offerings/" + m2 + "/marks-upload").header("Authorization", "Bearer " + lecturer)
                 .header("X-Tenant", s.tenant).contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet").content(fill(template, good))));
         assertThat(up.get("updated").asInt()).isEqualTo(6);
@@ -189,8 +189,8 @@ class ResultsIT {
         Map<String, JsonNode> r3 = rows(v3);
         long a3 = r3.get(c.a).get("moduleRegistrationId").asLong(), b3 = r3.get(c.b).get("moduleRegistrationId").asLong(),
                 c3 = r3.get(c.c).get("moduleRegistrationId").asLong();
-        s.call(put("/api/exams/offerings/" + m3 + "/scores"), lecturer, "{\"entries\":[" + entry(a3, ca3, "36") + "," + entry(a3, se3, "54") + ","
-                + entry(b3, ca3, "24") + "," + entry(b3, se3, "42") + "," + entry(c3, ca3, "12") + "," + entry(c3, se3, "48") + "]}").andExpect(status().isOk());
+        s.call(put("/api/exams/offerings/" + m3 + "/scores"), lecturer, "{\"entries\":[" + entry(a3, ca3, "90") + "," + entry(a3, se3, "90") + ","
+                + entry(b3, ca3, "60") + "," + entry(b3, se3, "70") + "," + entry(c3, ca3, "30") + "," + entry(c3, se3, "80") + "]}").andExpect(status().isOk());
         s.call(post("/api/exams/offerings/" + m3 + "/submit"), lecturer, null).andExpect(status().isOk());
         s.call(post("/api/exams/offerings/" + m3 + "/hod-approve"), otherHod, null).andExpect(status().isForbidden());
         s.call(post("/api/exams/offerings/" + m3 + "/return"), hod, "{\"note\":\"Check the coursework of the third student\"}")

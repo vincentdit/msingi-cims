@@ -436,8 +436,8 @@ class ResitsAndTranscriptsIT {
             v.get("rows").forEach(r -> regIds.put(r.get("registrationNo").asString(), r.get("moduleRegistrationId").asLong()));
             List<String> entries = new ArrayList<>();
             for (int i = 0; i < 3; i++) {
-                entries.add(entry(regIds.get(reg[i]), ca, pct(e.getValue()[i][0], 40)));
-                entries.add(entry(regIds.get(reg[i]), se, pct(e.getValue()[i][1], 60)));
+                entries.add(entry(regIds.get(reg[i]), ca, e.getValue()[i][0]));
+                entries.add(entry(regIds.get(reg[i]), se, e.getValue()[i][1]));
             }
             s.call(put("/api/exams/offerings/" + id + "/scores"), lecturer, "{\"entries\":[" + String.join(",", entries) + "]}").andExpect(status().isOk());
             s.call(post("/api/exams/offerings/" + id + "/submit"), lecturer, null).andExpect(status().isOk());
@@ -470,12 +470,6 @@ class ResitsAndTranscriptsIT {
 
     private static String slot(long moduleId, int sem) {
         return "{\"moduleId\":" + moduleId + ",\"yearOfStudy\":1,\"semesterNo\":" + sem + ",\"category\":\"CORE\"}";
-    }
-
-    /** b206: a default item is marked out of its weight; a mark given out of 100 on that scale. */
-    private static String pct(String mark, int weight) {
-        if (mark.equals("ABS")) return mark;
-        return new java.math.BigDecimal(mark).multiply(java.math.BigDecimal.valueOf(weight)).divide(java.math.BigDecimal.valueOf(100)).stripTrailingZeros().toPlainString();
     }
 
     private static String entry(long reg, long comp, String score) {

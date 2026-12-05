@@ -141,3 +141,35 @@ export function guessKind(name: string): Kind | null {
   if (/test|cat\b|cat ?\d|theory|paper|written|exam|quiz/.test(n)) return 'THEORY';
   return null;
 }
+
+// ---------------------------------------------------------------- b211: component weights as a share of their category
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** A component's weight as a percentage of its category (CA or SE), from its share of the total mark. */
+export function withinOf(totalWeight: number, categoryWeight: number) {
+  return categoryWeight > 0 ? r2(Number(totalWeight) / Number(categoryWeight) * 100) : Number(totalWeight);
+}
+
+/**
+ * Shares of the total mark from percentages of the category, rounded to 2 decimals with the last component of each category taking
+ * the remainder so they add up exactly (3 x 33.33% of 40 = 13.33 + 13.33 + 13.34).
+ */
+export function toTotalWeights(items: { category: string; weight: number }[], caWeight: number, seWeight: number): number[] {
+  const out = items.map((i) => r2(Number(i.weight || 0) * Number(i.category === 'CA' ? caWeight : seWeight) / 100));
+  for (const cat of ['CA', 'SE']) {
+    const idx = items.map((i, k) => (i.category === cat ? k : -1)).filter((k) => k >= 0);
+    if (!idx.length) continue;
+    const within = r2(idx.reduce((s, k) => s + Number(items[k].weight || 0), 0));
+    if (within !== 100) continue;
+    const target = Number(cat === 'CA' ? caWeight : seWeight);
+    const others = r2(idx.slice(0, -1).reduce((s, k) => s + out[k], 0));
+    out[idx[idx.length - 1]] = r2(target - others);
+  }
+  return out;
+}
+
+/** What a mark out of 100 adds to the total: 75 on a component of 30% of CA, CA being 40%, adds 75 x 30% x 40% = 9. */
+export function contribution(mark: number, withinPercent: number, categoryWeight: number) {
+  return r2(mark * withinPercent / 100 * categoryWeight / 100);
+}

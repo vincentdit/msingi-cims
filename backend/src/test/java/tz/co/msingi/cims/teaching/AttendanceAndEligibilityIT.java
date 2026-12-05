@@ -202,7 +202,7 @@ class AttendanceAndEligibilityIT {
         long ca = v.get("components").get(0).get("id").asLong(), se = v.get("components").get(1).get("id").asLong();
         Map<String, Long> reg = new HashMap<>();
         v.get("rows").forEach(x -> reg.put(x.get("registrationNo").asString(), x.get("moduleRegistrationId").asLong()));
-        s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, "{\"entries\":[" + entry(reg.get(c.a), ca, "32") + "," + entry(reg.get(c.b), ca, "24") + "]}")
+        s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, "{\"entries\":[" + entry(reg.get(c.a), ca, "80") + "," + entry(reg.get(c.b), ca, "60") + "]}")
                 .andExpect(status().isOk());
         s.call(post("/api/teaching/offerings/" + m1 + "/sessions"), lecturer, session(UUID.randomUUID(), TODAY.minusDays(3), "10:00", reg, c,
                 new String[]{"PRESENT", "PRESENT", "PRESENT"})).andExpect(status().isOk());
@@ -272,8 +272,8 @@ class AttendanceAndEligibilityIT {
         assertThat(byRegNo(s.body(s.call(get("/api/exams/offerings/" + m1 + "/eligibility"), exams, null)).get("students")).get(c.b).get("attendanceMet").asBoolean()).isFalse();
 
         // marks: an ineligible student gets no examination mark (absent is fine)
-        s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, scores(reg.get(c.b), se, "42")).andExpect(jsonPath("$.code").value("NOT_ELIGIBLE_FOR_EXAM"));
-        JsonNode rows = s.body(s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, scores(reg.get(c.a), se, "42")).andExpect(status().isOk()));
+        s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, scores(reg.get(c.b), se, "70")).andExpect(jsonPath("$.code").value("NOT_ELIGIBLE_FOR_EXAM"));
+        JsonNode rows = s.body(s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, scores(reg.get(c.a), se, "70")).andExpect(status().isOk()));
         assertThat(byRegNo(rows.get("rows")).get(c.b).get("examEligible").asBoolean()).isFalse();
         assertThat(byRegNo(rows.get("rows")).get(c.b).get("failReason").asString()).isEqualTo("Not eligible to sit the examination");
 
@@ -297,7 +297,7 @@ class AttendanceAndEligibilityIT {
         s.call(post("/api/exams/exemptions/" + xb + "/approve"), dpa, "{\"note\":\"Medical letter seen\"}").andExpect(jsonPath("$.status").value("APPROVED"));
         s.call(post("/api/exams/exemptions/" + xb + "/approve"), admin, "{}").andExpect(jsonPath("$.code").value("ALREADY_DECIDED"));
 
-        s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, scores(reg.get(c.b), se, "42")).andExpect(status().isOk());
+        s.call(put("/api/exams/offerings/" + m1 + "/scores"), lecturer, scores(reg.get(c.b), se, "70")).andExpect(status().isOk());
         // regenerating keeps the exemption; c (rejected) is still not eligible
         s.call(post("/api/exams/semesters/" + c.semesterId + "/eligibility"), exams, null).andExpect(status().isOk());
         e = byRegNo(s.body(s.call(get("/api/exams/offerings/" + m1 + "/eligibility"), lecturer, null)).get("students"));

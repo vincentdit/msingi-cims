@@ -73,3 +73,14 @@ describe('guessKind', () => {
     expect(guessKind('Coursework')).toBeNull();
   });
 });
+
+describe('weights as a share of CA and SE (b211)', () => {
+  it('turns percentages of the category into shares of the total that add up exactly', async () => {
+    const { toTotalWeights, withinOf, contribution } = await import('./assessmentScheme');
+    expect(toTotalWeights([{ category: 'CA', weight: 33.33 }, { category: 'CA', weight: 33.33 }, { category: 'CA', weight: 33.34 }, { category: 'SE', weight: 100 }], 40, 60))
+      .toEqual([13.33, 13.33, 13.34, 60]);
+    expect(toTotalWeights([{ category: 'CA', weight: 30 }, { category: 'CA', weight: 70 }], 40, 60)).toEqual([12, 28]);
+    expect(withinOf(12, 40)).toBe(30);
+    expect(contribution(75, 30, 40)).toBe(9);
+  });
+});
