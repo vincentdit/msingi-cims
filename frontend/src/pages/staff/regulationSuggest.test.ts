@@ -15,3 +15,9 @@ describe('new regulations: what is filled in (b198)', () => {
     expect(suggestLevels([], [])).toEqual({ awardFamily: 'NTA', levelFrom: 4, levelTo: 6 });
   });
 });
+
+describe('regulations of a department (b200)', () => {
+  it('names the department', () => {
+    expect(regulationName('NTA', 4, 5, '2026/2027', 'HAS')).toBe('NTA Levels 4–5 Examination Regulations for HAS 2026/2027');
+  });
+});

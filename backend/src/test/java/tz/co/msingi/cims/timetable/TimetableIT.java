@@ -117,6 +117,32 @@ class TimetableIT {
     }
 
     @Test
+    void aDepartmentsOwnRegulationsTakeOverItsUnmarkedModulesAndCanStillChange() throws Exception {
+        long dept = -1;
+        for (JsonNode p : s.body(s.call(get("/api/academic/programmes"), exams, null))) if (p.get("id").asLong() == inst.programmeId()) dept = p.get("departmentId").asLong();
+        JsonNode general = s.body(s.call(get("/api/exams/regulations"), exams, null)).get(0);
+        assertThat(general.get("offeringsUsing").asInt()).isEqualTo(4);
+        assertThat(general.get("inUse").asBoolean()).isFalse();                  // modules follow it, but no marks yet: it can change
+        tools.jackson.databind.node.ObjectNode req = json.valueToTree(RegulationDefaults.ntaCertificate(yearId));
+        req.put("name", "NTA Levels 4–5 Examination Regulations (renamed)");
+        s.call(put("/api/exams/regulations/" + general.get("id").asLong()), exams, req.toString()).andExpect(jsonPath("$.name").value("NTA Levels 4–5 Examination Regulations (renamed)"));
+
+        // the department's own set (CA 50 / SE 50) takes over its modules, whose plans are redrawn
+        req.put("name", "NTA Levels 4–5 Examination Regulations for the department");
+        req.put("caWeight", 50);
+        req.put("seWeight", 50);
+        req.put("departmentId", dept);
+        JsonNode own = s.body(s.call(post("/api/exams/regulations"), exams, req.toString()).andExpect(status().isCreated()));
+        assertThat(own.get("departmentId").asLong()).isEqualTo(dept);
+        assertThat(own.get("departmentName").asString()).isNotBlank();
+        assertThat(own.get("offeringsUsing").asInt()).isEqualTo(4);
+        JsonNode plan = s.body(s.call(get("/api/exams/offerings/" + off.get("ITU 04101")), exams, null)).get("components");
+        assertThat(plan.get(0).get("weight").decimalValue()).isEqualByComparingTo("50");
+        assertThat(s.body(s.call(get("/api/exams/regulations/" + general.get("id").asLong()), exams, null)).get("offeringsUsing").asInt()).isZero();
+        s.call(post("/api/exams/regulations"), exams, req.toString()).andExpect(jsonPath("$.code").value("OVERLAPPING_REGULATIONS"));
+    }
+
+    @Test
     void classesAreCheckedForClashesThenPublishedToStudents() throws Exception {
         String url = "/api/timetable/semesters/" + semId + "/slots";
         long a = id(s.call(post(url), hod, slotReq("ITU 04101", "LECTURE", 1, "08:00", "10:00", lh1, lecturerId, null)).andExpect(status().isCreated()));

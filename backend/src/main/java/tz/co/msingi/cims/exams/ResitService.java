@@ -343,7 +343,7 @@ public class ResitService {
     private RegulationSet regulationFor(Long studentId, ModuleOffering o) {
         Programme p = students.findById(studentId).orElseThrow().getProgramme();
         return p.getAwardFamily() == Programme.AwardFamily.NTA
-                ? regulations.forLevel(p.getAwardFamily(), p.getAwardLevel(), o.getSemester().getAcademicYear()) : o.getRegulationSet();
+                ? regulations.forProgramme(p, o.getSemester().getAcademicYear()) : o.getRegulationSet();
     }
 
     private ModuleOffering offering(Long id) {

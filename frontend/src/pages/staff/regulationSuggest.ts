@@ -4,9 +4,9 @@ export interface ProgLevels { awardFamily: 'NTA' | 'NVA'; awardLevel: number; en
 export interface Covered { awardFamily: 'NTA' | 'NVA'; levelFrom: number; levelTo: number }
 
 /** "NTA Level 4–5 Examination Regulations 2026/2027" (NACTVET's way of naming a level band); the year is left out when not chosen. */
-export function regulationName(award: string, from: number, to: number, yearCode?: string): string {
+export function regulationName(award: string, from: number, to: number, yearCode?: string, department?: string): string {
   const levels = !from ? '' : to && to > from ? `Levels ${from}–${to}` : `Level ${from}`;
-  return [award, levels, 'Examination Regulations', yearCode ?? ''].filter(Boolean).join(' ').trim();
+  return [award, levels, 'Examination Regulations', department ? `for ${department}` : '', yearCode ?? ''].filter(Boolean).join(' ').trim();
 }
 
 /**

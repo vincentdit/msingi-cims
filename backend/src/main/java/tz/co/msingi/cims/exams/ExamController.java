@@ -99,13 +99,17 @@ public class ExamController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize(REGULATORS)
     public RegulationView createRegulation(@Valid @RequestBody RegulationRequest req) {
-        return regulations.create(req);
+        RegulationView v = regulations.create(req);
+        offerings.realign();   // b200: modules not yet marked follow the new set when it is theirs
+        return regulations.get(v.id());
     }
 
     @PutMapping("/api/exams/regulations/{id}")
     @PreAuthorize(REGULATORS)
     public RegulationView updateRegulation(@PathVariable Long id, @Valid @RequestBody RegulationRequest req) {
-        return regulations.update(id, req);
+        regulations.update(id, req);
+        offerings.realign();   // b200: modules not yet marked follow the changed set (or another one, if it no longer covers them)
+        return regulations.get(id);
     }
 
     @GetMapping("/api/exams/settings")

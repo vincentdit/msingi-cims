@@ -42,14 +42,24 @@ public final class ExamDtos {
                                     @NotNull @DecimalMin("0") @DecimalMax("100") BigDecimal suppMaxFailedPercent,
                                     @Size(max = 3) String suppMaxGrade, @DecimalMin("0") BigDecimal discontinueGpaBelow,
                                     @Size(max = 1000) String notes,
-                                    @NotEmpty List<@Valid GradeBandDto> gradeBands, @NotNull List<@Valid ClassificationDto> classifications) {
+                                    @NotEmpty List<@Valid GradeBandDto> gradeBands, @NotNull List<@Valid ClassificationDto> classifications,
+                                    Long departmentId) {
+        /** For the whole college (no department). */
+        public RegulationRequest(String name, Programme.AwardFamily awardFamily, short levelFrom, short levelTo, Long effectiveYearId,
+                                 BigDecimal caWeight, BigDecimal seWeight, BigDecimal caPassPercent, BigDecimal sePassPercent, short gpaDecimals,
+                                 RegulationSet.Rounding gpaRounding, BigDecimal suppMaxFailedPercent, String suppMaxGrade, BigDecimal discontinueGpaBelow,
+                                 String notes, List<GradeBandDto> gradeBands, List<ClassificationDto> classifications) {
+            this(name, awardFamily, levelFrom, levelTo, effectiveYearId, caWeight, seWeight, caPassPercent, sePassPercent, gpaDecimals, gpaRounding,
+                    suppMaxFailedPercent, suppMaxGrade, discontinueGpaBelow, notes, gradeBands, classifications, null);
+        }
     }
 
     public record RegulationView(Long id, String name, String awardFamily, short levelFrom, short levelTo, Long effectiveYearId,
                                  String effectiveYear, BigDecimal caWeight, BigDecimal seWeight, BigDecimal caPassPercent,
                                  BigDecimal sePassPercent, BigDecimal caPassMark, BigDecimal sePassMark, short gpaDecimals, String gpaRounding,
                                  BigDecimal suppMaxFailedPercent, String suppMaxGrade, BigDecimal discontinueGpaBelow, String notes,
-                                 String createdByName, boolean inUse, List<GradeBandDto> gradeBands, List<ClassificationDto> classifications) {
+                                 String createdByName, boolean inUse, List<GradeBandDto> gradeBands, List<ClassificationDto> classifications,
+                                 Long departmentId, String departmentName, int offeringsUsing) {
     }
 
     /** Fields left out (null) keep their current value. */

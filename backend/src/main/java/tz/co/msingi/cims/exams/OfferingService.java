@@ -146,7 +146,7 @@ public class OfferingService {
             }
             RegulationSet rs;
             try {
-                rs = regulations.forLevel(p.getAwardFamily(), p.getAwardLevel(), sem.getAcademicYear());
+                rs = regulations.forProgramme(p, sem.getAcademicYear());
             } catch (BusinessRuleException e) {
                 skipped.add(m.getCode() + ": " + e.getMessage());
                 continue;
@@ -197,7 +197,7 @@ public class OfferingService {
             }
             RegulationSet rs;
             try {
-                rs = regulations.forLevel(p.getAwardFamily(), p.getAwardLevel(), sem.getAcademicYear());
+                rs = regulations.forProgramme(p, sem.getAcademicYear());
             } catch (BusinessRuleException ex) {
                 skipped.add(m.getCode() + ": " + ex.getMessage());
                 continue;
@@ -228,6 +228,67 @@ public class OfferingService {
             out.add(who.isEmpty() ? reason : who + ": " + reason);
         });
         return out;
+    }
+
+    /**
+     * b200: after regulations are added or changed, every module offering with no marks or results yet follows the regulations of its
+     * programme again (its department's own, or the college's); its assessment plan is redrawn when the CA/SE split it needs changed.
+     * Offerings with marks keep what they have. Returns how many offerings changed.
+     */
+    @Transactional
+    public int realign() {
+        int changed = 0;
+        for (ModuleOffering o : offerings.findAll()) {
+            if (o.getStatus() != ModuleOffering.Status.DRAFT || marked(o)) continue;
+            Programme p = programmeOf(o);
+            if (p == null || p.getAwardFamily() != Programme.AwardFamily.NTA) continue;
+            RegulationSet rs;
+            try {
+                rs = regulations.forProgramme(p, o.getSemester().getAcademicYear());
+            } catch (BusinessRuleException e) {
+                continue;
+            }
+            Grading.Rules rules = Grading.rules(rs, o.getModule());
+            BigDecimal ca = o.getComponents().stream().filter(c -> c.getCategory() == AssessmentComponent.Category.CA).map(AssessmentComponent::getWeight)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal se = o.getComponents().stream().filter(c -> c.getCategory() == AssessmentComponent.Category.SE).map(AssessmentComponent::getWeight)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            boolean planOk = ca.compareTo(rules.caWeight()) == 0 && se.compareTo(rules.seWeight()) == 0;
+            if (o.getRegulationSet().getId().equals(rs.getId()) && planOk) continue;
+            o.setRegulationSet(rs);
+            if (!planOk) {
+                o.getComponents().clear();
+                offerings.flush();
+                defaultPlan(o, rs);
+            }
+            offerings.save(o);
+            changed++;
+        }
+        if (changed > 0) audit.record("MODULE_OFFERINGS_REALIGNED", "RegulationSet", null, Map.of("offerings", changed));
+        return changed;
+    }
+
+    /** Marks or results already recorded on the offering. */
+    private boolean marked(ModuleOffering o) {
+        Integer n = jdbc.queryForObject("""
+                select (select count(*) from assessment_scores s join assessment_components c on c.id = s.component_id where c.offering_id = ?)
+                     + (select count(*) from module_results r where r.offering_id = ?)""", Integer.class, o.getId(), o.getId());
+        return n != null && n > 0;
+    }
+
+    /** The programme whose regulations the offering follows: most of its registered students', else the first approved curriculum's. */
+    private Programme programmeOf(ModuleOffering o) {
+        List<ModuleRegistration> regs = registrations.students(o.getSemester().getId(), o.getModule().getId(), APPROVED);
+        if (!regs.isEmpty()) {
+            return regs.stream().map(r -> r.getRegistration().getStudent().getProgramme())
+                    .collect(Collectors.groupingBy(Function.identity(), Collectors.counting())).entrySet().stream()
+                    .max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(null);
+        }
+        List<Long> ids = jdbc.queryForList("""
+                select p.id from curriculum_modules cm join curricula c on c.id = cm.curriculum_id and c.status = 'APPROVED'
+                join programmes p on p.id = c.programme_id where cm.module_id = ? and cm.semester_no = ?
+                order by (p.award_family = 'NTA') desc, p.code limit 1""", Long.class, o.getModule().getId(), o.getSemester().getSemesterNo());
+        return ids.isEmpty() ? null : programmes.findById(ids.get(0)).orElse(null);
     }
 
     @Transactional(readOnly = true)
@@ -779,7 +840,7 @@ public class OfferingService {
             if (r != null && r.isLocked()) continue;
             Programme prog = m.getRegistration().getStudent().getProgramme();
             RegulationSet rs = byProgramme.computeIfAbsent(prog.getId(), k -> prog.getAwardFamily() == Programme.AwardFamily.NTA
-                    ? regulations.forLevel(prog.getAwardFamily(), prog.getAwardLevel(), o.getSemester().getAcademicYear()) : o.getRegulationSet());
+                    ? regulations.forProgramme(prog, o.getSemester().getAcademicYear()) : o.getRegulationSet());
             Grading.ModuleOutcome out = Grading.module(rs, Grading.rules(rs, o.getModule()), o.getComponents(), byReg.getOrDefault(m.getId(), Map.of()));
             if (r == null) {
                 r = new ModuleResult();

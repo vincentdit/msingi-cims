@@ -195,7 +195,7 @@ public class AmendmentService {
         Programme p = students.findById(m.getStudentId()).orElseThrow().getProgramme();
         ModuleOffering o = offerings.findById(m.getOfferingId()).orElseThrow();
         return p.getAwardFamily() == Programme.AwardFamily.NTA
-                ? regulations.forLevel(p.getAwardFamily(), p.getAwardLevel(), o.getSemester().getAcademicYear()) : o.getRegulationSet();
+                ? regulations.forProgramme(p, o.getSemester().getAcademicYear()) : o.getRegulationSet();
     }
 
     /** The module's own weights and pass marks (from NACTVET's curriculum) or the regulations'. */

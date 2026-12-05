@@ -1280,9 +1280,15 @@ export interface Regulation {
   discontinueGpaBelow?: number;
   notes?: string;
   createdByName?: string;
+  /** Locked: marks or results have been recorded under these regulations. */
   inUse: boolean;
   gradeBands: GradeBand[];
   classifications: ClassificationBand[];
+  /** b200: the department whose programmes follow these regulations; none for the whole college. */
+  departmentId?: number | null;
+  departmentName?: string | null;
+  /** Module offerings following these regulations (they lock it only once marks are entered). */
+  offeringsUsing?: number;
 }
 
 export interface Person {

@@ -45,6 +45,10 @@ public class RegulationSet extends BaseEntity {
     @Column(nullable = false)
     private short levelTo;
 
+    /** b200: the department whose programmes follow these regulations; null for the whole college. */
+    @Column(name = "department_id")
+    private Long departmentId;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "effective_year_id")
     private AcademicYear effectiveYear;

@@ -499,7 +499,7 @@ function NoteDialog({ sheetId, what, onClose, onDone }: { sheetId: number; what:
 
 // ============================================================ examination regulations (FR-ACA-05)
 
-type RegForm = Omit<Regulation, 'id' | 'effectiveYear' | 'caPassMark' | 'sePassMark' | 'createdByName' | 'inUse'> & { id?: number };
+type RegForm = Omit<Regulation, 'id' | 'effectiveYear' | 'caPassMark' | 'sePassMark' | 'createdByName' | 'inUse' | 'departmentName' | 'offeringsUsing'> & { id?: number };
 
 export function RegulationsPage() {
   const qc = useQueryClient();
@@ -518,12 +518,13 @@ export function RegulationsPage() {
     caWeight: r.caWeight, seWeight: r.seWeight, caPassPercent: r.caPassPercent, sePassPercent: r.sePassPercent, gpaDecimals: r.gpaDecimals,
     gpaRounding: r.gpaRounding, suppMaxFailedPercent: r.suppMaxFailedPercent, suppMaxGrade: r.suppMaxGrade, discontinueGpaBelow: r.discontinueGpaBelow,
     notes: r.notes, gradeBands: r.gradeBands.map((b) => ({ ...b })), classifications: r.classifications.map((c) => ({ ...c })),
+    departmentId: r.departmentId ?? null,
   });
   return (
     <Container maxWidth="lg" disableGutters>
       <PageTitle title="Examination regulations" subtitle="Grading scales, CA/SE weights and pass marks, GPA, classification and progression rules per award level, by the academic year they apply from."
         action={editor && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setForm({
-          name: '', ...suggestLevels(programmes.data ?? [], list.data ?? []), effectiveYearId: 0, caWeight: 40, seWeight: 60, caPassPercent: 50, sePassPercent: 50,
+          name: '', departmentId: null, ...suggestLevels(programmes.data ?? [], (list.data ?? []).filter((x) => !x.departmentId)), effectiveYearId: 0, caWeight: 40, seWeight: 60, caPassPercent: 50, sePassPercent: 50,
           gpaDecimals: 1, gpaRounding: 'ROUND', suppMaxFailedPercent: 50, suppMaxGrade: 'C', discontinueGpaBelow: 2, notes: '',
           gradeBands: [{ grade: 'A', minMark: 80, maxMark: 100, points: 4, remark: 'Excellent', passing: true }, { grade: 'B', minMark: 65, maxMark: 79, points: 3, remark: 'Good', passing: true },
             { grade: 'C', minMark: 50, maxMark: 64, points: 2, remark: 'Average', passing: true }, { grade: 'D', minMark: 40, maxMark: 49, points: 1, remark: 'Poor', passing: false },
@@ -555,9 +556,13 @@ export function RegulationsPage() {
                 <Stack direction="row" spacing={1} alignItems="flex-start">
                   <Box sx={{ flexGrow: 1 }}>
                     <Typography variant="h6">{r.name}</Typography>
-                    <Typography variant="body2" color="text.secondary">{r.awardFamily} level{r.levelFrom === r.levelTo ? ` ${r.levelFrom}` : `s ${r.levelFrom}–${r.levelTo}`} · from {r.effectiveYear}</Typography>
+                    <Typography variant="body2" color="text.secondary">{r.awardFamily} level{r.levelFrom === r.levelTo ? ` ${r.levelFrom}` : `s ${r.levelFrom}–${r.levelTo}`} · from {r.effectiveYear}
+                      {' · '}{r.departmentName ? <strong>{r.departmentName}</strong> : 'whole college'}</Typography>
                   </Box>
-                  {r.inUse ? <Chip size="small" label="In use: locked" /> : <Chip size="small" color="warning" variant="outlined" label="Not used yet" />}
+                  {r.inUse ? <Tooltip title="Marks or results have been recorded under these regulations"><Chip size="small" label="Marked: locked" /></Tooltip>
+                    : r.offeringsUsing ? <Tooltip title="Modules follow these regulations but no marks are entered yet: they can still change, and the modules' assessment plans follow">
+                      <Chip size="small" color="info" variant="outlined" label={`${r.offeringsUsing} module${r.offeringsUsing === 1 ? '' : 's'}, no marks yet`} /></Tooltip>
+                      : <Chip size="small" color="warning" variant="outlined" label="Not used yet" />}
                 </Stack>
                 <Table size="small" sx={{ my: 1.5 }}>
                   <TableHead><TableRow><TableCell>Marks</TableCell><TableCell>Grade</TableCell><TableCell align="right">Points</TableCell><TableCell>Remark</TableCell></TableRow></TableHead>
@@ -599,7 +604,9 @@ function RegulationDialog({ form: initial, onClose, onSaved }: { form: RegForm; 
   // b198: a new set starts in the current academic year; its name follows the award, levels and year until someone types their own
   const [ownName, setOwnName] = useState(!!initial.name.trim());
   const yearCode = years.data?.find((y) => y.id === f.effectiveYearId)?.code;
-  const suggested = regulationName(f.awardFamily, f.levelFrom, f.levelTo, yearCode);
+  const departments = useQuery({ queryKey: ['staff', 'departments'], queryFn: () => api<{ id: number; code: string; name: string; active: boolean }[]>('/api/academic/departments', staff) });
+  const dept = departments.data?.find((d) => d.id === f.departmentId);
+  const suggested = regulationName(f.awardFamily, f.levelFrom, f.levelTo, yearCode, dept?.code || dept?.name);
   useEffect(() => {
     if (!f.id && !f.effectiveYearId && years.data?.length) {
       const y = years.data.find((x) => x.current) ?? years.data[0];
@@ -637,6 +644,13 @@ function RegulationDialog({ form: initial, onClose, onSaved }: { form: RegForm; 
             <MenuItem value="NTA">NTA</MenuItem><MenuItem value="NVA">NVA</MenuItem></TextField></Grid>
           <Grid size={{ xs: 4, sm: 2 }}><TextField fullWidth size="small" type="number" label="From level" value={f.levelFrom} onChange={(e) => setF({ ...f, levelFrom: Number(e.target.value) })} /></Grid>
           <Grid size={{ xs: 4, sm: 2 }}><TextField fullWidth size="small" type="number" label="To level" value={f.levelTo} onChange={(e) => setF({ ...f, levelTo: Number(e.target.value) })} /></Grid>
+          <Grid size={{ xs: 12, sm: 6 }}><TextField select fullWidth size="small" label="Department" value={f.departmentId ?? ''}
+            onChange={(e) => setF({ ...f, departmentId: e.target.value === '' ? null : Number(e.target.value) })}
+            slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+            helperText="A department's own regulations apply to its programmes; the others follow the whole college's">
+            <MenuItem value="">Whole college</MenuItem>
+            {(departments.data ?? []).filter((d) => d.active || d.id === f.departmentId).map((d) => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
+          </TextField></Grid>
           <Grid size={{ xs: 12, sm: 6 }}><TextField select fullWidth size="small" label="Applies from" value={f.effectiveYearId || ''} onChange={(e) => setF({ ...f, effectiveYearId: Number(e.target.value) })}
             helperText="Results of this year and later use these rules, until a newer version applies">
             {(years.data ?? []).map((y) => <MenuItem key={y.id} value={y.id}>{y.code}</MenuItem>)}</TextField></Grid>

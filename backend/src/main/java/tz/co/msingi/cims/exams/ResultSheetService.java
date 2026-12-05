@@ -189,7 +189,7 @@ public class ResultSheetService {
             Set<Long> resitStudents = classResits.stream().map(Resit::getStudentId).collect(Collectors.toSet());
             regs = regs.stream().filter(r -> resitStudents.contains(r.getStudent().getId())).toList();
         }
-        RegulationSet rs = regulations.forLevel(p.getAwardFamily(), p.getAwardLevel(), sem.getAcademicYear());
+        RegulationSet rs = regulations.forProgramme(p, sem.getAcademicYear());
         if (sheet == null) {
             sheet = new ResultSheet();
             sheet.setSemester(sem);

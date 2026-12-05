@@ -71,7 +71,7 @@ public class RegulationService {
         RegulationSet rs = require(id);
         if (inUse(rs)) {
             throw new BusinessRuleException("REGULATIONS_IN_USE",
-                    "These regulations have been used for results and cannot change. Make a new version for a later academic year.");
+                    "Marks or results have been recorded under these regulations, so they cannot change. Make a new version for a later academic year.");
         }
         apply(rs, req);
         sets.flush();
@@ -85,11 +85,29 @@ public class RegulationService {
      */
     @Transactional(readOnly = true, noRollbackFor = BusinessRuleException.class)
     public RegulationSet forLevel(Programme.AwardFamily family, int level, AcademicYear year) {
+        return pick(family, level, year, null).orElseThrow(() -> new BusinessRuleException("NO_REGULATIONS", "No examination regulations cover "
+                + family + " level " + level + " for " + year.getCode() + ". Set them up under Examinations › Regulations."));
+    }
+
+    /**
+     * b200: the regulations a programme's students are graded by in a year: its department's own, when the department has a set covering
+     * the level, otherwise the college's.
+     */
+    @Transactional(readOnly = true, noRollbackFor = BusinessRuleException.class)
+    public RegulationSet forProgramme(Programme p, AcademicYear year) {
+        Long dept = p.getDepartment() == null ? null : p.getDepartment().getId();
+        return (dept == null ? java.util.Optional.<RegulationSet>empty() : pick(p.getAwardFamily(), p.getAwardLevel(), year, dept))
+                .or(() -> pick(p.getAwardFamily(), p.getAwardLevel(), year, null))
+                .orElseThrow(() -> new BusinessRuleException("NO_REGULATIONS", "No examination regulations cover " + p.getAwardFamily() + " level "
+                        + p.getAwardLevel() + " for " + year.getCode() + (p.getDepartment() == null ? "" : " (" + p.getDepartment().getName() + ")")
+                        + ". Set them up under Examinations › Regulations."));
+    }
+
+    private java.util.Optional<RegulationSet> pick(Programme.AwardFamily family, int level, AcademicYear year, Long department) {
         return sets.findAllByOrderByAwardFamilyAscLevelFromAscIdDesc().stream()
+                .filter(r -> java.util.Objects.equals(r.getDepartmentId(), department))
                 .filter(r -> r.covers(family, level) && !r.getEffectiveYear().getStartDate().isAfter(year.getStartDate()))
-                .max(Comparator.comparing((RegulationSet r) -> r.getEffectiveYear().getStartDate()))
-                .orElseThrow(() -> new BusinessRuleException("NO_REGULATIONS", "No examination regulations cover " + family + " level " + level
-                        + " for " + year.getCode() + ". Set them up under Examinations › Regulations."));
+                .max(Comparator.comparing((RegulationSet r) -> r.getEffectiveYear().getStartDate()));
     }
 
     @Transactional(readOnly = true)
@@ -219,9 +237,17 @@ public class RegulationService {
                 (int) s.getAttendanceAlertAfterSessions(), (int) s.getAppealWindowDays(), s.getAppealFee(), (int) s.getNvaMaxAttempts());
     }
 
+    /**
+     * Locked once anything has been graded or marked under it: results, result sheets, or marks on a module that follows it (b200: a module
+     * offering with no marks no longer locks it; changing the set re-plans such modules).
+     */
     boolean inUse(RegulationSet rs) {
-        return rs.getId() != null && (results.countByRegulationSetId(rs.getId()) > 0 || sheets.countByRegulationSetId(rs.getId()) > 0
-                || offerings.countByRegulationSetId(rs.getId()) > 0);
+        if (rs.getId() == null) return false;
+        if (results.countByRegulationSetId(rs.getId()) > 0 || sheets.countByRegulationSetId(rs.getId()) > 0) return true;
+        Integer marks = jdbc.queryForObject("""
+                select count(*) from assessment_scores s join assessment_components c on c.id = s.component_id
+                join module_offerings o on o.id = c.offering_id where o.regulation_set_id = ?""", Integer.class, rs.getId());
+        return marks != null && marks > 0;
     }
 
     private void apply(RegulationSet rs, RegulationRequest req) {
@@ -234,17 +260,21 @@ public class RegulationService {
             if (c.maxGpa().compareTo(c.minGpa()) < 0) throw new BusinessRuleException("INVALID_CLASSIFICATION", c.name() + ": the range is reversed");
         }
         AcademicYear y = years.findById(req.effectiveYearId()).orElseThrow(() -> new NotFoundException("Academic year", req.effectiveYearId()));
+        String deptName = req.departmentId() == null ? null : jdbc.queryForList("select name from departments where id = ?", String.class, req.departmentId())
+                .stream().findFirst().orElseThrow(() -> new NotFoundException("Department", req.departmentId()));
         boolean clash = sets.findAll().stream().anyMatch(o -> !o.getId().equals(rs.getId()) && o.getAwardFamily() == req.awardFamily()
+                && java.util.Objects.equals(o.getDepartmentId(), req.departmentId())
                 && o.getEffectiveYear().getId().equals(y.getId()) && o.getLevelFrom() <= req.levelTo() && req.levelFrom() <= o.getLevelTo());
         if (clash) {
-            throw new BusinessRuleException("OVERLAPPING_REGULATIONS", "Another set already covers some of " + req.awardFamily() + " levels "
-                    + req.levelFrom() + "–" + req.levelTo() + " from " + y.getCode());
+            throw new BusinessRuleException("OVERLAPPING_REGULATIONS", "Another set " + (deptName == null ? "for the whole college" : "of " + deptName)
+                    + " already covers some of " + req.awardFamily() + " levels " + req.levelFrom() + "–" + req.levelTo() + " from " + y.getCode());
         }
         if (req.suppMaxGrade() != null && !req.suppMaxGrade().isBlank()
                 && req.gradeBands().stream().noneMatch(b -> b.grade().equalsIgnoreCase(req.suppMaxGrade().trim()))) {
             throw new BusinessRuleException("UNKNOWN_GRADE", "The supplementary cap " + req.suppMaxGrade() + " is not a grade on the scale");
         }
         rs.setName(req.name().trim());
+        rs.setDepartmentId(req.departmentId());
         rs.setAwardFamily(req.awardFamily());
         rs.setLevelFrom(req.levelFrom());
         rs.setLevelTo(req.levelTo());
@@ -313,7 +343,10 @@ public class RegulationService {
                 rs.getEffectiveYear().getId(), rs.getEffectiveYear().getCode(), rs.getCaWeight(), rs.getSeWeight(), rs.getCaPassPercent(),
                 rs.getSePassPercent(), Grading.caPassMark(rs), Grading.sePassMark(rs), rs.getGpaDecimals(), rs.getGpaRounding().name(),
                 rs.getSuppMaxFailedPercent(), rs.getSuppMaxGrade(), rs.getDiscontinueGpaBelow(), rs.getNotes(), rs.getCreatedByName(), inUse(rs),
-                bands(rs), rs.getClassifications().stream().map(c -> new ClassificationDto(c.getName(), c.getMinGpa(), c.getMaxGpa())).toList());
+                bands(rs), rs.getClassifications().stream().map(c -> new ClassificationDto(c.getName(), c.getMinGpa(), c.getMaxGpa())).toList(),
+                rs.getDepartmentId(), rs.getDepartmentId() == null ? null
+                        : jdbc.queryForList("select name from departments where id = ?", String.class, rs.getDepartmentId()).stream().findFirst().orElse(null),
+                rs.getId() == null ? 0 : (int) offerings.countByRegulationSetId(rs.getId()));
     }
 
     static List<GradeBandDto> bands(RegulationSet rs) {
