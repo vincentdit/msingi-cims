@@ -475,7 +475,7 @@ export function StudentDetailPage() {
           {canSeeFamily && <FamilyLinksCard studentId={s.id} canEdit={canEditNin} />}
           <StudentExamCard studentId={s.id} regNo={s.registrationNo} />
           <Section title="Programme">
-            <Field label="Programme" value={`${s.programmeName} (${pcode(s.programmeCode)})`} />
+            <Field label="Programme" value={s.programmeName || pcode(s.programmeCode)} />
             <Field label="Award" value={d.awardName} />
             <Field label="Entry" value={`${s.academicYear}, ${s.intake}`} />
             <Field label="Year of study" value={String(s.yearOfStudy)} />

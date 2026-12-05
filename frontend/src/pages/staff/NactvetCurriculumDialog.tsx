@@ -120,7 +120,7 @@ export default function NactvetCurriculumDialog({ onClose }: { onClose: () => vo
                     </TableCell>
                     <TableCell sx={{ width: 300, maxWidth: 300 }}>
                       {!nta ? <Typography variant="caption" color="text.secondary">{r.note}</Typography>
-                        : r.nactvetProgrammeId ? <Typography variant="caption" sx={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>{r.nactvetProgrammeId}</Typography>
+                        : r.nactvetProgrammeId ? <Chip size="small" color="success" variant="outlined" label="Linked to NACTVET" />
                           : (
                             <Stack direction="row" spacing={0.5}>
                               <TextField size="small" fullWidth placeholder="NACTVET programme ID" value={ids[r.id] ?? ''} onChange={(e) => setIds({ ...ids, [r.id]: e.target.value })}

@@ -65,7 +65,7 @@ export default function PortalAccessDialog({ onClose }: { onClose: () => void })
           <Grid size={{ xs: 12, sm: 6 }}>
             <TextField select fullWidth size="small" label="Programme" value={programmeId} disabled={running} onChange={(e) => setProgrammeId(e.target.value)}>
               <MenuItem value="">All programmes</MenuItem>
-              {(programmes.data ?? []).map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)} — {p.name}</MenuItem>)}
+              {(programmes.data ?? []).map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)}</MenuItem>)}
             </TextField>
           </Grid>
           <Grid size={{ xs: 6, sm: 3 }}>

@@ -209,7 +209,7 @@ function FilterBar({ entry, filters, onChange, limited }: { entry: ReportCatalog
       {has('academicYear') && sel('academicYearId', 'Academic year', years.data?.map((y) => ({ value: y.id, label: y.code })) ?? [], 'All years')}
       {has('intake') && sel('intakeId', 'Intake', intakes.data?.map((i) => ({ value: i.id, label: i.name })) ?? [], 'All intakes')}
       {has('window') && windows.data && sel('windowId', 'Admission window', windows.data.map((w) => ({ value: w.id, label: w.name })), 'All windows')}
-      {has('programme') && sel('programmeId', 'Programme', programmes.data?.map((p) => ({ value: p.id, label: `${pcode(p.code)} · ${p.name}` })) ?? [], limited ? null : 'All programmes')}
+      {has('programme') && sel('programmeId', 'Programme', programmes.data?.map((p) => ({ value: p.id, label: pcode(p.code) })) ?? [], limited ? null : 'All programmes')}
       {has('awardFamily') && sel('awardFamily', 'Award family', [{ value: 'NTA', label: 'NTA' }, { value: 'NVA', label: 'NVA' }])}
       {has('level') && sel('level', 'Level', [1, 2, 3, 4, 5, 6, 7, 8].map((l) => ({ value: l, label: `Level ${l}` })), 'All levels')}
       {has('sex') && sel('sex', 'Sex', [{ value: 'F', label: 'Female' }, { value: 'M', label: 'Male' }])}

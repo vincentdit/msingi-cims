@@ -544,7 +544,7 @@ public class OfferingService {
                 Student s = m.getRegistration().getStudent();
                 row.createCell(0).setCellValue(s.getRegistrationNo());
                 row.createCell(1).setCellValue(s.fullName());
-                row.createCell(2).setCellValue(s.getProgramme().getCode());
+                row.createCell(2).setCellValue(s.getProgramme().getName());
                 for (int i = 0; i < o.getComponents().size(); i++) {
                     AssessmentScore sc = current.get(key(o.getComponents().get(i).getId(), m.getId()));
                     if (sc == null) continue;

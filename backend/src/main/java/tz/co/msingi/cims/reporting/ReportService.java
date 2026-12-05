@@ -121,7 +121,7 @@ public class ReportService {
         if (d == null) throw new NotFoundException("Report", code);
         if (!allowed(d, currentRoles())) throw new AccessDeniedException("Not allowed to run " + code);
         Filter f = withinScope(d, honoured(d, raw == null ? new Filter(null, null, null, null, null, null, null, null, null, null, null, null, null, null) : raw));
-        Data data = d.run().apply(f);
+        Data data = d.run().apply(f).withoutProgrammeCode();
         int count = data.rows().size();
         if (count > MAX_ROWS) {
             throw new BusinessRuleException("TOO_MANY_ROWS", "The report has " + count + " rows; narrow the filters to at most " + MAX_ROWS);
@@ -177,7 +177,7 @@ public class ReportService {
         if (f.academicYearId() != null) out.add("Academic year: " + years.findById(f.academicYearId()).map(y -> y.getCode()).orElse("?"));
         if (f.intakeId() != null) out.add("Intake: " + intakes.findById(f.intakeId()).map(i -> i.getName()).orElse("?"));
         if (f.windowId() != null) out.add("Admission window: " + windows.findById(f.windowId()).map(w -> w.getName()).orElse("?"));
-        if (f.programmeId() != null) out.add("Programme: " + programmes.findById(f.programmeId()).map(p -> p.getCode() + " " + p.getName()).orElse("?"));
+        if (f.programmeId() != null) out.add("Programme: " + programmes.findById(f.programmeId()).map(p -> p.getName()).orElse("?"));
         if (f.awardFamily() != null || f.level() != null) {
             out.add("Award: " + (f.awardFamily() == null ? "all" : f.awardFamily()) + (f.level() == null ? "" : " level " + f.level()));
         }

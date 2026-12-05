@@ -186,7 +186,7 @@ function TransferDialog({ studentId, options, onClose, onDone }: { studentId: nu
         </Typography>
         <Stack spacing={2}>
           <TextField select label="Programme" value={programmeId} onChange={(e) => { setProgrammeId(e.target.value); setYear(''); }}>
-            {options.programmes.map((x) => <MenuItem key={x.id} value={String(x.id)}>{pcode(x.code)} · {x.name}</MenuItem>)}
+            {options.programmes.map((x) => <MenuItem key={x.id} value={String(x.id)}>{pcode(x.code)}</MenuItem>)}
           </TextField>
           {options.campuses.length > 1 && (
             <TextField select label="Campus" value={allowedCampuses.some((c) => String(c.id) === campusId) ? campusId : ''} onChange={(e) => setCampusId(e.target.value)}

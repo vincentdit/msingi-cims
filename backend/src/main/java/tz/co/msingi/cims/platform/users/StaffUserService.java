@@ -339,7 +339,7 @@ public class StaffUserService {
     private Names names() {
         Map<Long, String> d = new java.util.HashMap<>(), p = new java.util.HashMap<>();
         departments.findAll().forEach(x -> d.put(x.getId(), x.getName()));
-        programmes.findAll().forEach(x -> p.put(x.getId(), (x.displayCode() == null || x.displayCode().isBlank() ? "" : x.displayCode() + " · ") + x.getName()));
+        programmes.findAll().forEach(x -> p.put(x.getId(), x.getName()));
         Map<Long, String> sp = new java.util.HashMap<>();
         sponsors.findAll().forEach(x -> sp.put(x.getId(), x.getName()));
         Map<Long, String> c = new java.util.HashMap<>();

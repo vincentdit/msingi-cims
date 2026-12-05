@@ -487,7 +487,7 @@ export function StudentProfilePage() {
           <Typography variant="h6" sx={{ mb: 1 }}>{t('student.programme')}</Typography>
           <Rows rows={[
             [t('student.regNo'), <strong key="r" style={{ fontFamily: 'monospace' }}>{p.registrationNo}</strong>],
-            [t('student.programme'), `${p.programmeName} (${p.programmeCode})`],
+            [t('student.programme'), p.programmeName],
             [t('student.award'), p.awardName],
             ['', `${t('student.year', { n: p.yearOfStudy })} · ${p.academicYear} · ${p.intake}`],
             [t('student.status'), <Chip key="s" size="small" color={statusColour(p.status)} label={humanise(p.status)} />],

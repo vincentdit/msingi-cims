@@ -63,6 +63,31 @@ public final class ReportModel {
             return new Data(columns, rows, t, notes);
         }
 
+        /** b194: screens and files show the programme by its full name only, so a programme-code column next to the name is left out. */
+        public Data withoutProgrammeCode() {
+            int c = -1;
+            for (int i = 0; i + 1 < columns.size(); i++) {
+                if ("code".equals(columns.get(i).key()) && "programme".equals(columns.get(i + 1).key())) { c = i; break; }
+            }
+            if (c < 0) return this;
+            final int drop = c;
+            List<Column> cols = new ArrayList<>(columns);
+            cols.remove(drop);
+            List<List<Object>> rs = new ArrayList<>(rows.size());
+            for (List<Object> r : rows) {
+                List<Object> x = new ArrayList<>(r);
+                if (x.size() > drop) x.remove(drop);
+                rs.add(x);
+            }
+            List<Object> t = null;
+            if (totals != null) {
+                t = new ArrayList<>(totals);
+                Object label = t.size() > drop ? t.remove(drop) : null;
+                if (label != null && !t.isEmpty() && t.get(drop) == null) t.set(drop, label);
+            }
+            return new Data(cols, rs, t, notes);
+        }
+
         public Data withNote(String note) {
             if (note == null || note.isBlank()) return this;
             List<String> n = new ArrayList<>(notes);

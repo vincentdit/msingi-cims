@@ -559,7 +559,7 @@ function CurriculumList() {
         <TextField fullWidth={false} select size="small" label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)} sx={{ width: { xs: '100%', sm: 360 } }}
           slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
           <MenuItem value="">All programmes</MenuItem>
-          {programmes.data?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)} · {p.name}</MenuItem>)}
+          {programmes.data?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)}</MenuItem>)}
         </TextField>
         {can(PREPARERS) && (
           <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
@@ -574,7 +574,7 @@ function CurriculumList() {
         {[...byProgramme.entries()].map(([pid, versions]) => (
           <Card key={pid}>
             <CardContent sx={{ pb: 1 }}>
-              <Typography variant="h6">{pcode(versions[0].programmeCode)} · {versions[0].programmeName}</Typography>
+              <Typography variant="h6">{versions[0].programmeName}</Typography>
             </CardContent>
             {versions.map((c) => (
               <CardActionArea key={c.id} component={StaffLink} to={`/staff/curricula/${c.id}`} sx={{ px: 2, py: 1.25, borderTop: 1, borderColor: 'divider' }}>
@@ -611,7 +611,7 @@ function WithoutCurriculum({ programmes, canGet, onGet }: { programmes: Programm
   const [all, setAll] = useState(false);
   const FEW = 5;
   const shown = all ? programmes : programmes.slice(0, FEW);
-  const label = (p: Programme) => { const c = pcode(p.code); return c && c !== '—' ? `${p.name} (${c})` : p.name; };
+  const label = (p: Programme) => p.name;
   return (
     <Alert severity="warning" action={canGet ? <Button color="inherit" size="small" onClick={onGet} sx={{ whiteSpace: 'nowrap' }}>Get from NACTVET</Button> : undefined}>
       <Typography variant="body2" sx={{ fontWeight: 600 }}>
@@ -654,7 +654,7 @@ function NewCurriculumDialog({ programmes, onClose, onCreated }: { programmes: P
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
             <TextField select required label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)}>
-              {programmes.map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)} · {p.name}</MenuItem>)}
+              {programmes.map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)}</MenuItem>)}
             </TextField>
             <TextField select required label="Applies to students who join in" value={yearId} onChange={(e) => setYearId(e.target.value)}
               helperText="Students who joined earlier stay on the version they started with.">

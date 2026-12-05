@@ -131,7 +131,7 @@ public class NactvetResultsService {
             tz.co.msingi.cims.common.ProgrammeCodes.scrub(wb);
             wb.write(out);
             audit.record("NACTVET_RESULTS_FILE_EXPORTED", "ResultSheet", s.getId(), Map.of("programme", s.getProgramme().getCode(), "students", v.rows().size()));
-            String name = ("NACTVET results " + s.getProgramme().getCode() + " Y" + s.getYearOfStudy() + " " + s.getSemester().getName() + " "
+            String name = ("NACTVET results " + s.getProgramme().getName() + " Y" + s.getYearOfStudy() + " " + s.getSemester().getName() + " "
                     + s.getSemester().getAcademicYear().getCode().replace('/', '-') + (s.getRound() == ResultSheet.Round.RESIT ? " resits" : "") + ".xlsx")
                     .replaceAll("[^A-Za-z0-9 ._-]", "");
             return new File(name, out.toByteArray());

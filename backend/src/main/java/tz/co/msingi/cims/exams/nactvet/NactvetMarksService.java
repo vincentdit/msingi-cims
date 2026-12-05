@@ -163,9 +163,9 @@ public class NactvetMarksService {
             String ns = nactvetSemester(sem);
             if (ns == null) throw new BusinessRuleException("SEMESTER_NOT_AT_NACTVET", "NACTVET has semesters ONE and TWO only");
             Programme p = programmes.findById(programmeId).orElseThrow(() -> new NotFoundException("Programme", programmeId));
-            if (p.getAwardFamily() != Programme.AwardFamily.NTA) throw new BusinessRuleException("NOT_NTA", p.getCode() + " is not an NTA programme");
+            if (p.getAwardFamily() != Programme.AwardFamily.NTA) throw new BusinessRuleException("NOT_NTA", p.getName() + " is not an NTA programme");
             String pid = curricula.nactvetIdOf(p).orElseThrow(() -> new BusinessRuleException("NACTVET_ID_MISSING",
-                    p.getCode() + " has no NACTVET programme ID: give it under Curricula → Get from NACTVET"));
+                    p.getName() + " has no NACTVET programme ID: give it under Curricula → Get from NACTVET"));
             List<String> levels = NactvetCurriculumImporter.levels(p);
             Set<Long> wanted = Set.copyOf(studentIds);
             List<Ask> asks = jdbc.query("""

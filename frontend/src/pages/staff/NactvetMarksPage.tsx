@@ -100,7 +100,7 @@ export default function NactvetMarksPage() {
         <TextField select size="small" label="Programme" value={programmeId ?? ''} onChange={(e) => setProgrammeId(Number(e.target.value))} sx={{ minWidth: 320 }}
           disabled={!programmes.length}>
           {programmes.map((p) => (
-            <MenuItem key={p.id} value={p.id}>{pcode(p.code)} {p.name}{p.nactvetProgrammeId ? '' : ' (no NACTVET programme ID)'}</MenuItem>
+            <MenuItem key={p.id} value={p.id}>{pcode(p.code)}{p.nactvetProgrammeId ? '' : ' (no NACTVET programme ID)'}</MenuItem>
           ))}
         </TextField>
         <TextField select size="small" label="Intake" value={intake} onChange={(e) => setIntake(e.target.value)} sx={{ minWidth: 140 }}>
@@ -116,7 +116,7 @@ export default function NactvetMarksPage() {
           <CardContent>
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }} justifyContent="space-between">
               <Box>
-                <Typography variant="subtitle1">{pcode(programme.code)} {programme.name}</Typography>
+                <Typography variant="subtitle1">{pcode(programme.code)}</Typography>
                 <Typography variant="body2" color="text.secondary">
                   {c ? `${c.students} student(s) registered · NACTVET asked about ${c.studentsAsked}${c.studentsFailed ? ` (${c.studentsFailed} could not be asked)` : ''}` : ' '}
                 </Typography>

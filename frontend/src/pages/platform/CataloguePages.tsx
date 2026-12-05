@@ -234,7 +234,7 @@ export function ProgrammeTable({ programmes, selected, onToggle, onToggleAll }: 
               )}
               <TableCell>
                 <Typography variant="body2" fontWeight={600}>{p.name}</Typography>
-                <Typography variant="caption" color="text.secondary">{[p.courseCode, p.category, p.board].filter(Boolean).join(' · ')}</Typography>
+                <Typography variant="caption" color="text.secondary">{[p.category, p.board].filter(Boolean).join(' · ')}</Typography>
                 {p.imported && <Chip size="small" color="success" variant="outlined" label="On CIMS" sx={{ ml: 1 }} />}
                 {!p.active && <Chip size="small" label="Not listed now" sx={{ ml: 1 }} />}
               </TableCell>

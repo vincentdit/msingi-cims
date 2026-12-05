@@ -211,7 +211,7 @@ public class OverviewService {
                 rs -> { buckets.put(rs.getString(1), rs.getBigDecimal(2)); });
         List<Point> ageing = buckets.entrySet().stream().map(e -> new Point(e.getKey(), e.getKey(), e.getValue())).toList();
         List<Debtor> largest = jdbc.query("""
-                select s.registration_no, concat_ws(' ', s.first_name, s.middle_name, s.surname), (select code from programmes where id = s.programme_id),
+                select s.registration_no, concat_ws(' ', s.first_name, s.middle_name, s.surname), (select name from programmes where id = s.programme_id),
                        sum(i.total_amount - i.paid_amount) as balance, coalesce(max(greatest(current_date - i.due_date, 0)), 0) """ + open + " " + """
                  group by s.id order by balance desc, s.registration_no limit 10""", p,
                 (rs, i) -> new Debtor(rs.getString(1), rs.getString(2), rs.getString(3), rs.getBigDecimal(4), rs.getLong(5)));

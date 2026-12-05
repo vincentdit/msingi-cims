@@ -151,7 +151,7 @@ public class AnnualBillingService {
                 .map(l -> new BillingService.NewInvoice.Line(l.getFeeItem().getCode(), l.getFeeItem().getName(), l.amountFor(foreign),
                         l.getFeeItem().getId(), l.getFeeItem().getAllocationPriority(), l.getInstalment()))
                 .toList();
-        String description = "Fees " + f.getAcademicYear().getCode() + " — " + f.getProgramme().getCode() + " year " + f.getYearOfStudy();
+        String description = "Fees " + f.getAcademicYear().getCode() + " — " + f.getProgramme().getName() + " year " + f.getYearOfStudy();
         Invoice inv = billing.createInvoice(new BillingService.NewInvoice(payerType, payerId, name, phone, email, PURPOSE, referenceId,
                 description, lines, f.getAcademicYear().getId(), f.getId()));
         inv.setDueDate(dueDate); // fees are due by reporting (first instalment checked at registration)

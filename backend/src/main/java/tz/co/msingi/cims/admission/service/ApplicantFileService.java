@@ -255,7 +255,7 @@ public class ApplicantFileService {
         List<ChoiceView> choices = d.application().choices();
         if (choices.isEmpty()) c.append("<tr><td colspan=\"4\" class=\"muted\">No programmes chosen.</td></tr>");
         for (ChoiceView x : choices) {
-            c.append("<tr><td>").append(x.order()).append("</td><td>").append(e(x.programmeCode() + " · " + x.programmeName()))
+            c.append("<tr><td>").append(x.order()).append("</td><td>").append(e(x.programmeName()))
                     .append("<br/><span class=\"muted small\">").append(e(x.awardName())).append("</span></td><td>")
                     .append(x.eligible() ? "<span class=\"ok\">Eligible</span>" : "<span class=\"no\">Not eligible</span>").append("</td><td>")
                     .append(x.eligibility() == null ? "" : e(x.eligibility().eligible() ? nz(x.eligibility().matchedPathway()) : nz(x.eligibility().summary())))

@@ -470,11 +470,10 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
       <ErrorAlert error={list.error} />
       <Card><TableContainer>
         <Table size="small">
-          <TableHead><TableRow><TableCell>Code</TableCell><TableCell>Programme</TableCell><TableCell>Award</TableCell><TableCell>Admits at</TableCell><TableCell>Department</TableCell>{multiCampus && <TableCell>Campus</TableCell>}<TableCell align="right">Capacity</TableCell></TableRow></TableHead>
+          <TableHead><TableRow><TableCell>Programme</TableCell><TableCell>Award</TableCell><TableCell>Admits at</TableCell><TableCell>Department</TableCell>{multiCampus && <TableCell>Campus</TableCell>}<TableCell align="right">Capacity</TableCell></TableRow></TableHead>
           <TableBody>
             {list.data?.map((p) => (
               <TableRow key={p.id} hover={canEdit} sx={{ cursor: canEdit ? 'pointer' : 'default' }} onClick={() => canEdit && edit(p)}>
-                <TableCell sx={{ whiteSpace: 'nowrap' }}>{p.displayCode ?? p.code}</TableCell>
                 <TableCell>
                   {p.name}
                   {p.nactvetCategory
@@ -499,17 +498,15 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
               </TextField>
               {form.fromNactvet && (
                 <Alert severity="info">
-                  This programme comes from NACTVET: its name, code, NACTVET programme ID, award, duration, capacity and entry level are NACTVET's and cannot be changed here.
+                  This programme comes from NACTVET: its name, NACTVET's references for it, award, duration, capacity and entry level are NACTVET's and cannot be changed here.
                   If something is wrong, ask NACTVET to correct it; the next reading of NACTVET's catalogue brings the correction. You can change the department and campuses.
                 </Alert>
               )}
               <TextField label="Programme name" value={form.name} disabled={form.fromNactvet} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-              <TextField label="NACTVET programme ID" value={form.nactvetProgrammeId} disabled={form.fromNactvet} onChange={(e) => setForm({ ...form, nactvetProgrammeId: e.target.value.trim() })}
+              {!form.fromNactvet && <TextField label="NACTVET programme ID" value={form.nactvetProgrammeId} disabled={form.fromNactvet} onChange={(e) => setForm({ ...form, nactvetProgrammeId: e.target.value.trim() })}
                 placeholder="e.g. 1b6c88deba258d0f16439fc782e76a5d62a9d6c0" slotProps={{ htmlInput: { style: { fontFamily: 'monospace' }, maxLength: 64 } }}
-                helperText={form.nactvetCategory ? `NACTVET category: ${form.nactvetCategory}` : 'As NACTVET lists the programme; the category comes from NACTVET with it'} />
-              {form.fromNactvet
-                ? <TextField label="Code" value={form.displayCode || '—'} disabled helperText="NACTVET's category code, as NACTVET gives it" />
-                : <TextField label="Code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} helperText="e.g. ODIT" />}
+                helperText={form.nactvetCategory ? `NACTVET category: ${form.nactvetCategory}` : 'As NACTVET lists the programme; the category comes from NACTVET with it'} />}
+              {!form.fromNactvet && <TextField label="Code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} helperText="For CIMS's own use; screens show the programme name" />}
               {!!form.id && <NactvetEntry programmeId={form.id} />}
               <Stack direction="row" spacing={2}>
                 <TextField select label="Award" disabled={form.fromNactvet} value={form.awardFamily} onChange={(e) => setForm({ ...form, awardFamily: e.target.value, awardLevel: e.target.value === 'NVA' ? '1' : '4', entryLevel: '' })}>
@@ -559,15 +556,14 @@ function NactvetEntry({ programmeId }: { programmeId: number }) {
       <Typography variant="subtitle2" sx={{ mb: 1 }}>From NACTVET</Typography>
       <Stack spacing={0.5}>
         {row('Registered as', e.name)}
-        {row('Category', [e.categoryName, e.categoryCode].filter(Boolean).join(' · '))}
-        {row('NACTVET code', e.programmeCode)}
+        {row('Category', e.categoryName)}
         {row('Level', e.level)}
         {row('Board', e.boardName)}
         {row('Fee (TZS)', e.fee ? Number(e.fee).toLocaleString('en-GB') : undefined)}
         {row('Capacity', e.totalCapacity ? `${e.totalCapacity}${e.maleCapacity || e.femaleCapacity ? ` (male ${e.maleCapacity ?? 0}, female ${e.femaleCapacity ?? 0})` : ''}` : undefined)}
         {row('Entry requirement', e.entryRequirement)}
         {row('CSEE/ACSEE subjects', e.nectaSubjects?.length ? e.nectaSubjects.map((x) => x.subject_name).join(', ') : undefined)}
-        {row('From NTA awards', e.ntaRoutes?.length ? e.ntaRoutes.map((x) => `${x.programme_dip_name} (${x.programme_dip_code}, GPA ${x.minimum_GPA})`).join('; ') : undefined)}
+        {row('From NTA awards', e.ntaRoutes?.length ? e.ntaRoutes.map((x) => `${x.programme_dip_name} (GPA ${x.minimum_GPA})`).join('; ') : undefined)}
         {row('NACTVET programme ID', e.programmeId)}
       </Stack>
     </Card>

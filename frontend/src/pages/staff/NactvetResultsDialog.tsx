@@ -81,7 +81,7 @@ export default function NactvetResultsDialog({ onClose, programmes, yearId: y0, 
             <TextField select fullWidth size="small" label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)}
               slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
               <MenuItem value="">All programmes</MenuItem>
-              {programmes.map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)} {p.name}</MenuItem>)}
+              {programmes.map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)}</MenuItem>)}
             </TextField>
           </Grid>
         </Grid>

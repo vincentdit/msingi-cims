@@ -189,7 +189,7 @@ public class CampaignService {
                 }
                 label = "Students (" + statuses.stream().map(x -> x == Student.Status.ACTIVE ? "registered" : x.name().toLowerCase()).sorted()
                         .collect(Collectors.joining(", ")) + ")"
-                        + (a.programmeId() == null ? "" : ", " + programmes.findById(a.programmeId()).map(p -> p.getCode()).orElse("?"))
+                        + (a.programmeId() == null ? "" : ", " + programmes.findById(a.programmeId()).map(p -> p.getName()).orElse("?"))
                         + (a.yearOfStudy() == null ? "" : ", year " + a.yearOfStudy())
                         + (a.withFeeBalance() ? ", with a fee balance" : "");
             }

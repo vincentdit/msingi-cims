@@ -30,7 +30,7 @@ export default function ResultTrendsPage() {
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }}>
         <TextField fullWidth={false} select size="small" label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)} sx={{ minWidth: 320 }}>
           <MenuItem value="">All my programmes</MenuItem>
-          {(programmes.data ?? []).map((p) => <MenuItem key={p.id} value={p.id}>{pcode(p.code)} · {p.name}</MenuItem>)}
+          {(programmes.data ?? []).map((p) => <MenuItem key={p.id} value={p.id}>{pcode(p.code)}</MenuItem>)}
         </TextField>
         <TextField fullWidth={false} select size="small" label="Year of study" value={year} onChange={(e) => setYear(e.target.value)} sx={{ minWidth: 160 }}>
           <MenuItem value="">All years</MenuItem>

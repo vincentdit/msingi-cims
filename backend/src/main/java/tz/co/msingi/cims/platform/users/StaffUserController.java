@@ -107,7 +107,7 @@ public class StaffUserController {
         var s = scope.current();
         if (s.all()) return new ScopeView(true, List.of(), List.of());
         return new ScopeView(false, departments.findAllById(s.departmentIds()).stream().map(d -> d.getName()).sorted().toList(),
-                programmes.findAllById(s.programmeIds()).stream().map(p -> p.getCode() + " · " + p.getName()).sorted().toList());
+                programmes.findAllById(s.programmeIds()).stream().map(p -> p.getName()).sorted().toList());
     }
 
     @Operation(summary = "Change your own password (staff); returns a fresh session")

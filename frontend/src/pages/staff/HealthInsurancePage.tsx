@@ -169,7 +169,7 @@ export default function HealthInsurancePage() {
               <TableCell align="right">Under way</TableCell><TableCell align="right">Needs attention</TableCell><TableCell align="right">No cover</TableCell></TableRow></TableHead>
             <TableBody>{d.programmes.map((p) => (
               <TableRow key={p.code}>
-                <TableCell>{p.name} <Typography component="span" variant="caption" color="text.secondary">({pcode(p.code)})</Typography></TableCell>
+                <TableCell>{p.name}</TableCell>
                 <TableCell align="right">{p.students}</TableCell><TableCell align="right">{p.active}</TableCell><TableCell align="right">{p.underWay}</TableCell>
                 <TableCell align="right">{p.problems}</TableCell><TableCell align="right">{p.none}</TableCell>
               </TableRow>

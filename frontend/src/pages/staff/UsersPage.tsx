@@ -205,7 +205,7 @@ function UserDialog({ user, roles, readOnly, onClose, onIssued }: {
                       }}>
                       <MenuItem value="INSTITUTION">The whole institution</MenuItem>
                       {r.scopes.includes('DEPARTMENT') && depts.data?.map((d) => <MenuItem key={d.id} value={String(d.id)}>{d.name}</MenuItem>)}
-                      {r.scopes.includes('PROGRAMME') && progs.data?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)} · {p.name}</MenuItem>)}
+                      {r.scopes.includes('PROGRAMME') && progs.data?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)}</MenuItem>)}
                       {r.scopes.includes('CAMPUS') && campuses.data?.filter((c) => c.active).map((c) => <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>)}
                     </TextField>
                   )}

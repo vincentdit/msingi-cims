@@ -85,7 +85,7 @@ public class ClassListService {
             Student s = l.student();
             StudentAttendance a = l.tally();
             rows.append("<tr><td class=\"r\">").append(l.no()).append("</td><td>").append(e(s.getRegistrationNo())).append("</td><td>").append(e(s.fullName()))
-                    .append("</td><td class=\"c\">").append(e(sex(s.getSex()))).append("</td><td>").append(e(s.getProgramme().getCode())).append("</td>")
+                    .append("</td><td class=\"c\">").append(e(sex(s.getSex()))).append("</td><td>").append(e(s.getProgramme().getName())).append("</td>")
                     .append("<td class=\"r").append(a != null && a.below() ? " warn" : "").append("\">").append(e(a == null ? "—" : AttendanceService.pct(a.percent())))
                     .append("</td>");
             for (int i = 0; i < BLANK_SESSIONS; i++) rows.append("<td class=\"d\"></td>");
@@ -157,7 +157,7 @@ public class ClassListService {
                 r.createCell(1).setCellValue(s.getRegistrationNo());
                 r.createCell(2).setCellValue(s.fullName());
                 r.createCell(3).setCellValue(sex(s.getSex()));
-                r.createCell(4).setCellValue(s.getProgramme().getCode());
+                r.createCell(4).setCellValue(s.getProgramme().getName());
                 if (a != null) {
                     r.createCell(5).setCellValue(a.counted());
                     r.createCell(6).setCellValue(a.attended());

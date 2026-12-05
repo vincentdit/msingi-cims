@@ -106,7 +106,7 @@ public class ProgrammeImporter {
                     str(r, "nactvet_programme_id"), str(r, "category_name"), str(r, "category_code"), p.getId());
             existingNactvet.add(code);
             existingNames.add(name.toLowerCase(Locale.ROOT));
-            created.add(p.getCode() + " · " + p.getName());
+            created.add(p.getName());
         }
         programmes.flush();
         // NACTVET's programme ID in full and its programme category, from the catalogue (b94)

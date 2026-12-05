@@ -67,14 +67,14 @@ public class NactvetReturnsService {
             + " where s.status = 'ACTIVE' and s.entry_academic_year_id = ?";
     private static final String CURRENT = " from students s join programmes p on p.id = s.programme_id left join applicants a on a.id = s.applicant_id"
             + " where s.status = 'ACTIVE' and ? is not null";
-    private static final String WHO = "select s.registration_no, concat_ws(' ', s.first_name, s.middle_name, s.surname), p.code, ";
+    private static final String WHO = "select s.registration_no, concat_ws(' ', s.first_name, s.middle_name, s.surname), p.name, ";
 
     /** The problems looked for; each counts records and lists them (registration no., name, programme, detail). */
     private static final List<Problem> PROBLEMS = List.of(
             new Problem("PROGRAMME_CODE", "BLOCKER", "Programmes without their NACTVET code",
                     "Set the NACTVET code of each programme under Academic structure › Programmes (or sync the NACTVET catalogue).", "/staff/programmes",
                     "select count(*) from programmes p where p.active and (p.nactvet_code is null or p.nactvet_code = '') and ? is not null",
-                    "select p.code, p.name, p.code, 'No NACTVET code' from programmes p where p.active and (p.nactvet_code is null or p.nactvet_code = '') and ? is not null order by p.code"),
+                    "select '—', p.name, p.name, 'No NACTVET code' from programmes p where p.active and (p.nactvet_code is null or p.nactvet_code = '') and ? is not null order by p.code"),
             new Problem("NO_AVN", "BLOCKER", "New students without a NACTVET verification number (AVN)",
                     "Record the AVN NACTVET gave at admission verification on the student's record (Registry › Students), or import it with the students file.",
                     "/staff/students",
@@ -117,7 +117,7 @@ public class NactvetReturnsService {
         Registration registration = new Registration(n(r, "students"), n(r, "not_sent"), n(r, "submitted"), n(r, "registered"), n(r, "queried"));
 
         List<SheetRow> sheets = jdbc.query("""
-                select rs.id, p.code, se.name, rs.year_of_study, rs.status,
+                select rs.id, p.name, se.name, rs.year_of_study, rs.status,
                        (select n.status from nactvet_result_submissions n where n.result_sheet_id = rs.id order by n.id desc limit 1),
                        (select n.submitted_at from nactvet_result_submissions n where n.result_sheet_id = rs.id order by n.id desc limit 1)
                 from result_sheets rs join semesters se on se.id = rs.semester_id join programmes p on p.id = rs.programme_id

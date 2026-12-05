@@ -66,7 +66,7 @@ public final class IdCardRenderer {
                     .append("</div></td><td><div class=\"label\">Valid until</div><div class=\"value\">").append(e(DATE.format(c.validUntil())))
                     .append("</div></td></tr></table>")
                     .append("</td></tr></table>")
-                    .append("<div class=\"foot\"><span class=\"right\">").append(e(c.programmeCode())).append("</span>")
+                    .append("<div class=\"foot\">")
                     .append(t.getNactvetRegNo() == null ? "Registered by NACTVET" : "NACTVET " + e(t.getNactvetRegNo())).append("</div></div>");
             String qr = "<img class=\"qr\" alt=\"QR code\" src=\"data:image/png;base64,"
                     + Base64.getEncoder().encodeToString(QrCodes.png(c.verificationUrl(), 260)) + "\" />";

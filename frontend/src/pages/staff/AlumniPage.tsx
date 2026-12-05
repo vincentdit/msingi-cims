@@ -176,7 +176,7 @@ function SurveysTab() {
             <TextField label="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
             <TextField label="Introduction (optional)" multiline minRows={2} value={form.intro} onChange={(e) => setForm({ ...form, intro: e.target.value })} />
             <TextField select label="Programme" value={form.programmeId} onChange={(e) => setForm({ ...form, programmeId: e.target.value })}>
-              <MenuItem value="">All programmes</MenuItem>{(programmes.data ?? []).map((p) => <MenuItem key={p.id} value={p.id}>{pcode(p.code)} · {p.name}</MenuItem>)}
+              <MenuItem value="">All programmes</MenuItem>{(programmes.data ?? []).map((p) => <MenuItem key={p.id} value={p.id}>{pcode(p.code)}</MenuItem>)}
             </TextField>
             <TextField select label="Graduation" value={form.graduationId} onChange={(e) => setForm({ ...form, graduationId: e.target.value })}>
               <MenuItem value="">All graduates</MenuItem>{(graduations.data ?? []).map((g) => <MenuItem key={g.id} value={g.id}>{g.name}</MenuItem>)}

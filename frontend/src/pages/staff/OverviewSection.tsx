@@ -81,7 +81,7 @@ export function OverviewSection() {
                   <Box component="li" key={p.id} sx={{ display: 'flex', gap: 1 }}>
                     <WarningIcon fontSize="small" sx={{ color: 'warning.main', mt: '2px' }} aria-hidden />
                     <Box>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>{pcode(p.code)} · {p.name}</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>{pcode(p.code)}</Typography>
                       <Typography variant="body2" color="text.secondary">{p.attention.join(' · ')}</Typography>
                     </Box>
                   </Box>
@@ -224,7 +224,7 @@ function ProgrammeLine({ p, th }: { p: OverviewProgramme; th: Overview['threshol
   return (
     <TableRow hover>
       <TableCell>
-        <Typography variant="body2" sx={{ fontWeight: 600 }}>{pcode(p.code)} · {p.name}</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>{pcode(p.code)}</Typography>
         <Typography variant="caption" color="text.secondary">{p.award}</Typography>
       </TableCell>
       <TableCell align="right">
