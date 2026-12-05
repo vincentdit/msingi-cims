@@ -606,14 +606,15 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
     onSuccess: onSaved,
   });
   const set = (i: number, patch: Partial<AssessmentComponent>) => setItems(items.map((c, j) => (j === i ? { ...c, ...patch } : c)));
-  const add = (category: 'CA' | 'SE') => {
+  const add = (category: 'CA' | 'SE', name = '') => {
     const left = Math.max(0, Number(category === 'CA' ? o.caWeight : o.seWeight) - sum(category));
     const at = category === 'CA' ? items.filter((x) => x.category === 'CA').length : items.length;
     const copy = [...items];
-    copy.splice(at, 0, { name: '', category, weight: left, maxScore: category === 'CA' ? 30 : 100, passMark: null });
+    copy.splice(at, 0, { name, category, weight: left, maxScore: category === 'CA' ? 30 : 100, passMark: null });
     setItems(copy);
-    setFocus(at);
+    setFocus(name ? null : at);
   };
+  const EXAMPLES = { CA: ['CAT 1', 'CAT 2', 'Assignment 1', 'Assignment 2', 'Practical', 'Presentation', 'Project'], SE: ['Written examination', 'Practical examination', 'Oral examination'] };
   const almanac = useQuery({ queryKey: ['staff', 'almanac-entries', o.semesterId], enabled: !!o.semesterId, queryFn: () => api<SchemeAlmanacEntry[]>(`/api/exams/semesters/${o.semesterId}/almanac-entries`, staff) });
   const section = (cat: 'CA' | 'SE') => {
     const target = Number(cat === 'CA' ? o.caWeight : o.seWeight);
@@ -622,18 +623,20 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
       <Box key={cat} sx={{ mb: 2.5 }}>
         <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1, pb: 0.5, borderBottom: 1, borderColor: 'divider' }}>
           <Box>
-            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{cat === 'CA' ? 'Coursework (CA) components' : 'Examination (SE) components'}</Typography>
-            <Typography variant="caption" color={got === target ? 'success.main' : 'warning.main'}>Weights {num(got)} of {num(target)}</Typography>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{cat === 'CA' ? 'Coursework (CA)' : 'Semester Examination (SE)'} · weight {num(target)}</Typography>
+            <Typography variant="caption" color={got === target ? 'success.main' : 'warning.main'}>
+              {got === target ? `Components share all ${num(target)}` : got < target ? `${num(target - got)} of ${num(target)} still to share out` : `${num(got - target)} more than ${num(target)}: reduce a weight`}
+            </Typography>
           </Box>
           <Button variant="outlined" size="small" startIcon={<AddIcon />} onClick={() => add(cat)}>Add {cat} component</Button>
         </Stack>
         <Stack spacing={1.25}>
           {items.map((c, i) => c.category !== cat ? null : (
             <Stack key={c.id ?? `new-${i}`} direction={{ xs: 'column', md: 'row' }} spacing={1} alignItems={{ md: 'center' }}>
-              <TextField size="small" label="Component" placeholder={cat === 'CA' ? 'e.g. CAT 1, Assignment 1' : 'e.g. Semester examination'} value={c.name}
+              <TextField size="small" label="Component" placeholder={cat === 'CA' ? 'e.g. CAT 1, CAT 2, Assignment 1' : 'e.g. Written, Practical'} value={c.name}
                 autoFocus={focus === i} onChange={(e) => set(i, { name: e.target.value })} sx={{ flex: 2, minWidth: 160 }} slotProps={{ inputLabel: { shrink: true } }} />
-              <TextField fullWidth={false} size="small" type="number" label="Weight %" value={c.weight} onChange={(e) => set(i, { weight: e.target.value as unknown as number })} sx={{ width: { md: 95 } }} />
-              <TextField fullWidth={false} size="small" type="number" label="Out of" value={c.maxScore} onChange={(e) => set(i, { maxScore: e.target.value as unknown as number })} sx={{ width: { md: 90 } }} />
+              <TextField fullWidth={false} size="small" type="number" label={`Weight (of ${num(target)})`} value={c.weight} onChange={(e) => set(i, { weight: e.target.value as unknown as number })} sx={{ width: { md: 115 } }} />
+              <TextField fullWidth={false} size="small" type="number" label="Marked out of" value={c.maxScore} onChange={(e) => set(i, { maxScore: e.target.value as unknown as number })} sx={{ width: { md: 115 } }} />
               <TextField fullWidth={false} size="small" type="number" label="Minimum pass" value={c.passMark ?? ''} onChange={(e) => set(i, { passMark: e.target.value === '' ? null : e.target.value as unknown as number })}
                 slotProps={{ input: { endAdornment: c.passMark != null && String(c.passMark) !== '' && Number(c.maxScore) > 0
                   ? <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{Math.round(Number(c.passMark) / Number(c.maxScore) * 100)}%</Typography> : undefined }, inputLabel: { shrink: true } }}
@@ -649,6 +652,14 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
           ))}
           {!items.some((c) => c.category === cat) && <Typography variant="body2" color="text.secondary">No {cat} component yet.</Typography>}
         </Stack>
+        {EXAMPLES[cat].some((x) => !items.some((c) => c.name.trim().toLowerCase() === x.toLowerCase())) && (
+          <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" alignItems="center" sx={{ mt: 1 }}>
+            <Typography variant="caption" color="text.secondary">Examples:</Typography>
+            {EXAMPLES[cat].filter((x) => !items.some((c) => c.name.trim().toLowerCase() === x.toLowerCase())).map((x) => (
+              <Chip key={x} size="small" variant="outlined" icon={<AddIcon />} label={x} onClick={() => add(cat, x)} />
+            ))}
+          </Stack>
+        )}
       </Box>
     );
   };
