@@ -7305,5 +7305,13 @@
 "Save scheme": "Hifadhi mpango",
 "Scheme for": "Mpango kwa",
 "Weight": "Uzito",
-"Whole college": "Chuo kizima"
+"Whole college": "Chuo kizima",
+"Add CA component": "Ongeza kipengele cha CA",
+"Add SE component": "Ongeza kipengele cha SE",
+"Define components (CA / SE)": "Weka vipengele (CA / SE)",
+"Minimum pass": "Alama ya chini ya kufaulu",
+"Assessment components": "Vipengele vya tathmini",
+"Component": "Kipengele",
+"Coursework (CA) components": "Vipengele vya kazi za kozi (CA)",
+"Examination (SE) components": "Vipengele vya mtihani (SE)"
 }

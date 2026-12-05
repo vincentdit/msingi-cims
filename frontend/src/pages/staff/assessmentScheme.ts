@@ -50,3 +50,21 @@ function fmt(d: string) {
 function round(n: number) {
   return Math.round(n * 100) / 100;
 }
+
+/** b204: what a module's plan still needs (names, out-of, pass marks); the weights are checked against the module's CA/SE split. */
+export function planProblems(items: { name: string; weight: number; maxScore: number; passMark?: number | null }[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  items.forEach((i) => {
+    const k = i.name.trim().replace(/\s+/g, ' ').toLowerCase();
+    if (!k) { if (!out.includes('Name every component, e.g. CAT 1')) out.push('Name every component, e.g. CAT 1'); }
+    else if (seen.has(k)) out.push(`${i.name.trim()} is listed twice`);
+    seen.add(k);
+    if (!(Number(i.weight) > 0)) out.push(`${i.name.trim() || 'A component'}: give it a weight`);
+    if (!(Number(i.maxScore) >= 1)) out.push(`${i.name.trim() || 'A component'}: say what it is marked out of`);
+    if (i.passMark != null && String(i.passMark) !== '' && Number(i.passMark) > Number(i.maxScore)) {
+      out.push(`${i.name.trim()}: the minimum pass cannot be more than ${Number(i.maxScore)}`);
+    }
+  });
+  return out;
+}

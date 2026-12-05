@@ -28,3 +28,15 @@ describe('assessment scheme', () => {
     expect(nextName([], 'Assignment')).toBe('Assignment 1');
   });
 });
+
+describe('module plan', () => {
+  it('needs names, unique components and a minimum pass within the out-of', async () => {
+    const { planProblems } = await import('./assessmentScheme');
+    expect(planProblems([{ name: 'CAT 1', weight: 20, maxScore: 30, passMark: 12 }, { name: 'Final', weight: 60, maxScore: 100 }])).toEqual([]);
+    const p = planProblems([{ name: '', weight: 10, maxScore: 30 }, { name: 'CAT 1', weight: 10, maxScore: 30, passMark: 31 }, { name: 'cat 1', weight: 0, maxScore: 30 }]);
+    expect(p).toContain('Name every component, e.g. CAT 1');
+    expect(p).toContain('CAT 1: the minimum pass cannot be more than 30');
+    expect(p).toContain('cat 1 is listed twice');
+    expect(p).toContain('cat 1: give it a weight');
+  });
+});

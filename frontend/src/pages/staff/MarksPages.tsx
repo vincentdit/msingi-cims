@@ -12,8 +12,7 @@ import {
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { almanacLabel, belowPass } from './assessmentScheme';
-import AssessmentSchemeDialog from './AssessmentSchemeDialog';
+import { almanacLabel, belowPass, planProblems } from './assessmentScheme';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, download, formatDate, formatDateTime, upload } from '../../api/client';
 import ApplyRegulationsButton from './ApplyRegulations';
@@ -75,7 +74,6 @@ export function MarksPage() {
   const [itemWindow, setItemWindow] = useState(false);
   const [stagesOpen, setStagesOpen] = useState(false);
   const [fromNactvet, setFromNactvet] = useState(false);
-  const [schemeOpen, setSchemeOpen] = useState(false);
   const list = useQuery({
     queryKey: ['staff', 'offerings', semesterId, mine], enabled: !!semesterId,
     queryFn: () => api<OfferingSummary[]>(`/api/exams/offerings?semesterId=${semesterId}${mine ? '&mine=true' : ''}`, staff),
@@ -112,9 +110,6 @@ export function MarksPage() {
             <Tooltip title="Coursework and examination marks NACTVET holds, put into the mark sheets not yet submitted">
               <Button onClick={() => setFromNactvet(true)} sx={{ whiteSpace: 'nowrap' }}>Marks from NACTVET</Button>
             </Tooltip>
-            <Tooltip title="CA items (CAT 1, CAT 2, assignments) and SE papers with weights, pass marks and Almanac marks-entry dates">
-              <Button variant="outlined" onClick={() => setSchemeOpen(true)} sx={{ whiteSpace: 'nowrap' }}>Assessment scheme</Button>
-            </Tooltip>
             <Button onClick={() => setWindowOpen(true)} sx={{ whiteSpace: 'nowrap' }}>Marks entry dates</Button>
             <Button onClick={() => setItemWindow(true)} sx={{ whiteSpace: 'nowrap' }}>Dates per item</Button>
             <Button onClick={() => setStagesOpen(true)} sx={{ whiteSpace: 'nowrap' }}>Approval stages</Button>
@@ -122,7 +117,7 @@ export function MarksPage() {
         )}
         {can(ALLOCATORS) && semesterId && <ApplyRegulationsButton semesterId={semesterId} semesterName={semesters.data?.find((x) => x.id === semesterId)?.name} />}
         {can(ALLOCATORS) && semesterId && (
-          <Tooltip title="Creates a module offering, with the assessment scheme (or the default CA/SE plan), for every module students are registered for">
+          <Tooltip title="Creates a module offering, with the default CA/SE plan, for every module students are registered for">
             <span><Button variant="outlined" onClick={() => setup.mutate()} disabled={setup.isPending} sx={{ whiteSpace: 'nowrap' }}>Set up modules from registrations</Button></span>
           </Tooltip>
         )}
@@ -180,8 +175,6 @@ export function MarksPage() {
           onDone={() => { setWindowOpen(false); semesters.refetch(); }} />
       )}
       {itemWindow && semesterId && <ItemWindowDialog semesterId={semesterId} onClose={() => { setItemWindow(false); qc.invalidateQueries({ queryKey: ['staff', 'offering'] }); }} />}
-      {schemeOpen && semesterId && <AssessmentSchemeDialog semesterId={semesterId} semesterName={semesters.data?.find((x) => x.id === semesterId)?.name}
-        onClose={() => { setSchemeOpen(false); qc.invalidateQueries({ queryKey: ['staff', 'offerings'] }); qc.invalidateQueries({ queryKey: ['staff', 'offering'] }); }} />}
       {stagesOpen && <ApprovalStagesDialog onClose={() => setStagesOpen(false)} />}
       {fromNactvet && semesterId && <NactvetMarksDialog semesterId={semesterId} onClose={() => setFromNactvet(false)} />}
       {assigning && <AssignDialog offering={assigning} onClose={() => setAssigning(null)}
@@ -313,7 +306,10 @@ export function OfferingPage() {
       )}
       {o.status === 'DRAFT' && <Alert severity={anyEditable ? 'info' : 'warning'} sx={{ mb: 2 }}>{o.marksWindowNote}</Alert>}
       <ErrorAlert error={act.error ?? send.error} />
-      <Typography variant="subtitle2" sx={{ mb: 1 }}>Assessment items</Typography>
+      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+        <Typography variant="subtitle2">Assessment components</Typography>
+        {o.can.editPlan && <Button size="small" variant="contained" onClick={() => setPlanOpen(true)}>Define components (CA / SE)</Button>}
+      </Stack>
       <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(3, 1fr)', lg: `repeat(${Math.min(Math.max(o.components.length, 3), 5)}, 1fr)` }, mb: 2 }}>
         {o.components.map((c) => {
           const open = isOpen(c);
@@ -361,7 +357,6 @@ export function OfferingPage() {
                   </Typography>
                 </Box>
                 <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
-                  {o.can.editPlan && <Button size="small" variant="outlined" onClick={() => setPlanOpen(true)}>Edit plan</Button>}
                   <Button size="small" startIcon={<DownloadIcon />} onClick={() => download(`/api/exams/offerings/${o.id}/marks-template`, 'staff', `${o.code} ${o.semesterName} marks.xlsx`)}>Excel</Button>
                   {anyEditable && (
                     <>
@@ -595,13 +590,15 @@ function ItemMarksDialog({ o, c, onClose, onSaved }: { o: Offering; c: Assessmen
 
 function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void; onSaved: (x: Offering) => void }) {
   const [items, setItems] = useState<AssessmentComponent[]>(o.components.map((c) => ({ ...c })));
-  const sum = (cat: 'CA' | 'SE') => items.filter((c) => c.category === cat).reduce((s, c) => s + Number(c.weight || 0), 0);
+  const [focus, setFocus] = useState<number | null>(null);
+  const sum = (cat: 'CA' | 'SE') => Math.round(items.filter((c) => c.category === cat).reduce((s, c) => s + Number(c.weight || 0), 0) * 100) / 100;
   const ok = sum('CA') === Number(o.caWeight) && sum('SE') === Number(o.seWeight);
+  const problems = planProblems(items);
   const save = useMutation({
     mutationFn: () => api<Offering>(`/api/exams/offerings/${o.id}/plan`, {
       ...staff, method: 'PUT', body: {
         components: items.map((c) => ({
-          ...c, weight: Number(c.weight), maxScore: Number(c.maxScore), passMark: c.passMark == null || String(c.passMark) === '' ? null : Number(c.passMark),
+          ...c, name: c.name.trim(), weight: Number(c.weight), maxScore: Number(c.maxScore), passMark: c.passMark == null || String(c.passMark) === '' ? null : Number(c.passMark),
           calendarEventId: c.calendarEventId ?? null,
         })),
       },
@@ -609,43 +606,76 @@ function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClose: () => void;
     onSuccess: onSaved,
   });
   const set = (i: number, patch: Partial<AssessmentComponent>) => setItems(items.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+  const add = (category: 'CA' | 'SE') => {
+    const left = Math.max(0, Number(category === 'CA' ? o.caWeight : o.seWeight) - sum(category));
+    const at = category === 'CA' ? items.filter((x) => x.category === 'CA').length : items.length;
+    const copy = [...items];
+    copy.splice(at, 0, { name: '', category, weight: left, maxScore: category === 'CA' ? 30 : 100, passMark: null });
+    setItems(copy);
+    setFocus(at);
+  };
   const almanac = useQuery({ queryKey: ['staff', 'almanac-entries', o.semesterId], enabled: !!o.semesterId, queryFn: () => api<SchemeAlmanacEntry[]>(`/api/exams/semesters/${o.semesterId}/almanac-entries`, staff) });
-  return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="lg">
-      <DialogTitle>Assessment plan · {o.code}</DialogTitle>
-      <DialogContent>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Split coursework into tests, assignments and practicals. Under {o.regulation}, CA items must add up to {num(o.caWeight)} and the semester examination to {num(o.seWeight)}.
-          Each item is marked out of the number you choose and scaled to its weight.
-        </Typography>
-        <Stack spacing={1.5}>
-          {items.map((c, i) => (
-            <Stack key={c.id ?? `new-${i}`} direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
-              <TextField size="small" label="Item" value={c.name} onChange={(e) => set(i, { name: e.target.value })} sx={{ flexGrow: 1 }} />
-              <TextField fullWidth={false} select size="small" label="Category" value={c.category} onChange={(e) => set(i, { category: e.target.value as 'CA' | 'SE' })} sx={{ width: 170 }}>
-                <MenuItem value="CA">Coursework (CA)</MenuItem><MenuItem value="SE">Examination (SE)</MenuItem>
-              </TextField>
-              <TextField fullWidth={false} size="small" type="number" label="Weight %" value={c.weight} onChange={(e) => set(i, { weight: e.target.value as unknown as number })} sx={{ width: 110 }} />
-              <TextField fullWidth={false} size="small" type="number" label="Marked out of" value={c.maxScore} onChange={(e) => set(i, { maxScore: e.target.value as unknown as number })} sx={{ width: 120 }} />
-              <TextField fullWidth={false} size="small" type="number" label="Pass mark" value={c.passMark ?? ''} onChange={(e) => set(i, { passMark: e.target.value === '' ? null : e.target.value as unknown as number })} sx={{ width: 100 }} />
-              <TextField fullWidth={false} select size="small" label="Marks entry (Almanac)" value={c.calendarEventId ?? ''} onChange={(e) => set(i, { calendarEventId: e.target.value === '' ? null : Number(e.target.value) })} sx={{ width: { sm: 220 } }}
+  const section = (cat: 'CA' | 'SE') => {
+    const target = Number(cat === 'CA' ? o.caWeight : o.seWeight);
+    const got = sum(cat);
+    return (
+      <Box key={cat} sx={{ mb: 2.5 }}>
+        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1, pb: 0.5, borderBottom: 1, borderColor: 'divider' }}>
+          <Box>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{cat === 'CA' ? 'Coursework (CA) components' : 'Examination (SE) components'}</Typography>
+            <Typography variant="caption" color={got === target ? 'success.main' : 'warning.main'}>Weights {num(got)} of {num(target)}</Typography>
+          </Box>
+          <Button variant="outlined" size="small" startIcon={<AddIcon />} onClick={() => add(cat)}>Add {cat} component</Button>
+        </Stack>
+        <Stack spacing={1.25}>
+          {items.map((c, i) => c.category !== cat ? null : (
+            <Stack key={c.id ?? `new-${i}`} direction={{ xs: 'column', md: 'row' }} spacing={1} alignItems={{ md: 'center' }}>
+              <TextField size="small" label="Component" placeholder={cat === 'CA' ? 'e.g. CAT 1, Assignment 1' : 'e.g. Semester examination'} value={c.name}
+                autoFocus={focus === i} onChange={(e) => set(i, { name: e.target.value })} sx={{ flex: 2, minWidth: 160 }} slotProps={{ inputLabel: { shrink: true } }} />
+              <TextField fullWidth={false} size="small" type="number" label="Weight %" value={c.weight} onChange={(e) => set(i, { weight: e.target.value as unknown as number })} sx={{ width: { md: 95 } }} />
+              <TextField fullWidth={false} size="small" type="number" label="Out of" value={c.maxScore} onChange={(e) => set(i, { maxScore: e.target.value as unknown as number })} sx={{ width: { md: 90 } }} />
+              <TextField fullWidth={false} size="small" type="number" label="Minimum pass" value={c.passMark ?? ''} onChange={(e) => set(i, { passMark: e.target.value === '' ? null : e.target.value as unknown as number })}
+                slotProps={{ input: { endAdornment: c.passMark != null && String(c.passMark) !== '' && Number(c.maxScore) > 0
+                  ? <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{Math.round(Number(c.passMark) / Number(c.maxScore) * 100)}%</Typography> : undefined }, inputLabel: { shrink: true } }}
+                sx={{ width: { md: 130 } }} />
+              <TextField fullWidth={false} select size="small" label="Marks entry (Almanac)" value={c.calendarEventId ?? ''} onChange={(e) => set(i, { calendarEventId: e.target.value === '' ? null : Number(e.target.value) })} sx={{ flex: 3, minWidth: 220 }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
-                <MenuItem value=""><em>{c.calendarEventId || !(c.entryOpens || c.entryCloses) ? "Semester's dates" : 'Own dates (Dates per item)'}</em></MenuItem>
+                <MenuItem value=""><em>{c.calendarEventId || !(c.entryOpens || c.entryCloses) ? "The semester's marks entry dates" : 'Own dates (Dates per item)'}</em></MenuItem>
                 {(almanac.data ?? []).map((a) => <MenuItem key={a.id} value={a.id}>{almanacLabel(a)}</MenuItem>)}
                 {c.calendarEventId && !almanac.data?.some((a) => a.id === c.calendarEventId) && <MenuItem value={c.calendarEventId}>{c.calendarEventTitle ?? 'Almanac entry'}</MenuItem>}
               </TextField>
-              <IconButton aria-label={`Remove ${c.name}`} onClick={() => setItems(items.filter((_, j) => j !== i))} disabled={items.length === 1}><DeleteIcon /></IconButton>
+              <IconButton aria-label={`Remove ${c.name || 'component'}`} onClick={() => setItems(items.filter((_, j) => j !== i))}><DeleteIcon /></IconButton>
             </Stack>
           ))}
+          {!items.some((c) => c.category === cat) && <Typography variant="body2" color="text.secondary">No {cat} component yet.</Typography>}
         </Stack>
-        <Button startIcon={<AddIcon />} sx={{ mt: 1 }} onClick={() => setItems([...items, { name: `Test ${items.filter((x) => x.category === 'CA').length + 1}`, category: 'CA', weight: 10, maxScore: 100 }])}>Add item</Button>
-        <Alert severity={ok ? 'success' : 'warning'} sx={{ mt: 2 }}>CA {num(sum('CA'))} of {num(o.caWeight)} · SE {num(sum('SE'))} of {num(o.seWeight)}</Alert>
+      </Box>
+    );
+  };
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="lg">
+      <DialogTitle>Assessment plan · {o.code} {o.title}</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          Define this module's components, such as CAT 1, CAT 2, Assignment 1 and Assignment 2 for coursework, and the examination papers. Under {o.regulation} the CA
+          components add up to {num(o.caWeight)} and the SE components to {num(o.seWeight)}. Each is marked out of its own number and scaled to its weight; its marks are
+          entered on their own while its Almanac entry is open.
+        </Typography>
+        {section('CA')}
+        {section('SE')}
+        {almanac.data && !almanac.data.some((a) => a.kind === 'MARKS_ENTRY') && (
+          <Alert severity="info" sx={{ mb: 1 }}>The Almanac has no Marks entry entries yet. Add them in Academic calendar (kind Marks entry), e.g. "CAT 1 marks entry", to give each component its own dates.</Alert>
+        )}
+        <Alert severity={ok && !problems.length ? 'success' : 'warning'}>
+          CA {num(sum('CA'))} of {num(o.caWeight)} · SE {num(sum('SE'))} of {num(o.seWeight)}
+          {problems.length > 0 && <Box component="ul" sx={{ m: 0, pl: 2 }}>{problems.map((p: string) => <li key={p}>{p}</li>)}</Box>}
+        </Alert>
         <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
-          Linking an item to an Almanac entry opens its marks entry on the entry's dates, and moving the entry in the Almanac moves them. An item's pass mark flags students below it; passing the module follows the regulations' CA and SE pass marks.
+          A component's minimum pass flags students below it for the moderator; passing the module follows the regulations' CA and SE pass marks ({num(o.caPassMark)} and {num(o.sePassMark)}).
         </Typography>
         <ErrorAlert error={save.error} />
       </DialogContent>
-      <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!ok || save.isPending || items.some((c) => !c.name.trim())} onClick={() => save.mutate()}>Save plan</Button></DialogActions>
+      <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!ok || problems.length > 0 || save.isPending} onClick={() => save.mutate()}>Save plan</Button></DialogActions>
     </Dialog>
   );
 }
