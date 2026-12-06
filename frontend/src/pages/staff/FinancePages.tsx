@@ -607,19 +607,27 @@ function AmountTable({ rows, total, dates }: { rows: CollectionsReport['byFeeIte
 function DebtorsTab() {
   const { years, yearId, setYearId } = useYears();
   const [dlError, setDlError] = useState<unknown>(null);
+  // b221: optionally only the invoices issued between two days
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const dates = `${from ? `&from=${from}` : ''}${to ? `&to=${to}` : ''}`;
   const report = useQuery({
-    queryKey: ['staff', 'debtors', yearId], enabled: yearId != null,
-    queryFn: () => api<DebtorsReport>(`/api/finance/reports/debtors?academicYearId=${yearId}`, staff),
+    queryKey: ['staff', 'debtors', yearId, from, to], enabled: yearId != null,
+    queryFn: () => api<DebtorsReport>(`/api/finance/reports/debtors?academicYearId=${yearId}${dates}`, staff),
   });
   const r = report.data;
   return (
     <>
-      <Stack direction="row" spacing={1.5} sx={{ mb: 2 }} alignItems="center">
+      <Stack direction="row" spacing={1.5} useFlexGap flexWrap="wrap" sx={{ mb: 2 }} alignItems="center">
         <TextField fullWidth={false} select size="small" label="Academic year" value={yearId ?? ''} onChange={(e) => setYearId(Number(e.target.value))} sx={{ minWidth: 200 }}>
           {years.data?.map((y) => <MenuItem key={y.id} value={y.id}>{y.code}</MenuItem>)}
         </TextField>
+        <TextField fullWidth={false} size="small" type="date" label="Invoiced from" value={from} onChange={(e) => setFrom(e.target.value)}
+          sx={{ width: 170 }} slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: to || undefined } }} />
+        <TextField fullWidth={false} size="small" type="date" label="Invoiced to" value={to} onChange={(e) => setTo(e.target.value)}
+          sx={{ width: 170 }} slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: from || undefined } }} />
         <Box sx={{ flex: 1 }} />
-        <Button variant="outlined" startIcon={<DownloadIcon />} onClick={() => download(`/api/finance/reports/debtors.csv?academicYearId=${yearId}`, 'staff', 'debtors.csv').catch(setDlError)}>CSV</Button>
+        <Button variant="outlined" startIcon={<DownloadIcon />} onClick={() => download(`/api/finance/reports/debtors.csv?academicYearId=${yearId}${dates}`, 'staff', 'debtors.csv').catch(setDlError)}>CSV</Button>
       </Stack>
       <ErrorAlert error={report.error ?? dlError} />
       {report.isLoading && <Loading />}

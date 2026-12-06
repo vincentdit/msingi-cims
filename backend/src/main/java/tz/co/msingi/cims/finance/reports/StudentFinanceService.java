@@ -9,6 +9,9 @@ import tz.co.msingi.cims.platform.audit.AuditService;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.ZoneId;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -28,7 +31,19 @@ public class StudentFinanceService {
     private final AuditService audit;
 
     /** Which students: any filter may be left out. ntaLevel is the level the student is at now (entry level + years of study). */
-    public record Filter(String q, Long programmeId, Integer ntaLevel, Integer yearOfStudy, Long academicYearId, String status) {
+    public record Filter(String q, Long programmeId, Integer ntaLevel, Integer yearOfStudy, Long academicYearId, String status,
+                         LocalDate from, LocalDate to) {
+        /** b221: without dates (as before). */
+        public Filter(String q, Long programmeId, Integer ntaLevel, Integer yearOfStudy, Long academicYearId, String status) {
+            this(q, programmeId, ntaLevel, yearOfStudy, academicYearId, status, null, null);
+        }
+
+        public Filter {
+            if (from != null && to != null && from.isAfter(to)) {
+                throw new tz.co.msingi.cims.common.exception.BusinessRuleException("INVALID_PERIOD", "The start of the period is after its end");
+            }
+        }
+
         boolean any() {
             return (q != null && !q.isBlank()) || programmeId != null || ntaLevel != null || yearOfStudy != null;
         }
@@ -59,7 +74,8 @@ public class StudentFinanceService {
                               BigDecimal paid, BigDecimal balance, String status) {
     }
 
-    public record StudentStatement(StudentRow student, String academicYear, List<InvoiceLine> invoices, List<PaymentLine> payments) {
+    public record StudentStatement(StudentRow student, String academicYear, List<InvoiceLine> invoices, List<PaymentLine> payments,
+                                   String period) {
     }
 
     private static final String LIVE = "i.status not in ('CANCELLED', 'CREDITED')";
@@ -73,6 +89,8 @@ public class StudentFinanceService {
         if (f.academicYearId() != null) {
             yearCond = " and i.academic_year_id = ?";
         }
+        // b221: invoices issued in the period; payments received in the period
+        String invDates = dates("i.created_at", f), payDates = dates("p.paid_at", f);
         StringBuilder where = new StringBuilder(" where 1 = 1");
         if (f.programmeId() != null) {
             where.append(" and s.programme_id = ?");
@@ -93,10 +111,13 @@ public class StudentFinanceService {
                   select s.id student_id, i.id, i.total_amount, i.paid_amount, i.status
                   from students s join invoices i on ((i.payer_type = 'STUDENT' and i.payer_id = s.id)
                                                       or (i.payer_type = 'APPLICANT' and s.applicant_id is not null and i.payer_id = s.applicant_id))
-                  where true%s
+                  where true%s%s
                 ), pay as (
-                  select inv.student_id, count(*) n, max(p.paid_at) last_paid, coalesce(sum(p.unallocated_amount), 0) credit
-                  from inv join payments p on p.invoice_id = inv.id where p.status <> 'REVERSED' group by inv.student_id
+                  select s.id student_id, count(*) n, max(p.paid_at) last_paid, coalesce(sum(p.unallocated_amount), 0) credit
+                  from students s join invoices i on ((i.payer_type = 'STUDENT' and i.payer_id = s.id)
+                                                      or (i.payer_type = 'APPLICANT' and s.applicant_id is not null and i.payer_id = s.applicant_id))
+                  join payments p on p.invoice_id = i.id
+                  where p.status <> 'REVERSED'%s%s group by s.id
                 )
                 select s.id, s.registration_no, concat_ws(' ', s.first_name, s.middle_name, s.surname), s.sex, s.phone, s.programme_id,
                        pr.code, pr.name, pr.award_family, pr.award_level, pr.duration_semesters, pr.entry_level, s.year_of_study, s.status,
@@ -104,8 +125,11 @@ public class StudentFinanceService {
                        coalesce((select sum(paid_amount) from inv where inv.student_id = s.id and inv.status not in ('CANCELLED', 'CREDITED')), 0),
                        coalesce(pay.credit, 0), coalesce(pay.n, 0), pay.last_paid
                 from students s join programmes pr on pr.id = s.programme_id left join pay on pay.student_id = s.id
-                %s order by pr.code, s.year_of_study, s.registration_no limit 5000""".formatted(yearCond, where);
+                %s order by pr.code, s.year_of_study, s.registration_no limit 5000""".formatted(yearCond, invDates, yearCond, payDates, where);
         if (f.academicYearId() != null) args.add(f.academicYearId());
+        dateArgs(f, args);
+        if (f.academicYearId() != null) args.add(f.academicYearId());
+        dateArgs(f, args);
         if (f.programmeId() != null) args.add(f.programmeId());
         if (f.yearOfStudy() != null) args.add(f.yearOfStudy());
         if (!status.equals("ALL") && !status.equals("CURRENT")) args.add(status);
@@ -158,7 +182,20 @@ public class StudentFinanceService {
         return statement(row, academicYearId);
     }
 
+    /** b221: one student's invoices issued and payments received between two days (either may be left out). */
+    @Transactional(readOnly = true)
+    public StudentStatement statement(Long studentId, Long academicYearId, LocalDate from, LocalDate to) {
+        Report r = report(new Filter(null, null, null, null, academicYearId, "ALL", from, to));
+        StudentRow row = r.rows().stream().filter(x -> x.studentId().equals(studentId)).findFirst()
+                .orElseThrow(() -> new NotFoundException("Student", studentId));
+        return statement(row, academicYearId, from, to);
+    }
+
     StudentStatement statement(StudentRow row, Long academicYearId) {
+        return statement(row, academicYearId, null, null);
+    }
+
+    StudentStatement statement(StudentRow row, Long academicYearId, LocalDate from, LocalDate to) {
         Long applicantId = jdbc.queryForObject("select applicant_id from students where id = ?", Long.class, row.studentId());
         String payer = """
                 ((i.payer_type = 'STUDENT' and i.payer_id = ?) or (i.payer_type = 'APPLICANT' and i.payer_id = ?))""";
@@ -166,7 +203,7 @@ public class StudentFinanceService {
         List<InvoiceLine> invoices = jdbc.query("""
                 select i.invoice_no, i.description, y.code, i.created_at, i.total_amount, i.paid_amount, i.status
                 from invoices i left join academic_years y on y.id = i.academic_year_id
-                where %s%s order by i.created_at""".formatted(payer, year),
+                where %s%s%s order by i.created_at""".formatted(payer, year, literal("i.created_at", from, to)),
                 (rs, i) -> new InvoiceLine(rs.getString(1), rs.getString(2), rs.getString(3), rs.getObject(4, OffsetDateTime.class),
                         rs.getBigDecimal(5), rs.getBigDecimal(6), live(rs.getString(7)) ? rs.getBigDecimal(5).subtract(rs.getBigDecimal(6)) : BigDecimal.ZERO,
                         rs.getString(7)), row.studentId(), applicantId == null ? -1L : applicantId);
@@ -174,12 +211,12 @@ public class StudentFinanceService {
                 select p.receipt_no, p.paid_at, p.amount, p.unallocated_amount, p.source, p.psp_name, p.channel, p.psp_receipt_no,
                        p.gepg_receipt_no, i.invoice_no, i.description, y.code, p.status, p.recorded_by_name
                 from payments p join invoices i on i.id = p.invoice_id left join academic_years y on y.id = i.academic_year_id
-                where %s%s order by p.paid_at""".formatted(payer, year),
+                where %s%s%s order by p.paid_at""".formatted(payer, year, literal("p.paid_at", from, to)),
                 (rs, i) -> new PaymentLine(rs.getString(1), rs.getObject(2, OffsetDateTime.class), rs.getBigDecimal(3), rs.getBigDecimal(4),
                         method(rs.getString(5), rs.getString(6), rs.getString(7)), reference(rs.getString(8), rs.getString(9)),
                         rs.getString(10), rs.getString(11), rs.getString(12), rs.getString(13), rs.getString(14)),
                 row.studentId(), applicantId == null ? -1L : applicantId);
-        return new StudentStatement(row, yearCode(academicYearId), invoices, payments);
+        return new StudentStatement(row, yearCode(academicYearId), invoices, payments, period(from, to));
     }
 
     /** Every student of the report with their own statement (one page each in the PDF, one sheet each in Excel). */
@@ -187,7 +224,7 @@ public class StudentFinanceService {
     public List<StudentStatement> statements(Filter f) {
         Report r = report(f);
         List<StudentStatement> out = new ArrayList<>();
-        for (StudentRow row : r.rows()) out.add(statement(row, f.academicYearId()));
+        for (StudentRow row : r.rows()) out.add(statement(row, f.academicYearId(), f.from(), f.to()));
         return out;
     }
 
@@ -248,7 +285,35 @@ public class StudentFinanceService {
             default -> st.toLowerCase(Locale.ROOT) + " students";
         });
         if (f.q() != null && !f.q().isBlank()) parts.add("search \"" + f.q().trim() + "\"");
+        String period = period(f.from(), f.to());
+        if (period != null) parts.add(period);
         return String.join(" · ", parts);
+    }
+
+    private static final ZoneId ZONE = ZoneId.of("Africa/Dar_es_Salaam");
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
+
+    /** b221: the period in words, or null when there is none. */
+    static String period(LocalDate from, LocalDate to) {
+        if (from != null && to != null) return DAY.format(from) + " – " + DAY.format(to);
+        if (from != null) return "from " + DAY.format(from);
+        if (to != null) return "up to " + DAY.format(to);
+        return null;
+    }
+
+    private static String dates(String column, Filter f) {
+        return (f.from() == null ? "" : " and " + column + " >= ?") + (f.to() == null ? "" : " and " + column + " < ?");
+    }
+
+    private static void dateArgs(Filter f, List<Object> args) {
+        if (f.from() != null) args.add(f.from().atStartOfDay(ZONE).toOffsetDateTime());
+        if (f.to() != null) args.add(f.to().plusDays(1).atStartOfDay(ZONE).toOffsetDateTime());
+    }
+
+    /** Dates are LocalDate values (never text from the request), so they are safe as SQL literals. */
+    private static String literal(String column, LocalDate from, LocalDate to) {
+        return (from == null ? "" : " and " + column + " >= timestamptz '" + from.atStartOfDay(ZONE).toOffsetDateTime() + "'")
+                + (to == null ? "" : " and " + column + " < timestamptz '" + to.plusDays(1).atStartOfDay(ZONE).toOffsetDateTime() + "'");
     }
 
     private String yearCode(Long id) {

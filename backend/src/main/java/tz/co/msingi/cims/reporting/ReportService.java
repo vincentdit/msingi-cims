@@ -160,6 +160,10 @@ public class ReportService {
             from = f.from() != null ? f.from() : LocalDate.now(Sql.ZONE).withDayOfMonth(1);
             to = f.to() != null ? f.to() : LocalDate.now(Sql.ZONE);
             if (from.isAfter(to)) throw new BusinessRuleException("INVALID_PERIOD", "The start of the period is after its end");
+        } else if (on.contains(ReportModel.DATES)) {
+            from = f.from();
+            to = f.to();
+            if (from != null && to != null && from.isAfter(to)) throw new BusinessRuleException("INVALID_PERIOD", "The start of the period is after its end");
         }
         String status = on.contains(ReportModel.APPLICATION_STATUS) || on.contains(ReportModel.STUDENT_STATUS) ? blank(f.status()) : null;
         if (status != null && !status.matches("[A-Z_]{2,30}")) throw new BusinessRuleException("INVALID_FILTER", "Unknown status " + status);
@@ -184,7 +188,9 @@ public class ReportService {
         if (f.sex() != null) out.add("Sex: " + ("F".equals(f.sex()) ? "Female" : "Male"));
         if (f.status() != null) out.add("Status: " + AdmissionReports.label(f.status()));
         if (f.yearOfStudy() != null) out.add("Year of study: " + f.yearOfStudy());
-        if (f.from() != null) out.add("Period: " + DAY.format(f.from()) + " – " + DAY.format(f.to()));
+        if (f.from() != null && f.to() != null) out.add("Period: " + DAY.format(f.from()) + " – " + DAY.format(f.to()));
+        else if (f.from() != null) out.add("From " + DAY.format(f.from()));
+        else if (f.to() != null) out.add("Up to " + DAY.format(f.to()));
         if (f.text() != null) out.add("Containing: " + f.text());
         if (f.semesterId() != null) out.add("Semester: " + semesters.findById(f.semesterId()).map(x -> x.getName() + " " + x.getAcademicYear().getCode()).orElse("?"));
         if (f.moduleId() != null) out.add("Module: " + modules.findById(f.moduleId()).map(m -> m.getCode() + " " + m.getTitle()).orElse("?"));

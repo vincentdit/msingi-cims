@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Set;
 
 import static tz.co.msingi.cims.reporting.ReportModel.ACADEMIC_YEAR;
+import static tz.co.msingi.cims.reporting.ReportModel.DATES;
 import static tz.co.msingi.cims.reporting.ReportModel.AWARD;
 import static tz.co.msingi.cims.reporting.ReportModel.INTAKE;
 import static tz.co.msingi.cims.reporting.ReportModel.LEVEL;
@@ -38,11 +39,11 @@ class RegistryReports extends ReportQueries implements ReportProvider {
 
     @Override
     public List<Definition> definitions() {
-        List<String> all = List.of(ACADEMIC_YEAR, INTAKE, PROGRAMME, AWARD, LEVEL, SEX, STUDENT_STATUS, YEAR_OF_STUDY);
+        List<String> all = List.of(ACADEMIC_YEAR, INTAKE, PROGRAMME, AWARD, LEVEL, SEX, STUDENT_STATUS, YEAR_OF_STUDY, DATES);
         return List.of(
                 new Definition("REG-01", "Registry", "Enrolment by programme and year",
                         "Students per programme and year of study: admitted, registered and other statuses, by sex.", ROLES, false,
-                        List.of(ACADEMIC_YEAR, INTAKE, PROGRAMME, AWARD, LEVEL, SEX, YEAR_OF_STUDY), this::enrolment),
+                        List.of(ACADEMIC_YEAR, INTAKE, PROGRAMME, AWARD, LEVEL, SEX, YEAR_OF_STUDY, DATES), this::enrolment),
                 new Definition("REG-02", "Registry", "Nominal roll", "The list of students with registration number, programme, year and status.",
                         ROLES, true, all, this::nominalRoll),
                 new Definition("REG-03", "Registry", "Age profile", "Current students by age band and sex.", ROLES, false, all, this::ages),
@@ -54,7 +55,7 @@ class RegistryReports extends ReportQueries implements ReportProvider {
                         ROLES, true, List.of(SEMESTER, MODULE, PROGRAMME, SEX), this::classList),
                 new Definition("REG-05", "Registry", "First registration status",
                         "Students handed over by Admissions: registered at reporting, and still to report.", ROLES, false,
-                        List.of(ACADEMIC_YEAR, INTAKE, PROGRAMME, AWARD, LEVEL, SEX), this::firstRegistration),
+                        List.of(ACADEMIC_YEAR, INTAKE, PROGRAMME, AWARD, LEVEL, SEX, DATES), this::firstRegistration),
                 new Definition("REG-08", "Registry", "Health insurance (NHIF) cover",
                         "Current students per programme with active health cover (own NHIF card or through the institution), registration under way, "
                                 + "problems to sort out and no cover recorded, for an academic year.", ROLES, false,
@@ -68,7 +69,8 @@ class RegistryReports extends ReportQueries implements ReportProvider {
     private Sql filters(Filter f, boolean withStatus) {
         Sql q = new Sql().eq("s.entry_academic_year_id", "year", f.academicYearId()).eq("s.intake_id", "intake", f.intakeId())
                 .eq("p.id", "programme", f.programmeId()).eq("p.award_family", "award", f.awardFamily()).eq("p.award_level", "level", f.level())
-                .eq("s.sex", "sex", f.sex()).eq("s.year_of_study", "yos", f.yearOfStudy() == null ? null : f.yearOfStudy().shortValue());
+                .eq("s.sex", "sex", f.sex()).eq("s.year_of_study", "yos", f.yearOfStudy() == null ? null : f.yearOfStudy().shortValue())
+                .period("s.admitted_at", f.from(), f.to());   // b221: students admitted between two days
         if (withStatus) {
             if (f.status() == null || f.status().isBlank()) q.raw("s.status in ('ADMITTED', 'ACTIVE')");
             else q.eq("s.status", "status", f.status());

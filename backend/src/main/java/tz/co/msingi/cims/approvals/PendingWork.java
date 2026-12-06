@@ -127,7 +127,7 @@ public class PendingWork {
             safe("externalSelections", () -> {
                 put(out, "externalSelections", jdbc.queryForObject("""
                         select count(*) from applications a where a.eligibility_check = 'NOT_ELIGIBLE' and a.status not in ('WITHDRAWN', 'NOT_SELECTED')
-                          and not (a.status = 'SELECTED' and """ + SignoffService.VERIFIED.strip() + ")",
+                          and not (a.status = 'SELECTED' and """ + " " + SignoffService.VERIFIED.strip() + ")",   // b221: the text block drops the space after "and"
                         Integer.class), " not eligible: correct their qualifications");
                 return null;
             });

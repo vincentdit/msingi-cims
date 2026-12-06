@@ -102,8 +102,17 @@ public class FinanceReportService {
     /** Open annual fee invoices with what is still owed, aged by due date. */
     @Transactional(readOnly = true)
     public Debtors debtors(Long academicYearId) {
+        return debtors(academicYearId, null, null);
+    }
+
+    /** b221: as above, of the invoices issued between two days (either may be left out). */
+    @Transactional(readOnly = true)
+    public Debtors debtors(Long academicYearId, LocalDate from, LocalDate to) {
         LocalDate today = LocalDate.now(ZONE);
-        List<Invoice> open = invoices.openByPurpose(AnnualBillingService.PURPOSE, academicYearId);
+        List<Invoice> open = invoices.openByPurpose(AnnualBillingService.PURPOSE, academicYearId).stream().filter(i -> {
+            LocalDate issued = i.getCreatedAt() == null ? null : i.getCreatedAt().atZoneSameInstant(ZONE).toLocalDate();
+            return issued == null || ((from == null || !issued.isBefore(from)) && (to == null || !issued.isAfter(to)));
+        }).toList();
         Map<Long, Student> studentById = students.findAllById(open.stream().filter(i -> i.getPayerType() == Invoice.PayerType.STUDENT)
                 .map(Invoice::getPayerId).toList()).stream().collect(Collectors.toMap(Student::getId, Function.identity()));
         List<DebtorRow> rows = new ArrayList<>();
@@ -135,7 +144,12 @@ public class FinanceReportService {
 
     @Transactional
     public String debtorsCsv(Long academicYearId) {
-        Debtors d = debtors(academicYearId);
+        return debtorsCsv(academicYearId, null, null);
+    }
+
+    @Transactional
+    public String debtorsCsv(Long academicYearId, LocalDate from, LocalDate to) {
+        Debtors d = debtors(academicYearId, from, to);
         StringBuilder sb = new StringBuilder(Csv.line("Invoice", "Payer", "Registration No", "Phone", "Description", "Total", "Paid",
                 "Balance", "Due date", "Days overdue", "Ageing"));
         d.rows().forEach(r -> sb.append(Csv.line(r.invoiceNo(), r.payerName(), r.registrationNo(), r.phone(), r.description(), r.total(),

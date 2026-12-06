@@ -28,12 +28,12 @@ interface PaymentLine {
   invoiceDescription: string; academicYear: string | null; status: string; recordedBy: string | null;
 }
 interface InvoiceLine { invoiceNo: string; description: string; academicYear: string | null; issuedAt: string; total: number; paid: number; balance: number; status: string }
-interface StudentStatement { student: StudentAccountRow; academicYear: string | null; invoices: InvoiceLine[]; payments: PaymentLine[] }
+interface StudentStatement { student: StudentAccountRow; academicYear: string | null; invoices: InvoiceLine[]; payments: PaymentLine[]; period: string | null }
 
-interface Filters { q: string; programmeId: string; ntaLevel: string; yearOfStudy: string; academicYearId: string; status: string }
-const EMPTY: Filters = { q: '', programmeId: '', ntaLevel: '', yearOfStudy: '', academicYearId: '', status: 'CURRENT' };
+type Filters = { q: string; programmeId: string; ntaLevel: string; yearOfStudy: string; academicYearId: string; status: string; from: string; to: string };
+const EMPTY: Filters = { q: '', programmeId: '', ntaLevel: '', yearOfStudy: '', academicYearId: '', status: 'CURRENT', from: '', to: '' };
 
-function query(f: Filters, extra: Record<string, string> = {}) {
+function query(f: Record<string, string>, extra: Record<string, string> = {}) {
   const p = new URLSearchParams();
   Object.entries({ ...f, ...extra }).forEach(([k, v]) => { if (v) p.set(k, v); });
   return p.toString();
@@ -91,6 +91,11 @@ function FilterBar({ f, set, search }: { f: Filters; set: (f: Filters) => void; 
         <MenuItem value="DISCONTINUED">Discontinued</MenuItem>
         <MenuItem value="WITHDRAWN">Withdrawn</MenuItem>
       </TextField>
+      {/* b221: invoices issued and payments received between two days; empty means all dates */}
+      <TextField fullWidth={false} size="small" type="date" label="From" value={f.from} onChange={(e) => set({ ...f, from: e.target.value })}
+        sx={{ width: 160 }} slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: f.to || undefined } }} />
+      <TextField fullWidth={false} size="small" type="date" label="To" value={f.to} onChange={(e) => set({ ...f, to: e.target.value })}
+        sx={{ width: 160 }} slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: f.from || undefined } }} />
     </Stack>
   );
 }
@@ -126,9 +131,9 @@ function ExportButtons({ label, path, file }: { label: string; path: (fmt: 'pdf'
   );
 }
 
-function StatementDownloads({ r, yearId }: { r: StudentAccountRow; yearId: string }) {
+function StatementDownloads({ r, scope }: { r: StudentAccountRow; scope: string }) {
   const name = `fees-statement-${r.registrationNo.replace(/[^A-Za-z0-9-]/g, '-')}`;
-  const q = yearId ? `?academicYearId=${yearId}` : '';
+  const q = scope ? `?${scope}` : '';
   return (
     <Stack direction="row" spacing={0.5} justifyContent="flex-end">
       <Tooltip title="Statement as PDF"><IconButton size="small" aria-label={`Statement of ${r.registrationNo} as PDF`}
@@ -142,9 +147,9 @@ function StatementDownloads({ r, yearId }: { r: StudentAccountRow; yearId: strin
 }
 
 /** One student's payments and fees billed, under their row. */
-function Details({ r, yearId }: { r: StudentAccountRow; yearId: string }) {
-  const d = useQuery({ queryKey: ['finance', 'student-account', r.studentId, yearId],
-    queryFn: () => api<StudentStatement>(`/api/finance/student-accounts/${r.studentId}${yearId ? `?academicYearId=${yearId}` : ''}`, staff) });
+function Details({ r, scope }: { r: StudentAccountRow; scope: string }) {
+  const d = useQuery({ queryKey: ['finance', 'student-account', r.studentId, scope],
+    queryFn: () => api<StudentStatement>(`/api/finance/student-accounts/${r.studentId}${scope ? `?${scope}` : ''}`, staff) });
   if (d.isLoading) return <Loading />;
   if (d.error) return <ErrorAlert error={d.error} />;
   const s = d.data!;
@@ -192,7 +197,7 @@ function Details({ r, yearId }: { r: StudentAccountRow; yearId: string }) {
   );
 }
 
-function AccountsTable({ rows, yearId, expandable }: { rows: StudentAccountRow[]; yearId: string; expandable: boolean }) {
+function AccountsTable({ rows, scope, expandable }: { rows: StudentAccountRow[]; scope: string; expandable: boolean }) {
   const [open, setOpen] = useState<number | null>(null);
   const [page, setPage] = useState(0);
   const [per, setPer] = useState(25);
@@ -212,7 +217,7 @@ function AccountsTable({ rows, yearId, expandable }: { rows: StudentAccountRow[]
           </TableHead>
           <TableBody>
             {shown.map((r) => (
-              <FragmentRow key={r.studentId} r={r} yearId={yearId} expandable={expandable} open={open === r.studentId}
+              <FragmentRow key={r.studentId} r={r} scope={scope} expandable={expandable} open={open === r.studentId}
                 toggle={() => setOpen(open === r.studentId ? null : r.studentId)} />
             ))}
             {rows.length === 0 && <TableRow><TableCell colSpan={10} sx={{ color: 'text.secondary', py: 3, textAlign: 'center' }}>No students match.</TableCell></TableRow>}
@@ -227,7 +232,7 @@ function AccountsTable({ rows, yearId, expandable }: { rows: StudentAccountRow[]
   );
 }
 
-function FragmentRow({ r, yearId, expandable, open, toggle }: { r: StudentAccountRow; yearId: string; expandable: boolean; open: boolean; toggle: () => void }) {
+function FragmentRow({ r, scope, expandable, open, toggle }: { r: StudentAccountRow; scope: string; expandable: boolean; open: boolean; toggle: () => void }) {
   return (
     <>
       <TableRow hover onClick={expandable ? toggle : undefined} sx={{ cursor: expandable ? 'pointer' : undefined, '& > td': { borderBottom: open ? 'none' : undefined } }}>
@@ -246,12 +251,12 @@ function FragmentRow({ r, yearId, expandable, open, toggle }: { r: StudentAccoun
         </TableCell>
         <TableCell align="right">{r.payments}</TableCell>
         <TableCell sx={{ whiteSpace: 'nowrap' }}>{r.lastPaidAt ? formatDate(r.lastPaidAt) : '—'}</TableCell>
-        <TableCell align="right"><StatementDownloads r={r} yearId={yearId} /></TableCell>
+        <TableCell align="right"><StatementDownloads r={r} scope={scope} /></TableCell>
       </TableRow>
       {expandable && (
         <TableRow>
           <TableCell colSpan={10} sx={{ py: 0, bgcolor: open ? 'action.hover' : undefined }}>
-            <Collapse in={open} unmountOnExit><Details r={r} yearId={yearId} /></Collapse>
+            <Collapse in={open} unmountOnExit><Details r={r} scope={scope} /></Collapse>
           </TableCell>
         </TableRow>
       )}
@@ -284,7 +289,7 @@ export function PaymentHistoryTab() {
             <ExportButtons label="This list:" file="student-payment-history"
               path={(fmt) => `/api/finance/student-accounts/report.${fmt}?${query(f, { title: 'Student payment history' })}`} />
           </Stack>
-          <AccountsTable rows={r.data.rows} yearId={f.academicYearId} expandable />
+          <AccountsTable rows={r.data.rows} scope={query({ academicYearId: f.academicYearId, from: f.from, to: f.to })} expandable />
         </>
       )}
     </CardContent></Card>
@@ -316,7 +321,7 @@ export function ProgrammeReportsTab() {
             <ExportButtons label="Individual statements:" file="fees-statements"
               path={(fmt) => `/api/finance/student-accounts/statements.${fmt}?${query({ ...f, q: '' })}`} />
           </Stack>
-          <AccountsTable rows={r.data.rows} yearId={f.academicYearId} expandable={false} />
+          <AccountsTable rows={r.data.rows} scope={query({ academicYearId: f.academicYearId, from: f.from, to: f.to })} expandable={false} />
         </>
       )}
     </CardContent></Card>

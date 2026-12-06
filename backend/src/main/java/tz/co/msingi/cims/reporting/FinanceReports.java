@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Set;
 
 import static tz.co.msingi.cims.reporting.ReportModel.ACADEMIC_YEAR;
+import static tz.co.msingi.cims.reporting.ReportModel.DATES;
 import static tz.co.msingi.cims.reporting.ReportModel.PERIOD;
 
 /** Finance reports (SRS section 7). Collections and debtors come from the same service as the Fees screens, so the figures agree. */
@@ -41,10 +42,10 @@ class FinanceReports extends ReportQueries implements ReportProvider {
                         false, List.of(PERIOD), f -> amounts(finance.collections(from(f), to(f)).byChannel(), "Channel")),
                 new Definition("FIN-04", "Finance", "Receipts register", "Every payment received in the period, with receipt and payer.", ROLES, true,
                         List.of(PERIOD), this::receipts),
-                new Definition("FIN-05", "Finance", "Debtors with ageing", "Annual-fee invoices with a balance, oldest first.", ROLES, true,
-                        List.of(ACADEMIC_YEAR), this::debtors),
-                new Definition("FIN-06", "Finance", "Debtor ageing summary", "Balances owed by how long they are overdue.", ROLES, false,
-                        List.of(ACADEMIC_YEAR), f -> amounts(finance.debtors(f.academicYearId()).byBucket(), "Ageing")),
+                new Definition("FIN-05", "Finance", "Debtors with ageing", "Annual-fee invoices with a balance, oldest first (optionally only those issued between two days).", ROLES, true,
+                        List.of(ACADEMIC_YEAR, DATES), this::debtors),
+                new Definition("FIN-06", "Finance", "Debtor ageing summary", "Balances owed by how long they are overdue (optionally of invoices issued between two days).", ROLES, false,
+                        List.of(ACADEMIC_YEAR, DATES), f -> amounts(finance.debtors(f.academicYearId(), f.from(), f.to()).byBucket(), "Ageing")),
                 new Definition("FIN-07", "Finance", "Reconciliation exceptions", "Reconciliation exceptions in the period (GePG file or collector and bank statements) and how each was resolved.",
                         ROLES, false, List.of(PERIOD), this::exceptions));
     }
@@ -90,7 +91,7 @@ class FinanceReports extends ReportQueries implements ReportProvider {
 
     private Data debtors(Filter f) {
         List<List<Object>> r = new ArrayList<>();
-        for (FinanceReportService.DebtorRow d : finance.debtors(f.academicYearId()).rows()) {
+        for (FinanceReportService.DebtorRow d : finance.debtors(f.academicYearId(), f.from(), f.to()).rows()) {
             r.add(new ArrayList<>(java.util.Arrays.asList(d.payerName(), d.registrationNo() == null ? "Applicant" : d.registrationNo(), d.phone(),
                     d.invoiceNo(), d.total(), d.paid(), d.balance(), d.dueDate(), d.daysOverdue(), bucket(d.bucket()))));
         }
@@ -105,7 +106,7 @@ class FinanceReports extends ReportQueries implements ReportProvider {
                 select r.recon_date, i.kind, i.status, i.gepg_receipt_no, coalesce(i.bill_id, i.control_no), i.gepg_amount, i.cims_amount,
                        i.resolution, i.note, i.resolved_by_name, i.resolved_at
                 from gepg_reconciliation_items i join gepg_reconciliations r on r.id = i.reconciliation_id
-                where i.kind <> 'MATCHED' and """ + q.where.substring(5) + " order by r.recon_date, i.id", q);
+                where i.kind <> 'MATCHED'""" + q.where + " order by r.recon_date, i.id", q);   // b221: the text block dropped the space after "and"
         r.forEach(x -> {
             x.set(1, AdmissionReports.label(String.valueOf(x.get(1))));
             x.set(2, AdmissionReports.label(String.valueOf(x.get(2))));

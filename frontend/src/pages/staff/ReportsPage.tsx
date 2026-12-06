@@ -224,6 +224,14 @@ function FilterBar({ entry, filters, onChange, limited }: { entry: ReportCatalog
             slotProps={{ inputLabel: { shrink: true } }} helperText={!filters.to ? 'Default: today' : ' '} /></Grid>
         </>
       )}
+      {has('dates') && (
+        <>
+          <Grid size={{ xs: 6, md: 3 }}><TextField size="small" type="date" label="From" value={filters.from ?? ''} onChange={(e) => set('from', e.target.value)}
+            slotProps={{ inputLabel: { shrink: true } }} helperText={!filters.from ? 'Optional: all dates' : ' '} /></Grid>
+          <Grid size={{ xs: 6, md: 3 }}><TextField size="small" type="date" label="To" value={filters.to ?? ''} onChange={(e) => set('to', e.target.value)}
+            slotProps={{ inputLabel: { shrink: true } }} helperText={!filters.to ? 'Optional: all dates' : ' '} /></Grid>
+        </>
+      )}
       {has('text') && (
         <Grid size={{ xs: 12, md: 6 }}><TextField size="small" label="Action, person or record contains" value={filters.text ?? ''} onChange={(e) => set('text', e.target.value)}
           placeholder="e.g. LOGIN, REPORT_EXPORTED, Bursar" /></Grid>

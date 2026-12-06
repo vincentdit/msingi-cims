@@ -213,14 +213,18 @@ public class FinanceController {
 
     @GetMapping("/reports/debtors")
     @PreAuthorize(READ)
-    public FinanceReportService.Debtors debtors(@RequestParam(required = false) Long academicYearId) {
-        return reports.debtors(academicYearId);
+    public FinanceReportService.Debtors debtors(@RequestParam(required = false) Long academicYearId,
+                                                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return reports.debtors(academicYearId, from, to);
     }
 
     @GetMapping(value = "/reports/debtors.csv", produces = "text/csv")
     @PreAuthorize(READ)
-    public ResponseEntity<byte[]> debtorsCsv(@RequestParam(required = false) Long academicYearId) {
-        return csv("debtors.csv", reports.debtorsCsv(academicYearId));
+    public ResponseEntity<byte[]> debtorsCsv(@RequestParam(required = false) Long academicYearId,
+                                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return csv("debtors.csv", reports.debtorsCsv(academicYearId, from, to));
     }
 
     private static ResponseEntity<byte[]> csv(String name, String body) {

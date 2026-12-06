@@ -40,7 +40,9 @@ public final class ReportModel {
     /** Filter names, as used by the definitions and the user interface. */
     public static final String ACADEMIC_YEAR = "academicYear", INTAKE = "intake", WINDOW = "window", PROGRAMME = "programme",
             AWARD = "awardFamily", LEVEL = "level", SEX = "sex", APPLICATION_STATUS = "applicationStatus", STUDENT_STATUS = "studentStatus",
-            YEAR_OF_STUDY = "yearOfStudy", PERIOD = "period", TEXT = "text", SEMESTER = "semester", MODULE = "module";
+            YEAR_OF_STUDY = "yearOfStudy", PERIOD = "period", TEXT = "text", SEMESTER = "semester", MODULE = "module",
+            /** b221: an optional date range (no default: all dates), e.g. applications submitted or invoices issued between two days. */
+            DATES = "dates";
 
     public record Data(List<Column> columns, List<List<Object>> rows, List<Object> totals, List<String> notes) {
         public Data(List<Column> columns, List<List<Object>> rows) {

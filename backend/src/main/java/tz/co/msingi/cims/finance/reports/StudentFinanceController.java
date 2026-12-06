@@ -2,6 +2,7 @@ package tz.co.msingi.cims.finance.reports;
 
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -39,22 +40,28 @@ public class StudentFinanceController {
     @GetMapping("/student-accounts")
     public StudentFinanceService.Report list(@RequestParam(required = false) String q, @RequestParam(required = false) Long programmeId,
                                              @RequestParam(required = false) Integer ntaLevel, @RequestParam(required = false) Integer yearOfStudy,
-                                             @RequestParam(required = false) Long academicYearId, @RequestParam(required = false) String status) {
-        return service.report(new Filter(q, programmeId, ntaLevel, yearOfStudy, academicYearId, status));
+                                             @RequestParam(required = false) Long academicYearId, @RequestParam(required = false) String status,
+                                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return service.report(new Filter(q, programmeId, ntaLevel, yearOfStudy, academicYearId, status, from, to));
     }
 
     @Operation(summary = "One student's payments (receipt, method, reference) and fees billed")
     @GetMapping("/student-accounts/{studentId}")
-    public StudentFinanceService.StudentStatement one(@PathVariable Long studentId, @RequestParam(required = false) Long academicYearId) {
-        return service.statement(studentId, academicYearId);
+    public StudentFinanceService.StudentStatement one(@PathVariable Long studentId, @RequestParam(required = false) Long academicYearId,
+                                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return service.statement(studentId, academicYearId, from, to);
     }
 
     @Operation(summary = "One student's fees statement as a PDF or Excel file with the college letterhead")
     @GetMapping("/student-accounts/{studentId}/statement.{format}")
     public ResponseEntity<byte[]> statementFile(@PathVariable Long studentId, @PathVariable String format,
-                                                @RequestParam(required = false) Long academicYearId) {
-        var s = service.statement(studentId, academicYearId);
-        service.exported("STATEMENT", new Filter(s.student().registrationNo(), null, null, null, academicYearId, "ALL"), 1);
+                                                @RequestParam(required = false) Long academicYearId,
+                                                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        var s = service.statement(studentId, academicYearId, from, to);
+        service.exported("STATEMENT", new Filter(s.student().registrationNo(), null, null, null, academicYearId, "ALL", from, to), 1);
         String name = "fees-statement-" + s.student().registrationNo().replaceAll("[^A-Za-z0-9-]", "-");
         return file(format, name, () -> documents.statementPdf(s), () -> documents.statementXlsx(s));
     }
@@ -65,8 +72,10 @@ public class StudentFinanceController {
                                              @RequestParam(required = false) Long programmeId, @RequestParam(required = false) Integer ntaLevel,
                                              @RequestParam(required = false) Integer yearOfStudy, @RequestParam(required = false) Long academicYearId,
                                              @RequestParam(required = false) String status,
+                                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                              @RequestParam(defaultValue = "Student fees and payments") String title) {
-        Filter f = new Filter(q, programmeId, ntaLevel, yearOfStudy, academicYearId, status);
+        Filter f = new Filter(q, programmeId, ntaLevel, yearOfStudy, academicYearId, status, from, to);
         var r = service.report(f);
         service.exported("REPORT", f, r.rows().size());
         String t = title.length() > 80 ? title.substring(0, 80) : title;
@@ -77,8 +86,10 @@ public class StudentFinanceController {
     @GetMapping("/student-accounts/statements.{format}")
     public ResponseEntity<byte[]> statementsFile(@PathVariable String format, @RequestParam(required = false) Long programmeId,
                                                  @RequestParam(required = false) Integer ntaLevel, @RequestParam(required = false) Integer yearOfStudy,
-                                                 @RequestParam(required = false) Long academicYearId, @RequestParam(required = false) String status) {
-        Filter f = new Filter(null, programmeId, ntaLevel, yearOfStudy, academicYearId, status);
+                                                 @RequestParam(required = false) Long academicYearId, @RequestParam(required = false) String status,
+                                                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        Filter f = new Filter(null, programmeId, ntaLevel, yearOfStudy, academicYearId, status, from, to);
         var r = service.report(f);
         if (r.rows().size() > MAX_STATEMENTS) {
             throw new BusinessRuleException("TOO_MANY_STATEMENTS", r.rows().size() + " students: choose a programme or a level to have at most "

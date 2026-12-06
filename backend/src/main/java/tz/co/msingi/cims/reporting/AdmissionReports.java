@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static tz.co.msingi.cims.reporting.ReportModel.ACADEMIC_YEAR;
+import static tz.co.msingi.cims.reporting.ReportModel.DATES;
 import static tz.co.msingi.cims.reporting.ReportModel.APPLICATION_STATUS;
 import static tz.co.msingi.cims.reporting.ReportModel.AWARD;
 import static tz.co.msingi.cims.reporting.ReportModel.INTAKE;
@@ -43,33 +44,34 @@ class AdmissionReports extends ReportQueries implements ReportProvider {
 
     @Override
     public List<Definition> definitions() {
-        List<String> common = List.of(ACADEMIC_YEAR, INTAKE, WINDOW, AWARD, LEVEL, SEX);
+        List<String> common = List.of(ACADEMIC_YEAR, INTAKE, WINDOW, AWARD, LEVEL, SEX, DATES);
         return List.of(
                 new Definition("ADM-01", "Admissions", "Applications by programme",
                         "First choices, eligibility, selection and acceptance against capacity for each programme.", ROLES, false,
-                        List.of(ACADEMIC_YEAR, INTAKE, WINDOW, PROGRAMME, AWARD, LEVEL, SEX), this::byProgramme),
+                        List.of(ACADEMIC_YEAR, INTAKE, WINDOW, PROGRAMME, AWARD, LEVEL, SEX, DATES), this::byProgramme),
                 new Definition("ADM-02", "Admissions", "Applications by region and gender", "Where applicants come from.", ROLES, false,
                         common, this::byRegion),
                 new Definition("ADM-03", "Admissions", "Applications by entry qualification",
                         "Applicants holding each type of qualification (CSEE, ACSEE, NTA and NVA awards, NECTA teacher certificates and diplomas).", ROLES, false, common, this::byQualification),
                 new Definition("ADM-04", "Admissions", "Applications by status",
                         "Where every submitted application stands, from review to acceptance.", ROLES, false,
-                        List.of(ACADEMIC_YEAR, INTAKE, WINDOW, PROGRAMME, AWARD, LEVEL, SEX), this::byStatus),
+                        List.of(ACADEMIC_YEAR, INTAKE, WINDOW, PROGRAMME, AWARD, LEVEL, SEX, DATES), this::byStatus),
                 new Definition("ADM-05", "Admissions", "NACTVET verification status",
                         "Selected applicants by programme: awaiting submission, pending, queried, not verified and verified.", ROLES, false,
-                        List.of(ACADEMIC_YEAR, INTAKE, WINDOW, PROGRAMME, AWARD, LEVEL, SEX), this::verification),
+                        List.of(ACADEMIC_YEAR, INTAKE, WINDOW, PROGRAMME, AWARD, LEVEL, SEX, DATES), this::verification),
                 new Definition("ADM-06", "Admissions", "Offers and acceptance rate",
                         "Offers made, accepted, declined, lapsed and still open, with the acceptance rate per programme.", ROLES, false,
-                        List.of(ACADEMIC_YEAR, INTAKE, WINDOW, PROGRAMME, AWARD, LEVEL, SEX), this::acceptance),
+                        List.of(ACADEMIC_YEAR, INTAKE, WINDOW, PROGRAMME, AWARD, LEVEL, SEX, DATES), this::acceptance),
                 new Definition("ADM-07", "Admissions", "Admission letters issued", "Every admission letter issued, with edition and status.",
-                        ROLES, true, List.of(ACADEMIC_YEAR, INTAKE, WINDOW, PROGRAMME, AWARD, LEVEL, SEX), this::letters),
+                        ROLES, true, List.of(ACADEMIC_YEAR, INTAKE, WINDOW, PROGRAMME, AWARD, LEVEL, SEX, DATES), this::letters),
                 new Definition("ADM-08", "Admissions", "Applicant list", "Submitted applications with choices, selection and status.",
-                        ROLES, true, List.of(ACADEMIC_YEAR, INTAKE, WINDOW, PROGRAMME, AWARD, LEVEL, SEX, APPLICATION_STATUS), this::applicants));
+                        ROLES, true, List.of(ACADEMIC_YEAR, INTAKE, WINDOW, PROGRAMME, AWARD, LEVEL, SEX, APPLICATION_STATUS, DATES), this::applicants));
     }
 
     private Sql filters(Filter f, String programmeAlias) {
         Sql q = new Sql().eq("w.academic_year_id", "year", f.academicYearId()).eq("w.intake_id", "intake", f.intakeId())
-                .eq("a.window_id", "window", f.windowId()).eq("ap.sex", "sex", f.sex());
+                .eq("a.window_id", "window", f.windowId()).eq("ap.sex", "sex", f.sex())
+                .period("a.submitted_at", f.from(), f.to());   // b221: applications submitted between two days
         if (programmeAlias != null) {
             q.eq(programmeAlias + ".id", "programme", f.programmeId()).eq(programmeAlias + ".award_family", "award", f.awardFamily())
                     .eq(programmeAlias + ".award_level", "level", f.level());

@@ -84,6 +84,17 @@ class ReportsIT {
         s.call(get("/api/reports/NOPE-1"), admin, null).andExpect(status().isNotFound());
     }
 
+    /** b221: every report runs with its default filters (FIN-07 failed on an empty period). */
+    @Test
+    void everyReportRunsWithItsDefaults() throws Exception {
+        java.util.List<String> failed = new java.util.ArrayList<>();
+        for (String code : codes(admin)) {
+            int st = s.call(get("/api/reports/" + code), admin, null).andReturn().getResponse().getStatus();
+            if (st != 200) failed.add(code + " " + st);
+        }
+        assertThat(failed).isEmpty();
+    }
+
     @Test
     void admissionAndRegistryFiguresAddUp() throws Exception {
         Applicant a = s.apply("S0101/0001");
@@ -101,6 +112,15 @@ class ReportsIT {
         assertThat(st.at("/totals/3").asInt()).isEqualTo(2);
         assertThat(st.at("/totals/4").asDouble()).isEqualTo(1.0);
         assertThat(s.body(s.call(get("/api/reports/ADM-04?sex=M"), admin, null)).get("rows")).isEmpty();
+        // b221: an optional date range: applications submitted between two days
+        String tomorrow = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam")).plusDays(1).toString();
+        String today = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam")).toString();
+        assertThat(s.body(s.call(get("/api/reports/ADM-04?from=" + tomorrow), admin, null)).get("rows")).isEmpty();
+        JsonNode dated = s.body(s.call(get("/api/reports/ADM-04?from=" + today + "&to=" + today), admin, null));
+        assertThat(dated.at("/totals/3").asInt()).isEqualTo(2);
+        assertThat(dated.get("filterLines").toString()).contains("Period: ");
+        s.call(get("/api/reports/REG-01?from=" + tomorrow), admin, null).andExpect(status().isOk());
+        assertThat(s.body(s.call(get("/api/reports/FIN-05?to=2000-01-01"), admin, null)).get("rows")).isEmpty();
         s.call(get("/api/reports/ADM-04?sex=X"), admin, null).andExpect(jsonPath("$.code").value("INVALID_FILTER"));
 
         JsonNode acc = s.body(s.call(get("/api/reports/ADM-06"), admin, null));

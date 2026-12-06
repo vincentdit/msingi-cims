@@ -118,7 +118,7 @@ public class FinanceDocuments {
 
     private void statementBody(StringBuilder b, Head h, StudentStatement s) {
         StudentRow st = s.student();
-        b.append(letterhead(h, "Student fees statement", s.academicYear() == null ? "All academic years" : "Academic year " + s.academicYear()));
+        b.append(letterhead(h, "Student fees statement", (s.academicYear() == null ? "All academic years" : "Academic year " + s.academicYear()) + (s.period() == null ? "" : " · " + s.period())));
         b.append("<table class=\"who\"><tr><th>Student</th><td><b>").append(x(st.name())).append("</b></td><th>Registration no.</th><td>")
                 .append(x(st.registrationNo())).append("</td></tr><tr><th>Programme</th><td>").append(x(st.programmeCode() + " " + st.programmeName()))
                 .append("</td><th>Level</th><td>").append(x(st.levelLabel())).append("</td></tr><tr><th>Phone</th><td>").append(x(st.phone()))
@@ -296,7 +296,7 @@ public class FinanceDocuments {
     private void statementSheet(Workbook wb, Styles st, Head h, StudentStatement s, String name) {
         Sheet sh = wb.createSheet(name);
         StudentRow p = s.student();
-        int row = letterhead(wb, sh, st, h, "Student fees statement", s.academicYear() == null ? "All academic years" : "Academic year " + s.academicYear(), 7);
+        int row = letterhead(wb, sh, st, h, "Student fees statement", (s.academicYear() == null ? "All academic years" : "Academic year " + s.academicYear()) + (s.period() == null ? "" : " · " + s.period()), 7);
         String[][] who = {{"Student", p.name(), "Registration no.", p.registrationNo()},
                 {"Programme", p.programmeCode() + " " + p.programmeName(), "Level", p.levelLabel()},
                 {"Phone", p.phone(), "Status", cap(p.status())}};
