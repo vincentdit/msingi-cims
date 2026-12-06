@@ -109,7 +109,14 @@ public final class TeachingDtos {
                                    boolean collegeRequiresClearance, List<String> departments, BigDecimal collegeCaMinPercent) {
     }
 
-    public record GenerateResult(int offerings, int students, int eligible, int notEligible, int skipped, List<String> notes) {
+    /** b232: examNumbersGiven: new examination numbers given by this run; withExamNumber: eligible students holding one for the semester. */
+    public record GenerateResult(int offerings, int students, int eligible, int notEligible, int skipped, List<String> notes,
+                                 int examNumbersGiven, int withExamNumber) {
+    }
+
+    /** b232: one student's examination number for the semester, with the modules they may and may not sit. */
+    public record ExamNumberLine(String examNo, Long studentId, String registrationNo, String name, String programmeCode, int yearOfStudy,
+                                 List<String> eligibleModules, List<String> notEligibleModules) {
     }
 
     public record OfferingEligibility(Long offeringId, String code, String title, String departmentName, String status, int students,
@@ -124,7 +131,7 @@ public final class TeachingDtos {
     public record EligibilityLine(Long moduleRegistrationId, Long studentId, String registrationNo, String name, String programmeCode,
                                   BigDecimal attendancePercent, int sessionsCounted, int sessionsAttended, boolean attendanceMet,
                                   boolean caMet, boolean clearanceMet, boolean rulesMet, boolean exempted, boolean eligible,
-                                  List<String> reasons, ExemptionView exemption) {
+                                  List<String> reasons, ExemptionView exemption, String examNo) {
     }
 
     public record OfferingEligibilityView(Long offeringId, Long semesterId, String semesterName, String code, String title,
@@ -178,7 +185,8 @@ public final class TeachingDtos {
                                      BigDecimal percent, boolean below, Boolean eligible, boolean exempted, List<String> reasons) {
     }
 
+    /** b232: examNo: the student's examination number for the semester, once given. */
     public record MyAttendance(Long semesterId, String semesterName, BigDecimal threshold, boolean listPublished,
-                               List<MyModuleAttendance> modules) {
+                               List<MyModuleAttendance> modules, String examNo) {
     }
 }

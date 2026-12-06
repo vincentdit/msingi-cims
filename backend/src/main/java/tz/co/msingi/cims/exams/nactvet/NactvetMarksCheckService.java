@@ -477,7 +477,8 @@ public class NactvetMarksCheckService implements JobHandler {
             Map<String, Detail> details = new HashMap<>();
             jdbc.query("""
                     select r.student_id, upper(m.code) as code,
-                           (select max(n.exam_number) from nactvet_student_marks n where n.student_id = r.student_id and n.semester_id = o.semester_id) as exam_number,
+                           coalesce((select max(n.exam_number) from nactvet_student_marks n where n.student_id = r.student_id and n.semester_id = o.semester_id),
+                                    (select x.exam_no from exam_numbers x where x.student_id = r.student_id and x.semester_id = o.semester_id)) as exam_number,
                            (select string_agg(ac.name || ' ' || coalesce(sc.score::text, case when sc.absent then 'absent' else '-' end) || '/' || ac.max_score::text, '; '
                                               order by ac.sort_order, ac.id)
                               from assessment_components ac left join assessment_scores sc on sc.component_id = ac.id and sc.module_registration_id = r.module_registration_id

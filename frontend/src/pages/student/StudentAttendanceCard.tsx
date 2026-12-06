@@ -24,6 +24,7 @@ export default function StudentAttendanceCard() {
           <Button size="small" variant="outlined" startIcon={<QrIcon />} component={RouterLink} to="/student/check-in">{t('checkIn.button')}</Button>
         </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>{t('attendance.semester', { semester: a.semesterName, threshold })}</Typography>
+        {a.examNo && <Typography variant="body2" sx={{ mb: 1.5, fontWeight: 600 }}>{t('attendance.examNo', { no: a.examNo })}</Typography>}
         {!recorded && <Typography variant="body2" color="text.secondary">{t('attendance.none')}</Typography>}
         {recorded && (
           <Stack spacing={1.5}>

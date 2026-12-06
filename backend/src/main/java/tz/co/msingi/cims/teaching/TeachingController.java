@@ -158,6 +158,13 @@ public class TeachingController {
         return eligibility.generate(id);
     }
 
+    /** b232: the semester's examination numbers, given when the eligibility lists are generated. */
+    @GetMapping("/api/exams/semesters/{id}/exam-numbers")
+    @PreAuthorize(OVERSIGHT)
+    public java.util.List<tz.co.msingi.cims.teaching.TeachingDtos.ExamNumberLine> examNumbers(@PathVariable Long id) {
+        return eligibility.examNumbers(id);
+    }
+
     @GetMapping("/api/exams/offerings/{id}/eligibility")
     @PreAuthorize(STAFF)
     public OfferingEligibilityView offeringEligibility(@PathVariable Long id) {

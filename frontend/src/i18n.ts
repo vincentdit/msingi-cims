@@ -287,6 +287,7 @@ const en = {
     attended: '{{attended}} of {{counted}} sessions', excused: '{{n}} excused', notYet: 'No sessions yet',
     below: 'Below {{threshold}}: attend every class to be allowed to sit the examination.',
     eligible: 'May sit exam', exempted: 'Allowed (exemption)', notEligible: 'Not eligible', contact: 'Contact the Examinations Office.',
+    examNo: 'Your examination number: {{no}}',
   },
   repairs: {
     title: 'Repairs', report: 'Report a repair', kind: 'What kind', what: 'What is wrong', urgent: 'Urgent (safety, no water or power)', send: 'Send',
@@ -857,6 +858,7 @@ const sw: typeof en = {
     attended: 'Vipindi {{attended}} kati ya {{counted}}', excused: '{{n}} kwa ruhusa', notYet: 'Bado hakuna vipindi',
     below: 'Chini ya {{threshold}}: hudhuria kila kipindi ili uruhusiwe kufanya mtihani.',
     eligible: 'Unaweza kufanya mtihani', exempted: 'Umeruhusiwa (msamaha)', notEligible: 'Hujakidhi vigezo', contact: 'Wasiliana na Ofisi ya Mitihani.',
+    examNo: 'Namba yako ya mtihani: {{no}}',
   },
   repairs: {
     title: 'Matengenezo', report: 'Ripoti tatizo', kind: 'Aina', what: 'Tatizo ni nini', urgent: 'Dharura (usalama, hakuna maji au umeme)', send: 'Tuma',

@@ -75,6 +75,9 @@ public class EligibilityService {
     private final ExamAccess access;
     private final Messaging messaging;
     private final AuditService audit;
+    private final tz.co.msingi.cims.exams.OfferingService offeringService;
+    private final ExamNumbers examNumbers;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     /** The college's rules, with the departments that set their own listed (b199); a column shows when any rule asks for it. */
     public EligibilityRules rules() {
@@ -82,9 +85,7 @@ public class EligibilityService {
         var c = book.college();
         List<String> own = book.byDepartment().values().stream().sorted(java.util.Comparator.comparing(tz.co.msingi.cims.exams.EligibilityRuleBook.Rule::departmentName))
                 .map(r -> r.departmentName() + ": attendance of at least " + AttendanceService.pct(r.minAttendancePercent())
-                        + (r.requiresCa() ? ", every coursework item marked" : "")
-                        + (r.caMinPercent() == null ? "" : ", coursework average of at least " + AttendanceService.pct(r.caMinPercent()) + " in theory and in practical")
-                        + (r.requiresClearance() ? ", examination fees clearance" : "")).toList();
+                        + (r.caMinPercent() == null ? "" : ", coursework average of at least " + AttendanceService.pct(r.caMinPercent()) + " in theory and in practical")).toList();
         return new EligibilityRules(c.minAttendancePercent(), book.anyRequiresCa() || book.anyCaMinimum(), book.anyRequiresClearance(), c.requiresCa(), c.requiresClearance(), own, c.caMinPercent());
     }
 
@@ -102,6 +103,7 @@ public class EligibilityService {
         Map<Long, Clearance> clearances = new HashMap<>();
         int done = 0, total = 0, ok = 0, barred = 0, skipped = 0;
         List<String> notes = new ArrayList<>();
+        Set<Long> eligibleStudents = new HashSet<>();
         OffsetDateTime now = OffsetDateTime.now();
         for (ModuleOffering o : offerings.findBySemesterIdOrderByIdAsc(semesterId)) {
             if (o.getStatus() != ModuleOffering.Status.DRAFT) {
@@ -111,15 +113,8 @@ public class EligibilityService {
             }
             List<ModuleRegistration> regs = attendance.classList(o);
             Map<Long, Tally> tallies = Tally.byRegistration(records.findByOffering(o.getId()));
-            List<AssessmentComponent> ca = o.getComponents().stream().filter(c -> c.getCategory() == AssessmentComponent.Category.CA).toList();
-            Map<Long, Set<Long>> caDone = new HashMap<>();
-            Map<Long, Map<Long, java.math.BigDecimal>> caScores = new HashMap<>();
-            for (AssessmentScore s : scores.findByOffering(o.getId())) {
-                if (s.getComponent().getCategory() == AssessmentComponent.Category.CA && !s.isAbsent() && s.getScore() != null) {
-                    caDone.computeIfAbsent(s.getModuleRegistrationId(), k -> new HashSet<>()).add(s.getComponent().getId());
-                    caScores.computeIfAbsent(s.getModuleRegistrationId(), k -> new HashMap<>()).put(s.getComponent().getId(), s.getScore());
-                }
-            }
+            // b232: every coursework item marked and passed, as the marks page clears coursework
+            Map<Long, List<String>> caWhy = offeringService.courseworkNotPassed(o, regs);
             Set<Long> exempted = exemptions.findByOfferingIdInAndStatus(List.of(o.getId()), EligibilityExemption.Status.APPROVED).stream()
                     .map(EligibilityExemption::getModuleRegistrationId).collect(Collectors.toSet());
             Map<Long, ExamEligibility> existing = eligibility.findByOfferingId(o.getId()).stream()
@@ -136,26 +131,13 @@ public class EligibilityService {
                     reasons.add("Attendance " + AttendanceService.pct(t.percent()) + " is below " + AttendanceService.pct(rule.minAttendancePercent())
                             + (rule.departmentName() == null ? "" : " (" + rule.departmentName() + ")"));
                 }
-                boolean caMet = true;
-                if (rule.requiresCa()) {
-                    Set<Long> have = caDone.getOrDefault(m.getId(), Set.of());
-                    List<String> missing = ca.stream().filter(c -> !have.contains(c.getId())).map(c -> c.getCode() != null ? c.getCode() : c.getName()).toList();
-                    caMet = missing.isEmpty();
-                    if (!caMet) reasons.add("Continuous assessment incomplete: " + String.join(", ", missing));
-                }
-                if (rule.caMinPercent() != null) {
-                    List<String> short_ = caShortfall(ca, caScores.getOrDefault(m.getId(), Map.of()), rule.caMinPercent());
-                    if (!short_.isEmpty()) {
-                        caMet = false;
-                        reasons.addAll(short_);
-                    }
-                }
-                boolean clearanceMet = true;
-                if (rule.requiresClearance()) {
-                    Clearance c = clearances.computeIfAbsent(st.getId(), k -> accounts.evaluate(st, ClearanceGate.Gate.EXAMINATION, sem.getAcademicYear()));
-                    clearanceMet = c.cleared();
-                    if (!clearanceMet) reasons.add(c.reason() == null ? "Examination fees clearance not granted" : c.reason());
-                }
+                List<String> caReasons = caWhy.getOrDefault(m.getId(), List.of());
+                boolean caMet = caReasons.isEmpty();
+                reasons.addAll(caReasons);
+                // b232: the examination fees must be paid (the Examination clearance rule, or the year's fees in full without one)
+                Clearance c = clearances.computeIfAbsent(st.getId(), k -> accounts.evaluateRequired(st, ClearanceGate.Gate.EXAMINATION, sem.getAcademicYear()));
+                boolean clearanceMet = c.cleared();
+                if (!clearanceMet) reasons.add(c.reason() == null ? "Examination fees not paid" : c.reason());
                 boolean rulesMet = attendanceMet && caMet && clearanceMet;
                 boolean ex = exempted.contains(m.getId());
                 ExamEligibility e = existing.get(m.getId());
@@ -182,6 +164,7 @@ public class EligibilityService {
                 total++;
                 if (e.isEligible()) {
                     ok++;
+                    eligibleStudents.add(st.getId());
                 } else {
                     barred++;
                     if (wasEligible) {
@@ -193,12 +176,42 @@ public class EligibilityService {
             existing.values().stream().filter(e -> !inClass.contains(e.getModuleRegistrationId())).forEach(eligibility::delete);
             done++;
         }
+        eligibility.flush();
+        // b232: examination numbers for the students eligible for at least one module (also those of modules whose results are in)
+        eligibleStudents.addAll(jdbc.queryForList("""
+                select distinct e.student_id from exam_eligibility e join module_offerings o on o.id = e.offering_id
+                where o.semester_id = ? and e.eligible""", Long.class, sem.getId()));
+        int given = examNumbers.give(sem, eligibleStudents);
         audit.record("EXAM_ELIGIBILITY_GENERATED", "Semester", sem.getId(), Map.of("offerings", done, "students", total, "eligible", ok,
-                "notEligible", barred));
-        return new GenerateResult(done, total, ok, barred, skipped, notes);
+                "notEligible", barred, "examNumbersGiven", given));
+        return new GenerateResult(done, total, ok, barred, skipped, notes, given, eligibleStudents.size());
     }
 
     // ------------------------------------------------------------------ reading
+
+    /** b232: the semester's examination numbers, with the modules each student may and may not sit (the eligible list by student). */
+    @Transactional(readOnly = true)
+    public List<TeachingDtos.ExamNumberLine> examNumbers(Long semesterId) {
+        if (!access.has(ExamAccess.EXAMS_OFFICE) && !access.has(ExamAccess.COMMITTEE)) {
+            throw new AccessDeniedException("Only the Examinations Office and academic management see examination numbers");
+        }
+        Map<Long, List<String>> may = new HashMap<>(), mayNot = new HashMap<>();
+        jdbc.query("""
+                select e.student_id, m.code, e.eligible from exam_eligibility e join module_offerings o on o.id = e.offering_id
+                join modules m on m.id = o.module_id where o.semester_id = ? order by m.code""", rs -> {
+            (rs.getBoolean(3) ? may : mayNot).computeIfAbsent(rs.getLong(1), k -> new ArrayList<>()).add(rs.getString(2));
+        }, semesterId);
+        return jdbc.query("""
+                select x.exam_no, s.id, s.registration_no, s.first_name, s.middle_name, s.surname, p.code, s.year_of_study
+                from exam_numbers x join students s on s.id = x.student_id left join programmes p on p.id = s.programme_id
+                where x.semester_id = ? order by x.seq""", (rs, i) -> {
+            long id = rs.getLong(2);
+            String name = java.util.stream.Stream.of(rs.getString(4), rs.getString(5), rs.getString(6)).filter(v -> v != null && !v.isBlank())
+                    .collect(Collectors.joining(" "));
+            return new TeachingDtos.ExamNumberLine(rs.getString(1), id, rs.getString(3), name, rs.getString(7), rs.getInt(8),
+                    may.getOrDefault(id, List.of()), mayNot.getOrDefault(id, List.of()));
+        }, semesterId);
+    }
 
     @Transactional(readOnly = true)
     public EligibilityOverview overview(Long semesterId) {
@@ -230,6 +243,7 @@ public class EligibilityService {
         Map<Long, EligibilityExemption> latestExemption = new HashMap<>();
         for (EligibilityExemption x : exemptions.findByOfferingIdOrderByRequestedAtDesc(o.getId())) latestExemption.putIfAbsent(x.getModuleRegistrationId(), x);
         List<ModuleRegistration> regs = attendance.classList(o);
+        Map<Long, String> numbers = examNumbers.of(o.getSemester().getId());
         Map<Long, Student> studentsById = regs.stream().map(m -> m.getRegistration().getStudent()).collect(Collectors.toMap(Student::getId, Function.identity(), (a, b) -> a));
         List<EligibilityLine> lines = regs.stream().map(m -> {
             Student s = m.getRegistration().getStudent();
@@ -239,7 +253,7 @@ public class EligibilityService {
                     e == null ? null : e.getAttendancePercent(), e == null ? 0 : e.getSessionsCounted(), e == null ? 0 : e.getSessionsAttended(),
                     e != null && e.isAttendanceMet(), e != null && e.isCaMet(), e != null && e.isClearanceMet(), e != null && e.isRulesMet(),
                     e != null && e.isExempted(), e != null && e.isEligible(), e == null ? List.of() : e.getDetail(),
-                    x == null ? null : view(x, o, studentsById, e));
+                    x == null ? null : view(x, o, studentsById, e), e != null && e.isEligible() ? numbers.get(s.getId()) : null);
         }).toList();
         ExamEligibility latest = elig.values().stream().max(Comparator.comparing(ExamEligibility::getGeneratedAt)).orElse(null);
         Semester sem = o.getSemester();

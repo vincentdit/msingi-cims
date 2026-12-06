@@ -147,7 +147,28 @@ public class AccountService {
     /** The gate for a given academic year (e.g. a continuing student registering for a semester of their second year). */
     @Transactional(readOnly = true)
     public Clearance evaluate(Student s, ClearanceGate.Gate gate, tz.co.msingi.cims.academic.domain.AcademicYear year) {
+        return evaluate(s, gate, year, false);
+    }
+
+    /**
+     * b232: fees must be paid to sit a semester examination. With the gate set, its rule decides; without it (or switched off), the
+     * year's fees must be paid in full (what sponsors have been invoiced for counts as paid). No invoice means not cleared.
+     */
+    @Transactional(readOnly = true)
+    public Clearance evaluateRequired(Student s, ClearanceGate.Gate gate, tz.co.msingi.cims.academic.domain.AcademicYear year) {
+        return evaluate(s, gate, year, true);
+    }
+
+    private Clearance evaluate(Student s, ClearanceGate.Gate gate, tz.co.msingi.cims.academic.domain.AcademicYear year, boolean mustPay) {
         ClearanceGate g = gates.findByGate(gate).orElse(null);
+        if (mustPay && (g == null || !g.isEnabled() || (g.getMinPercentPaid().signum() == 0 && !g.isFirstInstalmentRequired()))) {
+            ClearanceGate full = new ClearanceGate();
+            full.setGate(gate);
+            full.setEnabled(true);
+            full.setMinPercentPaid(BigDecimal.valueOf(100));
+            full.setFirstInstalmentRequired(false);
+            g = full;
+        }
         Invoice inv = invoices.findByPayerTypeAndPayerIdAndPurposeAndStatusNotIn(Invoice.PayerType.STUDENT, s.getId(),
                         AnnualBillingService.PURPOSE, java.util.EnumSet.of(Invoice.Status.CANCELLED, Invoice.Status.CREDITED)).stream()
                 .filter(i -> year.getId().equals(i.getAcademicYearId())).findFirst().orElse(null);

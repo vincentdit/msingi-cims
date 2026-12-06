@@ -1941,6 +1941,21 @@ export interface GenerateEligibilityResult {
   notEligible: number;
   skipped: number;
   notes: string[];
+  /** b232 */
+  examNumbersGiven: number;
+  withExamNumber: number;
+}
+
+/** b232: a student's examination number for the semester. */
+export interface ExamNumberLine {
+  examNo: string;
+  studentId: number;
+  registrationNo: string;
+  name: string;
+  programmeCode?: string | null;
+  yearOfStudy: number;
+  eligibleModules: string[];
+  notEligibleModules: string[];
 }
 
 export interface OfferingEligibility {
@@ -2002,6 +2017,7 @@ export interface EligibilityLine {
   eligible: boolean;
   reasons: string[];
   exemption?: ExemptionView | null;
+  examNo?: string | null;
 }
 
 export interface OfferingEligibilityView {
@@ -2040,6 +2056,7 @@ export interface MyAttendance {
   semesterName?: string | null;
   threshold: number;
   listPublished: boolean;
+  examNo?: string | null;
   modules: MyModuleAttendance[];
 }
 

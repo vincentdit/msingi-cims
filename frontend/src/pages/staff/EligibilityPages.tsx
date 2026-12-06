@@ -2,6 +2,8 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import CheckIcon from '@mui/icons-material/CheckCircle';
 import CrossIcon from '@mui/icons-material/Cancel';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import NumbersIcon from '@mui/icons-material/Pin';
+import DownloadIcon from '@mui/icons-material/Download';
 import {
   Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Link, Stack, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
@@ -10,7 +12,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, formatDateTime } from '../../api/client';
-import type { EligibilityLine, EligibilityOverview, EligibilityRules, ExemptionView, GenerateEligibilityResult, OfferingEligibilityView } from '../../api/types';
+import type { EligibilityLine, EligibilityOverview, EligibilityRules, ExamNumberLine, ExemptionView, GenerateEligibilityResult, OfferingEligibilityView } from '../../api/types';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { tr } from '../../locale/ui';
 import { OFFERING_STAGE, useRoles, useSemesterChoice } from './MarksPages';
@@ -22,10 +24,10 @@ const staff = { realm: 'staff' as const };
 const pct = (n?: number | null) => (n == null ? '—' : `${Number(n).toLocaleString('en-GB', { maximumFractionDigits: 1 })}%`);
 
 function RulesLine({ rules }: { rules: EligibilityRules }) {
-  const parts = [`attendance of at least ${pct(rules.minAttendancePercent)}`];
-  if (rules.collegeRequiresCa ?? rules.requiresCa) parts.push('every coursework item marked');
+  // b232: coursework passed and fees paid are always required
+  const parts = [`attendance of at least ${pct(rules.minAttendancePercent)}`, 'every coursework item marked and passed'];
   if (rules.collegeCaMinPercent != null) parts.push(`a coursework average of at least ${pct(rules.collegeCaMinPercent)} in theory and in practical`);
-  if (rules.collegeRequiresClearance ?? rules.requiresClearance) parts.push('examination fees clearance');
+  parts.push('examination fees paid');
   const list = parts.map((x) => tr(x)).join(', ').replace(/, ([^,]*)$/, ` ${tr('and')} $1`);
   return (
     <Typography variant="body2" color="text.secondary">
@@ -43,6 +45,7 @@ export function EligibilityPage() {
   const navigate = useNavigate();
   const { semesterId, semesters, picker } = useSemesterChoice();
   const [result, setResult] = useState<GenerateEligibilityResult | null>(null);
+  const [numbers, setNumbers] = useState(false);
   const overview = useQuery({
     queryKey: ['staff', 'eligibility', semesterId], enabled: !!semesterId,
     queryFn: () => api<EligibilityOverview>(`/api/exams/eligibility?semesterId=${semesterId}`, staff),
@@ -54,7 +57,7 @@ export function EligibilityPage() {
   const o = overview.data;
   return (
     <Container maxWidth="lg" disableGutters>
-      <PageTitle title="Examination eligibility" subtitle="Who may sit each semester examination: attendance, coursework and fees clearance, with exemptions."
+      <PageTitle title="Examination eligibility" subtitle="Who may sit each semester examination: attendance, coursework passed and fees paid, with exemptions. Eligible students get an examination number."
         action={picker} />
       <ErrorAlert error={semesters.error ?? overview.error ?? generate.error} />
       {overview.isLoading && <Loading />}
@@ -64,11 +67,16 @@ export function EligibilityPage() {
             <CardContent>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} justifyContent="space-between" alignItems={{ sm: 'center' }}>
                 <RulesLine rules={o.rules} />
+                <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
+                {o.offerings.some((x) => x.generatedAt) && (
+                  <Button variant="outlined" startIcon={<NumbersIcon />} onClick={() => setNumbers(true)} sx={{ whiteSpace: 'nowrap' }}>Examination numbers</Button>
+                )}
                 {o.canGenerate && (
                   <Button variant="contained" startIcon={<RefreshIcon />} onClick={() => generate.mutate()} disabled={generate.isPending} sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
                     {o.offerings.some((x) => x.generatedAt) ? 'Regenerate lists' : 'Generate lists'}
                   </Button>
                 )}
+                </Stack>
               </Stack>
             </CardContent>
           </Card>
@@ -76,9 +84,12 @@ export function EligibilityPage() {
             <Alert severity={result.notEligible ? 'warning' : 'success'} sx={{ mb: 2 }} onClose={() => setResult(null)}>
               {result.students} students in {result.offerings} module{result.offerings === 1 ? '' : 's'}: {result.eligible} eligible, {result.notEligible} not eligible.
               {result.notEligible > 0 && ' Students who have just become ineligible were told by SMS.'}
+              {' '}{result.withExamNumber} student{result.withExamNumber === 1 ? '' : 's'} hold an examination number
+              {result.examNumbersGiven > 0 ? ` (${result.examNumbersGiven} given now)` : ''}.
               {result.notes.length > 0 && <Box component="ul" sx={{ m: 0, pl: 2 }}>{result.notes.map((n) => <li key={n}>{n}</li>)}</Box>}
             </Alert>
           )}
+          {numbers && semesterId && <ExamNumbersDialog semesterId={semesterId} onClose={() => setNumbers(false)} />}
           <PendingExemptions />
           <TableContainer component={Card}>
             <Table size="small">
@@ -121,6 +132,71 @@ export function EligibilityPage() {
         </>
       )}
     </Container>
+  );
+}
+
+/** b232: the semester's examination numbers, given to every student eligible for at least one module when the lists are generated. */
+function ExamNumbersDialog({ semesterId, onClose }: { semesterId: number; onClose: () => void }) {
+  const [q, setQ] = useState('');
+  const list = useQuery({ queryKey: ['staff', 'exam-numbers', semesterId], queryFn: () => api<ExamNumberLine[]>(`/api/exams/semesters/${semesterId}/exam-numbers`, staff) });
+  const term = q.trim().toLowerCase();
+  const rows = (list.data ?? []).filter((x) => !term || `${x.examNo} ${x.registrationNo} ${x.name}`.toLowerCase().includes(term));
+  const download = () => {
+    const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines = [['Examination number', 'Registration number', 'Name', 'Programme', 'Year', 'May sit', 'May not sit'].map(cell).join(',')]
+      .concat((list.data ?? []).map((x) => [x.examNo, x.registrationNo, x.name, pcode(x.programmeCode ?? ''), x.yearOfStudy, x.eligibleModules.join('; '),
+        x.notEligibleModules.join('; ')].map(cell).join(',')));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n') + '\n'], { type: 'text/csv' }));
+    a.download = 'examination-numbers.csv';
+    a.click();
+  };
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="md">
+      <DialogTitle>Examination numbers</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          Given when the lists are generated, to every student eligible for at least one module. A number once given is kept.
+        </Typography>
+        <ErrorAlert error={list.error} />
+        {list.isLoading && <Loading />}
+        {list.data && (
+          <>
+            <TextField size="small" fullWidth placeholder="Search number, registration number or name" value={q} onChange={(e) => setQ(e.target.value)} sx={{ mb: 1.5 }} />
+            <TableContainer sx={{ maxHeight: 460 }}>
+              <Table size="small" stickyHeader>
+                <TableHead><TableRow>
+                  <TableCell>Examination number</TableCell><TableCell>Student</TableCell><TableCell>May sit</TableCell>
+                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>May not sit</TableCell>
+                </TableRow></TableHead>
+                <TableBody>
+                  {rows.map((x) => (
+                    <TableRow key={x.studentId} sx={{ verticalAlign: 'top' }}>
+                      <TableCell sx={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{x.examNo}</TableCell>
+                      <TableCell>
+                        <Typography variant="body2">{x.registrationNo}</Typography>
+                        <Typography variant="caption" color="text.secondary">{x.name}{x.programmeCode ? ` · ${pcode(x.programmeCode)}` : ''} · year {x.yearOfStudy}</Typography>
+                      </TableCell>
+                      <TableCell><Typography variant="body2">{x.eligibleModules.join(', ') || '—'}</Typography></TableCell>
+                      <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
+                        <Typography variant="body2" color={x.notEligibleModules.length ? 'error' : 'text.secondary'}>{x.notEligibleModules.join(', ') || '—'}</Typography>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {!rows.length && <TableRow><TableCell colSpan={4}><Typography color="text.secondary" sx={{ py: 1 }}>
+                    {list.data.length ? 'No match.' : 'No examination numbers yet: no student is eligible for any module.'}</Typography></TableCell></TableRow>}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Typography variant="body2" color="text.secondary" sx={{ mr: 'auto', pl: 2 }}>{list.data ? `${list.data.length} numbers` : ''}</Typography>
+        <Button startIcon={<DownloadIcon />} disabled={!list.data?.length} onClick={download}>Download CSV</Button>
+        <Button variant="contained" onClick={onClose}>Close</Button>
+      </DialogActions>
+    </Dialog>
   );
 }
 
@@ -237,8 +313,8 @@ export function OfferingEligibilityPage() {
             <Table size="small">
               <TableHead><TableRow>
                 <TableCell>Student</TableCell><TableCell align="center">Attendance</TableCell>
-                {e.rules.requiresCa && <TableCell align="center">Coursework</TableCell>}
-                {e.rules.requiresClearance && <TableCell align="center">Fees</TableCell>}
+                <TableCell align="center">Coursework</TableCell>
+                <TableCell align="center">Fees</TableCell>
                 <TableCell>Eligibility</TableCell><TableCell />
               </TableRow></TableHead>
               <TableBody>
@@ -247,12 +323,13 @@ export function OfferingEligibilityPage() {
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>{s.registrationNo}</Typography>
                       <Typography variant="caption" color="text.secondary">{s.name} · {pcode(s.programmeCode)}</Typography>
+                      {s.examNo && <Typography variant="caption" sx={{ display: 'block' }}>Exam no. {s.examNo}</Typography>}
                     </TableCell>
                     <TableCell align="center">
                       {e.generatedAt ? <Tick ok={s.attendanceMet} label={`${pct(s.attendancePercent)} (${s.sessionsAttended}/${s.sessionsCounted})`} /> : '—'}
                     </TableCell>
-                    {e.rules.requiresCa && <TableCell align="center">{e.generatedAt ? <Tick ok={s.caMet} /> : '—'}</TableCell>}
-                    {e.rules.requiresClearance && <TableCell align="center">{e.generatedAt ? <Tick ok={s.clearanceMet} /> : '—'}</TableCell>}
+                    <TableCell align="center">{e.generatedAt ? <Tick ok={s.caMet} /> : '—'}</TableCell>
+                    <TableCell align="center">{e.generatedAt ? <Tick ok={s.clearanceMet} /> : '—'}</TableCell>
                     <TableCell>
                       {!e.generatedAt ? '—' : s.eligible
                         ? <Chip size="small" color="success" variant={s.exempted ? 'outlined' : 'filled'} label={s.exempted ? 'Eligible (exempted)' : 'Eligible'} />

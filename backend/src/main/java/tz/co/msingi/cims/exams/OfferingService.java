@@ -1387,12 +1387,29 @@ public class OfferingService {
         return clearance(o, regs, byReg);
     }
 
+    /**
+     * b232: per module registration, why the student has not passed all coursework, without counting exemptions (the eligibility list
+     * records those itself). Empty list when passed.
+     */
+    public Map<Long, List<String>> courseworkNotPassed(ModuleOffering o, List<ModuleRegistration> regs) {
+        Map<Long, Map<Long, Grading.Score>> byReg = new HashMap<>();
+        for (AssessmentScore s : scores.findByOffering(o.getId())) {
+            byReg.computeIfAbsent(s.getModuleRegistrationId(), k -> new HashMap<>()).put(s.getComponent().getId(), new Grading.Score(s.getScore(), s.isAbsent()));
+        }
+        return clearance(o, regs, byReg, false);
+    }
+
     private Map<Long, List<String>> clearance(ModuleOffering o, List<ModuleRegistration> regs, Map<Long, Map<Long, Grading.Score>> byReg) {
+        return clearance(o, regs, byReg, true);
+    }
+
+    private Map<Long, List<String>> clearance(ModuleOffering o, List<ModuleRegistration> regs, Map<Long, Map<Long, Grading.Score>> byReg,
+                                              boolean honourExemptions) {
         List<AssessmentComponent> ca = o.getComponents().stream().filter(c -> c.getCategory() == AssessmentComponent.Category.CA).toList();
         Map<Long, List<String>> out = new HashMap<>();
         if (ca.isEmpty()) return out;
         EligibilityRuleBook book = regulations.ruleBook();
-        Set<Long> exempted = eligibility.findByOfferingId(o.getId()).stream().filter(e -> e.isExempted() && e.isEligible())
+        Set<Long> exempted = !honourExemptions ? Set.of() : eligibility.findByOfferingId(o.getId()).stream().filter(e -> e.isExempted() && e.isEligible())
                 .map(e -> e.getModuleRegistrationId()).collect(Collectors.toSet());
         Map<Long, BigDecimal> passMarks = new HashMap<>();
         for (ModuleRegistration m : regs) {
@@ -1414,12 +1431,12 @@ public class OfferingService {
         List<String> out = new ArrayList<>();
         out.add("Every coursework item marked (ABS for a student who missed one)");
         EligibilityRuleBook.Rule r = book.college();
-        if (r.requiresCa()) out.add("A student who missed a coursework item is not cleared");
+        out.add("A student who missed a coursework item is not cleared");
+        Grading.Rules rules = Grading.rules(o.getRegulationSet(), o.getModule());
+        out.add("Coursework total of at least the pass mark (" + Grading.plain(rules.caPassMark()) + " of " + Grading.plain(rules.caWeight()) + ")");
+        out.add("Every coursework item at least its minimum pass (ABS counts 0)");
         if (r.caMinPercent() != null && r.caMinPercent().signum() > 0) {
             out.add("Coursework average of at least " + Grading.plain(r.caMinPercent()) + "% in theory, and in practical where the module has it");
-            Grading.Rules rules = Grading.rules(o.getRegulationSet(), o.getModule());
-            out.add("Coursework total of at least the pass mark (" + Grading.plain(rules.caPassMark()) + " of " + Grading.plain(rules.caWeight()) + ")");
-            out.add("Every coursework item at least its minimum pass (ABS counts 0)");
         }
         if (!book.byDepartment().isEmpty()) out.add("Departments with their own rules follow them");
         return out;

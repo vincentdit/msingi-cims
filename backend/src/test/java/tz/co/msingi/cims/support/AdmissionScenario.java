@@ -155,6 +155,12 @@ public class AdmissionScenario {
         if (o.get("components").size() > se.size() && o.path("coursework").path("closed").asBoolean(false) == false) {
             call(post("/api/exams/offerings/" + offeringId + "/coursework/close"), lecturer, null).andExpect(status().isOk());
         }
+        // b232: a student who has not passed all coursework sits no semester examination: their examination marks are left out
+        java.util.Set<Long> notCleared = new java.util.HashSet<>();
+        body(call(get("/api/exams/offerings/" + offeringId), lecturer, null)).path("rows").forEach(r -> {
+            if (r.path("caReasons").isArray() && !r.path("caReasons").isEmpty()) notCleared.add(r.get("moduleRegistrationId").asLong());
+        });
+        seE.removeIf(x -> notCleared.contains(json.readTree(x).get("moduleRegistrationId").asLong()));
         return call(put("/api/exams/offerings/" + offeringId + "/scores"), lecturer, "{\"entries\":[" + String.join(",", seE) + "]}");
     }
 

@@ -223,7 +223,21 @@ class AttendanceAndEligibilityIT {
         assertThat(e.get(c.b).get("caMet").asBoolean()).isTrue();
         assertThat(texts(e.get(c.b).get("reasons"))).anyMatch(r -> r.startsWith("Attendance 50%")).anyMatch(r -> r.contains("still to pay"));
         assertThat(e.get(c.c).get("caMet").asBoolean()).isFalse();
-        assertThat(texts(e.get(c.c).get("reasons"))).anyMatch(r -> r.equals("Continuous assessment incomplete: WR I"));
+        assertThat(texts(e.get(c.c).get("reasons"))).anyMatch(r -> r.equals("Coursework marks missing: WR I"));
+        // b232: an examination number for each student eligible for at least one module, kept across runs
+        assertThat(gen.get("examNumbersGiven").asInt()).isEqualTo(gen.get("withExamNumber").asInt()).isGreaterThan(0);
+        String aNo = e.get(c.a).get("examNo").asString();
+        assertThat(aNo).matches(".+/SE/\\d{2}S\\d/\\d{4}");
+        assertThat(e.get(c.b).hasNonNull("examNo")).isFalse();
+        s.call(get("/api/exams/semesters/" + c.semesterId + "/exam-numbers"), lecturer, null).andExpect(status().isForbidden());
+        JsonNode nos = s.body(s.call(get("/api/exams/semesters/" + c.semesterId + "/exam-numbers"), exams, null).andExpect(status().isOk()));
+        JsonNode aLine = nos.findParents("registrationNo").stream().filter(x -> x.get("registrationNo").asString().equals(c.a)).findFirst().orElseThrow();
+        assertThat(aLine.get("examNo").asString()).isEqualTo(aNo);
+        assertThat(texts(aLine.get("eligibleModules"))).contains("ITU 04101");
+        JsonNode again = s.body(s.call(post("/api/exams/semesters/" + c.semesterId + "/eligibility"), exams, null).andExpect(status().isOk()));
+        assertThat(again.get("examNumbersGiven").asInt()).isZero();
+        assertThat(byRegNo(s.body(s.call(get("/api/exams/offerings/" + m1 + "/eligibility"), exams, null)).get("students")).get(c.a).get("examNo").asString())
+                .isEqualTo(aNo);
         JsonNode overview = s.body(s.call(get("/api/exams/eligibility?semesterId=" + c.semesterId), hod, null));
         assertThat(overview.get("canGenerate").asBoolean()).isFalse();
         JsonNode o1 = overview.get("offerings").findParents("code").stream().filter(x -> x.get("code").asString().equals("ITU 04101")).findFirst().orElseThrow();
@@ -250,7 +264,8 @@ class AttendanceAndEligibilityIT {
         s.call(post("/api/exams/semesters/" + c.semesterId + "/eligibility"), exams, null).andExpect(status().isOk());
         Map<String, JsonNode> e2 = byRegNo(s.body(s.call(get("/api/exams/offerings/" + m1 + "/eligibility"), exams, null)).get("students"));
         assertThat(e2.get(c.b).get("attendanceMet").asBoolean()).isTrue();
-        assertThat(e2.get(c.c).get("caMet").asBoolean()).isTrue();
+        // b232: passing all coursework is always required, whatever the department says
+        assertThat(e2.get(c.c).get("caMet").asBoolean()).isFalse();
         // b207 (HTI guidelines 4.3.2): a coursework average of at least 50% in the theory component; c has no CA marks
         s.call(put("/api/exams/settings/eligibility-departments/" + dept), admin, rule.replace("0}", "101}"))
                 .andExpect(jsonPath("$.code").value("INVALID_THRESHOLD"));

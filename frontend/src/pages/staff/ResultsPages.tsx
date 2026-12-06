@@ -777,8 +777,6 @@ function EligibilitySettingsCard({ settings, editable, saving, onSave }: {
 }) {
   const [threshold, setThreshold] = useState(String(settings.minAttendancePercent));
   const [after, setAfter] = useState(String(settings.attendanceAlertAfterSessions));
-  const [ca, setCa] = useState(settings.eligibilityRequiresCa);
-  const [fees, setFees] = useState(settings.eligibilityRequiresClearance);
   const [avgOn, setAvgOn] = useState(settings.caMinPercent != null);
   const [avg, setAvg] = useState(String(settings.caMinPercent != null ? Number(settings.caMinPercent) : 50));
   const t = Number(threshold);
@@ -787,23 +785,22 @@ function EligibilitySettingsCard({ settings, editable, saving, onSave }: {
   const vOk = !avgOn || (avg.trim() !== '' && v > 0 && v <= 100);
   const valid = threshold !== '' && t >= 0 && t <= 100 && Number.isInteger(a) && a >= 1 && a <= 50 && vOk;
   const caMin = avgOn ? v : null;
-  const changed = t !== Number(settings.minAttendancePercent) || a !== settings.attendanceAlertAfterSessions || ca !== settings.eligibilityRequiresCa
-    || fees !== settings.eligibilityRequiresClearance || caMin !== (settings.caMinPercent == null ? null : Number(settings.caMinPercent));
+  const changed = t !== Number(settings.minAttendancePercent) || a !== settings.attendanceAlertAfterSessions || caMin !== (settings.caMinPercent == null ? null : Number(settings.caMinPercent));
   return (
     <Card sx={{ mb: 2 }}>
       <CardContent>
         <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>Examination eligibility</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>What a student needs to sit a semester examination. Applies to the next list generated.</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>What a student needs to sit a semester examination. Applies to the next list generated.
+          Always required: every coursework item marked and passed (none missed, the coursework total at least the pass mark, every item at least its minimum),
+          and the examination fees paid (Fee setup › Clearance rules › Examination; without that rule, the year's fees in full).</Typography>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }}>
           <TextField size="small" type="number" label="Minimum attendance %" value={threshold} onChange={(e) => setThreshold(e.target.value)} disabled={!editable}
             sx={{ width: { md: 190 } }} slotProps={{ htmlInput: { min: 0, max: 100, step: 1 } }} />
           <TextField size="small" type="number" label="Warn students after (sessions)" value={after} onChange={(e) => setAfter(e.target.value)} disabled={!editable}
             sx={{ width: { md: 230 } }} slotProps={{ htmlInput: { min: 1, max: 50 } }} />
-          <FormControlLabel disabled={!editable} control={<Switch checked={ca} onChange={(e) => setCa(e.target.checked)} />} label="Every coursework item marked" />
-          <FormControlLabel disabled={!editable} control={<Switch checked={fees} onChange={(e) => setFees(e.target.checked)} />} label="Examination fees clearance" />
           {editable && (
             <Button variant="outlined" disabled={!valid || !changed || saving}
-              onClick={() => onSave({ minAttendancePercent: t, attendanceAlertAfterSessions: a, eligibilityRequiresCa: ca, eligibilityRequiresClearance: fees, caMinPercent: caMin ?? 0 })}>
+              onClick={() => onSave({ minAttendancePercent: t, attendanceAlertAfterSessions: a, eligibilityRequiresCa: true, eligibilityRequiresClearance: true, caMinPercent: caMin ?? 0 })}>
               Save
             </Button>
           )}
@@ -846,7 +843,6 @@ function DepartmentEligibility({ editable }: { editable: boolean }) {
   });
   const rows = q.data ?? [];
   if (!rows.length) return null;
-  const yes = (b: boolean) => (b ? 'Yes' : 'No');
   return (
     <Box sx={{ mt: 2.5 }}>
       <Typography variant="subtitle2">By department</Typography>
@@ -858,7 +854,7 @@ function DepartmentEligibility({ editable }: { editable: boolean }) {
         <Table size="small">
           <TableHead><TableRow>
             <TableCell>Department</TableCell><TableCell align="right">Minimum attendance</TableCell><TableCell align="right">Warn after</TableCell>
-            <TableCell>Coursework marked</TableCell><TableCell>Coursework average</TableCell><TableCell>Fees clearance</TableCell><TableCell>Rules</TableCell><TableCell />
+            <TableCell>Coursework passed</TableCell><TableCell>Coursework average</TableCell><TableCell>Fees paid</TableCell><TableCell>Rules</TableCell><TableCell />
           </TableRow></TableHead>
           <TableBody>
             {rows.map((r) => (
@@ -866,7 +862,7 @@ function DepartmentEligibility({ editable }: { editable: boolean }) {
                 <TableCell>{r.departmentName}</TableCell>
                 <TableCell align="right">{Number(r.minAttendancePercent)}%</TableCell>
                 <TableCell align="right">{r.attendanceAlertAfterSessions} sessions</TableCell>
-                <TableCell>{yes(r.requiresCa)}</TableCell><TableCell>{r.caMinPercent != null ? `${Number(r.caMinPercent)}% theory and practical` : 'Not required'}{r.own && r.caMinFromCollege ? " (college's)" : ''}</TableCell><TableCell>{yes(r.requiresClearance)}</TableCell>
+                <TableCell>Always</TableCell><TableCell>{r.caMinPercent != null ? `${Number(r.caMinPercent)}% theory and practical` : 'Not required'}{r.own && r.caMinFromCollege ? " (college's)" : ''}</TableCell><TableCell>Always</TableCell>
                 <TableCell>{r.own
                   ? <Tooltip title={r.updatedByName ? `Set by ${r.updatedByName}${r.updatedAt ? `, ${formatDateTime(r.updatedAt)}` : ''}` : ''}><Chip size="small" color="primary" label="Its own" /></Tooltip>
                   : <Chip size="small" variant="outlined" label="College's" />}</TableCell>
@@ -888,8 +884,6 @@ function DepartmentEligibility({ editable }: { editable: boolean }) {
 function DepartmentRuleDialog({ rule, onClose, onSaved }: { rule: DepartmentRule; onClose: () => void; onSaved: (v: DepartmentRule[]) => void }) {
   const [threshold, setThreshold] = useState(String(Number(rule.minAttendancePercent)));
   const [after, setAfter] = useState(String(rule.attendanceAlertAfterSessions));
-  const [ca, setCa] = useState(rule.requiresCa);
-  const [fees, setFees] = useState(rule.requiresClearance);
   // b208: follow the college's coursework average, set the department's own, or not require it
   const [avgMode, setAvgMode] = useState<'college' | 'own' | 'off'>(!rule.own || rule.caMinFromCollege ? 'college' : rule.caMinPercent == null ? 'off' : 'own');
   const [avg, setAvg] = useState(String(rule.caMinPercent != null ? Number(rule.caMinPercent) : 50));
@@ -900,7 +894,7 @@ function DepartmentRuleDialog({ rule, onClose, onSaved }: { rule: DepartmentRule
   const aOk = Number.isInteger(a) && a >= 1 && a <= 50;
   const save = useMutation({
     mutationFn: () => api<DepartmentRule[]>(`/api/exams/settings/eligibility-departments/${rule.departmentId}`, { ...staff, method: 'PUT',
-      body: { minAttendancePercent: t, attendanceAlertAfterSessions: a, requiresCa: ca, requiresClearance: fees, caMinPercent: avgMode === 'own' ? v : avgMode === 'off' ? 0 : null } }),
+      body: { minAttendancePercent: t, attendanceAlertAfterSessions: a, requiresCa: true, requiresClearance: true, caMinPercent: avgMode === 'own' ? v : avgMode === 'off' ? 0 : null } }),
     onSuccess: onSaved,
   });
   return (
@@ -916,7 +910,6 @@ function DepartmentRuleDialog({ rule, onClose, onSaved }: { rule: DepartmentRule
             <TextField size="small" type="number" label="Warn students after (sessions)" value={after} onChange={(e) => setAfter(e.target.value)} fullWidth
               error={!aOk} helperText={aOk ? undefined : '1 to 50'} slotProps={{ htmlInput: { min: 1, max: 50 } }} />
           </Stack>
-          <FormControlLabel control={<Switch checked={ca} onChange={(e) => setCa(e.target.checked)} />} label="Every coursework item marked" />
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField select size="small" label="Coursework average (theory and practical)" value={avgMode} onChange={(e) => setAvgMode(e.target.value as 'college' | 'own' | 'off')} fullWidth>
               <MenuItem value="college">The college's</MenuItem>
@@ -928,7 +921,6 @@ function DepartmentRuleDialog({ rule, onClose, onSaved }: { rule: DepartmentRule
                 slotProps={{ htmlInput: { min: 1, max: 100, step: 1 } }} />
             )}
           </Stack>
-          <FormControlLabel control={<Switch checked={fees} onChange={(e) => setFees(e.target.checked)} />} label="Examination fees clearance" />
         </Stack>
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Cancel</Button>

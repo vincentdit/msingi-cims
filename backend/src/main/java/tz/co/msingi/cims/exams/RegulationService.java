@@ -167,12 +167,15 @@ public class RegulationService {
 
     // ------------------------------------------------------------------ eligibility by department (b199)
 
-    /** The college's eligibility rules and those departments set for themselves. */
+    /**
+     * The college's eligibility rules and those departments set for themselves. b232: every coursework item marked and passed, and the
+     * examination fees paid, are always required; only the attendance minimum and the coursework average are set by the college.
+     */
     @Transactional(readOnly = true)
     public EligibilityRuleBook ruleBook() {
         ExamSettings s = settings();
         EligibilityRuleBook.Rule college = new EligibilityRuleBook.Rule(null, null, s.getMinAttendancePercent(), s.getAttendanceAlertAfterSessions(),
-                s.isEligibilityRequiresCa(), s.isEligibilityRequiresClearance(), s.getCaMinPercent());
+                true, true, s.getCaMinPercent());
         Map<Long, EligibilityRuleBook.Rule> byDept = new java.util.HashMap<>();
         jdbc.query("""
                 select r.department_id, d.name, r.min_attendance_percent, r.attendance_alert_after_sessions, r.requires_ca, r.requires_clearance,
@@ -181,8 +184,7 @@ public class RegulationService {
             // b208: no value of its own follows the college's; 0 switches it off for the department
             BigDecimal own = rs.getBigDecimal(7);
             BigDecimal caMin = own == null ? college.caMinPercent() : own.signum() == 0 ? null : own;
-            byDept.put(rs.getLong(1), new EligibilityRuleBook.Rule(rs.getLong(1), rs.getString(2), rs.getBigDecimal(3), rs.getInt(4), rs.getBoolean(5), rs.getBoolean(6),
-                    caMin));
+            byDept.put(rs.getLong(1), new EligibilityRuleBook.Rule(rs.getLong(1), rs.getString(2), rs.getBigDecimal(3), rs.getInt(4), true, true, caMin));
         });
         return new EligibilityRuleBook(college, byDept);
     }
@@ -256,7 +258,7 @@ public class RegulationService {
     }
 
     public static SettingsView settingsView(ExamSettings s) {
-        return new SettingsView(s.isUseDepartmentBoard(), s.getMinAttendancePercent(), s.isEligibilityRequiresCa(), s.isEligibilityRequiresClearance(),
+        return new SettingsView(s.isUseDepartmentBoard(), s.getMinAttendancePercent(), true, true,
                 (int) s.getAttendanceAlertAfterSessions(), (int) s.getAppealWindowDays(), s.getAppealFee(), (int) s.getNvaMaxAttempts(), s.getCaMinPercent());
     }
 

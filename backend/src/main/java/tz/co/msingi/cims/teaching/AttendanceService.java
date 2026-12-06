@@ -86,6 +86,7 @@ public class AttendanceService {
     private final ExamAccess access;
     private final Messaging messaging;
     private final AuditService audit;
+    private final ExamNumbers examNumbers;
 
     // ------------------------------------------------------------------ an offering's attendance
 
@@ -370,7 +371,7 @@ public class AttendanceService {
                         .thenComparing(r -> r.getSemester().getId())).orElse(null)
                 : regs.stream().filter(r -> r.getSemester().getId().equals(semesterId)).findFirst().orElse(null);
         BigDecimal threshold = regulations.ruleBook().of(me).minAttendancePercent();
-        if (reg == null) return new MyAttendance(null, null, threshold, false, List.of());
+        if (reg == null) return new MyAttendance(null, null, threshold, false, List.of(), null);
         Semester sem = reg.getSemester();
         Map<Long, Tally> tallies = Tally.byRegistration(records.findByStudentAndSemester(me.getId(), sem.getId()));
         Map<Long, ExamEligibility> elig = eligibility.findByStudentId(me.getId()).stream()
@@ -385,7 +386,8 @@ public class AttendanceService {
                     t.absent(), t.excused(), t.percent(), t.below(threshold), e == null ? null : e.isEligible(), e != null && e.isExempted(),
                     e == null || e.isEligible() ? List.of() : e.getDetail());
         }).toList();
-        return new MyAttendance(sem.getId(), sem.getName(), threshold, mods.stream().anyMatch(m -> m.eligible() != null), mods);
+        return new MyAttendance(sem.getId(), sem.getName(), threshold, mods.stream().anyMatch(m -> m.eligible() != null), mods,
+                mods.stream().anyMatch(m -> Boolean.TRUE.equals(m.eligible())) ? examNumbers.of(sem.getId()).get(me.getId()) : null);
     }
 
     // ------------------------------------------------------------------ access

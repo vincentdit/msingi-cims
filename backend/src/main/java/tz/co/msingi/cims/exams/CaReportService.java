@@ -115,6 +115,9 @@ public class CaReportService {
         Map<Long, String> exam = new HashMap<>();
         jdbc.query("select student_id, max(exam_number) from nactvet_student_marks where semester_id = ? and student_id in (" + ids + ") group by student_id",
                 rs -> { exam.put(rs.getLong(1), rs.getString(2)); }, o.semesterId());
+        // b232: the college's own examination number where NACTVET has given none
+        jdbc.query("select student_id, exam_no from exam_numbers where semester_id = ? and student_id in (" + ids + ")",
+                rs -> { exam.putIfAbsent(rs.getLong(1), rs.getString(2)); }, o.semesterId());
         Map<Long, BigDecimal> cwa = new HashMap<>();
         String regs = o.rows().stream().map(r -> String.valueOf(r.moduleRegistrationId())).collect(Collectors.joining(","));
         jdbc.query("select module_registration_id, attendance_percent from exam_eligibility where offering_id = ? and module_registration_id in (" + regs + ")",
