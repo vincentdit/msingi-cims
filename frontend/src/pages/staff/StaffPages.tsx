@@ -501,9 +501,19 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
                 {depts.data?.map((d) => <MenuItem key={d.id} value={String(d.id)}>{d.name}</MenuItem>)}
               </TextField>
               {locked && (
-                <Alert severity="info">
-                  This programme comes from NACTVET: its name, code, award, duration, capacity and entry level are NACTVET's and cannot be changed here.
-                  If something is wrong, ask NACTVET to correct it; the next reading of NACTVET's catalogue brings the correction. You can change the department and campuses.
+                <Alert severity="info"
+                  action={<Button size="small" color="inherit" variant="outlined" sx={{ whiteSpace: 'nowrap' }}
+                    onClick={() => setForm({ ...form, nactvetProgrammeId: '' })}>Unlink from NACTVET</Button>}>
+                  This programme is linked to the NACTVET programme shown under From NACTVET, so its name, code, award, duration, capacity and entry level
+                  are NACTVET's. If that is a different programme (wrong link), click <strong>Unlink from NACTVET</strong>: every field then opens for
+                  correction, and the change is kept when you save. You can always change the department and campuses.
+                </Alert>
+              )}
+              {relinked && (
+                <Alert severity="warning"
+                  action={<Button size="small" color="inherit" onClick={() => setForm({ ...form, nactvetProgrammeId: form.nactvetOriginal })}>Keep the link</Button>}>
+                  {form.nactvetProgrammeId ? 'Linking to another NACTVET programme.' : 'Unlinking from NACTVET.'} Correct the name, code, award, level and the rest
+                  below, then save. Give the right NACTVET programme ID if NACTVET registered this programme; leave it empty if not.
                 </Alert>
               )}
               <TextField label="Programme name" value={form.name} disabled={locked} onChange={(e) => setForm({ ...form, name: e.target.value })} />
