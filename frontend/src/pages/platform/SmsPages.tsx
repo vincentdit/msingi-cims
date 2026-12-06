@@ -27,7 +27,7 @@ const STATUS_LABEL: Record<string, string> = { REQUESTED: 'Asked for', SUBMITTED
 const STATUS_COLOUR: Record<string, 'default' | 'info' | 'warning' | 'success' | 'error'> = {
   REQUESTED: 'warning', SUBMITTED: 'info', APPROVED: 'success', REJECTED: 'error', WITHDRAWN: 'default',
 };
-const SENDER = /^(?=.*[A-Za-z])[A-Za-z0-9]{3,11}$/;
+const SENDER = /^(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9 ._-]{1,9}[A-Za-z0-9.]$/;
 
 /** Msingi's SMS provider account, and the institutions' sender names (asked for, submitted, approved). */
 export function SmsPage() {
@@ -103,7 +103,7 @@ function ProviderCard() {
           )}
           <Grid size={{ xs: 12, sm: 6, md: 4 }}>
             <TextField fullWidth label="Msingi's sender name" value={f.defaultSender} onChange={(e) => setF({ ...f, defaultSender: e.target.value.slice(0, 11) })}
-              error={!senderOk} helperText={senderOk ? 'Used while an institution\'s own name is not approved' : '3 to 11 letters or digits, no spaces'} />
+              error={!senderOk} helperText={senderOk ? 'Used while an institution\'s own name is not approved' : '3 to 11 letters, digits, - . _ or spaces, exactly as registered (e.g. Tbr-Polytec)'} />
           </Grid>
           {p?.fields.map((x) => {
             const old = d.fields.find((y) => y.name === x.name && d.provider === p.code);

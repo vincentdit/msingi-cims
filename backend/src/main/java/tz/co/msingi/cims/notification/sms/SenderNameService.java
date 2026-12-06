@@ -27,8 +27,8 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class SenderNameService {
 
-    /** 3 to 11 letters or digits, at least one letter, no spaces (TCRA and the networks refuse others). */
-    public static final String SENDER_PATTERN = "^(?=.*[A-Za-z])[A-Za-z0-9]{3,11}$";
+    /** b223b: 3 to 11 characters: letters, digits and - . _ or a space inside (as providers register them, e.g. Tbr-Polytec, Nyamwezi TC). */
+    public static final String SENDER_PATTERN = "^(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9 ._-]{1,9}[A-Za-z0-9.]$";
 
     public enum Status { REQUESTED, SUBMITTED, APPROVED, REJECTED, WITHDRAWN }
 
@@ -57,7 +57,7 @@ public class SenderNameService {
         }
         jdbc.update(withdraw + " and sender_id <> ?", CurrentUser.name(), name);
         if (!name.matches(SENDER_PATTERN)) {
-            throw new BusinessRuleException("SENDER_NAME_INVALID", "A sender name is 3 to 11 letters or digits, with no spaces, e.g. BAHARI.");
+            throw new BusinessRuleException("SENDER_NAME_INVALID", "A sender name is 3 to 11 letters, digits, - . _ or spaces (not at the start or end), with at least one letter, e.g. BAHARI or Tbr-Polytec.");
         }
         int changed = jdbc.update("""
                 update sms_sender_names set status = 'REQUESTED', note = null, decided_at = null, decided_by_name = null,

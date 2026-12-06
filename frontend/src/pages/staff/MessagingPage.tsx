@@ -206,7 +206,7 @@ const SENDER_COLOUR: Record<string, 'default' | 'info' | 'warning' | 'success' |
 function SettingsDialog({ o, onClose }: { o: MessagingOverview; onClose: () => void }) {
   const qc = useQueryClient();
   const [f, setF] = useState({ defaultLanguage: o.defaultLanguage, senderId: o.senderId ?? '', lowBalanceWarning: String(o.lowBalanceWarning), eventSmsEnabled: o.eventSmsEnabled });
-  const senderOk = !f.senderId || /^(?=.*[A-Za-z])[A-Za-z0-9]{3,11}$/.test(f.senderId);
+  const senderOk = !f.senderId || /^(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9 ._-]{1,9}[A-Za-z0-9.]$/.test(f.senderId);
   const m = useMutation({
     mutationFn: () => api<MessagingOverview>('/api/messaging/settings', { ...staff, method: 'PUT',
       body: { defaultLanguage: f.defaultLanguage, senderId: f.senderId, lowBalanceWarning: Number(f.lowBalanceWarning), eventSmsEnabled: f.eventSmsEnabled } }),
@@ -220,7 +220,7 @@ function SettingsDialog({ o, onClose }: { o: MessagingOverview; onClose: () => v
           <TextField select label="Language of event messages" value={f.defaultLanguage} onChange={(e) => setF({ ...f, defaultLanguage: e.target.value as 'EN' | 'SW' })}>
             <MenuItem value="EN">English</MenuItem><MenuItem value="SW">Kiswahili</MenuItem>
           </TextField>
-          <TextField label="Sender name (3 to 11 letters or digits)" value={f.senderId} onChange={(e) => setF({ ...f, senderId: e.target.value.replace(/\s/g, '').slice(0, 11) })}
+          <TextField label="Sender name (3 to 11 characters)" value={f.senderId} onChange={(e) => setF({ ...f, senderId: e.target.value.replace(/\s+/g, ' ').trimStart().slice(0, 11) })}
             error={!!f.senderId && !senderOk}
             helperText={f.senderId && !senderOk ? 'Letters and digits only, at least 3, e.g. BAHARI'
               : 'What phones show as the sender, e.g. BAHARI. A new name is registered with TCRA and the networks through Msingi (usually one to four weeks): send Msingi a request letter on your letterhead with your registration and TIN certificates. Until it is approved, messages go out under Msingi\'s name.'} />

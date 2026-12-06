@@ -49,7 +49,7 @@ public class InstitutionSmsAccountService {
 
     public record SaveRequest(@NotNull SmsProvider provider, @NotNull String environment, boolean active, Map<String, String> fields,
                               @Size(max = 200) String baseUrl, @Size(max = 200) String reportUrl,
-                              @NotNull @Pattern(regexp = SenderNameService.SENDER_PATTERN, message = "3 to 11 letters or digits, no spaces")
+                              @NotNull @Pattern(regexp = SenderNameService.SENDER_PATTERN, message = "3 to 11 letters, digits, - . _ or spaces, e.g. Tbr-Polytec")
                               String senderId) {
     }
 

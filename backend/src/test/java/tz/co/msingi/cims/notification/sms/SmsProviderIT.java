@@ -105,7 +105,7 @@ class SmsProviderIT {
         s.call(get("/api/platform/sms/provider"), admin, null).andExpect(res -> assertThat(res.getResponse().getStatus()).isIn(401, 403));
         p(get("/api/platform/sms/provider"), null).andExpect(status().isOk()).andExpect(jsonPath("$.mode").value("simulated"));
         p(put("/api/platform/sms/provider"), account(true, null)).andExpect(jsonPath("$.code").value("SMS_PROVIDER_INCOMPLETE"));
-        p(put("/api/platform/sms/provider"), account(true, "pw-secret").replace("\"MSINGI\"", "\"MS INGI\"")).andExpect(status().isBadRequest());
+        p(put("/api/platform/sms/provider"), account(true, "pw-secret").replace("\"MSINGI\"", "\" MSINGI\"")).andExpect(status().isBadRequest());
         JsonNode v = s.body(p(put("/api/platform/sms/provider"), account(true, "pw-secret")).andExpect(status().isOk()));
         assertThat(v.toString()).doesNotContain("pw-secret");
         assertThat(v.get("fields").get(0).get("set").asBoolean()).isTrue();
@@ -123,7 +123,7 @@ class SmsProviderIT {
         assertThat(provider.last()).contains("/api/sms/v2/test/text/single", "\"from\":\"MSINGI\"", "\"to\":\"255712345678\"");
 
         // ---- the institution asks for its sender name; Msingi's name is used until it is approved
-        s.call(put("/api/messaging/settings"), admin, "{\"defaultLanguage\":\"EN\",\"senderId\":\"BAHARI 1\",\"pricePerSms\":25,\"lowBalanceWarning\":100}")
+        s.call(put("/api/messaging/settings"), admin, "{\"defaultLanguage\":\"EN\",\"senderId\":\"BAHARI_\",\"pricePerSms\":25,\"lowBalanceWarning\":100}")
                 .andExpect(status().isBadRequest());
         s.call(put("/api/messaging/settings"), admin, "{\"defaultLanguage\":\"EN\",\"senderId\":\"BAHARI\",\"pricePerSms\":25,\"lowBalanceWarning\":100}")
                 .andExpect(jsonPath("$.senderStatus").value("REQUESTED")).andExpect(jsonPath("$.effectiveSender").value("MSINGI"));
@@ -218,6 +218,13 @@ class SmsProviderIT {
             provider.answers.put("/api/sms/v1/balance", "{\"sms_balance\":7718}");
             s.call(post("/api/messaging/sms-account/test"), admin, null).andExpect(jsonPath("$.lastTestOk").value(true));
             assertThat(provider.last()).startsWith("GET /api/sms/v1/balance").contains("Authorization=Basic ");
+            // b223b: sender names as providers register them, with a hyphen or a space inside
+            for (String ok : new String[]{"Tbr-Polytec", "Nyamwezi TC"}) {
+                s.call(put("/api/messaging/sms-account"), admin, "{\"provider\":\"NEXTSMS\",\"environment\":\"SANDBOX\",\"active\":true,\"fields\":{},"
+                        + "\"baseUrl\":\"" + provider.base + "\",\"senderId\":\"" + ok + "\"}").andExpect(jsonPath("$.senderId").value(ok));
+            }
+            s.call(put("/api/messaging/sms-account"), admin, "{\"provider\":\"NEXTSMS\",\"environment\":\"SANDBOX\",\"active\":true,\"fields\":{},"
+                    + "\"baseUrl\":\"" + provider.base + "\",\"senderId\":\"-Tbr\"}").andExpect(status().is4xxClientError());
             // and back to the token: the username and password are dropped
             s.call(put("/api/messaging/sms-account"), admin, own(true, "own-secret")).andExpect(status().isOk());
             s.call(post("/api/messaging/sms-account/test"), admin, null).andExpect(jsonPath("$.lastTestOk").value(true));

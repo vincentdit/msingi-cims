@@ -11,7 +11,7 @@ import { api, formatDateTime } from '../../api/client';
 import { ErrorAlert, Loading } from '../../components/common';
 
 const staff = { realm: 'staff' as const };
-const SENDER = /^(?=.*[A-Za-z])[A-Za-z0-9]{3,11}$/;
+const SENDER = /^(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9 ._-]{1,9}[A-Za-z0-9.]$/;
 
 interface Field { name: string; label: string; secret: boolean; choice?: string | null }
 interface FieldView extends Field { value?: string | null; set: boolean }
@@ -105,8 +105,8 @@ export function SmsAccountDialog({ onClose }: { onClose: () => void }) {
                     </TextField>
                   </Grid>
                   <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                    <TextField fullWidth label="Sender name on your account" value={f.senderId} onChange={(e) => setF({ ...f, senderId: e.target.value.replace(/\s/g, '').slice(0, 11) })}
-                      error={!!f.senderId && !senderOk} helperText={f.senderId && !senderOk ? '3 to 11 letters or digits, no spaces' : 'As approved on your provider account, e.g. TEAPCT'} />
+                    <TextField fullWidth label="Sender name on your account" value={f.senderId} onChange={(e) => setF({ ...f, senderId: e.target.value.replace(/\s+/g, ' ').trimStart().slice(0, 11) })}
+                      error={!!f.senderId && !senderOk} helperText={f.senderId && !senderOk ? '3 to 11 letters, digits, - . _ or spaces, exactly as registered (e.g. Tbr-Polytec)' : 'As approved on your provider account, e.g. TEAPCT'} />
                   </Grid>
                   {f.provider === 'NEXTSMS' && (
                     <Grid size={12}>

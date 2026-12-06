@@ -23,7 +23,7 @@ public final class MessagingDtos {
     // ------------------------------------------------------------------ settings, bundle
 
     public record SettingsRequest(@NotNull @Pattern(regexp = "EN|SW") String defaultLanguage,
-                                  @Pattern(regexp = "^$|" + tz.co.msingi.cims.notification.sms.SenderNameService.SENDER_PATTERN, message = "3 to 11 letters or digits, no spaces, e.g. BAHARI") String senderId,
+                                  @Pattern(regexp = "^$|" + tz.co.msingi.cims.notification.sms.SenderNameService.SENDER_PATTERN, message = "3 to 11 letters, digits, - . _ or spaces, e.g. BAHARI or Tbr-Polytec") String senderId,
                                   @DecimalMin("0") BigDecimal pricePerSms, @Min(0) int lowBalanceWarning, Boolean eventSmsEnabled) {
     }
 
