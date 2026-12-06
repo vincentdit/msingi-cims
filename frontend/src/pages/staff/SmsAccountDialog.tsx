@@ -116,7 +116,7 @@ export function SmsAccountDialog({ onClose }: { onClose: () => void }) {
                         <FormControlLabel value="token" control={<Radio size="small" />} label="An API token" />
                       </RadioGroup>
                       <Typography variant="caption" color="text.secondary">
-                        {method === 'login' ? 'The username and password used to sign in at app.nextsms.co.tz. Give the account a password used nowhere else; change it here too if it is changed at NextSMS.'
+                        {method === 'login' ? "The NextSMS account's username as shown under My Profile › Profile Information (e.g. Tbr-Polytechnic), not the email address, and its password. Give the account a password used nowhere else; change it here too if it is changed at NextSMS."
                           : 'Only for NextSMS accounts that show an API token (profile › Customization › API Keys).'}
                       </Typography>
                     </Grid>
@@ -158,10 +158,11 @@ export function SmsAccountDialog({ onClose }: { onClose: () => void }) {
                 </Stack>
                 {d.notifyUrl && (
                   <Box>
-                    <Typography variant="subtitle2">Delivery-report address (to give your provider)</Typography>
+                    <Typography variant="subtitle2">Delivery-report address (optional)</Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                      Enter it as the delivery report (DLR) callback address in your provider's dashboard (NextSMS: Customer Profile › Customization › Webhooks),
-                      so CIMS hears at once whether each message reached the phone. It contains a secret part: share it only with the provider.
+                      Only if your provider's dashboard has a place for a delivery report (DLR) or webhook address (newer NextSMS accounts: Customer Profile ›
+                      Customization › Webhooks): enter it there so CIMS hears at once whether each message reached the phone. Without it (e.g. NextSMS user
+                      portal 1.9) CIMS asks the provider about each message itself, a little later. It contains a secret part: share it only with the provider.
                     </Typography>
                     <Typography variant="body2" sx={{ fontFamily: 'monospace', wordBreak: 'break-all', p: 1, bgcolor: 'action.hover', borderRadius: 1 }}>{d.notifyUrl}</Typography>
                     <Button size="small" sx={{ mt: 1 }} disabled={renew.isPending} onClick={() => renew.mutate()}>Make a new address</Button>
