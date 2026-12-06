@@ -31,6 +31,7 @@ public class SemesterRegistrationController {
     private static final String REGISTRY = "hasAnyRole('INSTITUTION_ADMIN','REGISTRAR')";
 
     private final SemesterRegistrationService service;
+    private final tz.co.msingi.cims.platform.jobs.JobService jobs;
 
     @GetMapping("/api/student/semester-registration")
     @PreAuthorize("hasRole('STUDENT')")
@@ -80,6 +81,16 @@ public class SemesterRegistrationController {
     @PreAuthorize(REGISTRY)
     public ApproveAllResult approveAll(@Valid @RequestBody ApproveAllRequest req) {
         return service.approveAll(req.semesterId());
+    }
+
+    @Operation(summary = "b231: Registry registers current students (all, or of a programme and year) for the semester with their core modules; "
+            + "?background=true runs it with a progress bar (GET /api/jobs/{id})")
+    @PostMapping("/api/registry/semester-registrations/register-all")
+    @PreAuthorize(REGISTRY)
+    public org.springframework.http.ResponseEntity<?> registerAll(@Valid @RequestBody SemesterRegistrationService.BulkRequest req,
+                                                                 @RequestParam(defaultValue = "false") boolean background) {
+        if (background) return org.springframework.http.ResponseEntity.accepted().body(jobs.start("Registering students for the semester", () -> service.registerAll(req)));
+        return org.springframework.http.ResponseEntity.ok(service.registerAll(req));
     }
 
     @PostMapping("/api/registry/semester-registrations/{id}/reject")

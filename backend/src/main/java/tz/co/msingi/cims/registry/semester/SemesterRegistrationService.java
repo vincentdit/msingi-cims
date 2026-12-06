@@ -66,6 +66,8 @@ public class SemesterRegistrationService {
     private final AuditService audit;
     private final tz.co.msingi.cims.finance.service.BillingService billing;
     private final tz.co.msingi.cims.health.HealthCoverService health;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final org.springframework.transaction.PlatformTransactionManager transactions;
 
     /** Invoice purpose of the late-registration fee (BP-05). */
     public static final String LATE_FEE_PURPOSE = "LATE_REGISTRATION";
@@ -144,12 +146,26 @@ public class SemesterRegistrationService {
             throw new BusinessRuleException("FIRST_REGISTRATION_REQUIRED", "Complete your first registration at Registry before registering for a semester");
         }
         if (!detailsConfirmed) throw new BusinessRuleException("DETAILS_NOT_CONFIRMED", "Confirm that your personal details are correct (or request a correction first)");
-        Curriculum c = curricula.curriculumFor(s).orElseThrow(() -> new BusinessRuleException("NO_CURRICULUM", "Your programme's curriculum has not been approved yet"));
+        register(s, sem, w, electiveIds, true);
+        return mine();
+    }
+
+    /** b231: the registration itself, for the student in the portal and for Registry registering students in bulk. */
+    private SemesterRegistration register(Student s, Semester sem, Semester.Window w, List<Long> electiveIds, boolean byStudent) {
+        Curriculum c = curricula.curriculumFor(s).orElseThrow(() -> new BusinessRuleException("NO_CURRICULUM",
+                byStudent ? "Your programme's curriculum has not been approved yet" : "The programme's curriculum has not been approved yet"));
         List<CurriculumModule> slot = curriculumModules.findByCurriculumIdAndYearOfStudyAndSemesterNo(c.getId(), s.getYearOfStudy(), sem.getSemesterNo());
         if (slot.isEmpty()) throw new BusinessRuleException("NOTHING_TO_REGISTER", "Your curriculum has no modules for this semester");
         ElectiveRule rule = electiveRules.findByCurriculumIdAndYearOfStudyAndSemesterNo(c.getId(), s.getYearOfStudy(), sem.getSemesterNo()).orElse(null);
-        Set<Long> picked = new HashSet<>(electiveIds);
         List<CurriculumModule> electives = slot.stream().filter(cm -> cm.getCategory() == CurriculumModule.Category.ELECTIVE).toList();
+        if (electiveIds == null) {
+            // b231: Registry in bulk: no electives when none are required, all of them when the rule takes them all; otherwise the student chooses
+            int need = rule == null ? 0 : rule.getMinElectives();
+            if (need == 0) electiveIds = List.of();
+            else if (electives.size() == need) electiveIds = electives.stream().map(cm -> cm.getModule().getId()).toList();
+            else throw new BusinessRuleException("ELECTIVES_TO_CHOOSE", "Has electives to choose: the student chooses them in the portal");
+        }
+        Set<Long> picked = new HashSet<>(electiveIds);
         Set<Long> offered = new HashSet<>();
         electives.forEach(cm -> offered.add(cm.getModule().getId()));
         if (!offered.containsAll(picked)) throw new BusinessRuleException("NOT_AN_ELECTIVE", "Choose electives only from those offered for this semester");
@@ -166,7 +182,8 @@ public class SemesterRegistrationService {
 
         SemesterRegistration r = registrations.findByStudentIdAndSemesterId(s.getId(), sem.getId()).orElse(null);
         if (r != null && r.getStatus() == SemesterRegistration.Status.APPROVED) {
-            throw new BusinessRuleException("ALREADY_APPROVED", "Your registration for " + sem.getName() + " is already approved. Ask Registry to change modules.");
+            throw new BusinessRuleException("ALREADY_APPROVED", byStudent ? "Your registration for " + sem.getName() + " is already approved. Ask Registry to change modules."
+                    : "Already approved");
         }
         if (r == null) {
             r = new SemesterRegistration();
@@ -179,7 +196,7 @@ public class SemesterRegistrationService {
         r.setStatus(SemesterRegistration.Status.SUBMITTED);
         r.setLate(w == Semester.Window.LATE);
         r.setClearance(snapshot(clearance));
-        r.setDetailsConfirmed(true);
+        r.setDetailsConfirmed(byStudent);   // b231: Registry registering does not confirm the student's details for them
         r.setSubmittedAt(OffsetDateTime.now());
         r.setSubmittedByName(CurrentUser.name());
         r.setDecidedAt(null);
@@ -202,9 +219,94 @@ public class SemesterRegistrationService {
         r.setTotalCredits(total);
         registrations.save(r);
         if (r.isLate() && sem.getLateRegistrationFee().signum() > 0 && r.getLateFeeInvoiceId() == null) billLateFee(r, s, sem);
-        audit.record("SEMESTER_REGISTRATION_SUBMITTED", "SemesterRegistration", r.getId(), Map.of("semester", sem.getName(),
-                "modules", r.getModules().size(), "late", r.isLate()));
-        return mine();
+        audit.record(byStudent ? "SEMESTER_REGISTRATION_SUBMITTED" : "SEMESTER_REGISTRATION_BY_REGISTRY", "SemesterRegistration", r.getId(),
+                Map.of("semester", sem.getName(), "modules", r.getModules().size(), "late", r.isLate()));
+        return r;
+    }
+
+    // ------------------------------------------------------------------ b231: Registry registers students in bulk
+
+    public record BulkRequest(@jakarta.validation.constraints.NotNull Long semesterId, Long programmeId, Integer yearOfStudy, boolean approve) {
+    }
+
+    public record Skipped(String registrationNo, String name, String reason) {
+    }
+
+    public record BulkResult(int students, int registered, int approved, int skipped, Map<String, Integer> reasons, List<Skipped> skippedStudents) {
+    }
+
+    /**
+     * Registers the current students (of a programme and year, or all) for the semester with the core modules of their curriculum, as
+     * the portal does and with the same checks (curriculum, fees, health insurance); electives only where nothing is left to choose.
+     * Each student on their own, so one who cannot be registered does not stop the others; with {@code approve}, each registration is
+     * approved at once (fees cleared). Those already approved are left as they are.
+     */
+    public BulkResult registerAll(BulkRequest req) {
+        Semester sem = semesters.findById(req.semesterId()).orElseThrow(() -> new NotFoundException("Semester", req.semesterId()));
+        Semester.Window w = sem.window(LocalDate.now(ZONE));
+        if (w == Semester.Window.NOT_OPEN) throw new BusinessRuleException("REGISTRATION_NOT_OPEN", "Registration for " + sem.getName() + " opens on " + sem.getRegistrationOpens());
+        if (w == Semester.Window.CLOSED) throw new BusinessRuleException("REGISTRATION_CLOSED", "Registration for " + sem.getName() + " has closed");
+        if (req.programmeId() != null) scope.requireProgramme(req.programmeId());
+        var tx = new org.springframework.transaction.support.TransactionTemplate(transactions);
+        tx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        // read in a transaction, so the college's rows are seen (row-level security)
+        List<Long> ids = tx.execute(st -> jdbc.queryForList("""
+                select s.id from students s join programmes p on p.id = s.programme_id
+                where s.status = 'ACTIVE' and (?::bigint is null or s.programme_id = ?) and (?::int is null or s.year_of_study = ?)
+                  and not exists (select 1 from semester_registrations r where r.student_id = s.id and r.semester_id = ? and r.status = 'APPROVED')
+                order by p.code, s.year_of_study, s.registration_no""", Long.class,
+                req.programmeId(), req.programmeId(), req.yearOfStudy(), req.yearOfStudy(), sem.getId()));
+        var job = tz.co.msingi.cims.platform.jobs.Job.current();
+        int registered = 0, approved = 0, n = 0;
+        Map<String, Integer> reasons = new java.util.TreeMap<>();
+        List<Skipped> skipped = new ArrayList<>();
+        job.at(0, ids.size(), null);
+        for (Long id : ids) {
+            String[] who = {"", ""};
+            try {
+                boolean ok = Boolean.TRUE.equals(tx.execute(st -> {
+                    Student s = students.findById(id).orElseThrow();
+                    Semester se = semesters.findById(req.semesterId()).orElseThrow();   // within this student's transaction
+                    who[0] = s.getRegistrationNo();
+                    who[1] = s.fullName();
+                    try {
+                        scope.requireProgramme(s.getProgramme().getId());
+                    } catch (org.springframework.security.access.AccessDeniedException e) {
+                        throw new BusinessRuleException("OUT_OF_SCOPE", "Not one of your programmes");
+                    }
+                    Clearance clearance = accounts.evaluate(s, ClearanceGate.Gate.REGISTRATION, se.getAcademicYear());
+                    if (clearance.enabled() && !clearance.cleared()) throw new BusinessRuleException("FINANCIAL_CLEARANCE_REQUIRED", clearance.reason());
+                    if (!health.coveredForRegistration(s.getId(), se.getAcademicYear().getId())) {
+                        throw new BusinessRuleException("HEALTH_COVER_REQUIRED", "No health insurance for the year");
+                    }
+                    SemesterRegistration r = register(s, se, w, null, false);
+                    if (req.approve()) approveOne(r);
+                    return req.approve();
+                }));
+                registered++;
+                if (ok) approved++;
+            } catch (BusinessRuleException e) {
+                String reason = e.getMessage();
+                String group = switch (e.getCode()) {
+                    case "FINANCIAL_CLEARANCE_REQUIRED" -> "Fees not cleared";
+                    case "HEALTH_COVER_REQUIRED" -> "No health insurance";
+                    case "NO_CURRICULUM" -> "No approved curriculum";
+                    case "NOTHING_TO_REGISTER" -> "No modules in the curriculum for this semester";
+                    case "ELECTIVES_TO_CHOOSE" -> "Electives to choose (in the portal)";
+                    default -> reason;
+                };
+                reasons.merge(group, 1, Integer::sum);
+                if (skipped.size() < 500) skipped.add(new Skipped(who[0], who[1], reason));
+            } catch (RuntimeException e) {
+                org.slf4j.LoggerFactory.getLogger(SemesterRegistrationService.class).warn("Registering student {} for semester {} failed", id, sem.getId(), e);
+                reasons.merge("Could not be registered (an error; Msingi support can see it)", 1, Integer::sum);
+                if (skipped.size() < 500) skipped.add(new Skipped(who[0], who[1], "Could not be registered: " + e.getClass().getSimpleName()));
+            }
+            job.at(++n, ids.size(), who[0] + " " + who[1]);
+        }
+        audit.record("SEMESTER_REGISTRATIONS_BY_REGISTRY", "Semester", sem.getId(), Map.of("students", ids.size(), "registered", registered,
+                "approved", approved, "skipped", ids.size() - registered));
+        return new BulkResult(ids.size(), registered, approved, ids.size() - registered, reasons, skipped);
     }
 
     @Transactional

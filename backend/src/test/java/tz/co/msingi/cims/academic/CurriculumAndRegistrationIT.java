@@ -286,6 +286,48 @@ class CurriculumAndRegistrationIT {
     }
 
     @Test
+    void registryRegistersStudentsInBulkWithTheSameChecks() throws Exception {
+        // b231: core modules only, no electives to choose
+        long m1 = module(hod, "ITU 04101", 12), m2 = module(hod, "ITU 04102", 10), m3 = module(hod, "ITU 04201", 10);
+        long cid = s.body(s.call(post("/api/academic/curricula"), hod, curriculum(List.of(slot(m1, 1, 1, "CORE"), slot(m2, 1, 1, "CORE"), slot(m3, 1, 2, "CORE")), "")))
+                .get("id").asLong();
+        s.call(post("/api/academic/curricula/" + cid + "/approve"), dpa, null).andExpect(status().isOk());
+        long semId = s.body(s.call(post("/api/academic/semesters"), dpa, semester(1, "2027-09-27", "2028-02-10", TODAY.minusDays(1), TODAY.plusDays(10),
+                TODAY.plusDays(20)))).get("id").asLong();
+        Applicant a = s.apply("S0101/0001");
+        Applicant b = s.applyEligibleEndingIn(5, 400);
+        s.admit(officer, s.staffToken("dpa"), a, b);
+        JsonNode handover = s.body(s.call(post("/api/registry/windows/" + s.inst.windowId() + "/handover"), registrar, "{}"));
+        for (JsonNode x : handover.get("students")) firstRegistration(x.get("studentId").asLong());
+        // the first instalment is required: only the student who paid is registered
+        requireFirstInstalment();
+        payAnnualFees(a);
+        String body = "{\"semesterId\":" + semId + ",\"approve\":true}";
+        s.call(post("/api/registry/semester-registrations/register-all"), viewer, body).andExpect(status().isForbidden());
+        JsonNode started = s.body(s.call(post("/api/registry/semester-registrations/register-all?background=true"), registrar, body).andExpect(status().isAccepted()));
+        JsonNode job = started;
+        for (int i = 0; i < 100 && "RUNNING".equals(job.get("state").asString()); i++) {
+            Thread.sleep(100);
+            job = s.body(s.call(get("/api/jobs/" + started.get("id").asString()), registrar, null));
+        }
+        assertThat(job.get("state").asString()).isEqualTo("DONE");
+        JsonNode r = job.get("result");
+        assertThat(r.get("students").asInt()).isEqualTo(2);
+        assertThat(r.get("registered").asInt()).isEqualTo(1);
+        assertThat(r.get("approved").asInt()).isEqualTo(1);
+        assertThat(r.at("/reasons/Fees not cleared").asInt()).isEqualTo(1);
+        JsonNode list = s.body(s.call(get("/api/registry/semester-registrations?semesterId=" + semId + "&status=APPROVED"), registrar, null));
+        assertThat(list).hasSize(1);
+        assertThat(list.at("/0/modules").findValuesAsString("code")).containsExactly("ITU 04101", "ITU 04102");
+        // again, after the second pays: the approved one is left as it is
+        payAnnualFees(b);
+        JsonNode again = s.body(s.call(post("/api/registry/semester-registrations/register-all"), registrar, body).andExpect(status().isOk()));
+        assertThat(again.get("students").asInt()).isEqualTo(1);
+        assertThat(again.get("approved").asInt()).isEqualTo(1);
+        assertThat(s.body(s.call(get("/api/registry/semester-registrations/summary?semesterId=" + semId), registrar, null)).get("notRegistered").asInt()).isZero();
+    }
+
+    @Test
     void registrationFollowsTheSemesterWindow() throws Exception {
         long m1 = module(hod, "ITU 04101", 12), m2 = module(hod, "ITU 04201", 12);
         long cid = s.body(s.call(post("/api/academic/curricula"), hod, curriculum(List.of(slot(m1, 1, 1, "CORE"), slot(m2, 1, 2, "CORE")), ""))).get("id").asLong();

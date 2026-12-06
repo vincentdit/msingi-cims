@@ -1,5 +1,7 @@
 import { WaitingStrip, useRegistrationsWaiting } from '../../components/WaitingFor';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
+import HowToRegIcon from '@mui/icons-material/HowToReg';
+import { JobProgress, useJob } from '../../components/JobProgress';
 import {
   Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, MenuItem, Stack, Table,
   TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
@@ -8,7 +10,7 @@ import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, formatDate, formatDateTime, formatTzs } from '../../api/client';
-import type { Semester, SemesterRegistration, SemesterRegistrationSummary } from '../../api/types';
+import type { Programme, Semester, SemesterRegistration, SemesterRegistrationSummary } from '../../api/types';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
@@ -52,6 +54,9 @@ export default function SemesterRegistrationsPage() {
   });
   const s = summary.data;
   const waiting = s?.byStatus.SUBMITTED ?? 0;
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const semester = semesters.data?.find((x) => x.id === semesterId);
+  const registrationOpen = semester?.window === 'OPEN' || semester?.window === 'LATE';
 
   return (
     <Container maxWidth="lg" disableGutters>
@@ -62,6 +67,8 @@ export default function SemesterRegistrationsPage() {
           </TextField>
         )} />
       <RegistrationsWaiting />
+      {bulkOpen && semesterId && <RegisterStudentsDialog semesterId={semesterId} semesterName={semester ? `${semester.name} · ${semester.academicYear}` : ''}
+        onClose={() => { setBulkOpen(false); refresh(); }} />}
       <ErrorAlert error={semesters.error ?? summary.error ?? list.error ?? approveAll.error} />
       {semesters.data && !semesters.data.length && (
         <Alert severity="info" action={<Button color="inherit" size="small" component={StaffLink} to="/staff/calendar" sx={{ whiteSpace: 'nowrap' }}>Set up semesters</Button>}>
@@ -103,6 +110,11 @@ export default function SemesterRegistrationsPage() {
               <MenuItem value="">All registrations</MenuItem>
               {Object.entries(STATUS_LABEL).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
             </TextField>
+            {canDecide && registrationOpen && (s?.notRegistered ?? 0) > 0 && (
+              <Button variant="outlined" startIcon={<HowToRegIcon />} sx={{ whiteSpace: 'nowrap', flexShrink: 0 }} onClick={() => setBulkOpen(true)}>
+                Register students ({s?.notRegistered})
+              </Button>
+            )}
             {canDecide && waiting > 0 && (
               <Button variant="contained" startIcon={<DoneAllIcon />} disabled={approveAll.isPending} sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}
                 onClick={() => { if (window.confirm(`Approve all ${waiting} waiting registration${waiting === 1 ? '' : 's'}? Students who are not cleared for fees are skipped.`)) approveAll.mutate(); }}>
@@ -220,4 +232,103 @@ function RegistrationDialog({ reg, canDecide, onClose, onDone }: { reg: Semester
 function RegistrationsWaiting() {
   const r = useRegistrationsWaiting();
   return r && r.count ? <WaitingStrip title="Waiting for approval" stages={[r]} /> : null;
+}
+
+type BulkResult = { students: number; registered: number; approved: number; skipped: number; reasons: Record<string, number>;
+  skippedStudents: { registrationNo: string; name: string; reason: string }[] };
+
+/**
+ * b231: Registry registers current students for the semester (all, or a programme and year) with the core modules of their curriculum,
+ * with the same checks as the portal (curriculum, fees, health insurance); electives only where nothing is left to choose. In the
+ * background with a progress bar; those who cannot be registered are listed with the reason.
+ */
+function RegisterStudentsDialog({ semesterId, semesterName, onClose }: { semesterId: number; semesterName: string; onClose: () => void }) {
+  const programmes = useQuery({ queryKey: ['staff', 'programmes'], queryFn: () => api<Programme[]>('/api/academic/programmes', staff) });
+  const [programmeId, setProgrammeId] = useState('');
+  const [year, setYear] = useState('');
+  const [approve, setApprove] = useState(true);
+  const [result, setResult] = useState<BulkResult | null>(null);
+  const job = useJob<BulkResult>((r) => setResult(r));
+  const running = job.running;
+  const csv = () => {
+    if (!result) return;
+    const rows = [['registration_no', 'name', 'reason'], ...result.skippedStudents.map((x) => [x.registrationNo, x.name, x.reason])];
+    const text = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+    a.download = 'not-registered.csv';
+    a.click();
+  };
+  return (
+    <Dialog open fullWidth maxWidth="md" onClose={running ? undefined : onClose}>
+      <DialogTitle>Register students for {semesterName}</DialogTitle>
+      <DialogContent dividers>
+        {!result && !running && (
+          <Stack spacing={2}>
+            <Typography variant="body2" color="text.secondary">
+              Registry registers current students who have not registered yet, with the core modules of their curriculum for their year and this
+              semester, as the portal would. The same checks apply: an approved curriculum with modules for the semester, fees cleared and
+              health insurance where the college requires them. Electives are added only where nothing is left to choose; students who must
+              choose electives are listed so they register in the portal. Students already approved are left as they are.
+            </Typography>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+              <TextField select size="small" label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)} sx={{ flex: 2 }}
+                slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
+                <MenuItem value="">All programmes</MenuItem>
+                {programmes.data?.filter((p) => p.active !== false).map((p) => <MenuItem key={p.id} value={String(p.id)}>{p.displayCode ? `${p.displayCode} · ` : ''}{p.name}</MenuItem>)}
+              </TextField>
+              <TextField select size="small" label="Year of study" value={year} onChange={(e) => setYear(e.target.value)} sx={{ flex: 1 }}
+                slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
+                <MenuItem value="">All years</MenuItem>
+                {[1, 2, 3, 4].map((y) => <MenuItem key={y} value={String(y)}>Year {y}</MenuItem>)}
+              </TextField>
+            </Stack>
+            <TextField select size="small" label="Then" value={approve ? 'approve' : 'wait'} onChange={(e) => setApprove(e.target.value === 'approve')}>
+              <MenuItem value="approve">Approve each registration at once</MenuItem>
+              <MenuItem value="wait">Leave them waiting for approval</MenuItem>
+            </TextField>
+          </Stack>
+        )}
+        {job.job && job.job.state !== 'DONE' && <JobProgress job={job.job} note="Each student on their own: one who cannot be registered does not stop the others. You can close this window; it carries on." />}
+        <ErrorAlert error={job.error} />
+        {result && (
+          <Stack spacing={1.5}>
+            <Alert severity={result.skipped ? 'warning' : 'success'}>
+              {result.registered} of {result.students} student{result.students === 1 ? '' : 's'} registered
+              {approve ? ` and approved (${result.approved})` : ', waiting for approval'}.
+              {result.skipped > 0 && ` ${result.skipped} not registered.`}
+            </Alert>
+            {result.skipped > 0 && (
+              <>
+                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                  {Object.entries(result.reasons).map(([k, v]) => <Chip key={k} size="small" variant="outlined" label={`${k}: ${v}`} />)}
+                </Stack>
+                <TableContainer sx={{ maxHeight: 320 }}>
+                  <Table size="small" stickyHeader>
+                    <TableHead><TableRow><TableCell>Registration no.</TableCell><TableCell>Student</TableCell><TableCell>Why not registered</TableCell></TableRow></TableHead>
+                    <TableBody>
+                      {result.skippedStudents.map((x) => (
+                        <TableRow key={x.registrationNo + x.reason}><TableCell sx={{ whiteSpace: 'nowrap' }}>{x.registrationNo}</TableCell><TableCell>{x.name}</TableCell><TableCell>{x.reason}</TableCell></TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+                {result.skippedStudents.length < result.skipped && <Typography variant="caption" color="text.secondary">The first {result.skippedStudents.length} are listed.</Typography>}
+              </>
+            )}
+          </Stack>
+        )}
+      </DialogContent>
+      <DialogActions>
+        {result && result.skipped > 0 && <Button onClick={csv}>Not registered (CSV)</Button>}
+        <Button onClick={onClose} disabled={running && !job.job}>{result ? 'Done' : 'Close'}</Button>
+        {!result && (
+          <Button variant="contained" disabled={running} onClick={() => job.start('/api/registry/semester-registrations/register-all', {
+            body: { semesterId, programmeId: programmeId ? Number(programmeId) : null, yearOfStudy: year ? Number(year) : null, approve } })}>
+            {running ? 'Registering…' : 'Register'}
+          </Button>
+        )}
+      </DialogActions>
+    </Dialog>
+  );
 }
