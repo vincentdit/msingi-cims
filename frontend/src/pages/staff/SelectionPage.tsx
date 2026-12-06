@@ -212,7 +212,7 @@ function RowsTable({ rows, showRank, action }: { rows: SelectionRow[]; showRank?
       <Table size="small">
         <TableHead>
           <TableRow>
-            {showRank && <TableCell>#</TableCell>}
+            {showRank && <TableCell>Rank</TableCell>}
             <TableCell>Reference</TableCell><TableCell>Applicant</TableCell><TableCell>Sex</TableCell><TableCell>Region</TableCell>
             <TableCell align="right">Merit</TableCell><TableCell align="center">Choice</TableCell>{action && <TableCell />}
           </TableRow>

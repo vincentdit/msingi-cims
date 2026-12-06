@@ -17,7 +17,7 @@ import MenuPlansTab, { useMenuPlans } from './MenuPlansTab';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, download, formatDateTime, privateImageUrl, uploadForm } from '../../api/client';
-import { ErrorAlert, Loading, PageTitle } from '../../components/common';
+import { ErrorAlert, Loading, PageTitle, snStart } from '../../components/common';
 import {
   CYCLE_LABEL, KIND_LABEL, LINE_KIND, METHOD_LABEL, PROVIDERS, day, period, tzs,
   type Aging, type BillingSettings, type Channel, type Contract, type Cycle, type InvoiceRow, type InvoiceView,
@@ -202,7 +202,7 @@ function InvoicesTab() {
         </Stack>
         {list.isLoading ? <Loading /> : (
           <TableContainer>
-            <Table size="small">
+            <Table style={snStart(page * 25)} size="small">
               <TableHead>
                 <TableRow>
                   <TableCell>Invoice</TableCell><TableCell>Institution</TableCell><TableCell>For</TableCell><TableCell align="right">Total</TableCell>

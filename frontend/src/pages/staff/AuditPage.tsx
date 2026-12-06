@@ -11,7 +11,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, download, formatDateTime } from '../../api/client';
 import type { AuditEntry, AuditFacets, AuditSummary, Page } from '../../api/types';
-import { ErrorAlert, Loading, PageTitle } from '../../components/common';
+import { ErrorAlert, Loading, PageTitle, snStart } from '../../components/common';
 import { CallsTable } from '../platform/PlatformPages';
 import { HealthChip, MODE_LABEL, n, type IntegrationCall, type PageOf, type SystemHealth } from '../platform/shared';
 import { useGepg } from '../../components/HowToPay';
@@ -145,7 +145,7 @@ function ChangesTrail({ tabs }: { tabs: React.ReactNode }) {
         {logs.isLoading ? <Loading /> : (
           <>
             <TableContainer>
-              <Table size="small">
+              <Table style={snStart(page * size)} size="small">
                 <TableHead>
                   <TableRow><TableCell sx={{ width: 150 }}>When</TableCell><TableCell>Who</TableCell><TableCell>What</TableCell><TableCell>Record</TableCell><TableCell>Details</TableCell><TableCell>From</TableCell></TableRow>
                 </TableHead>
@@ -265,7 +265,7 @@ function IntegrationLog({ tabs }: { tabs: React.ReactNode }) {
             <MenuItem value="">All</MenuItem><MenuItem value="FAILURE">Failed</MenuItem><MenuItem value="SUCCESS">Succeeded</MenuItem>
           </TextField>
         </Stack>
-        {calls.isLoading ? <Loading /> : <CallsTable rows={calls.data?.content ?? []} />}
+        {calls.isLoading ? <Loading /> : <CallsTable rows={calls.data?.content ?? []} start={page * 50} />}
         <TablePagination component="div" count={calls.data?.totalElements ?? 0} page={page} onPageChange={(_, p) => setPage(p)} rowsPerPage={50} rowsPerPageOptions={[50]} />
       </Card>
     </Container>

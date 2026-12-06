@@ -11,7 +11,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { api, download, formatDate, formatDateTime, formatTzs } from '../../api/client';
 import type { AcademicYear, Programme } from '../../api/types';
-import { ErrorAlert, Loading } from '../../components/common';
+import { ErrorAlert, Loading, snStart } from '../../components/common';
 
 const staff = { realm: 'staff' as const };
 
@@ -206,7 +206,7 @@ function AccountsTable({ rows, scope, expandable }: { rows: StudentAccountRow[];
   return (
     <>
       <TableContainer>
-        <Table size="small">
+        <Table style={snStart(page * per)} size="small">
           <TableHead>
             <TableRow>
               {expandable && <TableCell sx={{ width: 40 }} />}

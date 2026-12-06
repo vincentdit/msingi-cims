@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, formatDateTime } from '../../api/client';
-import { ErrorAlert, Loading, PageTitle } from '../../components/common';
+import { ErrorAlert, Loading, PageTitle, snStart } from '../../components/common';
 import {
   HealthChip, IssuedPasswordDialog, MODE_LABEL, StatusChip, actionLabel, detailsText, n, platform,
   type AuditEntry, type InstitutionRow, type IntegrationCall, type Overview, type PageOf, type SystemHealth,
@@ -195,17 +195,17 @@ export function IntegrationsPage() {
           </Stack>
         </CardContent>
         <ErrorAlert error={calls.error} />
-        <CallsTable rows={calls.data?.content ?? []} showTenant />
+        <CallsTable rows={calls.data?.content ?? []} showTenant start={page * 50} />
         <TablePagination component="div" count={calls.data?.totalElements ?? 0} page={page} onPageChange={(_, p) => setPage(p)} rowsPerPage={50} rowsPerPageOptions={[50]} />
       </Card>
     </>
   );
 }
 
-export function CallsTable({ rows, showTenant }: { rows: IntegrationCall[]; showTenant?: boolean }) {
+export function CallsTable({ rows, showTenant, start = 0 }: { rows: IntegrationCall[]; showTenant?: boolean; start?: number }) {
   return (
     <TableContainer>
-      <Table size="small">
+      <Table style={snStart(start)} size="small">
         <TableHead>
           <TableRow>
             <TableCell>When</TableCell>{showTenant && <TableCell>Institution</TableCell>}<TableCell>System</TableCell><TableCell>Call</TableCell>
@@ -356,7 +356,7 @@ export function PlatformAuditPage() {
       <ErrorAlert error={q.error} />
       <Card>
         <TableContainer>
-          <Table size="small">
+          <Table style={snStart(page * 50)} size="small">
             <TableHead><TableRow><TableCell>When</TableCell><TableCell>Who</TableCell><TableCell>What</TableCell><TableCell>Institution</TableCell><TableCell>Details</TableCell></TableRow></TableHead>
             <TableBody>
               {(q.data?.content ?? []).map((a) => (

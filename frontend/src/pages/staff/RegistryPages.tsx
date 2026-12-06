@@ -21,7 +21,7 @@ import type {
   Clearance, HandoverOverview, Page, Programme, RegistrySettings, Statement, StudentDetail, StudentSummary,
 } from '../../api/types';
 import { useSession } from '../../auth/session';
-import { ErrorAlert, Loading, PageTitle, humanise, statusColour } from '../../components/common';
+import { ErrorAlert, Loading, PageTitle, humanise, statusColour, snStart } from '../../components/common';
 import { StudentExamCard } from './ExamRecordsPages';
 import { useRoles } from './MarksPages';
 import { ChangeRequestsButton } from './ChangeRequests';
@@ -360,7 +360,7 @@ export function StudentsPage() {
         {list.isLoading ? <Loading /> : (
           <>
             <TableContainer>
-              <Table size="small">
+              <Table style={snStart(page * 25)} size="small">
                 <TableHead><TableRow>
                   <TableCell>Registration no.</TableCell><TableCell>Name</TableCell><TableCell>Sex</TableCell><TableCell>Programme</TableCell>
                   <TableCell>Intake</TableCell><TableCell align="center">Year</TableCell><TableCell>Status</TableCell>

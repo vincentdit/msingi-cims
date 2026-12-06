@@ -17,7 +17,7 @@ import { api, download, formatDateTime, uploadForm } from '../../api/client';
 import { ROLE_LABEL } from '../../auth/access';
 import { tr } from '../../locale/ui';
 import { useSession } from '../../auth/session';
-import { ErrorAlert, Loading, PageTitle } from '../../components/common';
+import { ErrorAlert, Loading, PageTitle, snStart } from '../../components/common';
 import HelpCentre from '../../components/helpdesk/HelpCentre';
 import {
   CloseRequest, Conversation, DueText, FilePicker, PRIORITY_LABEL, PriorityChip, ReplyBox, STATUS_LABEL, SUPPORT_CATEGORY, TicketStatusChip, formatPhone, messageForm,
@@ -117,7 +117,7 @@ function Queue() {
         </Stack>
         {list.isLoading ? <Loading /> : (
           <TableContainer>
-            <Table size="small">
+            <Table style={snStart(page * 25)} size="small">
               <TableHead>
                 <TableRow>
                   <TableCell>Request</TableCell><TableCell>Requester</TableCell><TableCell>Category</TableCell><TableCell>Status</TableCell>

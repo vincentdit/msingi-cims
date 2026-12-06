@@ -9,7 +9,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, download, formatDateTime, uploadForm } from '../../api/client';
-import { ErrorAlert, Loading, PageTitle } from '../../components/common';
+import { ErrorAlert, Loading, PageTitle, snStart } from '../../components/common';
 import { tr } from '../../locale/ui';
 import { Conversation, DueText, PRIORITY_LABEL, PriorityChip, ReplyBox, STATUS_LABEL, SUPPORT_CATEGORY, TicketStatusChip, formatPhone, messageForm } from '../../components/helpdesk/parts';
 import type { Counts, SupportRow, SupportView } from '../../components/helpdesk/types';
@@ -63,7 +63,7 @@ export function SupportPage() {
           </Stack>
           {list.isLoading ? <Loading /> : (
             <TableContainer>
-              <Table size="small">
+              <Table style={snStart(page * 25)} size="small">
                 <TableHead>
                   <TableRow><TableCell>Ticket</TableCell><TableCell>Institution</TableCell><TableCell>About</TableCell><TableCell>Status</TableCell><TableCell>Assigned to</TableCell><TableCell>Target</TableCell></TableRow>
                 </TableHead>

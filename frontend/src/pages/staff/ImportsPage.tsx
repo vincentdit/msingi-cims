@@ -442,8 +442,8 @@ function Summary({ summary, batchNo }: { summary: Record<string, unknown>; batch
           {openList === k && (
             <TableContainer sx={{ maxHeight: 240, mt: 0.5, bgcolor: 'background.paper', borderRadius: 1 }}>
               <Table size="small" stickyHeader>
-                <TableHead><TableRow><TableCell>#</TableCell><TableCell>{label(k)}</TableCell></TableRow></TableHead>
-                <TableBody>{v.map((x, i) => <TableRow key={i}><TableCell>{i + 1}</TableCell><TableCell>{String(x)}</TableCell></TableRow>)}</TableBody>
+                <TableHead><TableRow><TableCell>{label(k)}</TableCell></TableRow></TableHead>
+                <TableBody>{v.map((x, i) => <TableRow key={i}><TableCell>{String(x)}</TableCell></TableRow>)}</TableBody>
               </Table>
             </TableContainer>
           )}

@@ -20,7 +20,7 @@ import { api, download, formatDate, formatDateTime } from '../../api/client';
 import type { Programme } from '../../api/types';
 import { ROLES } from '../../auth/access';
 import { useSession } from '../../auth/session';
-import { ErrorAlert, Loading, PageTitle } from '../../components/common';
+import { ErrorAlert, Loading, PageTitle, snStart } from '../../components/common';
 import { NactvetDetailsDialog } from '../../components/NactvetDetails';
 
 const staff = { realm: 'staff' as const };
@@ -431,7 +431,7 @@ export default function NactvetVerifiedPage() {
         {rows.isLoading ? <Loading /> : (
           <>
             <TableContainer>
-              <Table size="small" sx={{ '& td': { verticalAlign: 'top', py: 1.25 } }}>
+              <Table style={snStart(page * size)} size="small" sx={{ '& td': { verticalAlign: 'top', py: 1.25 } }}>
                 <TableHead>
                   <TableRow>
                     <TableCell sx={{ width: '28%' }}>Applicant</TableCell>

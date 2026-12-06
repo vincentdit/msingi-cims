@@ -17,7 +17,7 @@ import type {
   AdmissionWindow, AudienceFilter, CampaignPreview, CampaignView, DiscardResult, MessageTemplateView, MessageView, MessagingOverview, Page, Programme,
 } from '../../api/types';
 import { useSession } from '../../auth/session';
-import { ErrorAlert, Loading, PageTitle, humanise } from '../../components/common';
+import { ErrorAlert, Loading, PageTitle, humanise, snStart } from '../../components/common';
 import { BuySmsDialog } from './BuySmsDialog';
 import { SmsAccountDialog } from './SmsAccountDialog';
 import { EmailTab } from './EmailPages';
@@ -496,10 +496,10 @@ function DiscardDialog({ count, ids, onClose }: { count: number; ids?: number[];
   );
 }
 
-function MessagesTable({ rows, canDiscard }: { rows: MessageView[]; canDiscard?: boolean }) {
+function MessagesTable({ rows, canDiscard, start = 0 }: { rows: MessageView[]; canDiscard?: boolean; start?: number }) {
   const [discard, setDiscard] = useState<number | null>(null);
   return (<>
-    <TableContainer><Table size="small">
+    <TableContainer><Table style={snStart(start)} size="small">
       <TableHead><TableRow><TableCell>To</TableCell><TableCell>Message</TableCell><TableCell>Status</TableCell><TableCell>When</TableCell></TableRow></TableHead>
       <TableBody>
         {rows.map((m) => (
@@ -551,7 +551,7 @@ function LogTab() {
         </Grid>
       </Grid>
       <ErrorAlert error={q.error} />
-      {q.isLoading ? <Loading /> : <MessagesTable rows={q.data?.content ?? []} canDiscard={isAdmin} />}
+      {q.isLoading ? <Loading /> : <MessagesTable rows={q.data?.content ?? []} canDiscard={isAdmin} start={page * 25} />}
       {q.data && !q.data.content.length && <Typography color="text.secondary" sx={{ py: 2 }}>No messages match.</Typography>}
       {q.data && <TablePagination component="div" count={q.data.totalElements} page={page} rowsPerPage={25} rowsPerPageOptions={[25]} onPageChange={(_, p) => setPage(p)} />}
     </CardContent></Card>

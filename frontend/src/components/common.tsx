@@ -1,6 +1,6 @@
 import { NO_ACCESS, useCanOpen } from './StaffLink';
 import { Alert, Box, Button, CircularProgress, Stack, TableRow, Typography } from '@mui/material';
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
@@ -110,3 +110,6 @@ export function Clamp({ text, lines = 2, variant = 'body2' }: { text?: string | 
     </Typography>
   );
 }
+
+/** b233: the S/N of a paged list's first row is the number of rows on the earlier pages (the theme numbers list rows). */
+export const snStart = (n: number): CSSProperties => ({ ['--sn-start' as string]: n } as CSSProperties);

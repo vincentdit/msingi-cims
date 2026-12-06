@@ -25,7 +25,7 @@ import type {
   AdmissionWindow, ApplicantRow, ApplicationDetail, ApplicationSummary, Department, Page, Programme, TokenResponse, WindowProgramme, WindowStats,
 } from '../../api/types';
 import { useSession } from '../../auth/session';
-import { Clamp, ErrorAlert, Loading, PageTitle, humanise, statusColour } from '../../components/common';
+import { Clamp, ErrorAlert, Loading, PageTitle, humanise, statusColour, snStart } from '../../components/common';
 import { useInstitution } from '../../components/InstitutionContext';
 import { SignInMessage, useSignInLook } from '../../components/SignInLook';
 import { EligibilityDetail } from '../applicant/steps';
@@ -277,7 +277,7 @@ export function ApplicationsPage() {
         <ErrorAlert error={list.error} />
         {list.isLoading ? <Loading /> : (
           <TableContainer>
-            <Table size="small" sx={{ minWidth: 900 }}>
+            <Table style={snStart(page * size)} size="small" sx={{ minWidth: 900 }}>
               <TableHead>
                 <TableRow>
                   <TableCell>Reference</TableCell>

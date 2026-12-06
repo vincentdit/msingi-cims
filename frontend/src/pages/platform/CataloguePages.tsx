@@ -9,7 +9,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useEffect, useMemo, useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { api, formatDateTime, formatTzs } from '../../api/client';
-import { ErrorAlert, Loading, PageTitle } from '../../components/common';
+import { ErrorAlert, Loading, PageTitle, snStart } from '../../components/common';
 import {
   levels, n, platform, type CatalogueDetail, type CatalogueInstitution, type CatalogueProgramme, type CatalogueStatus, type PageOf, type SyncRun,
 } from './shared';
@@ -108,7 +108,7 @@ export function CataloguePage() {
         <ErrorAlert error={list.error} />
         {list.isLoading ? <Loading /> : (
           <TableContainer>
-            <Table size="small">
+            <Table style={snStart(page * 50)} size="small">
               <TableHead>
                 <TableRow>
                   <TableCell>Institution</TableCell><TableCell>Location</TableCell><TableCell>Ownership</TableCell>

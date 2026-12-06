@@ -76,7 +76,28 @@ export function buildTheme(primaryIn = '#1F4E8C', accentIn = '#12715B') {
       },
       // b181: compact cards and tables on every page
       MuiCardContent: { styleOverrides: { root: { padding: 16, '&:last-child': { paddingBottom: 16 } } } },
-      MuiTable: { defaultProps: { size: 'small' } },
+      // b233: every list (a table with a header row) is numbered S/N 1, 2, 3…; a paged list carries on from the page's first row
+      // (--sn-start on the table); a row spanning columns (no records, details, totals) is not counted; class no-sn opts out
+      MuiTable: {
+        defaultProps: { size: 'small' },
+        styleOverrides: {
+          root: {
+            '&:has(> thead):not(.no-sn)': {
+              counterReset: 'sn var(--sn-start, 0)',
+              '& > thead > tr::before': {
+                content: '"S/N"', display: 'table-cell', padding: '6px 8px 6px 12px', fontWeight: 700, fontSize: 12.5, color: '#4A5568',
+                backgroundColor: '#F8FAFC', whiteSpace: 'nowrap', borderBottom: '1px solid #EDF1F6', verticalAlign: 'middle', width: '1%',
+              },
+              '&.MuiTable-stickyHeader > thead > tr::before': { position: 'sticky', top: 0, zIndex: 2 },
+              '& > tbody > tr::before': {
+                content: '""', display: 'table-cell', padding: '6px 8px 6px 12px', fontSize: '0.8125rem', color: '#4A5568',
+                borderBottom: '1px solid #EDF1F6', verticalAlign: 'inherit', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
+              },
+              '& > tbody > tr:not(:has(> td[colspan]))::before': { counterIncrement: 'sn', content: 'counter(sn)' },
+            },
+          },
+        },
+      },
       // wide screens use their width, so long text wraps less and more fits above the fold
       MuiContainer: { styleOverrides: { maxWidthLg: { '@media (min-width: 1200px)': { maxWidth: 1440 } } } },
       MuiTextField: { defaultProps: { fullWidth: true, size: 'medium' } },
