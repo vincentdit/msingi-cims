@@ -120,6 +120,30 @@ class InstalmentsAndDiscountsIT {
     }
 
     @Test
+    void aProgrammesOwnDatesTakeThePlaceOfTheCollegesForItsStudents() throws Exception {
+        // b226: the college's first instalment is two months away (no reminder today); the programme's own falls due in 7 days
+        s.call(put("/api/finance/instalment-dates?academicYearId=" + yearId), bursar,
+                "{\"dates\":[{\"instalment\":1,\"dueDate\":\"" + TODAY.plusDays(60) + "\"}]}").andExpect(status().isOk());
+        s.call(put("/api/finance/instalment-dates?academicYearId=" + yearId + "&programmeId=" + inst.programmeId()), accountant,
+                "{\"dates\":[{\"instalment\":1,\"dueDate\":\"" + TODAY.plusDays(7) + "\"}]}").andExpect(status().isForbidden());
+        s.call(put("/api/finance/instalment-dates?academicYearId=" + yearId + "&programmeId=" + inst.programmeId()), bursar,
+                "{\"dates\":[{\"instalment\":1,\"dueDate\":\"" + TODAY.plusDays(7) + "\"},{\"instalment\":2,\"dueDate\":\"" + TODAY.plusDays(90) + "\"}]}")
+                .andExpect(jsonPath("$.length()").value(2));
+        s.call(get("/api/finance/instalment-dates?academicYearId=" + yearId), accountant, null).andExpect(jsonPath("$.length()").value(1));
+        JsonNode plans = s.body(s.call(get("/api/finance/instalment-dates/programmes?academicYearId=" + yearId), accountant, null).andExpect(status().isOk()));
+        assertThat(plans).hasSize(1);
+        assertThat(plans.get(0).get("programmeId").asLong()).isEqualTo(inst.programmeId());
+        assertThat(plans.get(0).get("dates")).hasSize(2);
+        JsonNode run = s.body(s.call(post("/api/finance/reminders/run"), bursar, null).andExpect(status().isOk()));
+        assertThat(run.get("reminders").asInt()).isEqualTo(1);   // by the programme's date, 7 days before
+        // back to the college's dates: nothing falls due within the reminder window
+        s.call(put("/api/finance/instalment-dates?academicYearId=" + yearId + "&programmeId=" + inst.programmeId()), bursar, "{\"dates\":[]}")
+                .andExpect(jsonPath("$.length()").value(0));
+        assertThat(s.body(s.call(get("/api/finance/instalment-dates/programmes?academicYearId=" + yearId), accountant, null))).isEmpty();
+        assertThat(s.body(s.call(post("/api/finance/reminders/run"), bursar, null)).get("reminders").asInt()).isZero();
+    }
+
+    @Test
     void overdueRemindersRepeatReachTheGuardianAndRespectTheStudentsChoice() throws Exception {
         LocalDate due = TODAY.minusDays(15);
         s.call(put("/api/finance/instalment-dates?academicYearId=" + yearId), bursar,

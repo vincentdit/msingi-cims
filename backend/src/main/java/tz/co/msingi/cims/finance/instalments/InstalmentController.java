@@ -34,16 +34,26 @@ public class InstalmentController {
 
     private final InstalmentService service;
 
+    /** The college's dates, or (b226) a programme's own when programmeId is given. */
     @GetMapping("/instalment-dates")
     @PreAuthorize(READ)
-    public List<DueDate> dueDates(@RequestParam Long academicYearId) {
-        return service.dueDates(academicYearId);
+    public List<DueDate> dueDates(@RequestParam Long academicYearId, @RequestParam(required = false) Long programmeId) {
+        return service.dueDates(academicYearId, programmeId);
     }
 
+    /** The college's dates, or (b226) a programme's own when programmeId is given (no dates: it follows the college's again). */
     @PutMapping("/instalment-dates")
     @PreAuthorize(BURSAR)
-    public List<DueDate> setDueDates(@RequestParam Long academicYearId, @Valid @RequestBody DueDatesRequest req) {
-        return service.setDueDates(academicYearId, req.dates());
+    public List<DueDate> setDueDates(@RequestParam Long academicYearId, @RequestParam(required = false) Long programmeId,
+                                     @Valid @RequestBody DueDatesRequest req) {
+        return service.setDueDates(academicYearId, programmeId, req.dates());
+    }
+
+    @io.swagger.v3.oas.annotations.Operation(summary = "b226: the programmes with instalment dates of their own for the year")
+    @GetMapping("/instalment-dates/programmes")
+    @PreAuthorize(READ)
+    public List<InstalmentService.ProgrammePlan> programmePlans(@RequestParam Long academicYearId) {
+        return service.programmePlans(academicYearId);
     }
 
     @GetMapping("/collection-rules")

@@ -9,7 +9,7 @@ import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, formatDate, formatDateTime, formatTzs } from '../../api/client';
-import type { AcademicYear } from '../../api/types';
+import type { AcademicYear, Programme } from '../../api/types';
 import { ErrorAlert, Loading } from '../../components/common';
 
 const staff = { realm: 'staff' as const };
@@ -36,8 +36,20 @@ export default function InstalmentsTab({ canEdit }: { canEdit: boolean }) {
   const years = useQuery({ queryKey: ['staff', 'years'], queryFn: () => api<AcademicYear[]>('/api/academic/years', staff) });
   const [yearId, setYearId] = useState<number | null>(null);
   useEffect(() => { if (years.data?.length && yearId == null) setYearId((years.data.find((y) => y.current) ?? years.data[0]).id); }, [years.data, yearId]);
-  const dates = useQuery({ queryKey: ['staff', 'instalment-dates', yearId], enabled: yearId != null,
+  // b226: the college's dates, or a programme's own (a programme without its own follows the college's)
+  const [programmeId, setProgrammeId] = useState<string>('');
+  const scope = `academicYearId=${yearId}${programmeId ? `&programmeId=${programmeId}` : ''}`;
+  const programmes = useQuery({ queryKey: ['staff', 'programmes'], queryFn: () => api<Programme[]>('/api/academic/programmes', staff) });
+  const plans = useQuery({ queryKey: ['staff', 'instalment-dates', 'programmes', yearId], enabled: yearId != null,
+    queryFn: () => api<{ programmeId: number; programme: string; dates: { instalment: number; dueDate: string }[] }[]>(`/api/finance/instalment-dates/programmes?academicYearId=${yearId}`, staff) });
+  const college = useQuery({ queryKey: ['staff', 'instalment-dates', yearId, ''], enabled: yearId != null,
     queryFn: () => api<{ instalment: number; dueDate: string }[]>(`/api/finance/instalment-dates?academicYearId=${yearId}`, staff) });
+  const dates = useQuery({ queryKey: ['staff', 'instalment-dates', yearId, programmeId], enabled: yearId != null,
+    queryFn: () => api<{ instalment: number; dueDate: string }[]>(`/api/finance/instalment-dates?${scope}`, staff) });
+  const own = !programmeId || (dates.data?.length ?? 0) > 0;
+  const [ownStarted, setOwnStarted] = useState(false);
+  useEffect(() => setOwnStarted(false), [programmeId, yearId]);
+  const label = (p: Programme) => (p.displayCode ? `${p.displayCode} · ${p.name}` : p.name);
   const rules = useQuery({ queryKey: ['staff', 'collection-rules'], queryFn: () => api<Rules>('/api/finance/collection-rules', staff) });
   const penalties = useQuery({ queryKey: ['staff', 'penalties'], queryFn: () => api<Penalty[]>('/api/finance/penalties', staff) });
   const reminders = useQuery({ queryKey: ['staff', 'fee-reminders'], queryFn: () => api<Reminder[]>('/api/finance/reminders?days=30', staff) });
@@ -47,8 +59,8 @@ export default function InstalmentsTab({ canEdit }: { canEdit: boolean }) {
   useEffect(() => { if (dates.data) setRows(dates.data); }, [dates.data]);
   useEffect(() => { if (rules.data) setR(rules.data); }, [rules.data]);
   const saveDates = useMutation({
-    mutationFn: () => api(`/api/finance/instalment-dates?academicYearId=${yearId}`, { ...staff, method: 'PUT', body: { dates: rows.filter((x) => x.dueDate) } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['staff', 'instalment-dates'] }),
+    mutationFn: (clear?: boolean) => api(`/api/finance/instalment-dates?${scope}`, { ...staff, method: 'PUT', body: { dates: clear ? [] : rows.filter((x) => x.dueDate) } }),
+    onSuccess: () => { setOwnStarted(false); qc.invalidateQueries({ queryKey: ['staff', 'instalment-dates'] }); },
   });
   const saveRules = useMutation({
     mutationFn: () => api('/api/finance/collection-rules', { ...staff, method: 'PUT', body: r }),
@@ -71,11 +83,33 @@ export default function InstalmentsTab({ canEdit }: { canEdit: boolean }) {
                 {years.data?.map((y) => <MenuItem key={y.id} value={y.id}>{y.code}</MenuItem>)}
               </TextField>
             </Stack>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>Instalment numbers are those in the fee structures. Fees without a date here are not chased.</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>Instalment numbers are those in the fee structures. Fees without a date here are not chased.
+              A programme can have dates of its own; the others follow the college's dates.</Typography>
+            <TextField select size="small" label="Dates for" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)} sx={{ mb: 1.5 }}
+              slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
+              <MenuItem value="">The college (every programme without its own dates)</MenuItem>
+              {programmes.data?.filter((p) => p.active !== false).map((p) => {
+                const has = plans.data?.some((x) => x.programmeId === p.id);
+                return <MenuItem key={p.id} value={String(p.id)}>{label(p)}{has ? ' — own dates' : ''}</MenuItem>;
+              })}
+            </TextField>
+            {!programmeId && !!plans.data?.length && (
+              <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 1 }}>
+                With their own dates: {plans.data.map((x) => x.programme).join('; ')}.
+              </Typography>
+            )}
+            {programmeId && !own && !ownStarted ? (
+              <Box>
+                <Alert severity="info" sx={{ mb: 1 }}>
+                  This programme follows the college's dates{college.data?.length ? `: ${college.data.map((x) => `${x.instalment}: ${formatDate(x.dueDate)}`).join(' · ')}` : ' (none set yet)'}.
+                </Alert>
+                {canEdit && <Button size="small" variant="outlined" onClick={() => { setRows(college.data ?? []); setOwnStarted(true); }}>Give it dates of its own</Button>}
+              </Box>
+            ) : (
             <Stack spacing={1}>
               {rows.map((x, i) => (
                 <Stack key={i} direction="row" spacing={1} alignItems="center">
-                  <Typography sx={{ width: 110 }}>Instalment {x.instalment}</Typography>
+                  <Typography sx={{ minWidth: 110, whiteSpace: 'nowrap' }}>Instalment {x.instalment}</Typography>
                   <TextField size="small" type="date" value={x.dueDate} disabled={!canEdit} onChange={(e) => setRows(rows.map((y, j) => (j === i ? { ...y, dueDate: e.target.value } : y)))}
                     slotProps={{ inputLabel: { shrink: true } }} />
                   {canEdit && <IconButton size="small" onClick={() => setRows(rows.filter((_, j) => j !== i))}><DeleteIcon fontSize="small" /></IconButton>}
@@ -83,10 +117,12 @@ export default function InstalmentsTab({ canEdit }: { canEdit: boolean }) {
               ))}
               {rows.length === 0 && <Typography variant="body2" color="text.secondary">No due dates for this year.</Typography>}
             </Stack>
-            {canEdit && (
-              <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
+            )}
+            {canEdit && (!programmeId || own || ownStarted) && (
+              <Stack direction="row" spacing={1} sx={{ mt: 1.5 }} useFlexGap flexWrap="wrap">
                 <Button size="small" startIcon={<AddIcon />} onClick={() => setRows([...rows, { instalment: (rows.length ? rows[rows.length - 1].instalment : 0) + 1, dueDate: '' }])}>Add instalment</Button>
-                <Button size="small" variant="contained" disabled={!dirtyDates || saveDates.isPending} onClick={() => saveDates.mutate()}>Save dates</Button>
+                <Button size="small" variant="contained" disabled={(!dirtyDates && !ownStarted) || saveDates.isPending} onClick={() => saveDates.mutate(false)}>Save dates</Button>
+                {programmeId && own && <Button size="small" color="inherit" disabled={saveDates.isPending} onClick={() => saveDates.mutate(true)}>Use the college's dates</Button>}
               </Stack>
             )}
             <ErrorAlert error={saveDates.error} />

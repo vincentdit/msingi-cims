@@ -91,14 +91,53 @@ public class InstalmentService {
 
     @Transactional(readOnly = true)
     public List<DueDate> dueDates(Long academicYearId) {
-        return jdbc.query("select instalment, due_date from instalment_due_dates where academic_year_id = ? order by instalment",
-                (rs, i) -> new DueDate(rs.getInt(1), rs.getObject(2, LocalDate.class)), academicYearId);
+        return dueDates(academicYearId, null);
+    }
+
+    /** b226: the dates of one programme (its own), or the college's when {@code programmeId} is null. */
+    @Transactional(readOnly = true)
+    public List<DueDate> dueDates(Long academicYearId, Long programmeId) {
+        return jdbc.query("select instalment, due_date from instalment_due_dates where academic_year_id = ? and programme_id is not distinct from ? order by instalment",
+                (rs, i) -> new DueDate(rs.getInt(1), rs.getObject(2, LocalDate.class)), academicYearId, programmeId);
+    }
+
+    /** b226: a programme with dates of its own for the year. */
+    public record ProgrammePlan(Long programmeId, String programme, List<DueDate> dates) {
+    }
+
+    /** b226: the programmes that have dates of their own for the year; every other programme follows the college's dates. */
+    @Transactional(readOnly = true)
+    public List<ProgrammePlan> programmePlans(Long academicYearId) {
+        Map<Long, ProgrammePlan> out = new LinkedHashMap<>();
+        jdbc.query("""
+                select d.programme_id, concat_ws(' · ', nullif(trim(case when p.nactvet_programme_id is null or p.nactvet_programme_id = ''
+                         then p.code else p.nactvet_category_code end), ''), p.name), d.instalment, d.due_date
+                from instalment_due_dates d join programmes p on p.id = d.programme_id
+                where d.academic_year_id = ? order by p.name, d.instalment""", rs -> {
+            out.computeIfAbsent(rs.getLong(1), k -> {
+                try {
+                    return new ProgrammePlan(k, rs.getString(2), new ArrayList<>());
+                } catch (java.sql.SQLException e) {
+                    throw new IllegalStateException(e);
+                }
+            }).dates().add(new DueDate(rs.getInt(3), rs.getObject(4, LocalDate.class)));
+        }, academicYearId);
+        return List.copyOf(out.values());
     }
 
     @Transactional
     public List<DueDate> setDueDates(Long academicYearId, List<DueDate> dates) {
+        return setDueDates(academicYearId, null, dates);
+    }
+
+    /** b226: the dates of a programme (an empty list: it follows the college's dates again), or the college's when {@code programmeId} is null. */
+    @Transactional
+    public List<DueDate> setDueDates(Long academicYearId, Long programmeId, List<DueDate> dates) {
         Integer exists = jdbc.queryForObject("select count(*) from academic_years where id = ?", Integer.class, academicYearId);
         if (exists == null || exists == 0) throw new NotFoundException("Academic year", academicYearId);
+        if (programmeId != null && jdbc.queryForObject("select count(*) from programmes where id = ?", Integer.class, programmeId) == 0) {
+            throw new NotFoundException("Programme", programmeId);
+        }
         Set<Integer> seen = new HashSet<>();
         LocalDate previous = null;
         List<DueDate> sorted = dates.stream().sorted(java.util.Comparator.comparingInt(DueDate::instalment)).toList();
@@ -109,13 +148,16 @@ public class InstalmentService {
             }
             previous = d.dueDate();
         }
-        jdbc.update("delete from instalment_due_dates where academic_year_id = ?", academicYearId);
+        jdbc.update("delete from instalment_due_dates where academic_year_id = ? and programme_id is not distinct from ?", academicYearId, programmeId);
         for (DueDate d : sorted) {
-            jdbc.update("insert into instalment_due_dates (tenant_id, academic_year_id, instalment, due_date) values (cims_current_tenant(), ?, ?, ?)",
-                    academicYearId, d.instalment(), d.dueDate());
+            jdbc.update("insert into instalment_due_dates (tenant_id, academic_year_id, programme_id, instalment, due_date) values (cims_current_tenant(), ?, ?, ?, ?)",
+                    academicYearId, programmeId, d.instalment(), d.dueDate());
         }
-        audit.record("INSTALMENT_DATES_SET", "AcademicYear", academicYearId, Map.of("dates", sorted.toString()));
-        return dueDates(academicYearId);
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("dates", sorted.toString());
+        if (programmeId != null) d.put("programmeId", programmeId);
+        audit.record("INSTALMENT_DATES_SET", "AcademicYear", academicYearId, d);
+        return dueDates(academicYearId, programmeId);
     }
 
     @Transactional(readOnly = true)
@@ -169,17 +211,29 @@ public class InstalmentService {
     @Transactional
     public RunResult run(LocalDate today) {
         Rules rules = rules();
+        // b226: the college's dates per year, and the programmes' own dates, which take their place for that programme
         Map<Long, Map<Integer, LocalDate>> plan = new LinkedHashMap<>();
-        jdbc.query("select academic_year_id, instalment, due_date from instalment_due_dates", rs -> {
-            plan.computeIfAbsent(rs.getLong(1), k -> new LinkedHashMap<>()).put(rs.getInt(2), rs.getObject(3, LocalDate.class));
+        Map<Long, Map<Long, Map<Integer, LocalDate>>> byProgramme = new java.util.HashMap<>();
+        jdbc.query("select academic_year_id, programme_id, instalment, due_date from instalment_due_dates order by instalment", rs -> {
+            long programme = rs.getLong(2);
+            Map<Integer, LocalDate> into = rs.wasNull() ? plan.computeIfAbsent(rs.getLong(1), k -> new LinkedHashMap<>())
+                    : byProgramme.computeIfAbsent(rs.getLong(1), k -> new java.util.HashMap<>()).computeIfAbsent(programme, k -> new LinkedHashMap<>());
+            into.put(rs.getInt(3), rs.getObject(4, LocalDate.class));
         });
         int reminders = 0, penalties = 0;
         BigDecimal penaltyTotal = BigDecimal.ZERO;
-        for (Map.Entry<Long, Map<Integer, LocalDate>> year : plan.entrySet()) {
-            for (Invoice inv : invoices.openByPurpose(PURPOSE, year.getKey())) {
+        Set<Long> years = new java.util.LinkedHashSet<>(plan.keySet());
+        years.addAll(byProgramme.keySet());
+        for (Long yearId : years) {
+            Map<Long, Map<Integer, LocalDate>> own = byProgramme.getOrDefault(yearId, Map.of());
+            Map<Long, Long> programmeOf = own.isEmpty() ? Map.of() : programmesOfInvoices(yearId);
+            for (Invoice inv : invoices.openByPurpose(PURPOSE, yearId)) {
+                Long programme = programmeOf.get(inv.getId());
+                Map<Integer, LocalDate> dates = programme != null && own.containsKey(programme) ? own.get(programme) : plan.getOrDefault(yearId, Map.of());
+                if (dates.isEmpty()) continue;
                 BigDecimal sponsor = invoices.sponsorPending(inv.getId());
                 BigDecimal sponsorLeft = sponsor == null ? BigDecimal.ZERO : sponsor;
-                for (Map.Entry<Integer, LocalDate> due : year.getValue().entrySet()) {
+                for (Map.Entry<Integer, LocalDate> due : dates.entrySet()) {
                     int instalment = due.getKey();
                     // what is still owed on this instalment and the ones before it, less what a sponsor will pay
                     BigDecimal owed = owedUpTo(inv, instalment).subtract(sponsorLeft).max(BigDecimal.ZERO);
@@ -210,6 +264,22 @@ public class InstalmentService {
         }
         if (reminders + penalties > 0) log.info("Fee run {}: {} reminder(s), {} penalty(ies)", today, reminders, penalties);
         return new RunResult(today, reminders, penalties, penaltyTotal);
+    }
+
+    /** b226: the programme of each annual-fee invoice of the year: the student's, or the programme the applicant was selected for. */
+    private Map<Long, Long> programmesOfInvoices(Long academicYearId) {
+        Map<Long, Long> out = new java.util.HashMap<>();
+        jdbc.query("""
+                select i.id, coalesce(s.programme_id, (select wp.programme_id from applications a join window_programmes wp on wp.id = a.selected_window_programme_id
+                                                         join admission_windows w on w.id = a.window_id
+                                                         where i.payer_type = 'APPLICANT' and a.applicant_id = i.payer_id and w.academic_year_id = i.academic_year_id
+                                                         order by a.id desc limit 1))
+                from invoices i left join students s on i.payer_type = 'STUDENT' and s.id = i.payer_id
+                where i.purpose = ? and i.academic_year_id = ?""", rs -> {
+            long p = rs.getLong(2);
+            if (!rs.wasNull()) out.put(rs.getLong(1), p);
+        }, PURPOSE, academicYearId);
+        return out;
     }
 
     /**
