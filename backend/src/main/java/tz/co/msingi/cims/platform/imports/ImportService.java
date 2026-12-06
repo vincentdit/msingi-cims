@@ -40,7 +40,7 @@ public class ImportService {
     private static final Map<Kind, Set<String>> ROLES = Map.of(
             Kind.STUDENTS, Set.of("INSTITUTION_ADMIN", "REGISTRAR"),
             Kind.RESULTS, Set.of("INSTITUTION_ADMIN", "REGISTRAR", "EXAMINATIONS_OFFICER"),
-            Kind.BALANCES, Set.of("INSTITUTION_ADMIN", "BURSAR", "ACCOUNTANT"),
+            Kind.BALANCES, Set.of("INSTITUTION_ADMIN", "BURSAR", "ACCOUNTANT", "AUDITOR"),
             Kind.SELECTIONS, Set.of("INSTITUTION_ADMIN", "ADMISSIONS_OFFICER"),
             Kind.DETAILS, Set.of("INSTITUTION_ADMIN", "REGISTRAR"),
             Kind.GRADUATES, Set.of("INSTITUTION_ADMIN", "REGISTRAR"));
@@ -85,7 +85,8 @@ public class ImportService {
     public record BatchView(Long id, String batchNo, String kind, String fileName, String status, int totalRows, int errorRows,
                             List<Problem> errors, List<String> notes, Long windowId, String externalBody, String uploadedByName,
                             OffsetDateTime uploadedAt, String decidedByName, OffsetDateTime decidedAt, String signOffNote,
-                            Map<String, Object> summary, List<Map<String, String>> preview, boolean checkEligibility, Standing standing) {
+                            Map<String, Object> summary, List<Map<String, String>> preview, boolean checkEligibility, Standing standing,
+                            String approvedByName, OffsetDateTime approvedAt, String approvalNote) {
     }
 
     /** Where the applicants of a signed-off selections file stand after the eligibility check (b131). */
@@ -131,6 +132,9 @@ public class ImportService {
     @Transactional
     public BatchView upload(Kind kind, String fileName, byte[] data, Long windowId, String externalBody, boolean checkEligibility) {
         requireRole(kind);
+        if (kind == Kind.BALANCES && has("AUDITOR") && !has("INSTITUTION_ADMIN") && !has("BURSAR") && !has("ACCOUNTANT")) {
+            throw new org.springframework.security.access.AccessDeniedException("The Internal Auditor approves opening balances; they are uploaded by the Bursar's office");
+        }
         if (kind == Kind.SELECTIONS) {
             if (windowId == null) throw new BusinessRuleException("WINDOW_REQUIRED", "Choose the admission window the selected students join.");
             List<String> bodies = externalBodies();
@@ -172,11 +176,7 @@ public class ImportService {
         Map<String, Object> b = row(id);
         Kind kind = Kind.valueOf((String) b.get("kind"));
         requireRole(kind);
-        if (!"VALIDATED".equals(b.get("status"))) throw new BusinessRuleException("BATCH_CLOSED", "This file has already been applied or discarded.");
-        Long uploader = b.get("uploaded_by_id") == null ? null : ((Number) b.get("uploaded_by_id")).longValue();
-        if (uploader != null && uploader.equals(CurrentUser.id().orElse(null))) {
-            throw new BusinessRuleException("SIGN_OFF_OWN", "Someone other than the person who uploaded the file must sign it off.");
-        }
+        readyToApply(b, kind);
         List<Map<String, String>> rows = read((String) b.get("rows"));
         Long windowId = b.get("window_id") == null ? null : ((Number) b.get("window_id")).longValue();
         Checked again = validator.check(kind, rows, windowId);
@@ -212,11 +212,7 @@ public class ImportService {
         Map<String, Object> b = new org.springframework.transaction.support.TransactionTemplate(txm).execute(x -> row(id));
         Kind kind = Kind.valueOf((String) b.get("kind"));
         requireRole(kind);
-        if (!"VALIDATED".equals(b.get("status"))) throw new BusinessRuleException("BATCH_CLOSED", "This file has already been applied or discarded.");
-        Long uploader = b.get("uploaded_by_id") == null ? null : ((Number) b.get("uploaded_by_id")).longValue();
-        if (uploader != null && uploader.equals(CurrentUser.id().orElse(null))) {
-            throw new BusinessRuleException("SIGN_OFF_OWN", "Someone other than the person who uploaded the file must sign it off.");
-        }
+        readyToApply(b, kind);
         tz.co.msingi.cims.platform.tenancy.TenantContext.TenantInfo tenant = tz.co.msingi.cims.platform.tenancy.TenantContext.require();
         String lockKey = "import-apply:" + tenant.id() + ":" + id;
         String token = cache.lock(lockKey, java.time.Duration.ofHours(2))
@@ -243,6 +239,62 @@ public class ImportService {
         return progress(id);
     }
 
+    /**
+     * The checks before a file is applied: still waiting, signed off by someone other than its uploader; b218 an opening balances file
+     * only after the Bursar's approval, and then by the Internal Auditor, who is neither the uploader nor the Bursar who approved it.
+     */
+    private void readyToApply(Map<String, Object> b, Kind kind) {
+        String status = (String) b.get("status");
+        Long me = CurrentUser.id().orElse(null);
+        Long uploader = b.get("uploaded_by_id") == null ? null : ((Number) b.get("uploaded_by_id")).longValue();
+        if (kind == Kind.BALANCES) {
+            if ("VALIDATED".equals(status)) {
+                throw new BusinessRuleException("BURSAR_APPROVAL_FIRST", "The Bursar approves the opening balances first; the Internal Auditor then gives the final approval.");
+            }
+            if (!"APPROVED".equals(status)) throw new BusinessRuleException("BATCH_CLOSED", "This file has already been applied or discarded.");
+            if (!has("AUDITOR")) throw new org.springframework.security.access.AccessDeniedException("The Internal Auditor gives the final approval of opening balances");
+            Long approver = b.get("approved_by_id") == null ? null : ((Number) b.get("approved_by_id")).longValue();
+            if ((uploader != null && uploader.equals(me)) || (approver != null && approver.equals(me))) {
+                throw new BusinessRuleException("SIGN_OFF_OWN", "The final approval is given by an Internal Auditor who neither uploaded nor approved the file.");
+            }
+            return;
+        }
+        if (!"VALIDATED".equals(status)) throw new BusinessRuleException("BATCH_CLOSED", "This file has already been applied or discarded.");
+        if (uploader != null && uploader.equals(me)) {
+            throw new BusinessRuleException("SIGN_OFF_OWN", "Someone other than the person who uploaded the file must sign it off.");
+        }
+    }
+
+    /** b218: the Bursar approves an opening balances file (checked again now); the Internal Auditor then gives the final approval. */
+    @Transactional
+    public BatchView approve(Long id, String note) {
+        Map<String, Object> b = row(id);
+        Kind kind = Kind.valueOf((String) b.get("kind"));
+        if (kind != Kind.BALANCES) throw new BusinessRuleException("NOT_TWO_STEP", "Only opening balances are approved in two steps; sign this file off.");
+        if (!has("BURSAR")) throw new org.springframework.security.access.AccessDeniedException("The Bursar approves opening balances");
+        if (!"VALIDATED".equals(b.get("status"))) throw new BusinessRuleException("BATCH_CLOSED", "This file has already been approved, applied or discarded.");
+        Long uploader = b.get("uploaded_by_id") == null ? null : ((Number) b.get("uploaded_by_id")).longValue();
+        if (uploader != null && uploader.equals(CurrentUser.id().orElse(null))) {
+            throw new BusinessRuleException("SIGN_OFF_OWN", "A Bursar other than the person who uploaded the file approves it.");
+        }
+        Checked again = validator.check(kind, read((String) b.get("rows")), null);
+        if (!again.errors().isEmpty()) {
+            int bad = (int) again.errors().stream().map(Problem::row).distinct().count();
+            jdbc.update("update import_batches set errors = ?::jsonb, error_rows = ? where id = ?", json(again.errors()), bad, id);
+            return get(id);
+        }
+        jdbc.update("""
+                update import_batches set status = 'APPROVED', approved_by_id = ?, approved_by_name = ?, approved_at = now(), approval_note = ? where id = ?""",
+                CurrentUser.id().orElse(null), CurrentUser.name(), note == null || note.isBlank() ? null : note.trim(), id);
+        audit.record("IMPORT_BURSAR_APPROVED", "ImportBatch", id, Map.of("kind", kind.name(), "rows", again.rows().size()));
+        return get(id);
+    }
+
+    private static boolean has(String role) {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_" + role));
+    }
+
     /** Where signing the file off has got to: state NONE, RUNNING, DONE or FAILED, with the percentage, stage and detail. */
     public Map<String, Object> progress(Long id) {
         return ImportProgress.read(cache, tz.co.msingi.cims.platform.tenancy.TenantContext.require().id(), id);
@@ -250,11 +302,20 @@ public class ImportService {
 
     @Transactional
     public BatchView discard(Long id) {
+        return discard(id, null);
+    }
+
+    /** b218: discarded (rejected) with a reason, also by the Internal Auditor after the Bursar's approval. */
+    @Transactional
+    public BatchView discard(Long id, String note) {
         Map<String, Object> b = row(id);
         requireRole(Kind.valueOf((String) b.get("kind")));
-        if (!"VALIDATED".equals(b.get("status"))) throw new BusinessRuleException("BATCH_CLOSED", "This file has already been applied or discarded.");
-        jdbc.update("update import_batches set status = 'DISCARDED', decided_by_name = ?, decided_at = now() where id = ?", CurrentUser.name(), id);
-        audit.record("IMPORT_DISCARDED", "ImportBatch", id, Map.of());
+        if (!"VALIDATED".equals(b.get("status")) && !"APPROVED".equals(b.get("status"))) {
+            throw new BusinessRuleException("BATCH_CLOSED", "This file has already been applied or discarded.");
+        }
+        jdbc.update("update import_batches set status = 'DISCARDED', decided_by_name = ?, decided_at = now(), sign_off_note = coalesce(?, sign_off_note) where id = ?",
+                CurrentUser.name(), note == null || note.isBlank() ? null : note.trim(), id);
+        audit.record("IMPORT_DISCARDED", "ImportBatch", id, Map.of("note", note == null ? "" : note.trim()));
         return get(id);
     }
 
@@ -283,7 +344,7 @@ public class ImportService {
     }
 
     private Map<String, Object> row(Long id) {
-        List<Map<String, Object>> r = jdbc.queryForList("select kind, status, uploaded_by_id, rows::text as rows, window_id, external_body, check_eligibility from import_batches where id = ?", id);
+        List<Map<String, Object>> r = jdbc.queryForList("select kind, status, uploaded_by_id, rows::text as rows, window_id, external_body, check_eligibility, approved_by_id from import_batches where id = ?", id);
         if (r.isEmpty()) throw new NotFoundException("Import", id);
         return r.get(0);
     }
@@ -291,7 +352,8 @@ public class ImportService {
     private BatchView view(Long id) {
         List<BatchView> r = jdbc.query("""
                 select id, batch_no, kind, file_name, status, total_rows, error_rows, errors::text, notes::text, window_id, external_body,
-                       uploaded_by_name, uploaded_at, decided_by_name, decided_at, sign_off_note, summary::text, rows::text, check_eligibility
+                       uploaded_by_name, uploaded_at, decided_by_name, decided_at, sign_off_note, summary::text, rows::text, check_eligibility,
+                       approved_by_name, approved_at, approval_note
                 from import_batches where id = ?""", (rs, i) -> {
             List<Map<String, String>> rows = read(rs.getString(18));
             return new BatchView(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getInt(6), rs.getInt(7),
@@ -300,7 +362,8 @@ public class ImportService {
                     rs.getObject(15, OffsetDateTime.class), rs.getString(16),
                     rs.getString(17) == null ? null : parse(rs.getString(17), new TypeReference<Map<String, Object>>() {}),
                     rows.subList(0, Math.min(rows.size(), 20)), rs.getBoolean(19),
-                    "SELECTIONS".equals(rs.getString(3)) && "APPLIED".equals(rs.getString(5)) ? standing(rs.getLong(1)) : null);
+                    "SELECTIONS".equals(rs.getString(3)) && "APPLIED".equals(rs.getString(5)) ? standing(rs.getLong(1)) : null,
+                    rs.getString(20), rs.getObject(21, OffsetDateTime.class), rs.getString(22));
         }, id);
         if (r.isEmpty()) throw new NotFoundException("Import", id);
         return r.get(0);

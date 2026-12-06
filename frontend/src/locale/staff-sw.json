@@ -7430,5 +7430,18 @@
 "These phones can sign in at the family portal with a code by SMS and see the student's fees, results and attendance.": "Simu hizi zinaweza kuingia kwenye tovuti ya familia kwa namba ya siri kwa SMS na kuona ada, matokeo na mahudhurio ya mwanafunzi.",
 "{0} · sees fees, results and attendance · last signed in {1}": "{0} · anaona ada, matokeo na mahudhurio · aliingia mwisho {1}",
 "{0} · sees fees, results and attendance · has not signed in": "{0} · anaona ada, matokeo na mahudhurio · hajaingia bado",
-"What each student owed (positive) or had paid in excess (negative) when the institution moved to CIMS, with the old system's payment reference (receipt or transaction number) and payment method (Mobile money, M-Pesa, Tigo Pesa, Airtel Money, HaloPesa, T-Pesa, Bank, Cash, Cheque, GePG or Other) where known. A balance owed becomes an invoice; a credit is used against the next invoice.": "Kiasi kila mwanafunzi alichodaiwa (chanya) au alicholipa zaidi (hasi) taasisi ilipohamia CIMS, pamoja na kumbukumbu ya malipo ya mfumo wa zamani (namba ya risiti au muamala) na njia ya malipo (Mobile money, M-Pesa, Tigo Pesa, Airtel Money, HaloPesa, T-Pesa, Benki, Taslimu, Hundi, GePG au Nyingine) pale inapojulikana. Deni huwa ankara; ziada hutumika kwenye ankara inayofuata."
+"What each student owed (positive) or had paid in excess (negative) when the institution moved to CIMS, with the old system's payment reference (receipt or transaction number) and payment method (Mobile money, M-Pesa, Tigo Pesa, Airtel Money, HaloPesa, T-Pesa, Bank, Cash, Cheque, GePG or Other) where known. A balance owed becomes an invoice; a credit is used against the next invoice.": "Kiasi kila mwanafunzi alichodaiwa (chanya) au alicholipa zaidi (hasi) taasisi ilipohamia CIMS, pamoja na kumbukumbu ya malipo ya mfumo wa zamani (namba ya risiti au muamala) na njia ya malipo (Mobile money, M-Pesa, Tigo Pesa, Airtel Money, HaloPesa, T-Pesa, Benki, Taslimu, Hundi, GePG au Nyingine) pale inapojulikana. Deni huwa ankara; ziada hutumika kwenye ankara inayofuata.",
+"Internal Auditor": "Mkaguzi wa Ndani",
+"Waiting for the Internal Auditor": "Inasubiri Mkaguzi wa Ndani",
+"Approve (Bursar)": "Idhinisha (Mhasibu Mkuu)",
+"Final approval and apply": "Idhinisho la mwisho na tekeleza",
+"Note (optional; the reason when rejecting)": "Maelezo (si lazima; sababu unapokataa)",
+"e.g. Agreed with the 2025/2026 ledger": "mf. Imelingana na leja ya 2025/2026",
+"The Bursar approves it, then the Internal Auditor gives the final approval": "Mhasibu Mkuu anaidhinisha, kisha Mkaguzi wa Ndani anatoa idhinisho la mwisho",
+"A Bursar other than you approves this file; the Internal Auditor then gives the final approval.": "Mhasibu Mkuu mwingine (si wewe) anaidhinisha faili hili; kisha Mkaguzi wa Ndani anatoa idhinisho la mwisho.",
+"Check the balances, payment references and methods against the old system, then approve. The Internal Auditor gives the final approval before anything is applied.": "Linganisha salio, kumbukumbu za malipo na njia za malipo na mfumo wa zamani, kisha idhinisha. Mkaguzi wa Ndani anatoa idhinisho la mwisho kabla chochote hakijatekelezwa.",
+"Waiting for the Bursar's approval; the Internal Auditor then gives the final approval.": "Inasubiri idhinisho la Mhasibu Mkuu; kisha Mkaguzi wa Ndani anatoa idhinisho la mwisho.",
+"Approved by the Bursar. Your final approval applies the balances: invoices are raised and credits recorded.": "Imeidhinishwa na Mhasibu Mkuu. Idhinisho lako la mwisho linatekeleza salio: ankara zinatolewa na ziada zinarekodiwa.",
+"Approved by the Bursar; waiting for the Internal Auditor's final approval (not the person who uploaded or approved it).": "Imeidhinishwa na Mhasibu Mkuu; inasubiri idhinisho la mwisho la Mkaguzi wa Ndani (si aliyepakia wala aliyeidhinisha).",
+"Approved by the Bursar ({0}); the Internal Auditor gives the final approval": "Imeidhinishwa na Mhasibu Mkuu ({0}); Mkaguzi wa Ndani anatoa idhinisho la mwisho"
 }

@@ -20,7 +20,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/imports")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','REGISTRAR','EXAMINATIONS_OFFICER','BURSAR','ACCOUNTANT','ADMISSIONS_OFFICER')")
+@PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','REGISTRAR','EXAMINATIONS_OFFICER','BURSAR','ACCOUNTANT','ADMISSIONS_OFFICER','AUDITOR')")
 public class ImportController {
 
     private final ImportService service;
@@ -74,8 +74,14 @@ public class ImportController {
     }
 
     @PostMapping("/batches/{id}/discard")
-    public ImportService.BatchView discard(@PathVariable Long id) {
-        return service.discard(id);
+    public ImportService.BatchView discard(@PathVariable Long id, @RequestBody(required = false) Decision d) {
+        return service.discard(id, d == null ? null : d.note());
+    }
+
+    @io.swagger.v3.oas.annotations.Operation(summary = "b218: the Bursar approves an opening balances file; the Internal Auditor then signs it off")
+    @PostMapping("/batches/{id}/approve")
+    public ImportService.BatchView approve(@PathVariable Long id, @RequestBody(required = false) Decision d) {
+        return service.approve(id, d == null ? null : d.note());
     }
 
     @GetMapping(value = "/batches/{id}/errors.csv", produces = "text/csv")

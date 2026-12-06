@@ -90,7 +90,7 @@ export const PAGE_ROLES: Record<PageKey, readonly string[]> = {
   institution: [R.ADMIN],
   security: [R.ADMIN, R.REGISTRAR],
   letters: [R.ADMIN, R.ADMISSIONS, R.IPT, R.REGISTRAR],
-  imports: [R.ADMIN, R.REGISTRAR, R.EXAMS, R.BURSAR, R.ACCOUNTANT, R.ADMISSIONS],
+  imports: [R.ADMIN, R.REGISTRAR, R.EXAMS, R.BURSAR, R.ACCOUNTANT, R.ADMISSIONS, R.AUDITOR],
   alumni: [R.ADMIN, R.REGISTRAR, R.ACADEMIC, R.MANAGEMENT],
   integrations: [R.ADMIN, R.BURSAR, R.ACCOUNTANT, R.REGISTRAR, R.ADMISSIONS, R.EXAMS],
   // the offices that answer helpdesk requests (each sees its own categories), and those who oversee them
@@ -170,7 +170,7 @@ export const ROLE_LABEL: Record<string, string> = {
   INSTITUTION_ADMIN: 'Institution Administrator', PRINCIPAL: 'Principal / Head of institution', GROUP_EXECUTIVE: 'Group executive (several colleges)', MANAGEMENT_VIEWER: 'Management (view only)', DEPUTY_PRINCIPAL_ACADEMIC: 'Deputy Principal (Academic)',
   ADMISSIONS_OFFICER: 'Admissions Officer', REGISTRAR: 'Registrar', HEAD_OF_DEPARTMENT: 'Head of Department', PROGRAMME_COORDINATOR: 'Programme Coordinator',
   LECTURER: 'Lecturer', ASSESSOR: 'Assessor (NVA)', EXAMINATIONS_OFFICER: 'Examinations Officer', BURSAR: 'Bursar', ACCOUNTANT: 'Accountant',
-  HOSTEL_WARDEN: 'Hostel Warden', IPT_COORDINATOR: 'IPT Coordinator', CLEARANCE_OFFICER: 'Clearance Officer', SPONSOR_OFFICER: 'Sponsor Officer', AUDITOR: 'Auditor',
+  HOSTEL_WARDEN: 'Hostel Warden', IPT_COORDINATOR: 'IPT Coordinator', CLEARANCE_OFFICER: 'Clearance Officer', SPONSOR_OFFICER: 'Sponsor Officer', AUDITOR: 'Internal Auditor',
   LIBRARIAN: 'Librarian', HR_OFFICER: 'Human Resources Officer', STORES_OFFICER: 'Stores and Assets Officer',
   DEAN_OF_STUDENTS: 'Dean of Students', QUALITY_ASSURANCE_OFFICER: 'Quality Assurance Officer', PROCUREMENT_OFFICER: 'Procurement Officer',
 };

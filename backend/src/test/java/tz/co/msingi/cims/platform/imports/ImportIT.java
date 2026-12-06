@@ -42,7 +42,7 @@ class ImportIT {
 
     AdmissionScenario s;
     TestData.Institution inst;
-    String tenant, registrar, admin, bursar, accountant, officer, lecturer;
+    String tenant, registrar, admin, bursar, accountant, officer, lecturer, auditor;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -52,12 +52,14 @@ class ImportIT {
         data.staff(inst.tenant(), "admin", Role.INSTITUTION_ADMIN);
         data.staff(inst.tenant(), "bursar", Role.BURSAR);
         data.staff(inst.tenant(), "accountant", Role.ACCOUNTANT);
+        data.staff(inst.tenant(), "auditor", Role.AUDITOR);
         data.staff(inst.tenant(), "lecturer", Role.LECTURER);
         s = new AdmissionScenario(mvc, json, tenant, inst);
         registrar = s.staffToken("registrar");
         admin = s.staffToken("admin");
         bursar = s.staffToken("bursar");
         accountant = s.staffToken("accountant");
+        auditor = s.staffToken("auditor");
         officer = s.staffToken("officer");
         lecturer = s.staffToken("lecturer");
     }
@@ -162,7 +164,17 @@ class ImportIT {
                 + "OLD/19/0002,-20000,2026-06-30,Overpaid in 2025/2026,RCT/2026/00451,mpesa\n";
         JsonNode bal = s.body(upload(accountant, "BALANCES", "balances.csv", balances.getBytes(StandardCharsets.UTF_8), null).andExpect(status().isCreated()));
         upload(registrar, "BALANCES", "balances.csv", balances.getBytes(StandardCharsets.UTF_8), null).andExpect(status().isForbidden());
-        s.call(post("/api/imports/batches/" + bal.get("id").asLong() + "/apply"), bursar, null)
+        // b218: the Bursar approves, then the Internal Auditor gives the final approval, which applies the file
+        long balId = bal.get("id").asLong();
+        upload(auditor, "BALANCES", "balances.csv", balances.getBytes(StandardCharsets.UTF_8), null).andExpect(status().isForbidden());
+        s.call(post("/api/imports/batches/" + balId + "/apply"), auditor, null).andExpect(jsonPath("$.code").value("BURSAR_APPROVAL_FIRST"));
+        s.call(post("/api/imports/batches/" + balId + "/approve"), accountant, null).andExpect(status().isForbidden());
+        s.call(post("/api/imports/batches/" + balId + "/approve"), bursar, "{\"note\":\"Agreed with the ledger\"}")
+                .andExpect(jsonPath("$.status").value("APPROVED")).andExpect(jsonPath("$.approvalNote").value("Agreed with the ledger"));
+        assertThat(db(() -> jdbc.queryForObject("select count(*) from invoices where purpose = 'OPENING_BALANCE'", Integer.class))).isZero();
+        s.call(post("/api/imports/batches/" + balId + "/apply"), bursar, null).andExpect(status().isForbidden());
+        s.call(post("/api/imports/batches/" + balId + "/apply"), auditor, "{\"note\":\"Final\"}")
+                .andExpect(jsonPath("$.status").value("APPLIED"))
                 .andExpect(jsonPath("$.summary.amountOwed").value(350000)).andExpect(jsonPath("$.summary.amountInCredit").value(20000));
         assertThat(db(() -> jdbc.queryForObject("""
                 select total_amount from invoices where purpose = 'OPENING_BALANCE' and payer_id = (select id from students where registration_no = 'OLD/19/0001')""",

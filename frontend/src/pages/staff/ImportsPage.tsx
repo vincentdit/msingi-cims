@@ -16,11 +16,13 @@ import { Clamp, ErrorAlert, Loading, PageTitle } from '../../components/common';
 const staff = { realm: 'staff' as const };
 type Kind = 'STUDENTS' | 'RESULTS' | 'BALANCES' | 'SELECTIONS' | 'DETAILS' | 'GRADUATES';
 interface Batch {
-  id: number; batchNo: string; kind: Kind; fileName: string; status: 'VALIDATED' | 'APPLIED' | 'DISCARDED'; totalRows: number; errorRows: number;
+  id: number; batchNo: string; kind: Kind; fileName: string; status: 'VALIDATED' | 'APPROVED' | 'APPLIED' | 'DISCARDED'; totalRows: number; errorRows: number;
   errors: { row: number; field: string; message: string }[]; notes: string[]; windowId?: number; externalBody?: string; checkEligibility?: boolean; uploadedByName: string;
   uploadedAt: string; decidedByName?: string; decidedAt?: string; signOffNote?: string; summary?: Record<string, unknown>; preview: Record<string, string>[];
   /** b131: where the applicants of a signed-off selections file stand after the eligibility check */
   standing?: { pending: number; eligible: number; notEligible: number; notChecked: number } | null;
+  /** b218: opening balances - the Bursar's approval, before the Internal Auditor's final approval */
+  approvedByName?: string; approvedAt?: string; approvalNote?: string;
 }
 
 const KINDS: { kind: Kind; label: string; roles: string[]; intro: string }[] = [
@@ -32,8 +34,8 @@ const KINDS: { kind: Kind; label: string; roles: string[]; intro: string }[] = [
     intro: 'Results from before CIMS, one row per module, with the semester GPA and decision repeated on each row of the semester. Shown with the student\'s record and on the student portal.' },
   { kind: 'GRADUATES', label: 'Past graduates', roles: ['INSTITUTION_ADMIN', 'REGISTRAR'],
     intro: 'Graduates from before CIMS, one row per graduate, after their student records (and results) are imported: graduation year and ceremony date, award, classification, CGPA, certificate number and AVN. Each year becomes an approved list "Past graduates <year>", so tracer studies, alumni and the AVN check cover them; no certificate is printed.' },
-  { kind: 'BALANCES', label: 'Opening balances', roles: ['INSTITUTION_ADMIN', 'BURSAR', 'ACCOUNTANT'],
-    intro: 'What each student owed (positive) or had paid in excess (negative) when the institution moved to CIMS, with the old system\'s payment reference (receipt or transaction number) and payment method (Mobile money, M-Pesa, Tigo Pesa, Airtel Money, HaloPesa, T-Pesa, Bank, Cash, Cheque, GePG or Other) where known. A balance owed becomes an invoice; a credit is used against the next invoice.' },
+  { kind: 'BALANCES', label: 'Opening balances', roles: ['INSTITUTION_ADMIN', 'BURSAR', 'ACCOUNTANT', 'AUDITOR'],
+    intro: 'What each student owed (positive) or had paid in excess (negative) when the institution moved to CIMS, with the old system\'s payment reference (receipt or transaction number) and payment method (Mobile money, M-Pesa, Tigo Pesa, Airtel Money, HaloPesa, T-Pesa, Bank, Cash, Cheque, GePG or Other) where known. The Bursar approves the file, then the Internal Auditor gives the final approval; only then does a balance owed become an invoice and a credit get used against the next invoice.' },
   { kind: 'SELECTIONS', label: 'External selections', roles: ['INSTITUTION_ADMIN', 'ADMISSIONS_OFFICER'],
     intro: 'Students selected for the institution by another body (TAMISEMI for government institutions, the Ministry of Health, a sponsor…). They join the admission window as selected, go to NACTVET verification and receive offers like other applicants; they are told by SMS to sign up with their index number.' },
 ];
@@ -93,6 +95,9 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
     onSuccess: (b) => { qc.invalidateQueries({ queryKey: ['imports', k.kind] }); setOpen(b); },
   });
   const ready = k.kind !== 'SELECTIONS' || !!windowId;
+  const myRoles = user('staff')?.roles ?? [];
+  // b218: the Internal Auditor approves opening balances; the Bursar's office uploads them
+  const canUpload = k.roles.some((r) => r !== 'AUDITOR' && myRoles.includes(r));
   const [badType, setBadType] = useState(false);
   return (
     <Stack spacing={2.5}>
@@ -117,7 +122,7 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
               </Tooltip>
             </>
           )}
-          <Button variant="contained" startIcon={<UploadIcon />} disabled={!ready || up.isPending} component="label">
+          {canUpload && <Button variant="contained" startIcon={<UploadIcon />} disabled={!ready || up.isPending} component="label">
             {up.isPending ? 'Checking…' : 'Upload and check'}
             {/* in the button, not hidden: every browser hands the chosen file back (b128) */}
             <input ref={input} type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -131,7 +136,7 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
                 setBadType(false);
                 up.mutate(f);
               }} />
-          </Button>
+          </Button>}
           {!ready && k.kind === 'SELECTIONS' && <Typography variant="caption" color="text.secondary">Choose the admission window first.</Typography>}
         </Stack>
         {(up.isPending || up.isSuccess || badType) && (
@@ -205,7 +210,7 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
           )}
         </>)}
       </Card>
-      {open && <BatchDialog batch={open} me={user('staff')?.fullName} onClose={() => setOpen(null)} />}
+      {open && <BatchDialog batch={open} me={user('staff')?.fullName} roles={user('staff')?.roles ?? []} onClose={() => setOpen(null)} />}
     </Stack>
   );
 }
@@ -219,18 +224,20 @@ function StatusChip({ b }: { b: Batch }) {
   }
   if (b.status === 'APPLIED') return <Chip size="small" color="success" label="Applied" />;
   if (b.status === 'DISCARDED') return <Chip size="small" label="Discarded" />;
+  if (b.status === 'APPROVED') return <Tooltip arrow title={`Approved by the Bursar (${b.approvedByName}); the Internal Auditor gives the final approval`}><Chip size="small" color="info" label="Waiting for the Internal Auditor" /></Tooltip>;
+  if (b.kind === 'BALANCES' && !b.errorRows) return <Tooltip arrow title="The Bursar approves it, then the Internal Auditor gives the final approval"><Chip size="small" color="warning" label="Waiting for the Bursar" /></Tooltip>;
   return b.errorRows ? <Chip size="small" color="error" label="Has problems" />
     : <Tooltip arrow title={`Signed off by: ${signers(b.kind)} (not the person who uploaded it)`}><Chip size="small" color="warning" label="Waiting for sign-off" /></Tooltip>;
 }
 
-function BatchDialog({ batch, me, onClose }: { batch: Batch; me?: string; onClose: () => void }) {
+function BatchDialog({ batch, me, roles = [], onClose }: { batch: Batch; me?: string; roles?: string[]; onClose: () => void }) {
   const qc = useQueryClient();
   const [note, setNote] = useState('');
   const done = () => { qc.invalidateQueries({ queryKey: ['imports', batch.kind] }); onClose(); };
   // b126: signing off runs in the background; the bar shows how far it has got and what it is doing
   const [watching, setWatching] = useState(false);
   const progress = useQuery({
-    queryKey: ['imports', 'progress', batch.id], enabled: batch.status === 'VALIDATED',
+    queryKey: ['imports', 'progress', batch.id], enabled: batch.status === 'VALIDATED' || batch.status === 'APPROVED',
     queryFn: () => api<Progress>(`/api/imports/batches/${batch.id}/progress`, staff),
     refetchInterval: (q) => (watching || q.state.data?.state === 'RUNNING' ? 1000 : false),
   });
@@ -246,7 +253,15 @@ function BatchDialog({ batch, me, onClose }: { batch: Batch; me?: string; onClos
     qc.invalidateQueries({ queryKey: ['imports', batch.kind] });
     if (st === 'DONE') { const t = setTimeout(onClose, 1500); return () => clearTimeout(t); }
   }, [progress.data?.state, watching]); // eslint-disable-line react-hooks/exhaustive-deps
-  const discard = useMutation({ mutationFn: () => api(`/api/imports/batches/${batch.id}/discard`, { ...staff, method: 'POST' }), onSuccess: done });
+  const discard = useMutation({ mutationFn: () => api(`/api/imports/batches/${batch.id}/discard`, { ...staff, method: 'POST', body: { note } }), onSuccess: done });
+  // b218: opening balances in two steps - the Bursar approves, the Internal Auditor gives the final approval and applies them
+  const balances = batch.kind === 'BALANCES';
+  const approve = useMutation({ mutationFn: () => api<Batch>(`/api/imports/batches/${batch.id}/approve`, { ...staff, method: 'POST', body: { note } }), onSuccess: done });
+  const bursarStep = balances && batch.status === 'VALIDATED' && batch.errorRows === 0;
+  const auditStep = balances && batch.status === 'APPROVED';
+  const canApprove = bursarStep && roles.includes('BURSAR');
+  const canFinal = auditStep && roles.includes('AUDITOR') && me !== batch.approvedByName;
+  const open = batch.status === 'VALIDATED' || batch.status === 'APPROVED';
   const cols = batch.preview.length ? Object.keys(batch.preview[0]).filter((c) => c !== '_row') : [];
   const own = me === batch.uploadedByName;
   return (
@@ -255,8 +270,10 @@ function BatchDialog({ batch, me, onClose }: { batch: Batch; me?: string; onClos
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
           {batch.totalRows} rows · uploaded by {batch.uploadedByName}, {formatDateTime(batch.uploadedAt)}
-          {batch.decidedByName ? ` · ${batch.status === 'APPLIED' ? 'signed off' : 'discarded'} by ${batch.decidedByName}, ${formatDateTime(batch.decidedAt)}` : ''}
+          {batch.approvedByName ? ` · approved by the Bursar (${batch.approvedByName}), ${formatDateTime(batch.approvedAt)}` : ''}
+          {batch.decidedByName ? ` · ${batch.status === 'APPLIED' ? (balances ? 'final approval by the Internal Auditor (' + batch.decidedByName + ')' : 'signed off by ' + batch.decidedByName) : 'discarded by ' + batch.decidedByName}, ${formatDateTime(batch.decidedAt)}` : ''}
         </Typography>
+        {batch.approvalNote && <Alert severity="info" sx={{ mb: 1.5 }}><strong>Bursar:</strong> {batch.approvalNote}</Alert>}
         {batch.signOffNote && <Alert severity="info" sx={{ mb: 1.5 }}>{batch.signOffNote}</Alert>}
         {batch.summary && <Summary summary={batch.summary} batchNo={batch.batchNo} />}
         {batch.kind === 'SELECTIONS' && batch.status === 'APPLIED' && <ToFix batch={batch} />}
@@ -279,22 +296,39 @@ function BatchDialog({ batch, me, onClose }: { batch: Batch; me?: string; onClos
             <TableBody>{batch.preview.map((r) => <TableRow key={r._row}><TableCell>{r._row}</TableCell>{cols.map((c) => <TableCell key={c}>{r[c] ?? ''}</TableCell>)}</TableRow>)}</TableBody>
           </Table>
         </TableContainer>
-        {batch.status === 'VALIDATED' && batch.errorRows === 0 && (
-          own ? <Alert severity="warning" sx={{ mt: 2 }}>{`Someone other than you must sign this file off: a ${signers(batch.kind)}, signed in with their own account.`}</Alert>
-            : <TextField fullWidth sx={{ mt: 2 }} label="Sign-off note (optional)" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Checked against the 2025 class register" />
+        {balances && open && batch.errorRows === 0 && (
+          <Alert severity={canApprove || canFinal ? 'info' : 'warning'} sx={{ mt: 2 }}>
+            {bursarStep ? (own ? 'A Bursar other than you approves this file; the Internal Auditor then gives the final approval.'
+              : canApprove ? 'Check the balances, payment references and methods against the old system, then approve. The Internal Auditor gives the final approval before anything is applied.'
+                : 'Waiting for the Bursar\'s approval; the Internal Auditor then gives the final approval.')
+              : canFinal ? 'Approved by the Bursar. Your final approval applies the balances: invoices are raised and credits recorded.'
+                : 'Approved by the Bursar; waiting for the Internal Auditor\'s final approval (not the person who uploaded or approved it).'}
+          </Alert>
+        )}
+        {open && batch.errorRows === 0 && (balances ? (canApprove && !own) || (canFinal && !own) : !own) && (
+          <TextField fullWidth sx={{ mt: 2 }} label={balances ? 'Note (optional; the reason when rejecting)' : 'Sign-off note (optional)'} value={note} onChange={(e) => setNote(e.target.value)}
+            placeholder={balances ? 'e.g. Agreed with the 2025/2026 ledger' : 'e.g. Checked against the 2025 class register'} />
+        )}
+        {!balances && batch.status === 'VALIDATED' && batch.errorRows === 0 && own && (
+          <Alert severity="warning" sx={{ mt: 2 }}>{`Someone other than you must sign this file off: a ${signers(batch.kind)}, signed in with their own account.`}</Alert>
         )}
         {(running || watching || progress.data?.state === 'DONE' || progress.data?.state === 'FAILED') && progress.data && progress.data.state !== 'NONE' && (
           <SignOffProgress p={progress.data} />
         )}
-        <ErrorAlert error={apply.error ?? discard.error} />
+        <ErrorAlert error={apply.error ?? discard.error ?? approve.error} />
       </DialogContent>
       <DialogActions>
-        {batch.status === 'VALIDATED' && <Button color="inherit" onClick={() => discard.mutate()} disabled={discard.isPending || running || watching}>Discard</Button>}
+        {open && (!balances || roles.some((r) => ['BURSAR', 'AUDITOR', 'ACCOUNTANT', 'INSTITUTION_ADMIN'].includes(r))) && (batch.status === 'VALIDATED' || canFinal) && (
+          <Button color="inherit" onClick={() => discard.mutate()} disabled={discard.isPending || running || watching}>{auditStep ? 'Reject' : 'Discard'}</Button>
+        )}
         <Box sx={{ flex: 1 }} />
         <Button onClick={onClose}>Close</Button>
-        {batch.status === 'VALIDATED' && batch.errorRows === 0 && !own && progress.data?.state !== 'DONE' && (
+        {canApprove && !own && (
+          <Button variant="contained" onClick={() => approve.mutate()} disabled={approve.isPending}>Approve (Bursar)</Button>
+        )}
+        {(balances ? canFinal && !own : batch.status === 'VALIDATED' && batch.errorRows === 0 && !own) && progress.data?.state !== 'DONE' && (
           <Button variant="contained" onClick={() => apply.mutate()} disabled={apply.isPending || running || watching}>
-            {running || watching ? 'Signing off…' : progress.data?.state === 'FAILED' ? 'Sign off again' : 'Sign off and apply'}
+            {running || watching ? 'Signing off…' : progress.data?.state === 'FAILED' ? 'Sign off again' : balances ? 'Final approval and apply' : 'Sign off and apply'}
           </Button>
         )}
       </DialogActions>
