@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
+import { useTopNotice } from './TopNotices';
 
 export function Loading({ label }: { label?: string }) {
   const { t } = useTranslation();
@@ -17,8 +18,13 @@ export function Loading({ label }: { label?: string }) {
 
 export function ErrorAlert({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const { t } = useTranslation();
-  if (!error) return null;
   const problem = error instanceof ApiError ? error.problem : undefined;
+  const text = !error ? null : (problem?.detail ?? (error instanceof Error ? error.message : t('common.error')));
+  const details = problem?.errors ? Object.values(problem.errors) : [];
+  // b230: shown at the top of the screen too, so it is seen wherever the form is scrolled to
+  useTopNotice('error', text ? <>{text}{details.length > 0 && <Box component="ul">{details.map((m, i) => <li key={i}>{m}</li>)}</Box>}</> : null,
+    text ? `error:${text}:${details.join('|')}` : null);
+  if (!error) return null;
   return (
     <Alert
       severity="error"
