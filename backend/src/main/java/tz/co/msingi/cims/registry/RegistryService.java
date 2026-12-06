@@ -169,8 +169,12 @@ public class RegistryService {
         RegistrationNumberPattern pattern = RegistrationNumberPattern.parse(
                 tenant.getRegistrationNoPattern() == null ? RegistrationNumberPattern.DEFAULT : tenant.getRegistrationNoPattern());
         List<Student> created = new ArrayList<>();
+        var job = tz.co.msingi.cims.platform.jobs.Job.current();
+        job.at(0, targets.size(), null);
         for (Application a : targets) {
-            created.add(createStudent(a, w, tenant, pattern));
+            Student made = createStudent(a, w, tenant, pattern);
+            created.add(made);
+            job.at(created.size(), targets.size(), made.getRegistrationNo() + " " + made.fullName());   // b225
         }
         audit.record("STUDENTS_HANDED_OVER", "AdmissionWindow", windowId, Map.of("count", created.size(),
                 "first", created.get(0).getRegistrationNo(), "last", created.get(created.size() - 1).getRegistrationNo()));

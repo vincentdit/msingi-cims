@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class CollegeNumbersController {
 
     private final CollegeNumbersService service;
+    private final tz.co.msingi.cims.platform.jobs.JobService jobs;
 
     @Operation(summary = "How many students have NACTVET's number as their registration number, with examples")
     @GetMapping
@@ -25,7 +26,9 @@ public class CollegeNumbersController {
 
     @Operation(summary = "Give them college registration numbers in the CIMS format; NACTVET's number stays their NACTVET number")
     @PostMapping
-    public CollegeNumbersService.Result give() {
-        return service.give();
+    public org.springframework.http.ResponseEntity<?> give(@org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean background) {
+        // b225: in the background, with a progress bar (GET /api/jobs/{id}); the result is the job's result
+        if (background) return org.springframework.http.ResponseEntity.accepted().body(jobs.start("Giving college registration numbers", service::give));
+        return org.springframework.http.ResponseEntity.ok(service.give());
     }
 }

@@ -67,6 +67,7 @@ public class CollegeNumbersService {
         if (rows.isEmpty()) throw new BusinessRuleException("NOTHING_TO_NUMBER", "Every student already has a college registration number");
         jdbc.queryForObject("select set_config('cims.college_numbers', 'on', true)", String.class);   // the one exception to BRU-06, for this transaction
         List<Change> changes = new ArrayList<>();
+        tz.co.msingi.cims.platform.jobs.Job.current().at(0, rows.size(), null);
         for (Map<String, Object> r : rows) {
             Long id = ((Number) r.get("id")).longValue();
             String old = (String) r.get("registration_no");
@@ -81,6 +82,7 @@ public class CollegeNumbersService {
                         fresh, ((Number) r.get("user_id")).longValue(), old, fresh);
             }
             changes.add(new Change((String) r.get("name"), (String) r.get("nactvet_reg_no"), fresh));
+            tz.co.msingi.cims.platform.jobs.Job.current().at(changes.size(), rows.size(), r.get("name") + ": " + fresh);   // b225
         }
         Map<String, Object> d = new LinkedHashMap<>();
         d.put("students", changes.size());

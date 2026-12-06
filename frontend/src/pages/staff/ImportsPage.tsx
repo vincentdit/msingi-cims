@@ -1,4 +1,5 @@
 import DownloadIcon from '@mui/icons-material/Download';
+import { PercentBar } from '../../components/JobProgress';
 import UploadIcon from '@mui/icons-material/UploadFile';
 import {
   Alert, Box, Button, Card, CardContent, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Stack, Tab, Table, TableBody,
@@ -371,26 +372,11 @@ interface Progress { state: 'NONE' | 'RUNNING' | 'DONE' | 'FAILED'; percent: num
 
 /** Where signing the file off has got to (b126): the percentage, the stage, the row being worked on; the reason when it stopped. */
 function SignOffProgress({ p }: { p: Progress }) {
-  if (p.state === 'FAILED') return <Alert severity="error" sx={{ mt: 2 }}>{p.message ?? 'Not applied.'}</Alert>;
+  // b225: the shared progress bar
   const done = p.state === 'DONE';
-  return (
-    <Box sx={{ mt: 2, p: 2, borderRadius: 2, border: 1, borderColor: done ? 'success.light' : 'divider', bgcolor: 'action.hover' }} role="status" aria-live="polite">
-      <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mb: 1 }}>
-        <Typography variant="subtitle2">{done ? 'Applied' : p.stage}</Typography>
-        <Typography variant="h6" component="span" sx={{ fontVariantNumeric: 'tabular-nums' }}>{p.percent}%</Typography>
-      </Stack>
-      <LinearProgress variant="determinate" value={p.percent} color={done ? 'success' : 'primary'} sx={{ height: 8, borderRadius: 4 }} />
-      <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-        <Typography variant="caption" color="text.secondary">{p.detail ?? ''}</Typography>
-        {!done && p.total > 0 && <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>{p.done} of {p.total}</Typography>}
-      </Stack>
-      {!done && (
-        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
-          All or nothing: if any row fails, nothing is applied. You can close this window; signing off carries on.
-        </Typography>
-      )}
-    </Box>
-  );
+  return <PercentBar percent={p.percent} title={done ? 'Applied' : p.stage} detail={p.detail} done={p.done} total={p.total} finished={done}
+    failed={p.state === 'FAILED' ? (p.message ?? 'Not applied.') : null}
+    note="All or nothing: if any row fails, nothing is applied. You can close this window; signing off carries on." />;
 }
 
 const SUMMARY_LABELS: Record<string, string> = {

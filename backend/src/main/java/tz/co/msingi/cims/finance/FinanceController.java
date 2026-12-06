@@ -54,6 +54,7 @@ public class FinanceController {
 
     private final FeeService fees;
     private final AnnualBillingService billingRuns;
+    private final tz.co.msingi.cims.platform.jobs.JobService jobs;
     private final AccountService accounts;
     private final BillingService billing;
     private final FinanceReportService reports;
@@ -169,8 +170,11 @@ public class FinanceController {
     @Operation(summary = "Billing run: annual invoices for new students and accepted applicants of the year who have none")
     @PostMapping("/billing-runs")
     @PreAuthorize(EDIT)
-    public AnnualBillingService.RunResult run(@Valid @RequestBody RunRequest req) {
-        return billingRuns.run(req.academicYearId());
+    public org.springframework.http.ResponseEntity<?> run(@Valid @RequestBody RunRequest req,
+                                                        @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean background) {
+        // b225: in the background, with a progress bar
+        if (background) return org.springframework.http.ResponseEntity.accepted().body(jobs.start("Billing run", () -> billingRuns.run(req.academicYearId())));
+        return org.springframework.http.ResponseEntity.ok(billingRuns.run(req.academicYearId()));
     }
 
     @Operation(summary = "Request (or reuse) the GePG control number of an invoice")

@@ -41,6 +41,7 @@ public class RegistryController {
     private static final String REGISTRY = "hasAnyRole('INSTITUTION_ADMIN','REGISTRAR')";
 
     private final RegistryService service;
+    private final tz.co.msingi.cims.platform.jobs.JobService jobs;
 
     @GetMapping("/settings")
     @PreAuthorize(READ)
@@ -72,8 +73,12 @@ public class RegistryController {
     @Operation(summary = "Create student records with registration numbers (all pending, or the applications given)")
     @PostMapping("/windows/{windowId}/handover")
     @PreAuthorize(REGISTRY)
-    public HandoverResult handover(@PathVariable Long windowId, @Valid @RequestBody(required = false) HandoverRequest req) {
-        return service.handover(windowId, req == null ? null : req.applicationIds());
+    public org.springframework.http.ResponseEntity<?> handover(@PathVariable Long windowId, @Valid @RequestBody(required = false) HandoverRequest req,
+                                                             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean background) {
+        java.util.List<Long> ids = req == null ? null : req.applicationIds();
+        // b225: in the background, with a progress bar
+        if (background) return org.springframework.http.ResponseEntity.accepted().body(jobs.start("Creating student records", () -> service.handover(windowId, ids)));
+        return org.springframework.http.ResponseEntity.ok(service.handover(windowId, ids));
     }
 
     @GetMapping("/students")

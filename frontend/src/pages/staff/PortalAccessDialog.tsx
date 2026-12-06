@@ -1,7 +1,8 @@
 import {
-  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, LinearProgress, MenuItem, Stack, Table,
+  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, Table,
   TableBody, TableCell, TableHead, TableRow, TextField, Typography,
 } from '@mui/material';
+import { PercentBar } from '../../components/JobProgress';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -109,7 +110,8 @@ export default function PortalAccessDialog({ onClose }: { onClose: () => void })
             <Typography variant="caption" color="text.secondary">
               Started by {latest.startedByName}, {formatDateTime(latest.startedAt)}{latest.finishedAt ? ` · finished ${formatDateTime(latest.finishedAt)}` : ''}
             </Typography>
-            {running && <LinearProgress variant="determinate" value={latest.students ? (100 * latest.done) / latest.students : 0} sx={{ mt: 1 }} />}
+            {running && <PercentBar percent={latest.students ? (100 * latest.done) / latest.students : 0} title="Sending portal sign-in details"
+              detail={`${latest.sent} sent · ${latest.notSent} not sent`} done={latest.done} total={latest.students} />}
             {latest.status === 'FAILED' && <Alert severity="error" sx={{ mt: 1 }}>{latest.message ?? 'The sending stopped.'}</Alert>}
             {latest.status === 'STOPPED' && <Alert severity="info" sx={{ mt: 1 }}>{latest.message ?? 'Stopped.'}</Alert>}
           </Box>

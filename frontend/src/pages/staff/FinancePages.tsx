@@ -15,6 +15,7 @@ import type {
   AcademicYear, ClearanceGateRule, CollectionsReport, DebtorsReport, FeeItem, FeeStructure, Programme,
 } from '../../api/types';
 import { useSession } from '../../auth/session';
+import { JobProgress, useJob } from '../../components/JobProgress';
 import { ErrorAlert, Loading, PageTitle, humanise, statusColour } from '../../components/common';
 import { useInstitution } from '../../components/InstitutionContext';
 import InstalmentsTab from './InstalmentsTab';
@@ -172,11 +173,11 @@ function StructuresTab() {
     onSuccess: (_, { s, ok }) => { setViewing(null); setReason('');
       setNotice(ok ? `Deleted: ${label(s)}.${s.status === 'APPROVED' ? ' The version it had replaced, if any, is in use again.' : ''}` : `Deletion returned: ${label(s)} stays.`); refresh(); },
   });
-  const run = useMutation({
-    mutationFn: () => api<{ billed: number; alreadyBilled: number; noStructure: number; programmesWithoutStructure: string[] }>('/api/finance/billing-runs', { method: 'POST', ...staff, body: { academicYearId: yearId } }),
-    onSuccess: (r) => setNotice(`Billing run: ${r.billed} invoice(s) issued with payment numbers by SMS; ${r.alreadyBilled} already billed.`
-      + (r.noStructure ? ` ${r.noStructure} not billed — no approved structure for ${r.programmesWithoutStructure.join('; ')}.` : '')),
-  });
+  // b225: in the background, with a progress bar and its percentage
+  const runJob = useJob<{ billed: number; alreadyBilled: number; noStructure: number; programmesWithoutStructure: string[] }>((r) => setNotice(
+    `Billing run: ${r.billed} invoice(s) issued with payment numbers by SMS; ${r.alreadyBilled} already billed.`
+      + (r.noStructure ? ` ${r.noStructure} not billed — no approved structure for ${r.programmesWithoutStructure.join('; ')}.` : '')));
+  const run = { isPending: runJob.running, error: runJob.error, mutate: () => runJob.start('/api/finance/billing-runs', { body: { academicYearId: yearId } }) };
 
   if (years.isLoading) return <Loading />;
   const busy = save.isPending || approve.isPending || revise.isPending || run.isPending || remove.isPending || askDeletion.isPending || decideDeletion.isPending;
@@ -205,8 +206,9 @@ function StructuresTab() {
           </Stack>
         )}
       </Stack>
-      {busy && <LinearProgress sx={{ mb: 2 }} />}
+      {busy && !run.isPending && <LinearProgress sx={{ mb: 2 }} />}
       <ErrorAlert error={list.error ?? run.error ?? approve.error ?? revise.error} />
+      {runJob.job && runJob.job.state !== 'DONE' && <Box sx={{ mb: 2 }}><JobProgress job={runJob.job} note="You can leave this page; the billing run carries on." /></Box>}
       {notice && <Alert severity="success" onClose={() => setNotice(null)} sx={{ mb: 2 }}>{notice}</Alert>}
       <Card>
         <TableContainer>

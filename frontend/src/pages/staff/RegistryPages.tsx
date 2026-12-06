@@ -9,7 +9,7 @@ import NumbersIcon from '@mui/icons-material/Numbers';
 import SearchIcon from '@mui/icons-material/Search';
 import {
   Alert, Box, Button, Card, CardContent, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle,
-  FormControlLabel, InputAdornment, LinearProgress, MenuItem, Stack, Table, TableBody, TableCell, TableContainer, TableHead,
+  FormControlLabel, InputAdornment, MenuItem, Stack, Table, TableBody, TableCell, TableContainer, TableHead,
   TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
@@ -27,6 +27,7 @@ import { useRoles } from './MarksPages';
 import { ChangeRequestsButton } from './ChangeRequests';
 import { IdCardBatchDialog, StudentIdCard, StudentStatusCard } from './StatusAndCards';
 import NinCard from '../../components/NinCard';
+import { JobProgress, useJob } from '../../components/JobProgress';
 import HealthCoverCard from '../../components/HealthCoverCard';
 import { StudentTransferCard } from './TransferPages';
 import { StaffLink } from '../../components/StaffLink';
@@ -59,17 +60,16 @@ export function HandoverPage() {
   const [selected, setSelected] = useState<number[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [numbering, setNumbering] = useState(false);
-  const handover = useMutation({
-    mutationFn: (ids: number[]) => api<{ created: number; students: { registrationNo?: string }[] }>(`/api/registry/windows/${id}/handover`,
-      { method: 'POST', ...staff, body: { applicationIds: ids } }),
-    onSuccess: (r) => {
+  // b225: in the background, with a progress bar and its percentage
+  const handoverJob = useJob<{ created: number; students: { registrationNo?: string }[] }>((r) => {
       const nos = r.students.map((x) => x.registrationNo).filter(Boolean);
       setNotice(`${r.created} student record(s) created${nos.length ? `: ${nos[0]}${nos.length > 1 ? ` … ${nos[nos.length - 1]}` : ''}` : ''}. `
         + 'Each student was sent their registration number and reporting details by SMS.');
       setSelected([]);
       qc.invalidateQueries({ queryKey: ['staff'] });
-    },
   });
+  const handover = { isPending: handoverJob.running, error: handoverJob.error,
+    mutate: (ids: number[]) => handoverJob.start(`/api/registry/windows/${id}/handover`, { body: { applicationIds: ids } }) };
 
   if (ov.isLoading) return <Loading />;
   const d = ov.data;
@@ -88,7 +88,7 @@ export function HandoverPage() {
             {selected.length ? `Hand over ${selected.length} selected` : `Hand over all (${pending.length})`}
           </Button>
         )} />
-      {handover.isPending && <LinearProgress sx={{ mb: 2 }} />}
+      {handoverJob.job && handoverJob.job.state !== 'DONE' && <Box sx={{ mb: 2 }}><JobProgress job={handoverJob.job} note="You can leave this page; the records are created all together, or none if anything fails." /></Box>}
       <ErrorAlert error={handover.error} />
       {notice && <Alert severity="success" onClose={() => setNotice(null)} sx={{ mb: 2 }}>{notice}</Alert>}
 
@@ -224,10 +224,12 @@ function CollegeNumbers({ open }: { open: boolean }) {
   const [sure, setSure] = useState(false);
   const preview = useQuery({ queryKey: ['staff', 'college-numbers'], enabled: open, retry: false,
     queryFn: () => api<{ students: number; withIdCard: number; examples: { name: string; nactvetRegNo: string; programme: string }[] }>('/api/registry/college-numbers', staff) });
-  const give = useMutation({
-    mutationFn: () => api<{ students: number; first: { name: string; nactvetRegNo: string; registrationNo: string }[] }>('/api/registry/college-numbers', { method: 'POST', ...staff }),
-    onSuccess: () => { setSure(false); qc.invalidateQueries({ queryKey: ['staff'] }); },
+  // b225: in the background, with a progress bar and its percentage
+  const [given, setGiven] = useState<{ students: number; first: { name: string; nactvetRegNo: string; registrationNo: string }[] } | null>(null);
+  const job = useJob<{ students: number; first: { name: string; nactvetRegNo: string; registrationNo: string }[] }>((r) => {
+    setGiven(r); setSure(false); qc.invalidateQueries({ queryKey: ['staff'] });
   });
+  const give = { data: given, isPending: job.running, error: job.error, mutate: () => job.start('/api/registry/college-numbers') };
   const p = preview.data;
   if (give.data) {
     return (
@@ -239,6 +241,7 @@ function CollegeNumbers({ open }: { open: boolean }) {
       </Alert>
     );
   }
+  if (job.job && job.job.state === 'RUNNING') return <JobProgress job={job.job} note="All together or none: you can close this window; the numbering carries on." />;
   if (!p || p.students === 0) return null;
   return (
     <Alert severity="warning" sx={{ mt: 2 }}>
@@ -256,6 +259,7 @@ function CollegeNumbers({ open }: { open: boolean }) {
         )}
       </Box>
       <ErrorAlert error={give.error} />
+      {job.job?.state === 'FAILED' && <JobProgress job={job.job} />}
     </Alert>
   );
 }

@@ -1,4 +1,5 @@
 import { AdmissionsWaiting } from '../../components/WaitingFor';
+import { PercentBar } from '../../components/JobProgress';
 import { IndexNo, IssueNote } from '../../components/IndexNo';
 import CheckCircleIcon from '@mui/icons-material/CheckCircleOutline';
 import DownloadIcon from '@mui/icons-material/Download';
@@ -177,7 +178,11 @@ export default function ExternalSelectionsPage() {
               </Stack>
             </Box>
           )}
-          {!!c?.pending && <LinearProgress sx={{ mt: 2, borderRadius: 2 }} />}
+          {/* b225: how far the eligibility check has got */}
+          {!!c?.pending && (() => {
+            const all = c.pending + c.eligible + c.notEligible + c.notChecked;
+            return <PercentBar percent={all ? (100 * (all - c.pending)) / all : 0} title="Checking eligibility (NECTA results and entry rules)" done={all - c.pending} total={all} />;
+          })()}
         </CardContent>
       </Card>
 

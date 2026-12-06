@@ -1,7 +1,8 @@
 import CheckIcon from '@mui/icons-material/CheckCircle';
+import { PercentBar } from '../../components/JobProgress';
 import ErrorIcon from '@mui/icons-material/ErrorOutline';
 import {
-  Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, LinearProgress, MenuItem, Stack, Table,
+  Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, Table,
   TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -129,8 +130,7 @@ export default function NactvetMarksDialog({ semesterId, onClose }: { semesterId
             )}
             {progress && (
               <Box sx={{ mb: 2 }}>
-                <Typography variant="caption">Asking NACTVET… {progress.done} of {progress.of}</Typography>
-                <LinearProgress variant="determinate" value={(progress.done * 100) / Math.max(1, progress.of)} />
+                <PercentBar percent={(progress.done * 100) / Math.max(1, progress.of)} title="Asking NACTVET" done={progress.done} total={progress.of} />
               </Box>
             )}
             {applied && (

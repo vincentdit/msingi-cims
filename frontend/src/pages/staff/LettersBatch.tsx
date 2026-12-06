@@ -1,5 +1,6 @@
 import DownloadIcon from '@mui/icons-material/Download';
-import { Alert, Box, Button, LinearProgress, Stack, Typography } from '@mui/material';
+import { PercentBar } from '../../components/JobProgress';
+import { Alert, Box, Button, Stack, Typography } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, download } from '../../api/client';
@@ -64,7 +65,7 @@ export function LettersBatch({ windowId, external = false, ready = true, quiet =
           : p.waiting > 0
             ? `${p.waiting} accepted applicant(s)${external ? ' selected by other bodies' : ''} without an admission letter yet.${ready ? '' : ' Set the joining instructions for this window first.'}`
             : external ? 'Every accepted applicant selected by other bodies has an admission letter.' : 'Every accepted applicant has an admission letter.'}
-        {running && <LinearProgress variant="determinate" value={pct} sx={{ mt: 1, borderRadius: 2 }} />}
+        {running && <PercentBar percent={pct} title="Issuing admission letters" done={p.done ?? 0} total={p.total} />}
         {p.state === 'DONE' && !!p.total && (
           <Typography variant="body2" sx={{ mt: 0.5 }}>{p.failed ? `Last run: ${p.issued} issued, ${p.failed} not issued.` : `Last run: ${p.issued} issued.`}</Typography>
         )}

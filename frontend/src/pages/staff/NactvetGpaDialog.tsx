@@ -1,7 +1,8 @@
 import {
-  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Stack, Table, TableBody, TableCell,
+  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, Table, TableBody, TableCell,
   TableHead, TableRow, TextField, Typography,
 } from '@mui/material';
+import { PercentBar } from '../../components/JobProgress';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, formatDateTime } from '../../api/client';
@@ -69,7 +70,7 @@ export default function NactvetGpaDialog({ open, onClose }: { open: boolean; onC
             <Typography variant="caption" color="text.secondary">
               Started by {c.startedByName}, {formatDateTime(c.startedAt)}{c.finishedAt ? ` · finished ${formatDateTime(c.finishedAt)}` : ''}
             </Typography>
-            {running && <LinearProgress variant="determinate" value={c.students ? (100 * c.checked) / c.students : 0} sx={{ mt: 1 }} />}
+            {running && <PercentBar percent={c.students ? (100 * c.checked) / c.students : 0} title="Checking GPAs with NACTVET" done={c.checked} total={c.students} />}
             {c.status === 'FAILED' && <Alert severity="error" sx={{ mt: 1 }}>{c.message ?? 'The check stopped.'}</Alert>}
             {c.status === 'STOPPED' && <Alert severity="info" sx={{ mt: 1 }}>{c.message ?? 'Stopped.'}</Alert>}
             {c.status === 'DONE' && sorted.length === 0 && <Alert severity="success" sx={{ mt: 1 }}>Every student's GPA matches NACTVET's.</Alert>}

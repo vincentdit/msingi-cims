@@ -2,6 +2,7 @@ import {
   Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Stack, Table, TableBody, TableCell, TableHead,
   TableRow, TextField, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
+import { PercentBar } from '../../components/JobProgress';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -126,7 +127,8 @@ export default function NactvetNumbersDialog({ onClose }: { onClose: () => void 
               {s.academicYear} {s.intake === 'SEPT' ? 'September' : 'March'} · started by {s.startedByName} {formatDateTime(s.startedAt)}
               {running ? ` · page ${s.pageNumber} of ${s.totalPages ?? '…'}` : ''}
             </Typography>
-            {running && <LinearProgress variant={s.totalPages ? 'determinate' : 'indeterminate'} value={pct} />}
+            {running && (s.totalPages ? <PercentBar percent={pct} title="Reading NACTVET's list of students" detail={`Page ${s.pageNumber} of ${s.totalPages}`} />
+              : <LinearProgress />)}
             <Alert sx={{ mt: 1 }} severity={s.status === 'FAILED' ? 'error' : running ? 'info' : s.status === 'STOPPED' ? 'warning' : 'success'}>
               {running ? 'Reading NACTVET… ' : s.status === 'DONE' ? 'Finished. ' : s.status === 'STOPPED' ? 'Stopped. ' : 'Did not finish. '}
               Read {s.read.toLocaleString()} of {(s.totalRecords ?? 0).toLocaleString()} students on NACTVET's list; {s.ours} are this college's.

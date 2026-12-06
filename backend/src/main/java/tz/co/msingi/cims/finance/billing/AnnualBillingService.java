@@ -116,7 +116,12 @@ public class AnnualBillingService {
         AcademicYear year = years.findById(academicYearId).orElseThrow(() -> new NotFoundException("Academic year", academicYearId));
         int billed = 0, already = 0, missing = 0;
         Set<String> without = new TreeSet<>();
-        for (Student s : students.findByEntryAcademicYearIdAndStatusIn(academicYearId, EnumSet.of(Student.Status.ADMITTED, Student.Status.ACTIVE))) {
+        var job = tz.co.msingi.cims.platform.jobs.Job.current();   // b225
+        List<Student> list = students.findByEntryAcademicYearIdAndStatusIn(academicYearId, EnumSet.of(Student.Status.ADMITTED, Student.Status.ACTIVE));
+        job.stage("Billing the students", 0, 70);
+        int n = 0;
+        for (Student s : list) {
+            job.at(n++, list.size(), s.getRegistrationNo());
             boolean had = annual(Invoice.PayerType.STUDENT, s.getId(), academicYearId).isPresent()
                     || (s.getApplicantId() != null && annual(Invoice.PayerType.APPLICANT, s.getApplicantId(), academicYearId).isPresent());
             Optional<Invoice> inv = billStudent(s, year);
@@ -129,7 +134,10 @@ public class AnnualBillingService {
         for (Application.Status st : Application.Status.AWAITING_NACTVET) {
             applications.findByWindowAcademicYearIdAndStatus(academicYearId, st).stream().filter(x -> x.getProvisionallyAcceptedAt() != null).forEach(toBill::add);
         }
+        job.stage("Billing the applicants who accepted their place", 70, 99);
+        n = 0;
         for (Application a : toBill) {
+            job.at(n++, toBill.size(), a.getReferenceNo());
             if (students.findByApplicationId(a.getId()).isPresent()) continue;
             boolean had = annual(Invoice.PayerType.APPLICANT, a.getApplicant().getId(), academicYearId).isPresent();
             Optional<Invoice> inv = billApplication(a);

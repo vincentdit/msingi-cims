@@ -235,7 +235,18 @@ class ImportIT {
         // the student numbered with NACTVET's number gets a college number once; the NACTVET number still signs in to the portal
         s.call(get("/api/registry/college-numbers"), registrar, null).andExpect(jsonPath("$.students").value(1));
         s.call(post("/api/registry/college-numbers"), lecturer, null).andExpect(status().isForbidden());
-        JsonNode n = s.body(s.call(post("/api/registry/college-numbers"), registrar, null).andExpect(status().isOk()));
+        // b225: in the background, followed by its progress; the result is what the request would have answered
+        JsonNode started = s.body(s.call(post("/api/registry/college-numbers?background=true"), registrar, null).andExpect(status().isAccepted()));
+        String jobId = started.get("id").asString();
+        JsonNode job = started;
+        for (int i = 0; i < 100 && !"DONE".equals(job.get("state").asString()) && !"FAILED".equals(job.get("state").asString()); i++) {
+            Thread.sleep(100);
+            job = s.body(s.call(get("/api/jobs/" + jobId), registrar, null).andExpect(status().isOk()));
+        }
+        assertThat(job.get("state").asString()).isEqualTo("DONE");
+        assertThat(job.get("percent").asInt()).isEqualTo(100);
+        s.call(get("/api/jobs/" + jobId), admin, null).andExpect(status().isForbidden());   // only the person who started it
+        JsonNode n = job.get("result");
         String baraka = n.at("/first/0/registrationNo").asString();
         assertThat(baraka).matches(".+/NTA\\d/19/\\d{4}").isNotEqualTo(asha);
         assertThat(db(() -> jdbc.queryForObject("select nactvet_reg_no from students where registration_no = ?", String.class, baraka))).isEqualTo("NS0101/0002/2017");
