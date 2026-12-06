@@ -1132,6 +1132,10 @@ export interface Curriculum {
   warnings: string[];
   /** b193: each year's credits against NACTVET's standard (120 a year for NTA programmes) */
   years: { yearOfStudy: number; least: number; most: number; required?: number; meetsStandard: boolean }[];
+  /** b234: every module's credits added up */
+  totalCredits?: number;
+  /** b234: semesters students already take with results locked: their modules cannot change */
+  lockedSlots?: { yearOfStudy: number; semesterNo: number; students: number; modules: string[]; reason: string }[];
 }
 
 export interface CurriculumSummary {

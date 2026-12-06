@@ -54,7 +54,7 @@ class ResitsAndTranscriptsIT {
     AdmissionScenario s;
     TestData.Institution inst;
     String admin, dpa, hod, officer, registrar, lecturer, exams;
-    long yearId, semId;
+    long yearId, semId, curriculumId;
     Map<String, Long> off = new HashMap<>();
     String[] reg = new String[3];
     String[] tok = new String[3];
@@ -363,6 +363,28 @@ class ResitsAndTranscriptsIT {
     }
 
     @Test
+    void aSemesterWithLockedResultsKeepsItsModules() throws Exception {
+        // b234: semester 1's results are approved by the Board: a new version keeps its modules; semester 2 (no results yet) can change
+        JsonNode v = s.body(s.call(get("/api/academic/curricula/" + curriculumId), hod, null).andExpect(status().isOk()));
+        assertThat(v.get("totalCredits").decimalValue().signum()).isPositive();
+        assertThat(v.at("/lockedSlots/0/semesterNo").asInt()).isEqualTo(1);
+        assertThat(v.at("/lockedSlots/0/students").asInt()).isEqualTo(3);
+        assertThat(v.get("lockedSlots")).hasSize(1);
+        long draft = s.body(s.call(post("/api/academic/curricula/" + curriculumId + "/revise"), hod, null)).get("id").asLong();
+        assertThat(s.body(s.call(get("/api/academic/curricula/" + draft), hod, null)).get("lockedSlots")).hasSize(1);
+        Map<String, Long> ids = new HashMap<>();
+        v.get("modules").forEach(x -> ids.put(x.get("code").asString(), x.get("moduleId").asLong()));
+        long m1 = ids.get("ITU 04101"), m2 = ids.get("ITU 04102"), m3 = ids.get("ITU 04103"), m4 = ids.get("ITU 04201");
+        String body = "{\"programmeId\":" + inst.programmeId() + ",\"effectiveYearId\":" + yearId + ",\"modules\":[%s],\"electiveRules\":[]}";
+        s.call(put("/api/academic/curricula/" + draft), hod, body.formatted(slot(m1, 1) + "," + slot(m2, 1) + "," + slot(m4, 2)))
+                .andExpect(jsonPath("$.code").value("SEMESTER_LOCKED"));
+        s.call(put("/api/academic/curricula/" + draft), hod, body.formatted(slot(m1, 1) + "," + slot(m2, 1) + "," + slot(m3, 1) + "," + slot(m4, 2)
+                .replace("CORE", "ELECTIVE"))).andExpect(status().isOk());
+        s.call(put("/api/academic/curricula/" + draft), hod, body.formatted(slot(m1, 1) + "," + slot(m2, 1) + "," + slot(m3, 1)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void theExaminationsOfficeBoardShowsWhereTheSemesterStands() throws Exception {
         JsonNode board = s.body(s.call(get("/api/exams/office?semesterId=" + semId), exams, null).andExpect(status().isOk()));
         assertThat(board.at("/semester/id").asLong()).isEqualTo(semId);
@@ -388,6 +410,7 @@ class ResitsAndTranscriptsIT {
         long cid = s.body(s.call(post("/api/academic/curricula"), hod, "{\"programmeId\":" + inst.programmeId() + ",\"effectiveYearId\":" + yearId
                 + ",\"modules\":[" + slot(m1, 1) + "," + slot(m2, 1) + "," + slot(m3, 1) + "," + slot(m4, 2) + "],\"electiveRules\":[]}")).get("id").asLong();
         s.call(post("/api/academic/curricula/" + cid + "/approve"), dpa, null).andExpect(status().isOk());
+        curriculumId = cid;
         semId = s.body(s.call(post("/api/academic/semesters"), dpa, "{\"academicYearId\":" + yearId + ",\"semesterNo\":1,\"name\":\"Semester 1\","
                 + "\"startDate\":\"2027-09-27\",\"endDate\":\"2028-02-10\",\"registrationOpens\":\"" + TODAY.minusDays(1) + "\",\"registrationCloses\":\""
                 + TODAY.plusDays(10) + "\",\"marksEntryOpens\":\"" + TODAY.minusDays(1) + "\",\"marksEntryCloses\":\"" + TODAY.plusDays(30) + "\"}")

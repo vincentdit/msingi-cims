@@ -119,7 +119,15 @@ public final class CurriculumDtos {
                                  short curriculumVersion, Long effectiveYearId, String effectiveYear, String status, String notes,
                                  String createdByName, OffsetDateTime approvedAt, String approvedByName, OffsetDateTime retiredAt,
                                  boolean canApprove, long studentsOnIt, List<CurriculumModuleView> modules, List<ElectiveRuleRequest> electiveRules,
-                                 List<SlotView> slots, List<String> problems, List<String> warnings, List<YearCredits> years) {
+                                 List<SlotView> slots, List<String> problems, List<String> warnings, List<YearCredits> years,
+                                 BigDecimal totalCredits, List<SlotLock> lockedSlots) {
+    }
+
+    /**
+     * b234: a semester whose modules students already take and whose results are locked (submitted or approved): its modules cannot
+     * be added, removed or moved between core and elective.
+     */
+    public record SlotLock(short yearOfStudy, short semesterNo, int students, List<String> modules, String reason) {
     }
 
     /** b193: a year of study's credits against NACTVET's standard (core plus the electives a student takes, fewest to most). */

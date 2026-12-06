@@ -1,6 +1,7 @@
 import AddIcon from '@mui/icons-material/Add';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
+import LockIcon from '@mui/icons-material/LockOutlined';
 import EditIcon from '@mui/icons-material/EditOutlined';
 import {
   Alert, Autocomplete, Box, Button, Card, CardActionArea, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle,
@@ -822,6 +823,17 @@ export function CurriculumEditorPage() {
   for (let k = 1; k <= Math.max(1, c.programmeSemesters); k++) slots.push({ year: Math.ceil(k / 2), sem: ((k - 1) % 2) + 1 });
   const change = (d: Partial<Draft>) => { setDraft({ ...draft, ...d }); setDirty(true); };
   const used = new Set(draft.modules.map((m) => m.moduleId));
+  // b234: the curriculum's total credits as it stands on screen (core, plus the fewest and the most electives the rules allow)
+  const slotCredits = (year: number, sem: number) => {
+    const here = draft.modules.filter((m) => m.yearOfStudy === year && m.semesterNo === sem);
+    const core = here.filter((m) => m.category === 'CORE').reduce((t, m) => t + Number(m.credits), 0);
+    const el = here.filter((m) => m.category === 'ELECTIVE').map((m) => Number(m.credits)).sort((a, b) => a - b);
+    const rule = draft.electiveRules.find((r) => r.yearOfStudy === year && r.semesterNo === sem);
+    return [core + el.slice(0, rule?.minElectives ?? 0).reduce((t, x) => t + x, 0),
+      core + el.slice(Math.max(0, el.length - (rule?.maxElectives ?? 0))).reduce((t, x) => t + x, 0)];
+  };
+  const totals = slots.map(({ year, sem }) => slotCredits(year, sem)).reduce((t, [a, b]) => [t[0] + a, t[1] + b], [0, 0]);
+  const lockOf = (year: number, sem: number) => c.lockedSlots?.find((l) => l.yearOfStudy === year && l.semesterNo === sem);
 
   return (
     <Container maxWidth="lg" disableGutters>
@@ -852,9 +864,10 @@ export function CurriculumEditorPage() {
           <Box component="ul" sx={{ m: 0, pl: 2 }}>{c.problems.map((p) => <li key={p}>{p}</li>)}</Box>
         </Alert>
       ) : <Alert severity="success" sx={{ mb: 2 }}>Complete{dirty ? ' as last saved' : ''}: ready for approval by the Deputy Principal (Academic){c.createdByName ? `, not ${c.createdByName}` : ''}.</Alert>)}
-      {c.years?.some((y) => y.required != null) && (
+      {(
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
-          {c.years.filter((y) => y.required != null).map((y) => (
+          <Chip color="primary" label={`Total: ${totals[0] === totals[1] ? num(totals[0]) : `${num(totals[0])}–${num(totals[1])}`} credits`} sx={{ fontWeight: 700 }} />
+          {(c.years ?? []).filter((y) => y.required != null).map((y) => (
             <Chip key={y.yearOfStudy} color={y.meetsStandard ? 'success' : 'error'} variant={y.meetsStandard ? 'outlined' : 'filled'}
               label={`Year ${y.yearOfStudy}: ${y.least === y.most ? num(y.least) : `${num(y.least)}–${num(y.most)}`} of ${num(y.required!)} credits`} />
           ))}
@@ -905,16 +918,19 @@ export function CurriculumEditorPage() {
             change({ electiveRules: [...draft.electiveRules.filter((r) => r !== rule), { ...base, [k]: v }] });
           };
           const slotProblems = c.slots.find((s) => s.yearOfStudy === year && s.semesterNo === sem)?.problems ?? [];
+          const lock = lockOf(year, sem);
+          const canChange = editable && !lock;
           return (
             <Grid key={`${year}-${sem}`} size={{ xs: 12, md: 6 }}>
               <Card sx={{ height: '100%', borderColor: !dirty && slotProblems.length && c.status === 'DRAFT' ? 'warning.main' : undefined }}>
                 <CardContent>
                   <Stack direction="row" justifyContent="space-between" alignItems="baseline">
-                    <Typography variant="h6">Year {year} · Semester {sem}</Typography>
+                    <Typography variant="h6">Year {year} · Semester {sem}{lock && <LockIcon fontSize="small" color="action" sx={{ ml: 0.75, verticalAlign: 'text-bottom' }} />}</Typography>
                     <Typography variant="body2" color="text.secondary">
                       {electives.length && rule ? (minTotal === maxTotal ? `${num(minTotal)} credits` : `${num(minTotal)}–${num(maxTotal)} credits`) : `${num(core)} credits`}
                     </Typography>
                   </Stack>
+                  {lock && <Alert severity="info" icon={<LockIcon fontSize="small" />} sx={{ mt: 1 }}>{lock.reason}.</Alert>}
                   <Stack divider={<Divider flexItem />} sx={{ my: 1 }}>
                     {inSlot.map((m) => (
                       <Stack key={m.moduleId} direction="row" alignItems="center" spacing={1} sx={{ py: 0.5 }}>
@@ -923,7 +939,7 @@ export function CurriculumEditorPage() {
                           <Typography variant="body2" color="text.secondary" noWrap>{m.title}</Typography>
                         </Box>
                         <Typography variant="body2" sx={{ whiteSpace: 'nowrap' }}>{num(m.credits)} cr</Typography>
-                        {editable ? (
+                        {canChange ? (
                           <>
                             <TextField fullWidth={false} select size="small" value={m.category} sx={{ width: 118 }} aria-label={`${m.code} category`}
                               onChange={(e) => change({ modules: draft.modules.map((x) => x === m ? { ...x, category: e.target.value as 'CORE' | 'ELECTIVE' } : x) })}>
@@ -937,7 +953,7 @@ export function CurriculumEditorPage() {
                     {!inSlot.length && <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>No modules yet.</Typography>}
                   </Stack>
                   {electives.length > 0 && (
-                    editable ? (
+                    canChange ? (
                       <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
                         <Typography variant="body2">Students choose</Typography>
                         <TextField fullWidth={false} size="small" type="number" label="at least" value={rule?.minElectives ?? ''} sx={{ width: 90 }}
@@ -950,7 +966,7 @@ export function CurriculumEditorPage() {
                       Students choose {rule.minElectives === rule.maxElectives ? rule.minElectives : `${rule.minElectives}–${rule.maxElectives}`} of {electives.length} electives.
                     </Typography>
                   )}
-                  {editable && (
+                  {canChange && (
                     <Autocomplete size="small" options={(modules.data ?? []).filter((m) => m.active && !used.has(m.id))}
                       getOptionLabel={(m) => `${m.code} · ${m.title} (${num(m.credits)} cr)`} value={null} blurOnSelect
                       onChange={(_, m) => m && change({ modules: [...draft.modules, {

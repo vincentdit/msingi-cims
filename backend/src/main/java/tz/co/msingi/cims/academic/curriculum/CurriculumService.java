@@ -57,6 +57,7 @@ public class CurriculumService {
     private final DepartmentRepository departments;
     private final StudentRepository students;
     private final AuditService audit;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     // ------------------------------------------------------------------ modules
 
@@ -178,6 +179,7 @@ public class CurriculumService {
         scope.requireProgramme(c.getProgramme().getId());
         if (c.getStatus() != Curriculum.Status.DRAFT) throw new BusinessRuleException("NOT_A_DRAFT", "Only a draft curriculum can be changed: revise it instead");
         if (!c.getProgramme().getId().equals(req.programmeId())) throw new BusinessRuleException("WRONG_PROGRAMME", "A curriculum cannot move to another programme");
+        requireLockedSlotsUnchanged(c, req);
         apply(c, req);
         audit.record("CURRICULUM_UPDATED", "Curriculum", c.getId(), Map.of("modules", c.getModules().size()));
         return view(c);
@@ -434,7 +436,57 @@ public class CurriculumService {
                 c.getStatus() == Curriculum.Status.DRAFT && !Objects.equals(c.getCreatedBy(), me), onIt, mods,
                 c.getElectiveRules().stream().map(r -> new ElectiveRuleRequest(r.getYearOfStudy(), r.getSemesterNo(), r.getMinElectives(),
                         r.getMaxElectives())).toList(), slots(c), c.getStatus() == Curriculum.Status.DRAFT ? problems(c) : enforceStandard ? standardProblems(c) : List.of(),
-                warnings(c), yearCredits(c));
+                warnings(c), yearCredits(c), c.getModules().stream().map(cm -> cm.getModule().getCredits()).reduce(BigDecimal.ZERO, BigDecimal::add),
+                locks(c));
+    }
+
+    /**
+     * b234: the semesters of this curriculum whose modules students already take with results locked: students on this curriculum, or
+     * (for a draft) students of the programme who entered from its first intake, registered for that year and semester, with a module
+     * whose results have gone beyond the lecturer (submitted, approved by the Head of Department or the Board).
+     */
+    List<CurriculumDtos.SlotLock> locks(Curriculum c) {
+        if (c.getId() == null) return List.of();
+        List<CurriculumDtos.SlotLock> out = new ArrayList<>();
+        jdbc.query("""
+                select sr.year_of_study, se.semester_no, count(distinct sr.student_id), string_agg(distinct m.code, ', ' order by m.code)
+                from semester_registrations sr
+                join semesters se on se.id = sr.semester_id
+                join students s on s.id = sr.student_id
+                join academic_years ey on ey.id = s.entry_academic_year_id
+                join module_registrations mr on mr.semester_registration_id = sr.id
+                join module_offerings o on o.semester_id = sr.semester_id and o.module_id = mr.module_id
+                join modules m on m.id = mr.module_id
+                where s.programme_id = ? and sr.status in ('SUBMITTED', 'APPROVED') and o.status <> 'DRAFT'
+                  and (sr.curriculum_id = ? or ey.start_date >= (select start_date from academic_years where id = ?))
+                group by sr.year_of_study, se.semester_no order by 1, 2""", rs -> {
+            String mods = rs.getString(4);
+            int n = rs.getInt(3);
+            out.add(new CurriculumDtos.SlotLock(rs.getShort(1), rs.getShort(2), n, mods == null ? List.of() : List.of(mods.split(", ")),
+                    n + " student" + (n == 1 ? "" : "s") + " already take this semester's modules and the results of " + mods
+                            + " are locked, so its modules cannot be added, removed or changed"));
+        }, c.getProgramme().getId(), c.getId(), c.getEffectiveYear().getId());
+        return out;
+    }
+
+    /** b234: a draft may not change the modules of a locked semester. */
+    private void requireLockedSlotsUnchanged(Curriculum c, CurriculumRequest req) {
+        List<CurriculumDtos.SlotLock> locks = locks(c);
+        if (locks.isEmpty()) return;
+        for (CurriculumDtos.SlotLock l : locks) {
+            Map<Long, CurriculumModule.Category> before = new HashMap<>(), after = new HashMap<>();
+            c.getModules().stream().filter(cm -> cm.getYearOfStudy() == l.yearOfStudy() && cm.getSemesterNo() == l.semesterNo())
+                    .forEach(cm -> before.put(cm.getModule().getId(), cm.getCategory()));
+            req.modules().stream().filter(r -> r.yearOfStudy() == l.yearOfStudy() && r.semesterNo() == l.semesterNo())
+                    .forEach(r -> after.put(r.moduleId(), r.category()));
+            String ruleBefore = c.getElectiveRules().stream().filter(r -> r.getYearOfStudy() == l.yearOfStudy() && r.getSemesterNo() == l.semesterNo())
+                    .map(r -> r.getMinElectives() + "-" + r.getMaxElectives()).findFirst().orElse("");
+            String ruleAfter = req.electiveRules().stream().filter(r -> r.yearOfStudy() == l.yearOfStudy() && r.semesterNo() == l.semesterNo())
+                    .map(r -> r.minElectives() + "-" + r.maxElectives()).findFirst().orElse("");
+            if (!before.equals(after) || !ruleBefore.equals(ruleAfter)) {
+                throw new BusinessRuleException("SEMESTER_LOCKED", "Year " + l.yearOfStudy() + " semester " + l.semesterNo() + ": " + l.reason());
+            }
+        }
     }
 
     private Curriculum require(Long id) {
