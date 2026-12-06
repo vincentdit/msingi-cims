@@ -11,7 +11,7 @@ import { ErrorAlert, Loading } from '../../components/common';
 const staff = { realm: 'staff' as const };
 const SENDER = /^(?=.*[A-Za-z])[A-Za-z0-9]{3,11}$/;
 
-interface Field { name: string; label: string; secret: boolean }
+interface Field { name: string; label: string; secret: boolean; choice?: string | null }
 interface FieldView extends Field { value?: string | null; set: boolean }
 interface ProviderView { code: string; label: string; fields: Field[]; baseUrl: string; reportUrl?: string | null }
 export interface SmsAccountView {
@@ -57,7 +57,11 @@ export function SmsAccountDialog({ onClose }: { onClose: () => void }) {
   const d = q.data;
   const p = d?.providers.find((x) => x.code === f.provider);
   const senderOk = SENDER.test(f.senderId);
-  const missing = p?.fields.some((x) => !(f.fields[x.name]?.trim() || (x.secret && d?.provider === p.code && d.fields.find((y) => y.name === x.name)?.set))) ?? true;
+  const has = (x: Field) => !!(f.fields[x.name]?.trim() || (d?.provider === p?.code && d?.fields.find((y) => y.name === x.name)?.set));
+  // b223: fields with a choice are alternatives (NextSMS: an API token, or the username and password); one choice complete is enough
+  const choices = Array.from(new Set((p?.fields ?? []).filter((x) => x.choice).map((x) => x.choice as string)));
+  const missing = !p || p.fields.some((x) => !x.choice && !has(x))
+    || (choices.length > 0 && !choices.some((c) => p.fields.filter((x) => x.choice === c).every(has)));
   return (
     <Dialog open onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle>SMS account</DialogTitle>
@@ -94,6 +98,14 @@ export function SmsAccountDialog({ onClose }: { onClose: () => void }) {
                     <TextField fullWidth label="Sender name on your account" value={f.senderId} onChange={(e) => setF({ ...f, senderId: e.target.value.replace(/\s/g, '').slice(0, 11) })}
                       error={!!f.senderId && !senderOk} helperText={f.senderId && !senderOk ? '3 to 11 letters or digits, no spaces' : 'As approved on your provider account, e.g. TEAPCT'} />
                   </Grid>
+                  {f.provider === 'NEXTSMS' && (
+                    <Grid size={12}>
+                      <Alert severity="info" icon={false}>
+                        Fill in <strong>either</strong> the API token, if your NextSMS account shows one (profile › Customization › API Keys), <strong>or</strong> the
+                        username and password you sign in to NextSMS with. Accounts whose DEVELOPER API page shows only Basic authorization (user portal 1.9) use the username and password.
+                      </Alert>
+                    </Grid>
+                  )}
                   {p?.fields.map((x) => {
                     const old = d.fields.find((y) => y.name === x.name && d.provider === p.code);
                     return (

@@ -210,6 +210,18 @@ class SmsProviderIT {
             s.call(post("/api/messaging/sms-account/test"), admin, null).andExpect(jsonPath("$.lastTestOk").value(true))
                     .andExpect(jsonPath("$.lastTestNote").value("NextSMS accepted your credentials. Balance: 800 SMS."));
             assertThat(provider.last()).contains("Authorization=Bearer own-secret");
+            // b223: an account without a token: its username and password, through NextSMS's API v1 (the token is dropped)
+            s.call(put("/api/messaging/sms-account"), admin, "{\"provider\":\"NEXTSMS\",\"environment\":\"SANDBOX\",\"active\":true,\"fields\":{\"username\":\"tbr-poly\"},"
+                    + "\"baseUrl\":\"" + provider.base + "\",\"senderId\":\"TEAPCT\"}").andExpect(jsonPath("$.code").value("SMS_PROVIDER_INCOMPLETE"));   // a username alone is not enough
+            s.call(put("/api/messaging/sms-account"), admin, "{\"provider\":\"NEXTSMS\",\"environment\":\"SANDBOX\",\"active\":true,\"fields\":{\"username\":\"tbr-poly\",\"password\":\"pw-1\"},"
+                    + "\"baseUrl\":\"" + provider.base + "\",\"senderId\":\"TEAPCT\"}").andExpect(status().isOk());
+            provider.answers.put("/api/sms/v1/balance", "{\"sms_balance\":7718}");
+            s.call(post("/api/messaging/sms-account/test"), admin, null).andExpect(jsonPath("$.lastTestOk").value(true));
+            assertThat(provider.last()).startsWith("GET /api/sms/v1/balance").contains("Authorization=Basic ");
+            // and back to the token: the username and password are dropped
+            s.call(put("/api/messaging/sms-account"), admin, own(true, "own-secret")).andExpect(status().isOk());
+            s.call(post("/api/messaging/sms-account/test"), admin, null).andExpect(jsonPath("$.lastTestOk").value(true));
+            assertThat(provider.last()).contains("Authorization=Bearer own-secret");
             s.call(get("/api/messaging/overview"), admin, null).andExpect(jsonPath("$.smsAccount").value("OWN"))
                     .andExpect(jsonPath("$.ownProvider").value("NextSMS")).andExpect(jsonPath("$.effectiveSender").value("TEAPCT"));
 

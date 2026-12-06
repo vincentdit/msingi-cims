@@ -61,7 +61,7 @@ class SmsClientsTest {
                 "description":"Sender ID in the request not registered on your account."}}],"sendReference":"12-348"}""");
         assertThat(c.send(nextsms(true), "255677444100", "Hello", "MSINGI", "12-348", 348).error())
                 .startsWith("Refused by NextSMS: Sender ID in the request not registered on your account.")
-                .contains("MSINGI is not", "API token acts as the NextSMS customer");
+                .contains("MSINGI is not", "sends only under its own sender names");
         p.statuses.put("/api/sms/v2/text/single", 401);
         p.answers.put("/api/sms/v2/text/single", "{\"message\":\"Invalid credentials\"}");
         assertThat(c.send(nextsms(true), "255712345678", "Hello", "BAHARI", "12-347", 347).error()).isEqualTo("Refused by NextSMS: Invalid credentials (HTTP 401)");
@@ -94,6 +94,30 @@ class SmsClientsTest {
             assertThat(r.status()).isEqualTo("FAILED");
             assertThat(r.error()).isEqualTo("Handset off");
         });
+    }
+
+    @Test
+    void nextSmsWithoutATokenUsesApiV1WithTheUsernameAndPassword() {
+        // b223: user portal 1.9 accounts: Basic authorization with the username and password, the v1 addresses
+        NextSmsClient c = new NextSmsClient();
+        var a = new SmsProviderClient.Account(SmsProvider.NEXTSMS, false, Map.of("username", "tbr-poly"), Map.of("password", "pw-1"), p.base, null);
+        p.answers.put("/api/sms/v1/test/text/single", """
+                {"messages":[{"to":"255712345678","status":{"groupId":1,"groupName":"PENDING","id":7,"name":"PENDING_ENROUTE"},"messageId":"NX-2001"}]}""");
+        var sent = c.send(a, "255712345678", "Karibu TEAPCT", "Tbr-Polytec", "12-400", 400);
+        assertThat(sent.accepted()).isTrue();
+        assertThat(sent.providerRef()).isEqualTo("NX-2001");
+        assertThat(p.last()).startsWith("POST /api/sms/v1/test/text/single Authorization=" + basic("tbr-poly", "pw-1"));
+        p.answers.put("/api/sms/v1/balance", "{\"sms_balance\":7718}");
+        assertThat(c.balance(a)).isEqualTo("7718 SMS");
+        assertThat(p.last()).startsWith("GET /api/sms/v1/balance");
+        p.answers.put("/api/sms/v1/reports", """
+                {"results":[{"messageId":"NX-2001","to":"255712345678","status":{"groupId":3,"groupName":"DELIVERED","id":5,"name":"DELIVERED_TO_HANDSET"}}]}""");
+        assertThat(c.status(a, "NX-2001", "255712345678")).get().extracting(SmsProviderClient.Report::status).isEqualTo("DELIVERED");
+        assertThat(p.last()).startsWith("GET /api/sms/v1/reports?messageId=NX-2001");
+        // what is missing to switch it on: a token, or both the username and the password
+        assertThat(SmsProvider.NEXTSMS.missing(Map.of("username", "u"), Map.of())).hasSize(1);
+        assertThat(SmsProvider.NEXTSMS.missing(Map.of("username", "u"), Map.of("password", "p"))).isEmpty();
+        assertThat(SmsProvider.NEXTSMS.missing(Map.of(), Map.of("apiToken", "t"))).isEmpty();
     }
 
     @Test

@@ -37,7 +37,7 @@ class NextSmsClient implements SmsProviderClient {
         body.put("text", text);
         // the reference: up to 50 characters, no spaces
         if (reference != null) body.put("reference", reference.replaceAll("\\s", "").substring(0, Math.min(50, reference.replaceAll("\\s", "").length())));
-        String path = a.live() ? "/api/sms/v2/text/single" : "/api/sms/v2/test/text/single";
+        String path = a.live() ? "/api/sms/" + v(a) + "/text/single" : "/api/sms/" + v(a) + "/test/text/single";
         SmsHttp.Answer r = SmsHttp.post(SYSTEM, base(a) + path, body, h -> h.set("Authorization", auth(a)));
         if (!r.ok()) return new Sent(false, null, "Refused by NextSMS: " + SmsHttp.why(r));
         JsonNode m = r.body().path("messages").path(0);
@@ -49,7 +49,7 @@ class NextSmsClient implements SmsProviderClient {
             String name = SmsHttp.text(m, "status", "name");
             String why = "Refused by NextSMS: " + (d == null ? group : d);
             if ("REJECTED_SOURCE".equalsIgnoreCase(name)) {
-                why += " The API token acts as the NextSMS customer that generated it: use a sender name approved for that customer (" + sender
+                why += " The NextSMS account (its API token or username) sends only under its own sender names: use a sender name approved for that customer (" + sender
                         + " is not), or ask NextSMS to register it.";
             } else if ("FAILED_SENDER".equalsIgnoreCase(name)) {
                 why += " The sender name is not yet registered on the recipient's network.";
@@ -62,7 +62,7 @@ class NextSmsClient implements SmsProviderClient {
 
     @Override
     public Optional<Report> status(Account a, String providerRef, String phone) {
-        SmsHttp.Answer r = SmsHttp.get(SYSTEM, base(a) + "/api/v2/reports?messageId=" + URLEncoder.encode(providerRef, StandardCharsets.UTF_8),
+        SmsHttp.Answer r = SmsHttp.get(SYSTEM, base(a) + (token(a) ? "/api/v2/reports" : "/api/sms/v1/reports") + "?messageId=" + URLEncoder.encode(providerRef, StandardCharsets.UTF_8),
                 h -> h.set("Authorization", auth(a)));
         if (!r.ok()) return Optional.empty();
         for (JsonNode n : r.body().path("results")) {
@@ -74,7 +74,7 @@ class NextSmsClient implements SmsProviderClient {
 
     @Override
     public String balance(Account a) {
-        SmsHttp.Answer r = SmsHttp.get(SYSTEM, base(a) + "/api/v2/balance", h -> h.set("Authorization", auth(a)));
+        SmsHttp.Answer r = SmsHttp.get(SYSTEM, base(a) + (token(a) ? "/api/v2/balance" : "/api/sms/v1/balance"), h -> h.set("Authorization", auth(a)));
         if (!r.ok()) throw new IllegalStateException("NextSMS refused: " + SmsHttp.why(r));
         String display = SmsHttp.text(r.body(), "display");
         if (display != null) return display;
@@ -115,9 +115,22 @@ class NextSmsClient implements SmsProviderClient {
         return new Report(SmsHttp.text(n, "messageId"), SmsHttp.text(n, "to"), outcome, why);
     }
 
+    /**
+     * b223: API v2 with the API token (Bearer); API v1 (NextSMS's Developer API in user portal 1.9) with the account's username and password,
+     * as Basic authentication. Same messages, reports and statuses; only the addresses carry v1 instead of v2.
+     */
     private static String auth(Account a) {
+        if (token(a)) return "Bearer " + a.secret("apiToken").trim();
+        return SmsHttp.basic(a.setting("username"), a.secret("password"));
+    }
+
+    private static boolean token(Account a) {
         String t = a.secret("apiToken");
-        return "Bearer " + (t == null ? "" : t.trim());
+        return t != null && !t.isBlank();
+    }
+
+    private static String v(Account a) {
+        return token(a) ? "v2" : "v1";
     }
 
     private static String base(Account a) {

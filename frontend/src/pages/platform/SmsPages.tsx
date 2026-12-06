@@ -9,7 +9,7 @@ import { api, formatDateTime } from '../../api/client';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { platform } from './shared';
 
-interface Field { name: string; label: string; secret: boolean }
+interface Field { name: string; label: string; secret: boolean; choice?: string | null }
 interface FieldView extends Field { value?: string | null; set: boolean }
 interface ProviderView { code: string; label: string; fields: Field[]; baseUrl: string; reportUrl?: string | null }
 interface SmsView {

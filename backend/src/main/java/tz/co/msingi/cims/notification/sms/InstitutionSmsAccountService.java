@@ -113,9 +113,9 @@ public class InstitutionSmsAccountService {
                 plain.put(f.name(), v.trim());
             }
         }
+        req.provider().keepOnlyChoiceGiven(given, plain, secrets);
         if (req.active()) {
-            List<String> missing = req.provider().fields().stream()
-                    .filter(f -> !(f.secret() ? secrets.containsKey(f.name()) : plain.containsKey(f.name()))).map(SmsProvider.Field::label).toList();
+            List<String> missing = req.provider().missing(plain, secrets);   // b223: NextSMS: a token, or a username and password
             if (!missing.isEmpty()) {
                 throw new BusinessRuleException("SMS_PROVIDER_INCOMPLETE", "Your " + req.provider().label() + " account cannot be switched on without: "
                         + String.join(", ", missing) + ".");
