@@ -19,6 +19,9 @@ public final class RegistryRepositories {
     public interface StudentRepository extends JpaRepository<Student, Long> {
         boolean existsByRegistrationNo(String registrationNo);
 
+        /** b222: by NACTVET's registration number (it signs in to the student portal too). */
+        Optional<Student> findFirstByNactvetRegNoIgnoreCase(String nactvetRegNo);
+
         @EntityGraph(attributePaths = {"programme"})
         Optional<Student> findByRegistrationNoIgnoreCase(String registrationNo);
 

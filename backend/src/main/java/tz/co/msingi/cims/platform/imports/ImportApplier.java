@@ -37,6 +37,7 @@ class ImportApplier {
     private final PasswordEncoder encoder;
     private final BillingService billing;
     private final NumberSequenceService sequences;
+    private final tz.co.msingi.cims.registry.RegistrationNumbers registrationNumbers;
     private final Messaging messaging;
     private final tz.co.msingi.cims.integration.necta.NectaClient necta;
     private final tz.co.msingi.cims.admission.domain.AdmissionRepositories.ApplicantRepository applicants;
@@ -59,8 +60,9 @@ class ImportApplier {
 
     private Map<String, Object> students(Long batchId, List<Map<String, String>> rows) {
         List<String> yearsAdded = new ArrayList<>();
-        int accounts = 0, withIndex = 0, nactvet = 0;
-        for (Map<String, String> r : rows) {
+        int accounts = 0, withIndex = 0, nactvet = 0, generated = 0;
+        for (Map<String, String> row : rows) {
+            Map<String, String> r = row;
             Long programme = id("select id from programmes where upper(code) = upper(?)", r.get("programmeCode"));
             Long intake = id("select id from intakes where upper(code) = upper(?)", r.get("intakeCode"));
             Long year = academicYear(r.get("entryYear"), yearsAdded);
@@ -68,6 +70,12 @@ class ImportApplier {
                     ? jdbc.queryForList("select id from campuses where main", Long.class).stream().findFirst().orElse(null)
                     : id("select id from campuses where upper(code) = upper(?)", r.get("campusCode"));
             String name = String.join(" ", Objects.toString(r.get("firstName"), ""), Objects.toString(r.get("middleName"), ""), r.get("surname")).replaceAll("\\s+", " ").trim();
+            // b222: no college number in the file (students brought from NACTVET): CIMS gives one in the college's format
+            if (r.get("registrationNo") == null || r.get("registrationNo").isBlank()) {
+                r = new java.util.HashMap<>(r);
+                r.put("registrationNo", registrationNumbers.next(programme, year, intake));
+                generated++;
+            }
             // a sign-in for the student portal: by registration number, or the phone once they set a password with it
             boolean phoneFree = count("select count(*) from user_accounts where phone = ?", r.get("phone")) == 0;
             Long user = null;
@@ -83,15 +91,18 @@ class ImportApplier {
             Long studentId = jdbc.queryForObject("""
                     insert into students (tenant_id, user_id, registration_no, first_name, middle_name, surname, sex, date_of_birth, nationality, phone,
                       email, programme_id, entry_academic_year_id, intake_id, year_of_study, status, admitted_at, admitted_by_name, campus_id, import_batch_id)
-                    values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?::date, ?, ?, ?, ?, ?, ?, ?, ?, now(), ?, ?, ?) returning id""", Long.class,
+                    values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?::date, ?, ?, ?, ?, ?, ?, ?, ?,
+                      -- b222: admitted when their entry year began, not on the day the file was signed off
+                      coalesce((select least(start_date::timestamp at time zone 'Africa/Dar_es_Salaam', now()) from academic_years where id = ?), now()),
+                      ?, ?, ?) returning id""", Long.class,
                     user, r.get("registrationNo"), r.get("firstName"), r.get("middleName"), r.get("surname"), r.get("sex"), r.get("dateOfBirth"),
                     r.get("nationality"), r.get("phone"), r.get("email"), programme, year, intake, Short.parseShort(r.get("yearOfStudy")),
-                    r.get("status"), "Data migration (" + CurrentUser.name() + ")", campus, batchId);
+                    r.get("status"), year, "Data migration (" + CurrentUser.name() + ")", campus, batchId);
             if (extras(studentId, r)) withIndex++;
             if (r.get("nactvetRegNo") != null) nactvet += confirmFromNactvet(studentId, r.get("nactvetRegNo"));
         }
         return Map.of("students", rows.size(), "accounts", accounts, "academicYearsAdded", yearsAdded, "withIndexNumber", withIndex,
-                "nactvetConfirmed", nactvet);
+                "nactvetConfirmed", nactvet, "registrationNumbersGiven", generated);
     }
 
     /**

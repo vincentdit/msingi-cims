@@ -99,7 +99,8 @@ class ImportValidator {
     // ---------------------------------------------------------------- students
 
     private void student(Ctx c, int line, Map<String, String> r, Map<String, String> out) {
-        String reg = text(c, line, r, "registrationno", "registration_no", 30, true);
+        // b222: optional; left empty, CIMS gives the college's registration number in its format at sign-off
+        String reg = text(c, line, r, "registrationno", "registration_no", 30, false);
         if (reg != null) {
             if (!c.seen.add("reg:" + reg.toUpperCase())) c.err(line, "registration_no", "Appears twice in the file");
             else if (count("select count(*) from students where upper(registration_no) = upper(?)", reg) > 0) c.err(line, "registration_no", "Already in CIMS");

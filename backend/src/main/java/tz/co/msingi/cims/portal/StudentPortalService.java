@@ -48,6 +48,7 @@ public class StudentPortalService {
     private final AccountService accounts;
     private final ChangeRequestService changes;
     private final LoginService loginService;
+    private final tz.co.msingi.cims.platform.security.UserAccountRepository users;
     private final TenantRepository tenants;
     private final StudentNextSteps nextSteps;
     private final tz.co.msingi.cims.admission.service.ApplicantAccountService applicantAccounts;
@@ -55,7 +56,12 @@ public class StudentPortalService {
     /** Sign-in with registration number, phone, email or (b185) the Form Four index number used when applying; only accounts handed over to Registry are students. */
     public TokenService.TokenResponse login(String login, String password) {
         String l = login.trim();
-        if (tz.co.msingi.cims.admission.service.NectaIndex.looksLikeIndex(l)) {
+        // b222: the NACTVET registration number signs in too (it is no longer the college number)
+        String byNactvet = students.findFirstByNactvetRegNoIgnoreCase(l).flatMap(x -> x.getUserId() == null ? java.util.Optional.empty()
+                : users.findById(x.getUserId()).map(UserAccount::getUsername)).orElse(null);
+        if (byNactvet != null) {
+            l = byNactvet;
+        } else if (tz.co.msingi.cims.admission.service.NectaIndex.looksLikeIndex(l)) {
             l = applicantAccounts.resolveLogin(l);
         } else if (l.matches("^[+0-9 ()-]{9,}$")) {
             try {

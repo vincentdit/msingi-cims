@@ -27,7 +27,7 @@ interface Batch {
 
 const KINDS: { kind: Kind; label: string; roles: string[]; intro: string }[] = [
   { kind: 'STUDENTS', label: 'Students', roles: ['INSTITUTION_ADMIN', 'REGISTRAR'],
-    intro: 'Students already at the institution before CIMS. Each gets a student portal sign-in by registration number; they set a password with "Forgot password" and their phone.' },
+    intro: 'Students already at the institution before CIMS. Leave registration_no empty to have CIMS give the college number in its format (Students › Numbering); put NACTVET\'s number in nactvet_reg_no. Each gets a student portal sign-in by registration number or NACTVET number; they set a password with "Forgot password" and their phone.' },
   { kind: 'DETAILS', label: 'Student details', roles: ['INSTITUTION_ADMIN', 'REGISTRAR'],
     intro: 'Fills in details of students already in CIMS, by registration number: NACTVET registration number, Form Four index number and year (NACTVET, HESLB and NHIF need them), AVN, phone, address and next of kin. An empty cell leaves the detail as it is.' },
   { kind: 'RESULTS', label: 'Earlier results', roles: ['INSTITUTION_ADMIN', 'REGISTRAR', 'EXAMINATIONS_OFFICER'],

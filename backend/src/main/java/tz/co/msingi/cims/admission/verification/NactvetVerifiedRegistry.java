@@ -159,7 +159,7 @@ public class NactvetVerifiedRegistry {
             int years = Math.max(1, (rs.getInt("duration_semesters") + 1) / 2);
             boolean done = yearsIn > years;
             Map<String, String> r = new LinkedHashMap<>();
-            r.put("registration_no", rs.getString("nactvet_reg_no"));
+            r.put("registration_no", null);   // b222: CIMS gives the college number at sign-off; NACTVET's number stays the NACTVET number
             r.put("first_name", rs.getString("first_name"));
             r.put("middle_name", rs.getString("middle_name"));
             r.put("surname", rs.getString("surname"));

@@ -184,7 +184,14 @@ class NactvetNumbersIT {
         s.call(post("/api/imports/batches/" + brought.get("batchId").asLong() + "/apply"), admin, null).andExpect(jsonPath("$.status").value("APPLIED"));
         Map<String, Object> zawadi = db(() -> jdbc.queryForMap("select registration_no, nactvet_reg_no, phone, date_of_birth, year_of_study from students"
                 + " where nactvet_reg_no = 'NS0387/0027/2021'"));
-        assertThat(zawadi.get("registration_no")).isEqualTo("NS0387/0027/2021");
+        // b222: a college number in the CIMS format; NACTVET's number stays the NACTVET number
+        assertThat((String) zawadi.get("registration_no")).isNotEqualTo("NS0387/0027/2021").matches(".+/NTA\\d/\\d{2}/\\d{4}");
+        assertThat(db(() -> jdbc.queryForObject("""
+                select abs(extract(epoch from s.admitted_at - least(y.start_date::timestamp at time zone 'Africa/Dar_es_Salaam', now()))) < 120
+                from students s join academic_years y on y.id = s.entry_academic_year_id where s.nactvet_reg_no = 'NS0387/0027/2021'""",
+                Boolean.class))).isTrue();                                       // dated from the entry year, not the sign-off day
+
+
         assertThat(zawadi.get("phone")).isNull();
         assertThat(zawadi.get("date_of_birth").toString()).isEqualTo("2001-01-01");
         s.call(post("/api/registry/nactvet-numbers/scans/" + r.get("id").asLong() + "/bring-in"), registrar, null)

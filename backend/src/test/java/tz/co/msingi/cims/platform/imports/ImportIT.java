@@ -214,6 +214,39 @@ class ImportIT {
     }
 
     @Test
+    void importedStudentsGetACollegeNumberInTheCimsFormatAndAreDatedFromTheirEntryYear() throws Exception {
+        // b222: an empty registration_no gets the college number; a file that used NACTVET's number as the college number is numbered later
+        String file = """
+                registration_no,first_name,middle_name,surname,sex,date_of_birth,phone,email,nationality,programme_code,entry_year,intake_code,year_of_study,status,nactvet_reg_no
+                ,Asha,Juma,Mwinyi,F,14/03/2001,0712000001,,Tanzanian,BTCIT,2019/20,SEPTEMBER,2,ACTIVE,NS0101/0001/2017
+                NS0101/0002/2017,Baraka,,Said,M,2000-07-01,0712000002,,,BTCIT,2019,SEPTEMBER,1,,NS0101/0002/2017
+                """;
+        JsonNode b = s.body(upload(registrar, "STUDENTS", "students.csv", file.getBytes(StandardCharsets.UTF_8), null).andExpect(status().isCreated()));
+        assertThat(b.get("errorRows").asInt()).isZero();
+        s.call(post("/api/imports/batches/" + b.get("id").asLong() + "/apply"), admin, null)
+                .andExpect(jsonPath("$.status").value("APPLIED")).andExpect(jsonPath("$.summary.registrationNumbersGiven").value(1));
+        String asha = db(() -> jdbc.queryForObject("select registration_no from students where nactvet_reg_no = 'NS0101/0001/2017'", String.class));
+        assertThat(asha).matches(".+/NTA\\d/19/\\d{4}");
+        assertThat(db(() -> jdbc.queryForObject("select count(*) from user_accounts where username = ?", Integer.class, asha))).isEqualTo(1);
+        // admitted when 2019/2020 began, not today
+        assertThat(db(() -> jdbc.queryForObject("select extract(year from admitted_at)::int from students where nactvet_reg_no = 'NS0101/0001/2017'",
+                Integer.class))).isEqualTo(2019);
+
+        // the student numbered with NACTVET's number gets a college number once; the NACTVET number still signs in to the portal
+        s.call(get("/api/registry/college-numbers"), registrar, null).andExpect(jsonPath("$.students").value(1));
+        s.call(post("/api/registry/college-numbers"), lecturer, null).andExpect(status().isForbidden());
+        JsonNode n = s.body(s.call(post("/api/registry/college-numbers"), registrar, null).andExpect(status().isOk()));
+        String baraka = n.at("/first/0/registrationNo").asString();
+        assertThat(baraka).matches(".+/NTA\\d/19/\\d{4}").isNotEqualTo(asha);
+        assertThat(db(() -> jdbc.queryForObject("select nactvet_reg_no from students where registration_no = ?", String.class, baraka))).isEqualTo("NS0101/0002/2017");
+        assertThat(db(() -> jdbc.queryForObject("select count(*) from user_accounts where username = ?", Integer.class, baraka))).isEqualTo(1);
+        s.call(post("/api/registry/college-numbers"), registrar, null).andExpect(jsonPath("$.code").value("NOTHING_TO_NUMBER"));
+        // any other change of a registration number is still refused
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> db(() -> jdbc.update("update students set registration_no = 'X/1' where registration_no = ?", asha)))
+                .hasMessageContaining("never changes");
+    }
+
+    @Test
     void studentsFromNactvetKeepTheirProgrammeWhenNactvetGivesSeveralTheSameCategoryCode() throws Exception {
         // NACTVET gives two of the college's programmes category code TC0008 (b167, TEAPCT)
         nactvetProgramme("NA1B2C3D", "Technician Certificate in Accountancy", "a1b2c3d4e5f60718", "TC0008");

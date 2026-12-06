@@ -184,7 +184,7 @@ function NumberingDialog({ open, onClose, canEdit }: { open: boolean; onClose: (
         {settings.data && (
           <>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              Applies to students handed over from now on. Numbers already given never change and are never reused. The running number restarts for each distinct prefix — include {'{PROG}'} to number each programme separately.
+              Applies to students handed over or brought in by Data import (from NACTVET or a file) from now on. Every student also keeps NACTVET's registration number as their NACTVET number. Numbers already given never change and are never reused. The running number restarts for each distinct prefix — include {'{PROG}'} to number each programme separately.
             </Typography>
             <TextField label="Pattern" fullWidth value={pattern} onChange={(e) => setPattern(e.target.value)} disabled={!canEdit}
               inputProps={{ style: { fontFamily: 'monospace' }, maxLength: 80 }} />
@@ -206,6 +206,7 @@ function NumberingDialog({ open, onClose, canEdit }: { open: boolean; onClose: (
               </TableBody>
             </Table>
             <ErrorAlert error={save.error} />
+            {canEdit && <CollegeNumbers open={open} />}
           </>
         )}
       </DialogContent>
@@ -214,6 +215,48 @@ function NumberingDialog({ open, onClose, canEdit }: { open: boolean; onClose: (
         {canEdit && <Button variant="contained" disabled={!changed || !preview.data || save.isPending} onClick={() => save.mutate()}>Save</Button>}
       </DialogActions>
     </Dialog>
+  );
+}
+
+/** b222: students brought in from NACTVET with NACTVET's number as their registration number get a college number in this format. */
+function CollegeNumbers({ open }: { open: boolean }) {
+  const qc = useQueryClient();
+  const [sure, setSure] = useState(false);
+  const preview = useQuery({ queryKey: ['staff', 'college-numbers'], enabled: open, retry: false,
+    queryFn: () => api<{ students: number; withIdCard: number; examples: { name: string; nactvetRegNo: string; programme: string }[] }>('/api/registry/college-numbers', staff) });
+  const give = useMutation({
+    mutationFn: () => api<{ students: number; first: { name: string; nactvetRegNo: string; registrationNo: string }[] }>('/api/registry/college-numbers', { method: 'POST', ...staff }),
+    onSuccess: () => { setSure(false); qc.invalidateQueries({ queryKey: ['staff'] }); },
+  });
+  const p = preview.data;
+  if (give.data) {
+    return (
+      <Alert severity="success" sx={{ mt: 2 }}>
+        {give.data.students} students now have a college registration number; their NACTVET number is unchanged and still signs in to the portal.
+        <Table size="small" sx={{ mt: 1 }}><TableBody>{give.data.first.slice(0, 5).map((c) => (
+          <TableRow key={c.nactvetRegNo}><TableCell>{c.name}</TableCell><TableCell sx={{ fontFamily: 'monospace' }}>{c.nactvetRegNo}</TableCell>
+            <TableCell sx={{ fontFamily: 'monospace' }}>{c.registrationNo}</TableCell></TableRow>))}</TableBody></Table>
+      </Alert>
+    );
+  }
+  if (!p || p.students === 0) return null;
+  return (
+    <Alert severity="warning" sx={{ mt: 2 }}>
+      <strong>{p.students} students</strong> have NACTVET's registration number as their college number (e.g. {p.examples.slice(0, 2).map((e) => `${e.name} ${e.nactvetRegNo}`).join(', ')}).
+      Give them college numbers in the format above, numbered by programme, entry year and intake, in name order. NACTVET's number stays their NACTVET number,
+      and they can sign in to the portal with either.
+      {p.withIdCard > 0 && ` ${p.withIdCard} of them have an ID card: print new cards for them afterwards.`}
+      <Box sx={{ mt: 1 }}>
+        {!sure ? <Button size="small" variant="outlined" color="inherit" onClick={() => setSure(true)}>Give college numbers</Button> : (
+          <Stack direction="row" spacing={1} alignItems="center">
+            <Typography variant="body2">This cannot be undone. Give {p.students} students their college numbers?</Typography>
+            <Button size="small" variant="contained" color="warning" disabled={give.isPending} onClick={() => give.mutate()}>{give.isPending ? 'Numbering…' : 'Yes, give them'}</Button>
+            <Button size="small" color="inherit" onClick={() => setSure(false)}>No</Button>
+          </Stack>
+        )}
+      </Box>
+      <ErrorAlert error={give.error} />
+    </Alert>
   );
 }
 

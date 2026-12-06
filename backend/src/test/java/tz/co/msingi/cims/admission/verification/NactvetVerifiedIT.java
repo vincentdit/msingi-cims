@@ -314,18 +314,20 @@ class NactvetVerifiedIT {
         s.call(post("/api/imports/batches/" + b.get("batchId").asLong() + "/apply"), admin, null).andExpect(status().isOk());
         Map<String, Object> neema = db(() -> jdbc.queryForMap("""
                 select s.registration_no, s.nactvet_reg_no, s.nactvet_reg_no_confirmed_at, s.sex, s.date_of_birth, s.status, a.necta_index_number
-                from students s left join applicants a on a.id = s.applicant_id where s.registration_no = ?""", "NS0387/0008/" + y));
+                from students s left join applicants a on a.id = s.applicant_id where s.nactvet_reg_no = ?""", "NS0387/0008/" + y));
+        // b222: the college number in the CIMS format; NACTVET's number is the NACTVET number
+        assertThat((String) neema.get("registration_no")).isNotEqualTo("NS0387/0008/" + y).matches(".+/NTA\\d/\\d{2}/\\d{4}");
         assertThat(neema.get("nactvet_reg_no")).isEqualTo("NS0387/0008/" + y);
         assertThat(neema.get("nactvet_reg_no_confirmed_at")).isNotNull();
         assertThat(neema.get("sex")).isEqualTo("F");
         assertThat(neema.get("necta_index_number")).isNull();     // NACTVET gives no phone, and an applicant record needs one
-        assertThat(db(() -> jdbc.queryForObject("select phone from students where registration_no = ?", String.class, "NS0387/0002/" + y))).isNull();
+        assertThat(db(() -> jdbc.queryForObject("select phone from students where nactvet_reg_no = ?", String.class, "NS0387/0002/" + y))).isNull();
         JsonNode sum = summaries().get(y + " SEPT");
         assertThat(sum.get("students").asLong()).isEqualTo(2);
         assertThat(s.body(s.call(get(preview), registrar, null)).get("toMake").asInt()).isZero();
         s.call(post("/api/admission/nactvet-verified/students"), registrar, sept).andExpect(jsonPath("$.code").value("NOTHING_TO_BRING"));
         // NACTVET's confirmed number can no longer be changed
-        long id = db(() -> jdbc.queryForObject("select id from students where registration_no = ?", Long.class, "NS0387/0008/" + y));
+        long id = db(() -> jdbc.queryForObject("select id from students where nactvet_reg_no = ?", Long.class, "NS0387/0008/" + y));
         s.call(put("/api/registry/students/" + id + "/nactvet-number"), registrar, "{\"nactvetRegNo\":\"NS0387/9999/" + y + "\"}")
                 .andExpect(jsonPath("$.code").value("NACTVET_NUMBER_CONFIRMED"));
     }
