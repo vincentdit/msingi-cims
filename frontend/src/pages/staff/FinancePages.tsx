@@ -26,10 +26,11 @@ import { RemarkField } from '../../components/RemarkField';
 import { useSearchParams } from 'react-router-dom';
 import { WaiversPage } from './FinanceOverviewPages';
 import ChargesTab from './ChargesTab';
+import { PaymentHistoryTab, ProgrammeReportsTab } from './StudentAccountsTabs';
 
 const staff = { realm: 'staff' as const };
 const CATEGORIES = ['TUITION', 'REGISTRATION', 'EXAMINATION', 'ACCOMMODATION', 'CAUTION', 'STUDENT_UNION', 'OTHER'];
-type TabKey = 'structures' | 'items' | 'categories' | 'instalments' | 'gates' | 'collections' | 'debtors' | 'reconciliation' | 'methods' | 'charges' | 'waivers';
+type TabKey = 'structures' | 'items' | 'categories' | 'instalments' | 'gates' | 'collections' | 'history' | 'reports' | 'debtors' | 'reconciliation' | 'methods' | 'charges' | 'waivers';
 
 function useRoles() {
   const { user } = useSession();
@@ -41,7 +42,7 @@ function useRoles() {
 }
 
 const SETUP_TABS: TabKey[] = ['structures', 'items', 'categories', 'instalments', 'gates', 'methods'];
-const COLLECTION_TABS: TabKey[] = ['collections', 'debtors', 'reconciliation', 'charges', 'waivers'];
+const COLLECTION_TABS: TabKey[] = ['collections', 'history', 'reports', 'debtors', 'reconciliation', 'charges', 'waivers'];
 
 /**
  * Bursar's office (BP-06), in two pages (b196): fee setup (fee structures, items, categories, instalments, clearance rules, payment
@@ -78,6 +79,8 @@ export default function FinancePage({ section = 'setup' }: { section?: 'setup' |
         ]}
         {section === 'collections' && [
           <Tab key="collections" value="collections" label="Collections" />,
+          <Tab key="history" value="history" label="Payment history" />,
+          <Tab key="reports" value="reports" label="Programme reports" />,
           <Tab key="debtors" value="debtors" label="Debtors" />,
           <Tab key="reconciliation" value="reconciliation" label={gepg ? 'GePG reconciliation' : 'Reconciliation'} />,
           <Tab key="charges" value="charges" label="One-off charges" />,
@@ -90,6 +93,8 @@ export default function FinancePage({ section = 'setup' }: { section?: 'setup' |
       {tab === 'instalments' && <InstalmentsTab canEdit={isBursar} />}
       {tab === 'gates' && <GatesTab />}
       {tab === 'collections' && <CollectionsTab />}
+      {tab === 'history' && <PaymentHistoryTab />}
+      {tab === 'reports' && <ProgrammeReportsTab />}
       {tab === 'debtors' && <DebtorsTab />}
       {tab === 'reconciliation' && <ReconciliationTab canWork={canEdit} isBursar={isBursar} />}
       {tab === 'charges' && <ChargesTab canEdit={canEdit} />}

@@ -184,6 +184,75 @@ class FeesIT {
         assertThat(csv.lines().count()).isEqualTo(4); // header + three payments
     }
 
+    /** b219: payment history by student and the programme / level report, with exports under the college letterhead. */
+    @Test
+    void paymentHistoryAndProgrammeReports() throws Exception {
+        approvedStructure();
+        Applicant a = s.apply("S0101/0001");
+        s.admit(officer, chair, a);
+        long invoiceId = annualInvoice(account(a)).get("id").asLong();
+        pay(a, invoiceId, "100000");
+        pay(a, invoiceId, "50000");
+        long studentId = s.body(s.call(post("/api/registry/windows/" + s.inst.windowId() + "/handover"), registrar, "{}"))
+                .at("/students/0/studentId").asLong();
+        String regNo = s.body(s.call(get("/api/finance/students/" + studentId + "/statement"), registrar, null)).get("registrationNo").asString();
+
+        // search by registration number (or part of the name); the list carries billed, paid, balance and the payments
+        JsonNode list = s.body(s.call(get("/api/finance/student-accounts?q=" + regNo), accountant, null).andExpect(status().isOk()));
+        assertThat(list.at("/totals/students").asInt()).isEqualTo(1);
+        JsonNode row = list.at("/rows/0");
+        assertThat(row.get("studentId").asLong()).isEqualTo(studentId);
+        assertThat(row.get("billed").decimalValue()).isEqualByComparingTo("620000");
+        assertThat(row.get("paid").decimalValue()).isEqualByComparingTo("150000");
+        assertThat(row.get("balance").decimalValue()).isEqualByComparingTo("470000");
+        assertThat(row.get("payments").asInt()).isEqualTo(2);
+        assertThat(s.body(s.call(get("/api/finance/student-accounts?q=nobody-like-this"), accountant, null)).at("/totals/students").asInt()).isZero();
+
+        // by programme and level
+        int level = row.get("ntaLevel").isNull() ? 0 : row.get("ntaLevel").asInt();
+        JsonNode byProgramme = s.body(s.call(get("/api/finance/student-accounts?programmeId=" + s.inst.programmeId()
+                + (level > 0 ? "&ntaLevel=" + level : "") + "&yearOfStudy=1&academicYearId=" + yearId), bursar, null));
+        assertThat(byProgramme.at("/totals/students").asInt()).isEqualTo(1);
+        assertThat(byProgramme.at("/totals/owing").asInt()).isEqualTo(1);
+        assertThat(byProgramme.get("scope").asString()).contains("Year 1");
+        if (level > 0) {
+            assertThat(s.body(s.call(get("/api/finance/student-accounts?ntaLevel=" + (level + 1)), bursar, null)).at("/totals/students").asInt()).isZero();
+        }
+
+        // the student's details: each payment with receipt, method and reference, and the fees billed
+        JsonNode one = s.body(s.call(get("/api/finance/student-accounts/" + studentId), viewer, null).andExpect(status().isOk()));
+        assertThat(one.get("payments")).hasSize(2);
+        assertThat(one.at("/payments/0/amount").decimalValue()).isEqualByComparingTo("100000");
+        assertThat(one.at("/payments/0/receiptNo").asString()).isNotBlank();
+        assertThat(one.at("/payments/0/method").asString()).isNotBlank();
+        assertThat(one.get("invoices").findValuesAsString("invoiceNo")).isNotEmpty();
+
+        // exports: PDF and Excel, for one student, the list, and every student's own statement
+        byte[] pdf = s.call(get("/api/finance/student-accounts/" + studentId + "/statement.pdf"), accountant, null)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        assertThat(new String(pdf, 0, 5)).isEqualTo("%PDF-");
+        byte[] xlsx = s.call(get("/api/finance/student-accounts/" + studentId + "/statement.xlsx"), accountant, null)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(xlsx))) {
+            assertThat(wb.getSheetAt(0).getRow(0).getCell(0).getStringCellValue()).isNotBlank();
+        }
+        byte[] report = s.call(get("/api/finance/student-accounts/report.pdf?programmeId=" + s.inst.programmeId()), bursar, null)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        assertThat(new String(report, 0, 5)).isEqualTo("%PDF-");
+        byte[] all = s.call(get("/api/finance/student-accounts/statements.xlsx?programmeId=" + s.inst.programmeId()), bursar, null)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(all))) {
+            assertThat(wb.getNumberOfSheets()).isEqualTo(2);   // the summary, then the student's own sheet
+            assertThat(wb.getSheetName(1)).isEqualTo(regNo.replace('/', '-'));
+        }
+        byte[] allPdf = s.call(get("/api/finance/student-accounts/statements.pdf?programmeId=" + s.inst.programmeId()), bursar, null)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        assertThat(new String(allPdf, 0, 5)).isEqualTo("%PDF-");
+        s.call(get("/api/finance/student-accounts/report.doc"), bursar, null).andExpect(jsonPath("$.code").value("FORMAT"));
+        // the Registrar sees one student's statement elsewhere, not the finance reports
+        s.call(get("/api/finance/student-accounts"), registrar, null).andExpect(status().isForbidden());
+    }
+
     @Test
     void billingRunCatchesUpAndForeignRatesApply() throws Exception {
         Applicant a = s.apply("S0101/0001");
