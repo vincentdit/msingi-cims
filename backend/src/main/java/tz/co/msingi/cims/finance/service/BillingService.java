@@ -328,6 +328,13 @@ public class BillingService {
     @Transactional
     public Payment postDirect(Invoice inv, BigDecimal amount, Payment.Source source, String channel, String reference, String documentNo,
                               OffsetDateTime paidAt) {
+        return postDirect(inv, amount, source, channel, reference, documentNo, paidAt, true);
+    }
+
+    /** As above; {@code notify} false (b228): money paid long before, brought in by a file, is not announced to the payer by SMS. */
+    @Transactional
+    public Payment postDirect(Invoice inv, BigDecimal amount, Payment.Source source, String channel, String reference, String documentNo,
+                              OffsetDateTime paidAt, boolean notify) {
         if (source == Payment.Source.GEPG || source == Payment.Source.COLLECTION) {
             throw new IllegalArgumentException("Payments against a control number or reference come through recordPayment");
         }
@@ -363,7 +370,7 @@ public class BillingService {
         audit.record("PAYMENT_POSTED", "Invoice", inv.getId(), Map.of("receiptNo", p.getReceiptNo(), "source", source.name(), "channel", channel,
                 "amount", amount, "credit", allocation.unallocated()));
         events.publishEvent(new PaymentPostedEvent(inv.getId(), inv.getPayerType().name(), inv.getPayerId(), p.getId()));
-        if (source == Payment.Source.BANK && inv.getPayerPhone() != null) {
+        if (notify && source == Payment.Source.BANK && inv.getPayerPhone() != null) {
             messaging.event("PAYMENT_RECEIVED", inv.getPayerPhone(), Map.of("amount", amount, "receiptNo", p.getReceiptNo()));
         }
         if (!wasPaid && inv.isPaid()) events.publishEvent(new InvoicePaidEvent(inv.getId(), inv.getPurpose(), inv.getReferenceId()));

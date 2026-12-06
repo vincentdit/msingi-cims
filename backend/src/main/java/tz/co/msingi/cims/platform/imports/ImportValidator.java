@@ -32,6 +32,8 @@ class ImportValidator {
             Kind.RESULTS, List.of("registration_no", "academic_year", "semester", "year_of_study", "module_code", "module_title", "credits",
                     "marks", "grade", "points", "gpa", "cgpa", "decision"),
             Kind.BALANCES, List.of("registration_no", "amount", "as_at", "description", "payment_reference", "payment_method"),
+            // b228: payments made outside CIMS, several per student
+            Kind.PAYMENTS, List.of("registration_no", "amount", "paid_date", "payment_method", "payment_reference", "description"),
             Kind.SELECTIONS, SelectionTemplate.COLUMNS.stream().map(SelectionTemplate::csvName).toList(),
             // b136: graduates from before CIMS (their students and results are imported first)
             Kind.GRADUATES, List.of("registration_no", "graduation_year", "ceremony_date", "award_name", "classification", "cgpa", "completed_semester",
@@ -44,6 +46,7 @@ class ImportValidator {
             Kind.DETAILS, List.of("DEMO/NTA4/24/0001", "NS0387/0024/2021", "S0101/0023", "2021", "", "", "", "", "", "", "", "", "", ""),
             Kind.RESULTS, List.of("DEMO/NTA4/24/0001", "2024/2025", "1", "1", "ITU 04101", "Computer Applications", "12", "68", "B", "3", "3.4", "3.4", "PASS"),
             Kind.BALANCES, List.of("DEMO/NTA4/24/0001", "350000", "2026-06-30", "Fees balance from the old system", "RCT/2026/00451", "M-Pesa"),
+            Kind.PAYMENTS, List.of("DEMO/NTA4/24/0001", "200000", "01/10/2026", "NMB", "GWX103518057708", "Fees instalment 1"),
             Kind.SELECTIONS, SelectionTemplate.COLUMNS.stream().map(SelectionTemplate.Col::example).toList(),
             Kind.GRADUATES, List.of("DEMO/NTA6/21/0001", "2024", "2024-11-23", "Ordinary Diploma in Information Technology", "Upper Second Class", "3.8",
                     "2023/2024 Semester 2", "CERT/2024/0001", "AVN0001234"));
@@ -82,6 +85,7 @@ class ImportValidator {
                 case STUDENTS -> student(c, line, r, clean);
                 case RESULTS -> result(c, line, r, clean);
                 case BALANCES -> balance(c, line, r, clean);
+                case PAYMENTS -> payment(c, line, r, clean);
                 case SELECTIONS -> selection(c, line, r, clean, windowId);
                 case DETAILS -> details(c, line, r, clean);
                 case GRADUATES -> graduate(c, line, r, clean);
@@ -326,6 +330,43 @@ class ImportValidator {
         // b217: the old system's receipt or transaction number, and how it was paid (both optional)
         out.put("paymentReference", text(c, line, r, "paymentreference", "payment_reference", 60, false));
         out.put("paymentMethod", paymentMethod(c, line, r));
+    }
+
+    /**
+     * b228: a payment made outside CIMS: the student, the amount, the day, how it was paid and its reference (the bank's or network's
+     * transaction number, or the receipt). A student may have several; the same reference is taken once, in the file and in CIMS.
+     */
+    private void payment(Ctx c, int line, Map<String, String> r, Map<String, String> out) {
+        String reg = lookup(c, line, r, "registrationno", "registration_no", "select count(*) from students where upper(registration_no) = upper(?)", "No student with this registration number");
+        if (reg != null && count("""
+                select count(*) from invoices i join students s on (i.payer_type = 'STUDENT' and i.payer_id = s.id)
+                                                                 or (i.payer_type = 'APPLICANT' and s.applicant_id is not null and i.payer_id = s.applicant_id)
+                where upper(s.registration_no) = upper(?) and i.status not in ('CANCELLED', 'CREDITED')""", reg) == 0) {
+            c.err(line, "registration_no", "The student has no fees invoice to pay against yet: bill them first (Billing run) or bring in an opening balance");
+        }
+        out.put("registrationNo", reg);
+        String amount = number(c, line, r, "amount", "amount", new BigDecimal("1"), BigDecimal.valueOf(100_000_000), true);
+        out.put("amount", amount);
+        LocalDate paid = date(c, line, r, "paiddate", "paid_date", true);
+        if (paid != null && paid.isAfter(LocalDate.now())) c.err(line, "paid_date", "Cannot be in the future");
+        else if (paid != null && count("select count(*) from reconciliation_signoffs where month = ?", paid.withDayOfMonth(1)) > 0) {
+            c.err(line, "paid_date", "That month is signed off after reconciliation: nothing is recorded in it");
+        }
+        out.put("paidDate", paid == null ? null : paid.toString());
+        String given = text(c, line, r, "paymentmethod", "payment_method", 30, true);
+        String method = given == null ? null : paymentMethod(c, line, r);
+        out.put("paymentMethod", method);
+        // the name as written (NMB, CRDB...) is kept with the method
+        out.put("channel", given == null ? null : method != null && !given.trim().equalsIgnoreCase(method) ? method + " (" + given.trim() + ")" : given.trim());
+        String ref = text(c, line, r, "paymentreference", "payment_reference", 60, true);
+        if (ref != null) {
+            if (!c.seen.add("payref:" + ref.toUpperCase())) c.err(line, "payment_reference", "Appears twice in the file: each payment once");
+            else if (count("select count(*) from payments where upper(psp_receipt_no) = upper(?) and status <> 'REVERSED'", ref) > 0) {
+                c.err(line, "payment_reference", "Already recorded in CIMS");
+            }
+        }
+        out.put("paymentReference", ref);
+        out.put("description", text(c, line, r, "description", "description", 120, false));
     }
 
     /** How money was paid, as the old system wrote it: mobile money networks, bank, cash and so on. */

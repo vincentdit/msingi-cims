@@ -15,7 +15,9 @@ import { ROLE_LABEL } from '../../auth/access';
 import { Clamp, ErrorAlert, Loading, PageTitle } from '../../components/common';
 
 const staff = { realm: 'staff' as const };
-type Kind = 'STUDENTS' | 'RESULTS' | 'BALANCES' | 'SELECTIONS' | 'DETAILS' | 'GRADUATES';
+type Kind = 'STUDENTS' | 'RESULTS' | 'BALANCES' | 'SELECTIONS' | 'DETAILS' | 'GRADUATES' | 'PAYMENTS';
+/** b228: approved by the Bursar, then the Internal Auditor */
+const twoStep = (k: Kind) => k === 'BALANCES' || k === 'PAYMENTS';
 interface Batch {
   id: number; batchNo: string; kind: Kind; fileName: string; status: 'VALIDATED' | 'APPROVED' | 'APPLIED' | 'DISCARDED'; totalRows: number; errorRows: number;
   errors: { row: number; field: string; message: string }[]; notes: string[]; windowId?: number; externalBody?: string; checkEligibility?: boolean; uploadedByName: string;
@@ -37,6 +39,8 @@ const KINDS: { kind: Kind; label: string; roles: string[]; intro: string }[] = [
     intro: 'Graduates from before CIMS, one row per graduate, after their student records (and results) are imported: graduation year and ceremony date, award, classification, CGPA, certificate number and AVN. Each year becomes an approved list "Past graduates <year>", so tracer studies, alumni and the AVN check cover them; no certificate is printed.' },
   { kind: 'BALANCES', label: 'Opening balances', roles: ['INSTITUTION_ADMIN', 'BURSAR', 'ACCOUNTANT', 'AUDITOR'],
     intro: 'What each student owed (positive) or had paid in excess (negative) when the institution moved to CIMS, with the old system\'s payment reference (receipt or transaction number) and payment method (Mobile money, M-Pesa, Tigo Pesa, Airtel Money, HaloPesa, T-Pesa, Bank, Cash, Cheque, GePG or Other) where known. The Bursar approves the file, then the Internal Auditor gives the final approval; only then does a balance owed become an invoice and a credit get used against the next invoice.' },
+  { kind: 'PAYMENTS', label: 'Payments made outside CIMS', roles: ['INSTITUTION_ADMIN', 'BURSAR', 'ACCOUNTANT', 'AUDITOR'],
+    intro: 'Payments students made outside CIMS (at the bank, by mobile money or in cash, before CIMS or through channels it does not hear from), one row per payment: a student can have several. Give the registration number, amount, the day it was paid (DD/MM/YYYY), how it was paid (NMB, CRDB, M-Pesa, Cash…) and the reference (bank or mobile money transaction number, or receipt). Each reference is taken once. The Bursar approves the file, then the Internal Auditor gives the final approval; only then is each payment set against what the student owes, oldest invoice first, with anything more held as credit for the next invoice. No SMS is sent for these payments.' },
   { kind: 'SELECTIONS', label: 'External selections', roles: ['INSTITUTION_ADMIN', 'ADMISSIONS_OFFICER'],
     intro: 'Students selected for the institution by another body (TAMISEMI for government institutions, the Ministry of Health, a sponsor…). They join the admission window as selected, go to NACTVET verification and receive offers like other applicants; they are told by SMS to sign up with their index number.' },
 ];
@@ -226,7 +230,7 @@ function StatusChip({ b }: { b: Batch }) {
   if (b.status === 'APPLIED') return <Chip size="small" color="success" label="Applied" />;
   if (b.status === 'DISCARDED') return <Chip size="small" label="Discarded" />;
   if (b.status === 'APPROVED') return <Tooltip arrow title={`Approved by the Bursar (${b.approvedByName}); the Internal Auditor gives the final approval`}><Chip size="small" color="info" label="Waiting for the Internal Auditor" /></Tooltip>;
-  if (b.kind === 'BALANCES' && !b.errorRows) return <Tooltip arrow title="The Bursar approves it, then the Internal Auditor gives the final approval"><Chip size="small" color="warning" label="Waiting for the Bursar" /></Tooltip>;
+  if (twoStep(b.kind) && !b.errorRows) return <Tooltip arrow title="The Bursar approves it, then the Internal Auditor gives the final approval"><Chip size="small" color="warning" label="Waiting for the Bursar" /></Tooltip>;
   return b.errorRows ? <Chip size="small" color="error" label="Has problems" />
     : <Tooltip arrow title={`Signed off by: ${signers(b.kind)} (not the person who uploaded it)`}><Chip size="small" color="warning" label="Waiting for sign-off" /></Tooltip>;
 }
@@ -256,7 +260,8 @@ function BatchDialog({ batch, me, roles = [], onClose }: { batch: Batch; me?: st
   }, [progress.data?.state, watching]); // eslint-disable-line react-hooks/exhaustive-deps
   const discard = useMutation({ mutationFn: () => api(`/api/imports/batches/${batch.id}/discard`, { ...staff, method: 'POST', body: { note } }), onSuccess: done });
   // b218: opening balances in two steps - the Bursar approves, the Internal Auditor gives the final approval and applies them
-  const balances = batch.kind === 'BALANCES';
+  const balances = twoStep(batch.kind);
+  const payments = batch.kind === 'PAYMENTS';
   const approve = useMutation({ mutationFn: () => api<Batch>(`/api/imports/batches/${batch.id}/approve`, { ...staff, method: 'POST', body: { note } }), onSuccess: done });
   const bursarStep = balances && batch.status === 'VALIDATED' && batch.errorRows === 0;
   const auditStep = balances && batch.status === 'APPROVED';
@@ -300,15 +305,15 @@ function BatchDialog({ batch, me, roles = [], onClose }: { batch: Batch; me?: st
         {balances && open && batch.errorRows === 0 && (
           <Alert severity={canApprove || canFinal ? 'info' : 'warning'} sx={{ mt: 2 }}>
             {bursarStep ? (own ? 'A Bursar other than you approves this file; the Internal Auditor then gives the final approval.'
-              : canApprove ? 'Check the balances, payment references and methods against the old system, then approve. The Internal Auditor gives the final approval before anything is applied.'
+              : canApprove ? (payments ? 'Check each payment (amount, day, method and reference) against the bank or mobile money statement or the receipt book, then approve. The Internal Auditor gives the final approval before anything is applied.' : 'Check the balances, payment references and methods against the old system, then approve. The Internal Auditor gives the final approval before anything is applied.')
                 : 'Waiting for the Bursar\'s approval; the Internal Auditor then gives the final approval.')
-              : canFinal ? 'Approved by the Bursar. Your final approval applies the balances: invoices are raised and credits recorded.'
+              : canFinal ? (payments ? 'Approved by the Bursar. Your final approval records the payments against what each student owes, oldest invoice first; anything more is held as credit.' : 'Approved by the Bursar. Your final approval applies the balances: invoices are raised and credits recorded.')
                 : 'Approved by the Bursar; waiting for the Internal Auditor\'s final approval (not the person who uploaded or approved it).'}
           </Alert>
         )}
         {open && batch.errorRows === 0 && (balances ? (canApprove && !own) || (canFinal && !own) : !own) && (
           <TextField fullWidth sx={{ mt: 2 }} label={balances ? 'Note (optional; the reason when rejecting)' : 'Sign-off note (optional)'} value={note} onChange={(e) => setNote(e.target.value)}
-            placeholder={balances ? 'e.g. Agreed with the 2025/2026 ledger' : 'e.g. Checked against the 2025 class register'} />
+            placeholder={payments ? 'e.g. Agreed with the NMB statement for October-November' : balances ? 'e.g. Agreed with the 2025/2026 ledger' : 'e.g. Checked against the 2025 class register'} />
         )}
         {!balances && batch.status === 'VALIDATED' && batch.errorRows === 0 && own && (
           <Alert severity="warning" sx={{ mt: 2 }}>{`Someone other than you must sign this file off: a ${signers(batch.kind)}, signed in with their own account.`}</Alert>
@@ -382,7 +387,8 @@ function SignOffProgress({ p }: { p: Progress }) {
 const SUMMARY_LABELS: Record<string, string> = {
   window: 'Admission window', selectedBy: 'Selected by', applications: 'Applications', newApplicants: 'New applicants',
   teacherQualifications: 'Teacher qualifications', earlierAwardsToCheck: 'Earlier awards to check', eligibilityCheck: 'Eligibility check',
-  notFoundAtNecta: 'Not found at NECTA', students: 'Students', accounts: 'Accounts', results: 'Results', balances: 'Balances',
+  notFoundAtNecta: 'Not found at NECTA', students: 'Students', accounts: 'Accounts', results: 'Results', balances: 'Balances', payments: 'Payments',
+  amountPaid: 'Amount paid', amountInCredit: 'Held as credit',
 };
 const label = (k: string) => {
   if (SUMMARY_LABELS[k]) return SUMMARY_LABELS[k];

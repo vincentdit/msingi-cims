@@ -33,7 +33,14 @@ import java.util.*;
 @RequiredArgsConstructor
 public class ImportService {
 
-    public enum Kind { STUDENTS, RESULTS, BALANCES, SELECTIONS, DETAILS, GRADUATES }
+    public enum Kind {
+        STUDENTS, RESULTS, BALANCES, SELECTIONS, DETAILS, GRADUATES, PAYMENTS;
+
+        /** b228: opening balances and payments made outside CIMS: the Bursar approves, then the Internal Auditor gives the final approval. */
+        public boolean twoStep() {
+            return this == BALANCES || this == PAYMENTS;
+        }
+    }
 
     static final ZoneId TZ = ZoneId.of("Africa/Dar_es_Salaam");
 
@@ -41,6 +48,7 @@ public class ImportService {
             Kind.STUDENTS, Set.of("INSTITUTION_ADMIN", "REGISTRAR"),
             Kind.RESULTS, Set.of("INSTITUTION_ADMIN", "REGISTRAR", "EXAMINATIONS_OFFICER"),
             Kind.BALANCES, Set.of("INSTITUTION_ADMIN", "BURSAR", "ACCOUNTANT", "AUDITOR"),
+            Kind.PAYMENTS, Set.of("INSTITUTION_ADMIN", "BURSAR", "ACCOUNTANT", "AUDITOR"),
             Kind.SELECTIONS, Set.of("INSTITUTION_ADMIN", "ADMISSIONS_OFFICER"),
             Kind.DETAILS, Set.of("INSTITUTION_ADMIN", "REGISTRAR"),
             Kind.GRADUATES, Set.of("INSTITUTION_ADMIN", "REGISTRAR"));
@@ -132,8 +140,8 @@ public class ImportService {
     @Transactional
     public BatchView upload(Kind kind, String fileName, byte[] data, Long windowId, String externalBody, boolean checkEligibility) {
         requireRole(kind);
-        if (kind == Kind.BALANCES && has("AUDITOR") && !has("INSTITUTION_ADMIN") && !has("BURSAR") && !has("ACCOUNTANT")) {
-            throw new org.springframework.security.access.AccessDeniedException("The Internal Auditor approves opening balances; they are uploaded by the Bursar's office");
+        if (kind.twoStep() && has("AUDITOR") && !has("INSTITUTION_ADMIN") && !has("BURSAR") && !has("ACCOUNTANT")) {
+            throw new org.springframework.security.access.AccessDeniedException("The Internal Auditor approves these files; they are uploaded by the Bursar's office");
         }
         if (kind == Kind.SELECTIONS) {
             if (windowId == null) throw new BusinessRuleException("WINDOW_REQUIRED", "Choose the admission window the selected students join.");
@@ -247,12 +255,12 @@ public class ImportService {
         String status = (String) b.get("status");
         Long me = CurrentUser.id().orElse(null);
         Long uploader = b.get("uploaded_by_id") == null ? null : ((Number) b.get("uploaded_by_id")).longValue();
-        if (kind == Kind.BALANCES) {
+        if (kind.twoStep()) {
             if ("VALIDATED".equals(status)) {
-                throw new BusinessRuleException("BURSAR_APPROVAL_FIRST", "The Bursar approves the opening balances first; the Internal Auditor then gives the final approval.");
+                throw new BusinessRuleException("BURSAR_APPROVAL_FIRST", "The Bursar approves the file first; the Internal Auditor then gives the final approval.");
             }
             if (!"APPROVED".equals(status)) throw new BusinessRuleException("BATCH_CLOSED", "This file has already been applied or discarded.");
-            if (!has("AUDITOR")) throw new org.springframework.security.access.AccessDeniedException("The Internal Auditor gives the final approval of opening balances");
+            if (!has("AUDITOR")) throw new org.springframework.security.access.AccessDeniedException("The Internal Auditor gives the final approval of this file");
             Long approver = b.get("approved_by_id") == null ? null : ((Number) b.get("approved_by_id")).longValue();
             if ((uploader != null && uploader.equals(me)) || (approver != null && approver.equals(me))) {
                 throw new BusinessRuleException("SIGN_OFF_OWN", "The final approval is given by an Internal Auditor who neither uploaded nor approved the file.");
@@ -270,8 +278,8 @@ public class ImportService {
     public BatchView approve(Long id, String note) {
         Map<String, Object> b = row(id);
         Kind kind = Kind.valueOf((String) b.get("kind"));
-        if (kind != Kind.BALANCES) throw new BusinessRuleException("NOT_TWO_STEP", "Only opening balances are approved in two steps; sign this file off.");
-        if (!has("BURSAR")) throw new org.springframework.security.access.AccessDeniedException("The Bursar approves opening balances");
+        if (!kind.twoStep()) throw new BusinessRuleException("NOT_TWO_STEP", "Only opening balances and payments are approved in two steps; sign this file off.");
+        if (!has("BURSAR")) throw new org.springframework.security.access.AccessDeniedException("The Bursar approves this file");
         if (!"VALIDATED".equals(b.get("status"))) throw new BusinessRuleException("BATCH_CLOSED", "This file has already been approved, applied or discarded.");
         Long uploader = b.get("uploaded_by_id") == null ? null : ((Number) b.get("uploaded_by_id")).longValue();
         if (uploader != null && uploader.equals(CurrentUser.id().orElse(null))) {

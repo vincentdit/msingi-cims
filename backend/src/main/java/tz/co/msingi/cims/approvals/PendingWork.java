@@ -81,10 +81,10 @@ public class PendingWork {
                       and kind = any(?)""", Integer.class, me, kinds.stream().distinct().toArray(String[]::new));
             // b218: opening balances - the Bursar approves, then the Internal Auditor gives the final approval
             if (any(roles, Role.BURSAR)) n += jdbc.queryForObject("""
-                    select count(*) from import_batches where kind = 'BALANCES' and status = 'VALIDATED' and error_rows = 0
+                    select count(*) from import_batches where kind in ('BALANCES', 'PAYMENTS') and status = 'VALIDATED' and error_rows = 0
                       and uploaded_by_id is distinct from ?""", Integer.class, me);
             if (any(roles, Role.AUDITOR)) n += jdbc.queryForObject("""
-                    select count(*) from import_batches where kind = 'BALANCES' and status = 'APPROVED'
+                    select count(*) from import_batches where kind in ('BALANCES', 'PAYMENTS') and status = 'APPROVED'
                       and uploaded_by_id is distinct from ? and approved_by_id is distinct from ?""", Integer.class, me, me);
             // b131: my own signed-off selections files whose check left applicants to fix
             int mine = jdbc.queryForObject("""

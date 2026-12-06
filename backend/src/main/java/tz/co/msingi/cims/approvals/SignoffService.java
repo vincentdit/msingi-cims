@@ -198,36 +198,37 @@ public class SignoffService {
     @Transactional(readOnly = true)
     public List<Stage> imports() {
         Map<String, String> labels = Map.of("STUDENTS", "Students file", "DETAILS", "Student details file", "RESULTS", "Earlier results file",
-                "GRADUATES", "Past graduates file", "BALANCES", "Opening balances file", "SELECTIONS", "Selections file");
+                "GRADUATES", "Past graduates file", "BALANCES", "Opening balances file", "SELECTIONS", "Selections file", "PAYMENTS", "Payments file");
         Map<String, List<Role>> roles = Map.of("STUDENTS", List.of(Role.REGISTRAR, Role.INSTITUTION_ADMIN),
                 "DETAILS", List.of(Role.REGISTRAR, Role.INSTITUTION_ADMIN),
                 "RESULTS", List.of(Role.REGISTRAR, Role.EXAMINATIONS_OFFICER, Role.INSTITUTION_ADMIN),
                 "GRADUATES", List.of(Role.REGISTRAR, Role.INSTITUTION_ADMIN),
                 "BALANCES", List.of(Role.BURSAR),
+                "PAYMENTS", List.of(Role.BURSAR),
                 "SELECTIONS", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN));
         List<Stage> out = new ArrayList<>();
         jdbc.query("""
                 select kind, coalesce(sum(total_rows), 0), min(uploaded_at), count(*) from import_batches
                 where status = 'VALIDATED' and error_rows = 0 group by kind order by kind""", rs -> {
-            boolean balances = "BALANCES".equals(rs.getString(1));
+            boolean balances = "BALANCES".equals(rs.getString(1)) || "PAYMENTS".equals(rs.getString(1));
             String k = rs.getString(1);
             List<Role> r = roles.getOrDefault(k, List.of(Role.INSTITUTION_ADMIN));
             String body = String.join(" or ", r.stream().map(x -> RoleCatalog.of(x).label()).toList());
             long files = rs.getLong(4);
             out.add(new Stage("IMPORT_" + k, labels.getOrDefault(k, k) + (files == 1 ? (balances ? " to approve" : " to sign off")
                     : (balances ? "s to approve (" : "s to sign off (") + files + ")"),
-                    rs.getLong(2), balances ? "The Bursar approves the opening balances (" + rs.getLong(2) + " rows); the Internal Auditor then gives the final approval"
+                    rs.getLong(2), balances ? "The Bursar approves the file (" + rs.getLong(2) + " rows); the Internal Auditor then gives the final approval"
                             : "A second person to sign off the uploaded file (" + rs.getLong(2) + " rows); nothing changes until then",
                     body + " (not the person who uploaded it)", people(r), false, rs.getObject(3, OffsetDateTime.class), "/staff/imports"));
         });
         // b218: opening balances the Bursar approved, waiting for the Internal Auditor's final approval
         List<Role> auditor = List.of(Role.AUDITOR);
         jdbc.query("""
-                select coalesce(sum(total_rows), 0), min(approved_at), count(*) from import_batches where kind = 'BALANCES' and status = 'APPROVED'
+                select coalesce(sum(total_rows), 0), min(approved_at), count(*) from import_batches where kind in ('BALANCES', 'PAYMENTS') and status = 'APPROVED'
                 having count(*) > 0""", rs -> {
             long files = rs.getLong(3);
-            out.add(new Stage("IMPORT_BALANCES_AUDIT", "Opening balances file" + (files == 1 ? " for final approval" : "s for final approval (" + files + ")"),
-                    rs.getLong(1), "Approved by the Bursar; the Internal Auditor gives the final approval before the balances are applied",
+            out.add(new Stage("IMPORT_BALANCES_AUDIT", "Balances or payments file" + (files == 1 ? " for final approval" : "s for final approval (" + files + ")"),
+                    rs.getLong(1), "Approved by the Bursar; the Internal Auditor gives the final approval before anything is applied",
                     RoleCatalog.of(Role.AUDITOR).label() + " (not the person who uploaded or approved it)", people(auditor), false,
                     rs.getObject(2, OffsetDateTime.class), "/staff/imports"));
         });

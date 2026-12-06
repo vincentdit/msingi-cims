@@ -36,6 +36,7 @@ class ImportApplier {
     private final JdbcTemplate jdbc;
     private final PasswordEncoder encoder;
     private final BillingService billing;
+    private final tz.co.msingi.cims.finance.domain.FinanceRepositories.InvoiceRepository invoiceRepo;
     private final NumberSequenceService sequences;
     private final tz.co.msingi.cims.registry.RegistrationNumbers registrationNumbers;
     private final Messaging messaging;
@@ -50,6 +51,7 @@ class ImportApplier {
             case STUDENTS -> students(batchId, rows);
             case RESULTS -> results(batchId, rows);
             case BALANCES -> balances(rows);
+            case PAYMENTS -> payments(rows);
             case SELECTIONS -> selections(batchId, rows, windowId, body);
             case DETAILS -> details(rows);
             case GRADUATES -> graduates(rows);
@@ -276,6 +278,48 @@ class ImportApplier {
             }
         }
         return Map.of("balancesOwed", invoices, "amountOwed", owed, "credits", credits, "amountInCredit", credit);
+    }
+
+    // ---------------------------------------------------------------- payments made outside CIMS (b228)
+
+    /**
+     * Each payment is set against what the student owes, oldest invoice first, as several postings with the payment's reference, method and
+     * day; what is left after every invoice is paid is held as credit for the next invoice.
+     */
+    private Map<String, Object> payments(List<Map<String, String>> rows) {
+        BigDecimal total = BigDecimal.ZERO, credit = BigDecimal.ZERO;
+        java.util.Set<String> students = new java.util.HashSet<>();
+        int n = 0;
+        for (Map<String, String> r : rows) {
+            ImportProgress.current().at(ImportProgress.Stage.RECORDS, n++, rows.size(), r.get("registrationNo") + " " + r.get("paymentReference"));
+            List<Long> ids = jdbc.queryForList("""
+                    select i.id from invoices i join students s on (i.payer_type = 'STUDENT' and i.payer_id = s.id)
+                                                              or (i.payer_type = 'APPLICANT' and s.applicant_id is not null and i.payer_id = s.applicant_id)
+                    where upper(s.registration_no) = upper(?) and i.status not in ('CANCELLED', 'CREDITED')
+                    order by i.created_at, i.id""", Long.class, r.get("registrationNo"));
+            List<Invoice> invoices = ids.stream().map(id -> invoiceRepo.findById(id).orElseThrow()).toList();
+            BigDecimal left = new BigDecimal(r.get("amount"));
+            Payment.Source source = "Bank".equals(r.get("paymentMethod")) || "Cheque".equals(r.get("paymentMethod")) ? Payment.Source.BANK : Payment.Source.INTERNAL;
+            java.time.OffsetDateTime paidAt = LocalDate.parse(r.get("paidDate")).atTime(12, 0).atOffset(ZoneOffset.ofHours(3));
+            String ref = r.get("paymentReference");
+            List<Invoice> open = invoices.stream().filter(i -> i.balance().signum() > 0).toList();
+            for (int k = 0; k < open.size() && left.signum() > 0; k++) {
+                Invoice inv = open.get(k);
+                // the last invoice owed takes the rest: anything beyond its balance is held as credit, in the same posting
+                BigDecimal part = k == open.size() - 1 ? left : left.min(inv.balance());
+                if (part.compareTo(inv.balance()) > 0) credit = credit.add(part.subtract(inv.balance()));
+                billing.postDirect(inv, part, source, r.get("channel"), ref, null, paidAt, false);
+                left = left.subtract(part);
+            }
+            if (left.signum() > 0) {
+                // nothing owed at all: held as credit on the latest invoice, used against the next one
+                billing.postDirect(invoices.get(invoices.size() - 1), left, source, r.get("channel"), ref, null, paidAt, false);
+                credit = credit.add(left);
+            }
+            total = total.add(new BigDecimal(r.get("amount")));
+            students.add(r.get("registrationNo").toUpperCase());
+        }
+        return Map.of("payments", rows.size(), "students", students.size(), "amountPaid", total, "amountInCredit", credit);
     }
 
     // ---------------------------------------------------------------- external selections

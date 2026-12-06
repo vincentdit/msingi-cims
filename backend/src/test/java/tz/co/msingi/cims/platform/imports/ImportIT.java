@@ -192,6 +192,31 @@ class ImportIT {
         assertThat(account.get("balance").decimalValue()).isEqualByComparingTo("350000");
         long opening = account.at("/invoices/0/id").asLong();
         s.call(post("/api/student/invoices/" + opening + "/control-number"), studentToken, null).andExpect(status().isOk());
+
+        // b228: payments made outside CIMS, several per student, each reference once; Bursar then Internal Auditor; set against what is owed
+        String badPays = "registration_no,amount,paid_date,payment_method,payment_reference,description\n"
+                + "OLD/19/0001,200000,01/10/2026,NMB,GWX1,\nOLD/19/0001,5000,02/10/2026,NMB,GWX1,\nOLD/19/0001,5000,02/10/2026,NMB,RCT/2026/00451,\n";
+        JsonNode badFile = s.body(upload(accountant, "PAYMENTS", "payments.csv", badPays.getBytes(StandardCharsets.UTF_8), null));
+        assertThat(badFile.get("errors").toString()).contains("Appears twice in the file", "Already recorded in CIMS");
+        long sms = db(() -> jdbc.queryForObject("select count(*) from messages", Long.class));
+        String pays = "registration_no,amount,paid_date,payment_method,payment_reference,description\n"
+                + "OLD/19/0001,200000,01/10/2026,NMB,GWX103518057708,Fees\nOLD/19/0001,172000,22/11/2026,M-Pesa,QK81HS2L0P,\n";
+        long payId = s.body(upload(accountant, "PAYMENTS", "payments.csv", pays.getBytes(StandardCharsets.UTF_8), null).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.errorRows").value(0))).get("id").asLong();
+        s.call(post("/api/imports/batches/" + payId + "/apply"), auditor, null).andExpect(jsonPath("$.code").value("BURSAR_APPROVAL_FIRST"));
+        s.call(post("/api/imports/batches/" + payId + "/approve"), bursar, null).andExpect(jsonPath("$.status").value("APPROVED"));
+        s.call(post("/api/imports/batches/" + payId + "/apply"), auditor, null).andExpect(jsonPath("$.status").value("APPLIED"))
+                .andExpect(jsonPath("$.summary.payments").value(2)).andExpect(jsonPath("$.summary.amountInCredit").value(22000));
+        JsonNode after = s.body(s.call(get("/api/student/account"), studentToken, null));
+        assertThat(after.get("balance").decimalValue()).isEqualByComparingTo("0");
+        assertThat(db(() -> jdbc.queryForObject("""
+                select string_agg(p.psp_receipt_no || ' ' || p.channel || ' ' || p.amount, '; ' order by p.paid_at) from payments p join invoices i on i.id = p.invoice_id
+                where i.purpose = 'OPENING_BALANCE' and i.payer_id = (select id from students where registration_no = 'OLD/19/0001')""", String.class)))
+                .isEqualTo("GWX103518057708 Bank (NMB) 200000.00; QK81HS2L0P M-Pesa 172000.00");
+        assertThat(db(() -> jdbc.queryForObject("select count(*) from messages", Long.class))).isEqualTo(sms);   // no SMS for money paid before
+        // the same file again: the references are in CIMS now
+        assertThat(s.body(upload(accountant, "PAYMENTS", "payments.csv", pays.getBytes(StandardCharsets.UTF_8), null)).get("errors").toString())
+                .contains("Already recorded in CIMS");
     }
 
     /** A copy of BTCIT as a programme from NACTVET's catalogue, with CIMS's own N code and NACTVET's (shared) category code. */
