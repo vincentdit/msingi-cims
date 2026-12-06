@@ -226,7 +226,15 @@ public class AcademicService {
                     throw new BusinessRuleException("PROGRAMME_NAME_EXISTS", "The college already has a programme named " + o.getName());
                 });
         // what NACTVET gives is not changed in CIMS: NACTVET corrects it, and the next catalogue reading brings it (b97)
-        boolean fromNactvet = id != null && nactvetLink.fromNactvet().contains(id);
+        boolean linked = id != null && nactvetLink.fromNactvet().contains(id);
+        // b227: a programme linked to the wrong NACTVET programme is unlinked (or linked to the right one) by changing its NACTVET programme ID;
+        // the link being corrected, its other details can be corrected in the same save
+        boolean relinking = linked && req.nactvetProgrammeId() != null && !req.nactvetProgrammeId().trim().equals(p.getNactvetProgrammeId());
+        boolean fromNactvet = linked && !relinking;
+        if (relinking) {
+            audit.record("PROGRAMME_NACTVET_LINK_CHANGED", "Programme", id, Map.of("from", String.valueOf(p.getNactvetProgrammeId()),
+                    "to", req.nactvetProgrammeId().trim().isEmpty() ? "none" : req.nactvetProgrammeId().trim()));
+        }
         if (fromNactvet) {
             List<String> changed = new java.util.ArrayList<>();
             if (!p.getName().trim().equals(name)) changed.add("name");

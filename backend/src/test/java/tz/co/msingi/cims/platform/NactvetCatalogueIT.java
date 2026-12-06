@@ -147,8 +147,6 @@ class NactvetCatalogueIT {
         long certPk = cert.get("id").asLong(), dept = cert.get("departmentId").asLong();
         // what NACTVET gives cannot be changed in CIMS: NACTVET corrects it and the next catalogue reading brings it
         assertThat(cert.get("fromNactvet").asBoolean()).isTrue();
-        call(put("/api/academic/programmes/" + certPk), admin, code, put.formatted(dept, cert.get("code").asString(), cert.get("name").asString(), ""))
-                .andExpect(jsonPath("$.code").value("FROM_NACTVET"));
         call(put("/api/academic/programmes/" + certPk), admin, code, put.formatted(dept, cert.get("code").asString(), "Another name", certId))
                 .andExpect(jsonPath("$.code").value("FROM_NACTVET"));
         String same = """
@@ -178,5 +176,14 @@ class NactvetCatalogueIT {
         JsonNode calls = body(call(get("/api/platform/integrations/calls?system=NACTVET_CATALOGUE"), token, null, null));
         assertThat(calls.get("totalElements").asLong()).isEqualTo(2);
         assertThat(body(call(get("/api/platform/audit?action=NACTVET_CATALOGUE_SYNCED"), token, null, null)).get("totalElements").asLong()).isEqualTo(2);
+
+        // b227: a programme linked to the wrong NACTVET programme is unlinked by clearing its NACTVET programme ID, and corrected in the same save
+        JsonNode fixed = body(call(put("/api/academic/programmes/" + certPk), admin, code, """
+                {"departmentId":%d,"code":"NVA3CIV","name":"Civil Works (NVA III)","awardFamily":"NVA","awardLevel":3,"durationSemesters":2,"active":true,"nactvetProgrammeId":""}"""
+                .formatted(dept)).andExpect(status().isOk()));
+        assertThat(fixed.get("fromNactvet").asBoolean()).isFalse();
+        assertThat(fixed.get("name").asString()).isEqualTo("Civil Works (NVA III)");
+        assertThat(fixed.get("awardFamily").asString()).isEqualTo("NVA");
+        assertThat(fixed.path("nactvetProgrammeId").isMissingNode() || fixed.path("nactvetProgrammeId").isNull()).isTrue();
     }
 }

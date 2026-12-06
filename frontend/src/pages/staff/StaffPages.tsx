@@ -438,16 +438,19 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
   const [campusIds, setCampusIds] = useState<number[]>([]);
   const list = useQuery({ queryKey: ['staff', 'programmes'], queryFn: () => api<Programme[]>('/api/academic/programmes', staff) });
   const depts = useQuery({ queryKey: ['staff', 'departments'], queryFn: () => api<Department[]>('/api/academic/departments', staff) });
-  const empty = { id: 0, departmentId: '', code: '', displayCode: '', fromNactvet: false, nactvetProgrammeId: '', nactvetCategory: '', name: '', awardFamily: 'NTA', awardLevel: '4', durationSemesters: '2', accreditedCapacity: '', entryLevel: '' };
+  const empty = { id: 0, departmentId: '', code: '', displayCode: '', fromNactvet: false, nactvetProgrammeId: '', nactvetOriginal: '', nactvetCategory: '', name: '', awardFamily: 'NTA', awardLevel: '4', durationSemesters: '2', accreditedCapacity: '', entryLevel: '' };
   const [form, setForm] = useState<typeof empty | null>(null);
-  const edit = (p: Programme) => { setCampusIds(pc.data?.[String(p.id)] ?? []); setForm({ id: p.id, departmentId: String(p.departmentId), code: p.code, displayCode: p.displayCode ?? p.code, fromNactvet: !!p.fromNactvet, nactvetProgrammeId: p.nactvetProgrammeId ?? '', nactvetCategory: p.nactvetCategory ?? '', name: p.name,
+  // b227: the NACTVET-linked details are locked unless the NACTVET programme ID is being changed (the link corrected)
+  const relinked = !!form && form.fromNactvet && form.nactvetProgrammeId.trim() !== form.nactvetOriginal;
+  const locked = !!form && form.fromNactvet && !relinked;
+  const edit = (p: Programme) => { setCampusIds(pc.data?.[String(p.id)] ?? []); setForm({ id: p.id, departmentId: String(p.departmentId), code: p.code, displayCode: p.displayCode ?? p.code, fromNactvet: !!p.fromNactvet, nactvetProgrammeId: p.nactvetProgrammeId ?? '', nactvetOriginal: p.nactvetProgrammeId ?? '', nactvetCategory: p.nactvetCategory ?? '', name: p.name,
     awardFamily: p.awardFamily, awardLevel: String(p.awardLevel), durationSemesters: String(p.durationSemesters),
     accreditedCapacity: p.accreditedCapacity ? String(p.accreditedCapacity) : '', entryLevel: p.entryLevelSet ? String(p.entryLevel) : '' }); };
   const save = useMutation({
     mutationFn: async (f: typeof empty) => {
       const saved = await api<Programme>(f.id ? `/api/academic/programmes/${f.id}` : '/api/academic/programmes', { method: f.id ? 'PUT' : 'POST', realm: 'staff', body: {
-        ...f, id: undefined, code: f.fromNactvet ? null : f.code, nactvetCategory: undefined, displayCode: undefined, fromNactvet: undefined,
-        nactvetProgrammeId: f.fromNactvet ? null : f.nactvetProgrammeId.trim(), departmentId: Number(f.departmentId), awardLevel: Number(f.awardLevel), durationSemesters: Number(f.durationSemesters),
+        ...f, id: undefined, code: f.fromNactvet && f.nactvetProgrammeId.trim() === f.nactvetOriginal ? null : f.code, nactvetCategory: undefined, displayCode: undefined, fromNactvet: undefined, nactvetOriginal: undefined,
+        nactvetProgrammeId: f.nactvetProgrammeId.trim(), departmentId: Number(f.departmentId), awardLevel: Number(f.awardLevel), durationSemesters: Number(f.durationSemesters),
         accreditedCapacity: f.accreditedCapacity ? Number(f.accreditedCapacity) : null, entryLevel: f.entryLevel ? Number(f.entryLevel) : null, active: true } });
       if ((campuses.data?.length ?? 0) > 1) await api(`/api/academic/programmes/${saved.id}/campuses`, { method: 'PUT', realm: 'staff', body: { campusIds } });
       return saved;
@@ -497,31 +500,35 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
               <TextField select label="Department" value={form.departmentId} onChange={(e) => setForm({ ...form, departmentId: e.target.value })}>
                 {depts.data?.map((d) => <MenuItem key={d.id} value={String(d.id)}>{d.name}</MenuItem>)}
               </TextField>
-              {form.fromNactvet && (
+              {locked && (
                 <Alert severity="info">
                   This programme comes from NACTVET: its name, code, award, duration, capacity and entry level are NACTVET's and cannot be changed here.
                   If something is wrong, ask NACTVET to correct it; the next reading of NACTVET's catalogue brings the correction. You can change the department and campuses.
                 </Alert>
               )}
-              <TextField label="Programme name" value={form.name} disabled={form.fromNactvet} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-              {!form.fromNactvet && <TextField label="NACTVET programme ID" value={form.nactvetProgrammeId} disabled={form.fromNactvet} onChange={(e) => setForm({ ...form, nactvetProgrammeId: e.target.value.trim() })}
+              <TextField label="Programme name" value={form.name} disabled={locked} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              {/* b227: always editable: a programme linked to the wrong NACTVET programme is unlinked by clearing it (or given the right one) */}
+              <TextField label="NACTVET programme ID" value={form.nactvetProgrammeId} onChange={(e) => setForm({ ...form, nactvetProgrammeId: e.target.value.trim() })}
                 placeholder="e.g. 1b6c88deba258d0f16439fc782e76a5d62a9d6c0" slotProps={{ htmlInput: { style: { fontFamily: 'monospace' }, maxLength: 64 } }}
-                helperText={form.nactvetCategory ? `NACTVET category: ${form.nactvetCategory}` : 'As NACTVET lists the programme; the category comes from NACTVET with it'} />}
-              {form.fromNactvet
+                helperText={relinked
+                  ? (form.nactvetProgrammeId ? 'Linking to another NACTVET programme: the details below can be corrected in the same save.' : 'Unlinking from NACTVET: the details below become the college\'s own and can be corrected.')
+                  : form.fromNactvet ? 'Linked to the NACTVET programme shown under From NACTVET. If that is not this programme, clear the ID (or give the right one) to unlink it.'
+                    : form.nactvetCategory ? `NACTVET category: ${form.nactvetCategory}` : 'As NACTVET lists the programme; the category comes from NACTVET with it'} />
+              {locked
                 ? <TextField label="Code" value={form.displayCode || '—'} disabled helperText="NACTVET's category code, as NACTVET gives it" />
                 : <TextField label="Code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} helperText="e.g. ODIT" />}
               {!!form.id && <NactvetEntry programmeId={form.id} />}
               <Stack direction="row" spacing={2}>
-                <TextField select label="Award" disabled={form.fromNactvet} value={form.awardFamily} onChange={(e) => setForm({ ...form, awardFamily: e.target.value, awardLevel: e.target.value === 'NVA' ? '1' : '4', entryLevel: '' })}>
+                <TextField select label="Award" disabled={locked} value={form.awardFamily} onChange={(e) => setForm({ ...form, awardFamily: e.target.value, awardLevel: e.target.value === 'NVA' ? '1' : '4', entryLevel: '' })}>
                   <MenuItem value="NTA">NTA</MenuItem><MenuItem value="NVA">NVA</MenuItem>
                 </TextField>
-                <TextField select label="Level" disabled={form.fromNactvet} value={form.awardLevel} onChange={(e) => setForm({ ...form, awardLevel: e.target.value, entryLevel: '' })}>
+                <TextField select label="Level" disabled={locked} value={form.awardLevel} onChange={(e) => setForm({ ...form, awardLevel: e.target.value, entryLevel: '' })}>
                   {(form.awardFamily === 'NVA' ? [1, 2, 3] : [4, 5, 6, 7, 8]).map((l) => <MenuItem key={l} value={String(l)}>{l}</MenuItem>)}
                 </TextField>
-                <TextField label="Semesters" disabled={form.fromNactvet} value={form.durationSemesters} onChange={(e) => setForm({ ...form, durationSemesters: e.target.value })} />
-                <TextField label="Capacity" disabled={form.fromNactvet} value={form.accreditedCapacity} onChange={(e) => setForm({ ...form, accreditedCapacity: e.target.value })} />
+                <TextField label="Semesters" disabled={locked} value={form.durationSemesters} onChange={(e) => setForm({ ...form, durationSemesters: e.target.value })} />
+                <TextField label="Capacity" disabled={locked} value={form.accreditedCapacity} onChange={(e) => setForm({ ...form, accreditedCapacity: e.target.value })} />
               </Stack>
-              <TextField select label="Admits at" disabled={form.fromNactvet} value={form.entryLevel} onChange={(e) => setForm({ ...form, entryLevel: e.target.value })}
+              <TextField select label="Admits at" disabled={locked} value={form.entryLevel} onChange={(e) => setForm({ ...form, entryLevel: e.target.value })}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
                 helperText="The level applicants enter at, e.g. an Ordinary Diploma (NTA 4–6) admits Form Four leavers at NTA 4. Leave on automatic to work it out from the level and semesters.">
                 <MenuItem value="">Automatic</MenuItem>
