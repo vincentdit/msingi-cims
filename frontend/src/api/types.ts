@@ -2295,7 +2295,7 @@ export interface HostelApplicationView {
 export interface FreeBed { bedId: number; hostel: string; room: string; bed: string; roomType: RoomType; gender: string; accessible: boolean; fee: number }
 
 export interface MyHostel {
-  sex?: string; openWindows: HostelWindow[]; hostels: { id: number; name: string; gender: string }[];
+  sex?: string; openWindows: HostelWindow[]; hostels: { id: number; name: string; gender: string; roomTypes: RoomType[] }[];
   application?: HostelApplicationView | null; history: HostelAllocationView[]; blocker?: string | null;
 }
 

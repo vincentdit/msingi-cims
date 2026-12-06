@@ -134,7 +134,8 @@ public final class HostelDtos {
 
     // ------------------------------------------------------------------ student portal
 
-    public record HostelOption(Long id, String name, String gender) {
+    /** b224: with the room types it has beds of for the student (their sex, available rooms and beds). */
+    public record HostelOption(Long id, String name, String gender, List<String> roomTypes) {
     }
 
     public record MyHostel(String sex, List<WindowView> openWindows, List<HostelOption> hostels, ApplicationView application,

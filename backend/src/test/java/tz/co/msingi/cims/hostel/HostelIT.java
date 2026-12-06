@@ -97,7 +97,11 @@ class HostelIT {
                 + TODAY.minusDays(1) + "\",\"closesOn\":\"" + TODAY.plusDays(10) + "\",\"paymentDays\":7}").andExpect(status().isCreated())).get("id").asLong();
         JsonNode mine = s.body(s.call(get("/api/student/hostel"), st.dToken, null));
         assertThat(mine.get("openWindows")).hasSize(1);
-        assertThat(mine.get("hostels").findValuesAsString("name")).containsExactlyInAnyOrder("Serengeti", "Mikumi");
+        // b224: only hostels with beds for him (Mikumi has only a closed room for women), with the room types they have
+        assertThat(mine.get("hostels").findValuesAsString("name")).containsExactly("Serengeti");
+        assertThat(mine.at("/hostels/0/roomTypes").toString()).isEqualTo("[\"DOUBLE\"]");
+        s.call(post("/api/student/hostel/applications"), st.dToken, "{\"windowId\":" + win + ",\"roomType\":\"SINGLE\"}")
+                .andExpect(jsonPath("$.code").value("NO_SUCH_ROOMS"));
         s.call(post("/api/student/hostel/applications"), st.dToken, apply(win, kili, false)).andExpect(jsonPath("$.code").value("WRONG_HOSTEL"));
         s.call(post("/api/student/hostel/applications"), st.aToken, apply(win, kili, false)).andExpect(jsonPath("$.application.status").value("SUBMITTED"));
         s.call(post("/api/student/hostel/applications"), st.bToken, apply(win, kili, false)).andExpect(status().isOk());

@@ -26,6 +26,7 @@ export default function StudentHostelCard() {
   const [roomType, setRoomType] = useState<RoomType | ''>('');
   const [special, setSpecial] = useState(false);
   const [note, setNote] = useState('');
+  const types = TYPES.filter((x) => (d?.hostels ?? []).some((h) => (h.roomTypes ?? []).includes(x)));
   useEffect(() => {
     if (!d) return;
     const names = d.hostels;
@@ -38,7 +39,7 @@ export default function StudentHostelCard() {
   const save = useMutation({
     mutationFn: () => api<MyHostel>('/api/student/hostel/applications', { ...student, method: 'POST', body: {
       windowId: window!.id, preference1Id: prefs[0] || null, preference2Id: prefs[1] || null, preference3Id: prefs[2] || null,
-      roomType: roomType || null, specialNeeds: special, specialNeedsNote: special ? note : null } }),
+      roomType: (types.length > 1 && roomType) || null, specialNeeds: special, specialNeedsNote: special ? note : null } }),
     onSuccess: (r) => { qc.setQueryData(['student', 'hostel'], r); setEditing(false); },
   });
   const withdraw = useMutation({
@@ -88,17 +89,24 @@ export default function StudentHostelCard() {
         {showForm && (
           <Stack spacing={1.5} sx={{ mt: 1 }}>
             <Typography variant="body2" color="text.secondary">{t('hostel.applyIn', { window: window.name, date: formatDate(window.closesOn) })}</Typography>
-            {[0, 1, 2].map((i) => (
+            {d.hostels.length === 1 && (
+              <Typography variant="body2">{t('hostel.onlyHostel', { name: d.hostels[0].name })}</Typography>
+            )}
+            {d.hostels.length > 1 && [0, 1, 2].slice(0, Math.min(3, d.hostels.length)).map((i) => (
               <TextField key={i} select size="small" label={t('hostel.pref', { n: i + 1 })} value={prefs[i]}
                 onChange={(e) => setPrefs(prefs.map((p, j) => (j === i ? (e.target.value === '' ? '' : Number(e.target.value)) : p)))}>
                 <MenuItem value="">{t('hostel.any')}</MenuItem>
                 {d.hostels.filter((h) => !prefs.includes(h.id) || prefs[i] === h.id).map((h) => <MenuItem key={h.id} value={h.id}>{h.name}</MenuItem>)}
               </TextField>
             ))}
-            <TextField select size="small" label={t('hostel.roomType')} value={roomType} onChange={(e) => setRoomType(e.target.value as RoomType | '')}>
-              <MenuItem value="">{t('hostel.anyType')}</MenuItem>
-              {TYPES.map((x) => <MenuItem key={x} value={x}>{t(`hostel.type${x}`)}</MenuItem>)}
-            </TextField>
+            {/* b224: only the room types the hostels open to the student have; with one type, nothing to choose */}
+            {types.length === 1 && <Typography variant="body2" color="text.secondary">{t('hostel.onlyType', { type: t(`hostel.type${types[0]}`) })}</Typography>}
+            {types.length > 1 && (
+              <TextField select size="small" label={t('hostel.roomType')} value={roomType} onChange={(e) => setRoomType(e.target.value as RoomType | '')}>
+                <MenuItem value="">{t('hostel.anyType')}</MenuItem>
+                {types.map((x) => <MenuItem key={x} value={x}>{t(`hostel.type${x}`)}</MenuItem>)}
+              </TextField>
+            )}
             <FormControlLabel control={<Checkbox checked={special} onChange={(e) => setSpecial(e.target.checked)} />} label={t('hostel.special')} />
             {special && <TextField size="small" label={t('hostel.specialNote')} value={note} onChange={(e) => setNote(e.target.value)} multiline />}
             <ErrorAlert error={save.error} />

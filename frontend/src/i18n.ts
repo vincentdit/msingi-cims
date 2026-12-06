@@ -333,7 +333,7 @@ const en = {
   },
   hostel: {
     title: 'Hostel', apply: 'Apply for a hostel', applyIn: 'Applications for {{window}} are open until {{date}}.',
-    pref: 'Choice {{n}}', any: 'Any hostel', roomType: 'Room type', anyType: 'Any', special: 'I have special needs (e.g. a disability)',
+    pref: 'Choice {{n}}', any: 'Any hostel', onlyHostel: 'Hostel: {{name}}', onlyType: 'Rooms: {{type}}', roomType: 'Room type', anyType: 'Any', special: 'I have special needs (e.g. a disability)',
     specialNote: 'What do you need?', submit: 'Submit application', update: 'Update application', withdraw: 'Withdraw',
     statusSUBMITTED: 'Application received', statusWAITLISTED: 'On the waiting list', statusALLOCATED: 'Bed allocated',
     statusRELEASED: 'Bed released', submittedHint: 'Beds are allocated by priority. You will get an SMS.',
@@ -903,7 +903,7 @@ const sw: typeof en = {
   },
   hostel: {
     title: 'Hosteli', apply: 'Omba hosteli', applyIn: 'Maombi ya {{window}} yako wazi hadi {{date}}.',
-    pref: 'Chaguo la {{n}}', any: 'Hosteli yoyote', roomType: 'Aina ya chumba', anyType: 'Yoyote', special: 'Nina mahitaji maalum (k.m. ulemavu)',
+    pref: 'Chaguo la {{n}}', any: 'Hosteli yoyote', onlyHostel: 'Hosteli: {{name}}', onlyType: 'Vyumba: {{type}}', roomType: 'Aina ya chumba', anyType: 'Yoyote', special: 'Nina mahitaji maalum (k.m. ulemavu)',
     specialNote: 'Unahitaji nini?', submit: 'Wasilisha maombi', update: 'Badilisha maombi', withdraw: 'Ondoa',
     statusSUBMITTED: 'Maombi yamepokelewa', statusWAITLISTED: 'Uko kwenye orodha ya kusubiri', statusALLOCATED: 'Umepangiwa kitanda',
     statusRELEASED: 'Nafasi imetolewa', submittedHint: 'Vitanda vinagawiwa kwa vipaumbele. Utapata SMS.',

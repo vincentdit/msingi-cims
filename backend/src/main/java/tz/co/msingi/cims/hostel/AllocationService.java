@@ -129,11 +129,28 @@ public class AllocationService {
         List<WindowView> open = windows.findAllByOrderByOpensOnDesc().stream().filter(this::isOpen).map(this::windowView).toList();
         HostelApplication current = applications.findByStudentIdOrderBySubmittedAtDesc(s.getId()).stream()
                 .filter(a -> a.getStatus() != HostelApplication.Status.CANCELLED).findFirst().orElse(null);
-        List<HostelOption> options = hostels.findAllByOrderByNameAsc().stream().filter(Hostel::isActive)
-                .filter(h -> h.getGender() == Hostel.Gender.MIXED || h.getGender().name().equals(gender(s)))
-                .map(h -> new HostelOption(h.getId(), h.getName(), h.getGender().name())).toList();
+        List<HostelOption> options = options(s);
         List<AllocationView> history = allocations.findByStudent(s.getId()).stream().map(a -> allocationView(a, s)).toList();
         return new MyHostel(s.getSex(), open, options, current == null ? null : applicationView(current, s, null, false), history, blocker(s));
+    }
+
+    /**
+     * b224: the hostels open to the student and, for each, the room types it has beds of for them (rooms of their sex, available rooms
+     * and beds): only those are offered, and a hostel with none is left out.
+     */
+    private List<HostelOption> options(Student s) {
+        String g = gender(s);
+        Map<Long, java.util.TreeSet<HostelRoom.RoomType>> types = new java.util.HashMap<>();
+        for (HostelBed b : beds.findAllWithRooms()) {
+            HostelRoom r = b.getRoom();
+            if (b.getStatus() != HostelBed.Status.AVAILABLE || r.getStatus() != HostelRoom.Status.AVAILABLE) continue;
+            if (r.getGender() != null && !r.getGender().name().equals(g)) continue;
+            types.computeIfAbsent(r.getHostel().getId(), k -> new java.util.TreeSet<>()).add(r.getRoomType());
+        }
+        return hostels.findAllByOrderByNameAsc().stream().filter(Hostel::isActive)
+                .filter(h -> h.getGender() == Hostel.Gender.MIXED || h.getGender().name().equals(g))
+                .filter(h -> types.containsKey(h.getId()))
+                .map(h -> new HostelOption(h.getId(), h.getName(), h.getGender().name(), types.get(h.getId()).stream().map(Enum::name).toList())).toList();
     }
 
     @Transactional
@@ -154,6 +171,14 @@ public class AllocationService {
             Hostel h = hostels.findById(hid).orElseThrow(() -> new NotFoundException("Hostel", hid));
             if (!h.isActive() || (h.getGender() != Hostel.Gender.MIXED && !h.getGender().name().equals(gender(s)))) {
                 throw new BusinessRuleException("WRONG_HOSTEL", h.getName() + " is not open to you");
+            }
+        }
+        // b224: only a room type the hostels open to the student have (one type only: none is asked for)
+        if (req.roomType() != null) {
+            List<HostelOption> open = options(s).stream().filter(o -> prefs.isEmpty() || prefs.contains(o.id())).toList();
+            if (open.stream().noneMatch(o -> o.roomTypes().contains(req.roomType().name()))) {
+                throw new BusinessRuleException("NO_SUCH_ROOMS", "The hostels you can choose have no " + req.roomType().name().toLowerCase(java.util.Locale.ROOT)
+                        + " rooms; choose another room type or Any");
             }
         }
         if (a == null) {
