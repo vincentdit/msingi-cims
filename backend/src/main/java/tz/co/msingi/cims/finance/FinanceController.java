@@ -11,6 +11,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -119,6 +120,34 @@ public class FinanceController {
     @PreAuthorize(BURSAR)
     public StructureView approve(@PathVariable Long id) {
         return fees.approve(id);
+    }
+
+    @Operation(summary = "b220: delete a draft fee structure (it never took effect)")
+    @DeleteMapping("/fee-structures/{id}")
+    @PreAuthorize(EDIT)
+    public ResponseEntity<Void> deleteDraft(@PathVariable Long id) {
+        fees.deleteDraft(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "b220: ask for an approved fee structure to be deleted (a Bursar who did not ask decides)")
+    @PostMapping("/fee-structures/{id}/deletion")
+    @PreAuthorize(EDIT)
+    public StructureView requestDeletion(@PathVariable Long id, @Valid @RequestBody tz.co.msingi.cims.finance.fees.FeeDtos.DeletionRequest req) {
+        return fees.requestDeletion(id, req.reason());
+    }
+
+    @PostMapping("/fee-structures/{id}/deletion/approve")
+    @PreAuthorize(BURSAR)
+    public ResponseEntity<Void> approveDeletion(@PathVariable Long id) {
+        fees.approveDeletion(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/fee-structures/{id}/deletion/reject")
+    @PreAuthorize(BURSAR)
+    public StructureView rejectDeletion(@PathVariable Long id, @Valid @RequestBody(required = false) tz.co.msingi.cims.finance.fees.FeeDtos.DeletionRequest req) {
+        return fees.rejectDeletion(id, req == null ? null : req.reason());
     }
 
     // ---- clearance gates

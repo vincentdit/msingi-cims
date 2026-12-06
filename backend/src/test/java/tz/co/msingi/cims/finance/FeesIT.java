@@ -21,6 +21,7 @@ import java.time.ZoneId;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -182,6 +183,53 @@ class FeesIT {
         assertThat(s.body(s.call(get("/api/finance/reports/debtors?academicYearId=" + yearId), bursar, null)).get("count").asInt()).isZero();
         String csv = s.text(s.call(get("/api/finance/reports/collections.csv?from=" + today + "&to=" + today), accountant, null).andExpect(status().isOk()));
         assertThat(csv.lines().count()).isEqualTo(4); // header + three payments
+    }
+
+    /** b220: a fee structure entered wrongly is deleted: a draft directly, an approved one through the Bursar's approval. */
+    @Test
+    void feeStructuresEnteredWronglyAreDeletedThroughTheirApproval() throws Exception {
+        long reg = item("REG", "Registration fee", "REGISTRATION", 10);
+        long tuition = item("TUITION", "Tuition fee", "TUITION", 50);
+        String base = "/api/finance/fee-structures/";
+        // a draft: deleted directly by the Bursar's office
+        long draft = s.body(s.call(post("/api/finance/fee-structures"), accountant, structureJson(reg, tuition, 1))).get("id").asLong();
+        assertThat(s.body(s.call(get(base + draft), accountant, null)).get("canDelete").asBoolean()).isTrue();
+        s.call(delete(base + draft), viewer, null).andExpect(status().isForbidden());
+        s.call(delete(base + draft), accountant, null).andExpect(status().isNoContent());
+        s.call(get(base + draft), accountant, null).andExpect(status().isNotFound());
+
+        // version 1 approved, then version 2 approved (version 1 superseded)
+        long v1 = s.body(s.call(post("/api/finance/fee-structures"), accountant, structureJson(reg, tuition, 1))).get("id").asLong();
+        s.call(post(base + v1 + "/approve"), bursar, null).andExpect(status().isOk());
+        long v2 = s.body(s.call(post(base + v1 + "/revise"), accountant, null)).get("id").asLong();
+        s.call(post(base + v2 + "/approve"), bursar, null).andExpect(status().isOk());
+
+        // an approved structure is not deleted directly: the deletion is requested with a reason
+        s.call(delete(base + v2), accountant, null).andExpect(jsonPath("$.code").value("APPROVAL_NEEDED"));
+        s.call(post(base + v2 + "/deletion"), accountant, "{\"reason\":\" \"}").andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        JsonNode asked = s.body(s.call(post(base + v2 + "/deletion"), accountant, "{\"reason\":\"Tuition entered for the wrong programme\"}")
+                .andExpect(status().isOk()));
+        assertThat(asked.get("deletionRequestedByName").asString()).isEqualTo("Staff accountant");
+        assertThat(asked.get("status").asString()).isEqualTo("APPROVED");   // still in use until the Bursar decides
+        s.call(post(base + v2 + "/deletion"), accountant, "{\"reason\":\"Again\"}").andExpect(jsonPath("$.code").value("ALREADY_REQUESTED"));
+        assertThat(s.body(s.call(get(base + v2), bursar, null)).get("canDecideDeletion").asBoolean()).isTrue();
+        s.call(post(base + v2 + "/deletion/approve"), accountant, null).andExpect(status().isForbidden());
+        s.call(post(base + v2 + "/deletion/approve"), bursar, null).andExpect(status().isNoContent());
+        s.call(get(base + v2), bursar, null).andExpect(status().isNotFound());
+        // the version it had replaced is in use again
+        s.call(get(base + v1), bursar, null).andExpect(jsonPath("$.status").value("APPROVED"));
+
+        // the one who asked cannot approve; a Bursar can return the request
+        s.call(post(base + v1 + "/deletion"), bursar, "{\"reason\":\"Checking\"}").andExpect(status().isOk());
+        s.call(post(base + v1 + "/deletion/approve"), bursar, null).andExpect(jsonPath("$.code").value("SEGREGATION_OF_DUTIES"));
+        s.call(post(base + v1 + "/deletion/reject"), bursar, "{\"reason\":\"Amounts are right\"}")
+                .andExpect(jsonPath("$.deletionRequestedByName").doesNotExist()).andExpect(jsonPath("$.status").value("APPROVED"));
+
+        // once invoices were raised from it, it stays (revise it instead)
+        Applicant a = s.apply("S0101/0001");
+        s.admit(officer, chair, a);
+        s.call(post(base + v1 + "/deletion"), accountant, "{\"reason\":\"Wrong\"}").andExpect(jsonPath("$.code").value("HAS_INVOICES"));
+        assertThat(s.body(s.call(get(base + v1), accountant, null)).get("canRequestDeletion").asBoolean()).isFalse();
     }
 
     /** b219: payment history by student and the programme / level report, with exports under the college letterhead. */

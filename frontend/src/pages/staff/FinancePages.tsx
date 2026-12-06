@@ -154,6 +154,24 @@ function StructuresTab() {
     mutationFn: (id: number) => api<FeeStructure>(`/api/finance/fee-structures/${id}/revise`, { method: 'POST', ...staff }),
     onSuccess: (s) => { setViewing(null); refresh(); setForm(toForm(s)); },
   });
+  // b220: a structure entered wrongly - a draft is deleted directly; an approved one through the Bursar's approval
+  const [asking, setAsking] = useState<FeeStructure | null>(null);
+  const [reason, setReason] = useState('');
+  const label = (s: FeeStructure) => `${s.programmeName}, year ${s.yearOfStudy}, version ${s.structureVersion}`;
+  const remove = useMutation({
+    mutationFn: (s: FeeStructure) => api(`/api/finance/fee-structures/${s.id}`, { method: 'DELETE', ...staff }),
+    onSuccess: (_, s) => { setViewing(null); setNotice(`Deleted the draft: ${label(s)}.`); refresh(); },
+  });
+  const askDeletion = useMutation({
+    mutationFn: (s: FeeStructure) => api<FeeStructure>(`/api/finance/fee-structures/${s.id}/deletion`, { method: 'POST', ...staff, body: { reason } }),
+    onSuccess: (s) => { setAsking(null); setReason(''); setViewing(null); setNotice(`Deletion requested: ${label(s)}. It stays in use until a Bursar approves the deletion.`); refresh(); },
+  });
+  const decideDeletion = useMutation({
+    mutationFn: ({ s, ok }: { s: FeeStructure; ok: boolean }) =>
+      api(`/api/finance/fee-structures/${s.id}/deletion/${ok ? 'approve' : 'reject'}`, { method: 'POST', ...staff, body: ok ? undefined : { reason } }),
+    onSuccess: (_, { s, ok }) => { setViewing(null); setReason('');
+      setNotice(ok ? `Deleted: ${label(s)}.${s.status === 'APPROVED' ? ' The version it had replaced, if any, is in use again.' : ''}` : `Deletion returned: ${label(s)} stays.`); refresh(); },
+  });
   const run = useMutation({
     mutationFn: () => api<{ billed: number; alreadyBilled: number; noStructure: number; programmesWithoutStructure: string[] }>('/api/finance/billing-runs', { method: 'POST', ...staff, body: { academicYearId: yearId } }),
     onSuccess: (r) => setNotice(`Billing run: ${r.billed} invoice(s) issued with payment numbers by SMS; ${r.alreadyBilled} already billed.`
@@ -161,7 +179,7 @@ function StructuresTab() {
   });
 
   if (years.isLoading) return <Loading />;
-  const busy = save.isPending || approve.isPending || revise.isPending || run.isPending;
+  const busy = save.isPending || approve.isPending || revise.isPending || run.isPending || remove.isPending || askDeletion.isPending || decideDeletion.isPending;
   const toForm = (s: FeeStructure): StructureForm => ({
     id: s.id, programmeId: String(s.programmeId), yearOfStudy: String(s.yearOfStudy), notes: s.notes ?? '',
     intakeId: s.intakeId ? String(s.intakeId) : '', categoryId: s.studentCategoryId ? String(s.studentCategoryId) : '',
@@ -203,7 +221,8 @@ function StructuresTab() {
                   <TableCell>{s.programmeName}{variant(s) && <Typography variant="caption" display="block" color="text.secondary">{variant(s)}</Typography>}</TableCell>
                   <TableCell align="center">{s.yearOfStudy}</TableCell>
                   <TableCell align="center">{s.structureVersion}</TableCell>
-                  <TableCell><Chip size="small" color={s.status === 'APPROVED' ? 'success' : s.status === 'DRAFT' ? 'warning' : 'default'} label={humanise(s.status)} /></TableCell>
+                  <TableCell><Chip size="small" color={s.status === 'APPROVED' ? 'success' : s.status === 'DRAFT' ? 'warning' : 'default'} label={humanise(s.status)} />
+                    {s.deletionRequestedAt && <Tooltip title={`Requested by ${s.deletionRequestedByName}: ${s.deletionReason}`}><Chip size="small" color="error" variant="outlined" label="Deletion requested" sx={{ ml: 0.5 }} /></Tooltip>}</TableCell>
                   <TableCell align="right">{formatTzs(s.total)}</TableCell>
                   <TableCell align="right">{s.foreignTotal !== s.total ? formatTzs(s.foreignTotal) : '—'}</TableCell>
                   <TableCell align="right">{formatTzs(s.firstInstalment)}</TableCell>
@@ -230,13 +249,61 @@ function StructuresTab() {
               </Typography>
               <LinesTable s={viewing} />
               {viewing.status === 'DRAFT' && !viewing.canApprove && isBursar && <Alert severity="info" sx={{ mt: 2 }}>You prepared this draft, so another Bursar's office member must approve it.</Alert>}
-              <ErrorAlert error={approve.error ?? revise.error} />
+              {viewing.deletionRequestedAt && (
+                <Alert severity="warning" sx={{ mt: 2 }}>
+                  <strong>Deletion requested</strong> by {viewing.deletionRequestedByName} on {formatDateTime(viewing.deletionRequestedAt)}: {viewing.deletionReason}.{' '}
+                  {viewing.canDecideDeletion ? 'Approve to delete it, or return the request.' : 'A Bursar other than the person who asked decides; it stays in use until then.'}
+                  {viewing.canDecideDeletion && (
+                    <TextField size="small" fullWidth sx={{ mt: 1 }} label="Why you return it (optional)" value={reason} onChange={(e) => setReason(e.target.value)} />
+                  )}
+                </Alert>
+              )}
+              {viewing.status !== 'DRAFT' && !viewing.deletionRequestedAt && (viewing.invoices ?? 0) > 0 && canEdit && (
+                <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1.5 }}>
+                  {viewing.invoices} invoice(s) were raised from it, so it cannot be deleted: revise it instead.
+                </Typography>
+              )}
+              <ErrorAlert error={approve.error ?? revise.error ?? remove.error ?? decideDeletion.error} />
             </DialogContent>
             <DialogActions>
+              {viewing.canDelete && (
+                <Button color="error" disabled={busy} sx={{ mr: 'auto' }}
+                  onClick={() => { if (window.confirm(`Delete the draft ${label(viewing)}? It was never approved, so nothing else changes.`)) remove.mutate(viewing); }}>Delete draft</Button>
+              )}
+              {viewing.canRequestDeletion && <Button color="error" disabled={busy} sx={{ mr: 'auto' }} onClick={() => { setReason(''); setAsking(viewing); }}>Request deletion</Button>}
+              {viewing.canDecideDeletion && (
+                <>
+                  <Button color="error" variant="contained" disabled={busy} sx={{ mr: 'auto' }}
+                    onClick={() => { if (window.confirm(`Approve the deletion of ${label(viewing)}? This cannot be undone.`)) decideDeletion.mutate({ s: viewing, ok: true }); }}>Approve deletion</Button>
+                  <Button disabled={busy} onClick={() => decideDeletion.mutate({ s: viewing, ok: false })}>Return request</Button>
+                </>
+              )}
               <Button onClick={() => setViewing(null)}>Close</Button>
               {canEdit && viewing.status === 'DRAFT' && <Button onClick={() => { setForm(toForm(viewing)); setViewing(null); }}>Edit</Button>}
-              {canEdit && viewing.status === 'APPROVED' && <Button disabled={busy} onClick={() => revise.mutate(viewing.id)}>Revise (new version)</Button>}
+              {canEdit && viewing.status === 'APPROVED' && !viewing.deletionRequestedAt && <Button disabled={busy} onClick={() => revise.mutate(viewing.id)}>Revise (new version)</Button>}
               {isBursar && viewing.status === 'DRAFT' && <Button variant="contained" disabled={!viewing.canApprove || busy} onClick={() => approve.mutate(viewing.id)}>Approve</Button>}
+            </DialogActions>
+          </>
+        )}
+      </Dialog>
+
+      {/* b220: request the deletion of an approved structure */}
+      <Dialog open={!!asking} onClose={() => setAsking(null)} maxWidth="sm" fullWidth>
+        {asking && (
+          <>
+            <DialogTitle>Request deletion: {label(asking)}</DialogTitle>
+            <DialogContent>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                This fee structure was approved, so deleting it goes through the same approval: a Bursar other than you approves the deletion.
+                It stays in use until then.{asking.status === 'APPROVED' && ' Once deleted, the version it replaced (if any) is in use again.'}
+              </Typography>
+              <TextField fullWidth multiline minRows={2} label="Why it is to be deleted" value={reason} onChange={(e) => setReason(e.target.value)}
+                placeholder="e.g. Entered for the wrong programme" slotProps={{ htmlInput: { maxLength: 300 } }} />
+              <ErrorAlert error={askDeletion.error} />
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => setAsking(null)}>Cancel</Button>
+              <Button variant="contained" color="error" disabled={!reason.trim() || askDeletion.isPending} onClick={() => askDeletion.mutate(asking)}>Request deletion</Button>
             </DialogActions>
           </>
         )}

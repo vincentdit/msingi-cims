@@ -7465,5 +7465,19 @@
 "Every payment a student has made: search by name, registration number or phone, or list a programme or level. Open a student to see each payment with its receipt, method and reference; download their statement, or the list, as PDF or Excel with the college letterhead.": "Kila malipo aliyofanya mwanafunzi: tafuta kwa jina, namba ya usajili au simu, au orodhesha programu au ngazi. Fungua mwanafunzi kuona kila malipo pamoja na risiti, njia na kumbukumbu; pakua taarifa yake, au orodha, kama PDF au Excel yenye kichwa cha chuo.",
 "Fees and payments of a programme or a level: the summary with totals, and each student's own statement (a page each in the PDF, a sheet each in Excel), all under the college letterhead.": "Ada na malipo ya programu au ngazi: muhtasari pamoja na jumla, na taarifa ya kila mwanafunzi (ukurasa mmoja kila mmoja kwenye PDF, karatasi moja kila mmoja kwenye Excel), zote chini ya kichwa cha chuo.",
 "{0} students · {1}": "Wanafunzi {0} · {1}",
-"{0} student · {1}": "Mwanafunzi {0} · {1}"
+"{0} student · {1}": "Mwanafunzi {0} · {1}",
+"Delete draft": "Futa rasimu",
+"Request deletion": "Omba kufuta",
+"Approve deletion": "Idhinisha kufuta",
+"Return request": "Rudisha ombi",
+"Deletion requested": "Ombi la kufuta",
+"Why it is to be deleted": "Kwa nini ifutwe",
+"e.g. Entered for the wrong programme": "mf. Imeingizwa kwa programu isiyo sahihi",
+"Why you return it (optional)": "Kwa nini unairudisha (si lazima)",
+"Request deletion: {0}": "Omba kufuta: {0}",
+"This fee structure was approved, so deleting it goes through the same approval: a Bursar other than you approves the deletion. It stays in use until then.": "Muundo huu wa ada uliidhinishwa, kwa hiyo kuufuta kunapitia idhini ileile: Mhasibu Mkuu mwingine (si wewe) anaidhinisha kufuta. Unaendelea kutumika hadi hapo.",
+" Once deleted, the version it replaced (if any) is in use again.": " Ukishafutwa, toleo ulilochukua nafasi yake (kama lipo) linatumika tena.",
+"Approve to delete it, or return the request.": "Idhinisha kuufuta, au rudisha ombi.",
+"A Bursar other than the person who asked decides; it stays in use until then.": "Mhasibu Mkuu mwingine (si aliyeomba) anaamua; unaendelea kutumika hadi hapo.",
+"{0} invoice(s) were raised from it, so it cannot be deleted: revise it instead.": "Ankara {0} zimetolewa kutoka kwake, kwa hiyo hauwezi kufutwa: badala yake toa toleo jipya."
 }

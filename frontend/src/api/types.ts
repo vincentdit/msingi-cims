@@ -688,6 +688,9 @@ export interface FeeStructureLine {
 
 export interface FeeStructure {
   intakeId?: number; intakeName?: string; studentCategoryId?: number; studentCategoryName?: string;
+  /** b220: invoices raised from it (it can no longer be deleted), and a deletion waiting for a Bursar */
+  invoices?: number; deletionRequestedByName?: string; deletionRequestedAt?: string; deletionReason?: string;
+  canDelete?: boolean; canRequestDeletion?: boolean; canDecideDeletion?: boolean;
   id: number;
   academicYearId: number;
   academicYear: string;

@@ -70,6 +70,12 @@ public class FeeStructure extends BaseEntity {
     private String approvedByName;
     private OffsetDateTime supersededAt;
 
+    /** b220: deletion asked for (approved structures are deleted only once a Bursar who did not ask approves it). */
+    private Long deletionRequestedBy;
+    private String deletionRequestedByName;
+    private OffsetDateTime deletionRequestedAt;
+    private String deletionReason;
+
     @OneToMany(mappedBy = "structure", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")
     private List<FeeStructureLine> lines = new ArrayList<>();

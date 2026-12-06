@@ -60,7 +60,13 @@ public final class FeeDtos {
                                 String programmeName, int yearOfStudy, int structureVersion, String status, String notes,
                                 String createdByName, OffsetDateTime approvedAt, String approvedByName, BigDecimal total,
                                 BigDecimal foreignTotal, BigDecimal firstInstalment, List<LineView> lines, boolean canApprove,
-                                Long intakeId, String intakeName, Long studentCategoryId, String studentCategoryName) {
+                                Long intakeId, String intakeName, Long studentCategoryId, String studentCategoryName,
+                                long invoices, String deletionRequestedByName, OffsetDateTime deletionRequestedAt, String deletionReason,
+                                boolean canDelete, boolean canRequestDeletion, boolean canDecideDeletion) {
+    }
+
+    /** b220: why a fee structure is to be deleted, or why a Bursar returned the request. */
+    public record DeletionRequest(@jakarta.validation.constraints.Size(max = 300) String reason) {
     }
 
     public record GateRequest(boolean enabled, @NotNull @DecimalMin("0") @DecimalMax("100") BigDecimal minPercentPaid,

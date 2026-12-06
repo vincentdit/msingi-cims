@@ -46,6 +46,7 @@ public class FeeService {
     private final AcademicYearRepository years;
     private final ProgrammeRepository programmes;
     private final AuditService audit;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     // ------------------------------------------------------------------ fee items
 
@@ -223,12 +224,18 @@ public class FeeService {
         BigDecimal first = f.getLines().stream().filter(l -> l.getInstalment() == 1).map(FeeStructureLine::getAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         boolean canApprove = f.getStatus() == FeeStructure.Status.DRAFT && !isPreparer(f);
+        long invoices = f.getId() == null ? 0 : invoicesFrom(f.getId());
+        boolean editor = has("INSTITUTION_ADMIN") || has("BURSAR") || has("ACCOUNTANT");
         return new StructureView(f.getId(), f.getAcademicYear().getId(), f.getAcademicYear().getCode(), f.getProgramme().getId(),
                 f.getProgramme().getCode(), f.getProgramme().getName(), f.getYearOfStudy(), f.getStructureVersion(), f.getStatus().name(),
                 f.getNotes(), f.getCreatedByName(), f.getApprovedAt(), f.getApprovedByName(), f.total(false), f.total(true), first,
                 lines, canApprove, f.getIntakeId(), f.getIntakeId() == null ? null : intakes.findById(f.getIntakeId()).map(i -> i.getName()).orElse(null),
                 f.getStudentCategoryId(), f.getStudentCategoryId() == null ? null
-                        : categories.findById(f.getStudentCategoryId()).map(c -> c.getName()).orElse(null));
+                        : categories.findById(f.getStudentCategoryId()).map(c -> c.getName()).orElse(null),
+                invoices, f.getDeletionRequestedByName(), f.getDeletionRequestedAt(), f.getDeletionReason(),
+                f.getStatus() == FeeStructure.Status.DRAFT && editor,
+                f.getStatus() != FeeStructure.Status.DRAFT && f.getDeletionRequestedAt() == null && editor && invoices == 0,
+                f.getDeletionRequestedAt() != null && (has("BURSAR") || has("INSTITUTION_ADMIN")) && !java.util.Objects.equals(f.getDeletionRequestedBy(), CurrentUser.id().orElse(-1L)));
     }
 
     /** The structure for exactly this intake and category (nulls included). */
@@ -253,6 +260,112 @@ public class FeeService {
         if (intakeId != null) intakes.findById(intakeId).ifPresent(i -> b.append(", ").append(i.getName()).append(" intake"));
         if (categoryId != null) categories.findById(categoryId).ifPresent(c -> b.append(", ").append(c.getName()));
         return b.toString();
+    }
+
+    // ------------------------------------------------------------------ deletion (b220)
+
+    /** A draft never took effect: the Bursar's office deletes it directly. */
+    @Transactional
+    public void deleteDraft(Long id) {
+        FeeStructure f = require(id);
+        if (f.getStatus() != FeeStructure.Status.DRAFT) {
+            throw new BusinessRuleException("APPROVAL_NEEDED", "This fee structure was approved, so deleting it needs a Bursar's approval: request the deletion");
+        }
+        audit.record("FEE_STRUCTURE_DELETED", "FeeStructure", id, summary(f, null));
+        structures.delete(f);
+    }
+
+    /** An approved (or superseded) structure: its deletion is asked for with a reason, and decided by a Bursar who did not ask. */
+    @Transactional
+    public StructureView requestDeletion(Long id, String reason) {
+        FeeStructure f = require(id);
+        if (f.getStatus() == FeeStructure.Status.DRAFT) throw new BusinessRuleException("IS_DRAFT", "A draft is deleted directly");
+        if (f.getDeletionRequestedAt() != null) throw new BusinessRuleException("ALREADY_REQUESTED", "Its deletion is already waiting for a Bursar");
+        if (reason == null || reason.isBlank()) throw new BusinessRuleException("REASON_REQUIRED", "Say why the fee structure is to be deleted");
+        requireNoInvoices(f);
+        f.setDeletionRequestedBy(CurrentUser.requireId());
+        f.setDeletionRequestedByName(CurrentUser.name());
+        f.setDeletionRequestedAt(OffsetDateTime.now());
+        f.setDeletionReason(reason.trim());
+        audit.record("FEE_STRUCTURE_DELETION_REQUESTED", "FeeStructure", id, summary(f, reason.trim()));
+        return view(f);
+    }
+
+    /**
+     * The Bursar approves the deletion: the structure goes. When it was the version in use, the version it had replaced is in use
+     * again (if there is one).
+     */
+    @Transactional
+    public void approveDeletion(Long id) {
+        FeeStructure f = require(id);
+        if (f.getDeletionRequestedAt() == null) throw new BusinessRuleException("NOT_REQUESTED", "No one has asked for this fee structure to be deleted");
+        if (java.util.Objects.equals(f.getDeletionRequestedBy(), CurrentUser.id().orElse(-1L))) {
+            throw new BusinessRuleException("SEGREGATION_OF_DUTIES", "A Bursar other than the person who asked approves the deletion");
+        }
+        requireNoInvoices(f);
+        boolean inUse = f.getStatus() == FeeStructure.Status.APPROVED;
+        Map<String, Object> d = summary(f, f.getDeletionReason());
+        d.put("requestedBy", f.getDeletionRequestedByName());
+        Long yearId = f.getAcademicYear().getId(), programmeId = f.getProgramme().getId(), intakeId = f.getIntakeId(), categoryId = f.getStudentCategoryId();
+        short yearOfStudy = f.getYearOfStudy();
+        structures.delete(f);
+        structures.flush();   // gone before the earlier version is in use again (one approved version at a time)
+        if (inUse) {
+            structures.findAllByAcademicYearIdAndProgrammeIdAndYearOfStudyAndStatus(yearId, programmeId, yearOfStudy, FeeStructure.Status.SUPERSEDED).stream()
+                    .filter(o -> java.util.Objects.equals(o.getIntakeId(), intakeId) && java.util.Objects.equals(o.getStudentCategoryId(), categoryId))
+                    .max(java.util.Comparator.comparingInt(FeeStructure::getStructureVersion))
+                    .ifPresent(prev -> {
+                        prev.setStatus(FeeStructure.Status.APPROVED);
+                        prev.setSupersededAt(null);
+                        d.put("restoredVersion", prev.getStructureVersion());
+                    });
+        }
+        audit.record("FEE_STRUCTURE_DELETED", "FeeStructure", id, d);
+    }
+
+    /** The Bursar returns the request: the structure stays as it is. */
+    @Transactional
+    public StructureView rejectDeletion(Long id, String note) {
+        FeeStructure f = require(id);
+        if (f.getDeletionRequestedAt() == null) throw new BusinessRuleException("NOT_REQUESTED", "No one has asked for this fee structure to be deleted");
+        Map<String, Object> d = summary(f, note == null ? "" : note.trim());
+        d.put("requestedBy", f.getDeletionRequestedByName());
+        f.setDeletionRequestedBy(null);
+        f.setDeletionRequestedByName(null);
+        f.setDeletionRequestedAt(null);
+        f.setDeletionReason(null);
+        audit.record("FEE_STRUCTURE_DELETION_REJECTED", "FeeStructure", id, d);
+        return view(f);
+    }
+
+    private void requireNoInvoices(FeeStructure f) {
+        long n = invoicesFrom(f.getId());
+        if (n > 0) {
+            throw new BusinessRuleException("HAS_INVOICES", n + " invoice" + (n == 1 ? " was" : "s were") + " raised from this fee structure, so it cannot be"
+                    + " deleted. Revise it instead: the new version applies to new invoices.");
+        }
+    }
+
+    private long invoicesFrom(Long id) {
+        Long n = jdbc.queryForObject("select count(*) from invoices where fee_structure_id = ?", Long.class, id);
+        return n == null ? 0 : n;
+    }
+
+    private static Map<String, Object> summary(FeeStructure f, String reason) {
+        Map<String, Object> d = new java.util.HashMap<>();
+        d.put("programme", f.getProgramme().getCode());
+        d.put("academicYear", f.getAcademicYear().getCode());
+        d.put("yearOfStudy", f.getYearOfStudy());
+        d.put("version", f.getStructureVersion());
+        d.put("status", f.getStatus().name());
+        d.put("total", f.total(false));
+        if (reason != null) d.put("reason", reason);
+        return d;
+    }
+
+    private static boolean has(String role) {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_" + role));
     }
 
     private static boolean isPreparer(FeeStructure f) {
