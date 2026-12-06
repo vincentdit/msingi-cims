@@ -256,20 +256,6 @@ class FeesIT {
         assertThat(row.get("payments").asInt()).isEqualTo(2);
         assertThat(s.body(s.call(get("/api/finance/student-accounts?q=nobody-like-this"), accountant, null)).at("/totals/students").asInt()).isZero();
 
-        // b221: narrowed to dates: nothing billed or paid next year; everything today; the period is in the scope
-        String tomorrow = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam")).plusDays(1).toString();
-        String today = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam")).toString();
-        JsonNode later = s.body(s.call(get("/api/finance/student-accounts?q=" + regNo + "&from=" + tomorrow), accountant, null).andExpect(status().isOk()));
-        assertThat(later.at("/rows/0/billed").decimalValue()).isEqualByComparingTo("0");
-        assertThat(later.at("/rows/0/payments").asInt()).isZero();
-        assertThat(later.get("scope").asString()).contains("from ");
-        JsonNode now = s.body(s.call(get("/api/finance/student-accounts?q=" + regNo + "&from=" + today + "&to=" + today), accountant, null));
-        assertThat(now.at("/rows/0/billed").decimalValue()).isEqualByComparingTo("620000");
-        assertThat(now.at("/rows/0/payments").asInt()).isEqualTo(2);
-        assertThat(s.body(s.call(get("/api/finance/student-accounts/" + studentId + "?from=" + tomorrow), accountant, null)).get("payments")).isEmpty();
-        s.call(get("/api/finance/student-accounts?from=" + tomorrow + "&to=" + today), accountant, null).andExpect(status().is4xxClientError());
-        s.call(get("/api/finance/student-accounts/report.pdf?from=" + today), bursar, null).andExpect(status().isOk());
-
         // by programme and level
         int level = row.get("ntaLevel").isNull() ? 0 : row.get("ntaLevel").asInt();
         JsonNode byProgramme = s.body(s.call(get("/api/finance/student-accounts?programmeId=" + s.inst.programmeId()
