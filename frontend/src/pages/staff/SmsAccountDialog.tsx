@@ -1,5 +1,7 @@
+import VisibilityIcon from '@mui/icons-material/Visibility';
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, FormControlLabel, MenuItem, Radio, RadioGroup, Stack,
+  Alert, Box, Button, IconButton, InputAdornment, Dialog, DialogActions, DialogContent, DialogTitle, Divider, FormControlLabel, MenuItem, Radio, RadioGroup, Stack,
   TextField, Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
@@ -31,12 +33,16 @@ export function SmsAccountDialog({ onClose }: { onClose: () => void }) {
   const [choice, setChoice] = useState<'MSINGI' | 'OWN'>('MSINGI');
   const [f, setF] = useState({ provider: 'NEXTSMS', environment: 'LIVE', baseUrl: '', reportUrl: '', senderId: '', fields: {} as Record<string, string> });
   const [phone, setPhone] = useState('');
+  // b223a: NextSMS by username and password (most accounts) or by API token: only the chosen way's fields are shown and sent
+  const [method, setMethod] = useState<string>('login');
+  const [shown, setShown] = useState<Record<string, boolean>>({});
   useEffect(() => {
     if (!q.data) return;
     setChoice(q.data.ownAccount ? 'OWN' : 'MSINGI');
     if (q.data.provider) {
       setF({ provider: q.data.provider, environment: q.data.environment, baseUrl: q.data.baseUrl ?? '', reportUrl: q.data.reportUrl ?? '', senderId: q.data.senderId ?? '',
         fields: Object.fromEntries(q.data.fields.filter((x) => !x.secret).map((x) => [x.name, x.value ?? ''])) });
+      setMethod(q.data.fields.find((x) => x.name === 'apiToken')?.set ? 'token' : 'login');
     }
   }, [q.data]);
   const done = (v: SmsAccountView) => {
@@ -47,7 +53,7 @@ export function SmsAccountDialog({ onClose }: { onClose: () => void }) {
     mutationFn: () => choice === 'MSINGI'
       ? api<SmsAccountView>('/api/messaging/sms-account/use-msingi', { ...staff, method: 'POST' })
       : api<SmsAccountView>('/api/messaging/sms-account', { ...staff, method: 'PUT',
-        body: { ...f, active: true, baseUrl: f.baseUrl || null, reportUrl: f.reportUrl || null } }),
+        body: { ...f, fields: Object.fromEntries(Object.entries(f.fields).filter(([k]) => inUse(k))), active: true, baseUrl: f.baseUrl || null, reportUrl: f.reportUrl || null } }),
     onSuccess: (v) => { done(v); setF((x) => ({ ...x, fields: Object.fromEntries(Object.entries(x.fields).filter(([k]) => !v.fields.find((y) => y.name === k)?.secret)) })); },
   });
   const test = useMutation({ mutationFn: () => api<SmsAccountView>('/api/messaging/sms-account/test', { ...staff, method: 'POST' }), onSuccess: done });
@@ -57,11 +63,15 @@ export function SmsAccountDialog({ onClose }: { onClose: () => void }) {
   const d = q.data;
   const p = d?.providers.find((x) => x.code === f.provider);
   const senderOk = SENDER.test(f.senderId);
+  const inUse = (name: string) => {
+    const x = p?.fields.find((y) => y.name === name);
+    return !x || !x.choice || x.choice === method;
+  };
   const has = (x: Field) => !!(f.fields[x.name]?.trim() || (d?.provider === p?.code && d?.fields.find((y) => y.name === x.name)?.set));
   // b223: fields with a choice are alternatives (NextSMS: an API token, or the username and password); one choice complete is enough
   const choices = Array.from(new Set((p?.fields ?? []).filter((x) => x.choice).map((x) => x.choice as string)));
   const missing = !p || p.fields.some((x) => !x.choice && !has(x))
-    || (choices.length > 0 && !choices.some((c) => p.fields.filter((x) => x.choice === c).every(has)));
+    || (choices.length > 0 && !p.fields.filter((x) => x.choice === method).every(has));
   return (
     <Dialog open onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle>SMS account</DialogTitle>
@@ -100,17 +110,28 @@ export function SmsAccountDialog({ onClose }: { onClose: () => void }) {
                   </Grid>
                   {f.provider === 'NEXTSMS' && (
                     <Grid size={12}>
-                      <Alert severity="info" icon={false}>
-                        Fill in <strong>either</strong> the API token, if your NextSMS account shows one (profile › Customization › API Keys), <strong>or</strong> the
-                        username and password you sign in to NextSMS with. Accounts whose DEVELOPER API page shows only Basic authorization (user portal 1.9) use the username and password.
-                      </Alert>
+                      <Typography variant="body2" color="text.secondary">CIMS signs in to NextSMS with</Typography>
+                      <RadioGroup row value={method} onChange={(e) => setMethod(e.target.value)}>
+                        <FormControlLabel value="login" control={<Radio size="small" />} label="The NextSMS username and password" />
+                        <FormControlLabel value="token" control={<Radio size="small" />} label="An API token" />
+                      </RadioGroup>
+                      <Typography variant="caption" color="text.secondary">
+                        {method === 'login' ? 'The username and password used to sign in at app.nextsms.co.tz. Give the account a password used nowhere else; change it here too if it is changed at NextSMS.'
+                          : 'Only for NextSMS accounts that show an API token (profile › Customization › API Keys).'}
+                      </Typography>
                     </Grid>
                   )}
-                  {p?.fields.map((x) => {
+                  {p?.fields.filter((x) => !x.choice || x.choice === method).map((x) => {
                     const old = d.fields.find((y) => y.name === x.name && d.provider === p.code);
                     return (
                       <Grid key={x.name} size={{ xs: 12, sm: 6 }}>
-                        <TextField fullWidth label={x.label} type={x.secret ? 'password' : 'text'} autoComplete={x.secret ? 'new-password' : 'off'}
+                        <TextField fullWidth label={x.label.replace(/ \(API v[12][^)]*\)/, '')} type={x.secret && !shown[x.name] ? 'password' : 'text'} autoComplete={x.secret ? 'new-password' : 'off'}
+                          slotProps={x.secret ? { input: { endAdornment: (
+                            <InputAdornment position="end">
+                              <IconButton size="small" aria-label={shown[x.name] ? 'Hide' : 'Show'} onClick={() => setShown({ ...shown, [x.name]: !shown[x.name] })}>
+                                {shown[x.name] ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
+                              </IconButton>
+                            </InputAdornment>) } } : undefined}
                           value={f.fields[x.name] ?? ''} onChange={(e) => setF({ ...f, fields: { ...f.fields, [x.name]: e.target.value } })}
                           helperText={x.secret ? (old?.set ? 'Saved (never shown). Leave blank to keep it.' : 'Not saved yet') : undefined} />
                       </Grid>
