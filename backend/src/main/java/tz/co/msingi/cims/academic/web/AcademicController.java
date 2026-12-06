@@ -142,4 +142,12 @@ public class AcademicController {
     public ProgrammeView updateProgramme(@PathVariable Long id, @Valid @RequestBody ProgrammeRequest req) {
         return service.saveProgramme(id, req);
     }
+
+    @io.swagger.v3.oas.annotations.Operation(summary = "b229: delete a programme entered by mistake, while nothing uses it (otherwise make it inactive)")
+    @org.springframework.web.bind.annotation.DeleteMapping("/programmes/{id}")
+    @PreAuthorize(WRITE)
+    public org.springframework.http.ResponseEntity<Void> deleteProgramme(@PathVariable Long id) {
+        service.deleteProgramme(id);
+        return org.springframework.http.ResponseEntity.noContent().build();
+    }
 }

@@ -285,6 +285,33 @@ public class AcademicService {
         return ProgrammeView.of(p, nactvetLink.fromNactvet().contains(p.getId()));
     }
 
+    /**
+     * b229: a programme entered by mistake is deleted, while nothing uses it (no applications, students, curricula, offerings, fees...);
+     * one in use is made inactive instead. A programme of NACTVET's catalogue is not deleted (the next catalogue reading would bring it
+     * back): unlink it first if it was linked by mistake.
+     */
+    @Transactional
+    public void deleteProgramme(Long id) {
+        Programme p = programmes.findById(id).orElseThrow(() -> new NotFoundException("Programme", id));
+        scope.requireProgramme(id);
+        if (nactvetLink.fromNactvet().contains(id)) {
+            throw new BusinessRuleException("FROM_NACTVET", "This programme is in NACTVET's catalogue: the next reading would bring it back. "
+                    + "If it was linked to NACTVET by mistake, unlink it first; otherwise make it inactive.");
+        }
+        String name = p.getName();
+        String code = p.getCode();
+        try {
+            em.createNativeQuery("delete from programmes where id = :id").setParameter("id", id).executeUpdate();
+            em.flush();
+        } catch (RuntimeException e) {
+            if (e instanceof BusinessRuleException) throw e;
+            throw new BusinessRuleException("PROGRAMME_IN_USE", "This programme is already in use (applications, students, curricula, offerings or fees): "
+                    + "it cannot be deleted. Make it inactive instead (untick Active and save).");
+        }
+        tz.co.msingi.cims.common.ProgrammeCodes.forget();
+        audit.record("DELETE", "Programme", id, Map.of("code", code, "name", name));
+    }
+
     static void validateLevel(Programme.AwardFamily family, int level) {
         boolean ok = family == Programme.AwardFamily.NVA ? level >= 1 && level <= 3 : level >= 4 && level <= 8;
         if (!ok) {

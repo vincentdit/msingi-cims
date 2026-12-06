@@ -4,7 +4,7 @@ import CampaignIcon from '@mui/icons-material/Campaign';
 import EditIcon from '@mui/icons-material/Edit';
 import SearchIcon from '@mui/icons-material/Search';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Drawer,
+  Alert, Box, Button, Card, Checkbox, FormControlLabel, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Drawer,
   IconButton, InputAdornment, MenuItem, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow,
   TextField, Typography, TableSortLabel, Tab, Tabs,
 } from '@mui/material';
@@ -438,12 +438,12 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
   const [campusIds, setCampusIds] = useState<number[]>([]);
   const list = useQuery({ queryKey: ['staff', 'programmes'], queryFn: () => api<Programme[]>('/api/academic/programmes', staff) });
   const depts = useQuery({ queryKey: ['staff', 'departments'], queryFn: () => api<Department[]>('/api/academic/departments', staff) });
-  const empty = { id: 0, departmentId: '', code: '', displayCode: '', fromNactvet: false, nactvetProgrammeId: '', nactvetOriginal: '', nactvetCategory: '', name: '', awardFamily: 'NTA', awardLevel: '4', durationSemesters: '2', accreditedCapacity: '', entryLevel: '' };
+  const empty = { id: 0, departmentId: '', code: '', displayCode: '', fromNactvet: false, nactvetProgrammeId: '', nactvetOriginal: '', nactvetCategory: '', name: '', awardFamily: 'NTA', awardLevel: '4', durationSemesters: '2', accreditedCapacity: '', entryLevel: '', active: true };
   const [form, setForm] = useState<typeof empty | null>(null);
   // b227: the NACTVET-linked details are locked unless the NACTVET programme ID is being changed (the link corrected)
   const relinked = !!form && form.fromNactvet && form.nactvetProgrammeId.trim() !== form.nactvetOriginal;
   const locked = !!form && form.fromNactvet && !relinked;
-  const edit = (p: Programme) => { setCampusIds(pc.data?.[String(p.id)] ?? []); setForm({ id: p.id, departmentId: String(p.departmentId), code: p.code, displayCode: p.displayCode ?? p.code, fromNactvet: !!p.fromNactvet, nactvetProgrammeId: p.nactvetProgrammeId ?? '', nactvetOriginal: p.nactvetProgrammeId ?? '', nactvetCategory: p.nactvetCategory ?? '', name: p.name,
+  const edit = (p: Programme) => { setCampusIds(pc.data?.[String(p.id)] ?? []); setForm({ active: p.active !== false, id: p.id, departmentId: String(p.departmentId), code: p.code, displayCode: p.displayCode ?? p.code, fromNactvet: !!p.fromNactvet, nactvetProgrammeId: p.nactvetProgrammeId ?? '', nactvetOriginal: p.nactvetProgrammeId ?? '', nactvetCategory: p.nactvetCategory ?? '', name: p.name,
     awardFamily: p.awardFamily, awardLevel: String(p.awardLevel), durationSemesters: String(p.durationSemesters),
     accreditedCapacity: p.accreditedCapacity ? String(p.accreditedCapacity) : '', entryLevel: p.entryLevelSet ? String(p.entryLevel) : '' }); };
   const save = useMutation({
@@ -451,12 +451,20 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
       const saved = await api<Programme>(f.id ? `/api/academic/programmes/${f.id}` : '/api/academic/programmes', { method: f.id ? 'PUT' : 'POST', realm: 'staff', body: {
         ...f, id: undefined, code: f.fromNactvet && f.nactvetProgrammeId.trim() === f.nactvetOriginal ? null : f.code, nactvetCategory: undefined, displayCode: undefined, fromNactvet: undefined, nactvetOriginal: undefined,
         nactvetProgrammeId: f.nactvetProgrammeId.trim(), departmentId: Number(f.departmentId), awardLevel: Number(f.awardLevel), durationSemesters: Number(f.durationSemesters),
-        accreditedCapacity: f.accreditedCapacity ? Number(f.accreditedCapacity) : null, entryLevel: f.entryLevel ? Number(f.entryLevel) : null, active: true } });
+        accreditedCapacity: f.accreditedCapacity ? Number(f.accreditedCapacity) : null, entryLevel: f.entryLevel ? Number(f.entryLevel) : null, active: f.active } });
       if ((campuses.data?.length ?? 0) > 1) await api(`/api/academic/programmes/${saved.id}/campuses`, { method: 'PUT', realm: 'staff', body: { campusIds } });
       return saved;
     },
-    onSuccess: () => { setForm(null); qc.invalidateQueries({ queryKey: ['staff', 'programmes'] }); qc.invalidateQueries({ queryKey: ['staff', 'programme-campuses'] }); qc.invalidateQueries({ queryKey: ['staff', 'campuses'] }); },
+    onSuccess: () => { setForm(null); qc.invalidateQueries({ queryKey: ['staff', 'programme-nactvet'] }); qc.invalidateQueries({ queryKey: ['staff', 'programmes'] }); qc.invalidateQueries({ queryKey: ['staff', 'programme-campuses'] }); qc.invalidateQueries({ queryKey: ['staff', 'campuses'] }); },
   });
+  // b229: a programme entered by mistake is deleted while nothing uses it
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const remove = useMutation({
+    mutationFn: (id: number) => api(`/api/academic/programmes/${id}`, { method: 'DELETE', realm: 'staff' }),
+    onSuccess: () => { setForm(null); setConfirmDelete(false); qc.invalidateQueries({ queryKey: ['staff', 'programmes'] }); },
+  });
+  // b229: NACTVET's programme ID is a long code of letters a-f and digits (not the programme code)
+  const badNactvetId = !!form && !!form.nactvetProgrammeId.trim() && !/^[0-9a-fA-F]{20,64}$/.test(form.nactvetProgrammeId.trim());
   const campusNames = (id: number) => {
     const ids = pc.data?.[String(id)] ?? [];
     if (!ids.length) return campuses.data?.find((c) => c.main)?.name ?? '—';
@@ -520,7 +528,9 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
               {/* b227: always editable: a programme linked to the wrong NACTVET programme is unlinked by clearing it (or given the right one) */}
               <TextField label="NACTVET programme ID" value={form.nactvetProgrammeId} onChange={(e) => setForm({ ...form, nactvetProgrammeId: e.target.value.trim() })}
                 placeholder="e.g. 1b6c88deba258d0f16439fc782e76a5d62a9d6c0" slotProps={{ htmlInput: { style: { fontFamily: 'monospace' }, maxLength: 64 } }}
-                helperText={relinked
+                error={badNactvetId}
+                helperText={badNactvetId ? "Not a NACTVET programme ID: it is NACTVET's long code of digits and letters a-f (e.g. 2a1169fd77b7...). Put the college's own code under Code, and leave this empty if NACTVET did not register the programme."
+                  : relinked
                   ? (form.nactvetProgrammeId ? 'Linking to another NACTVET programme: the details below can be corrected in the same save.' : 'Unlinking from NACTVET: the details below become the college\'s own and can be corrected.')
                   : form.fromNactvet ? 'Linked to the NACTVET programme shown under From NACTVET. If that is not this programme, clear the ID (or give the right one) to unlink it.'
                     : form.nactvetCategory ? `NACTVET category: ${form.nactvetCategory}` : 'As NACTVET lists the programme; the category comes from NACTVET with it'} />
@@ -549,7 +559,24 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
             </Stack>
           </DialogContent>
         )}
-        <DialogActions><Button onClick={() => setForm(null)}>Cancel</Button><Button variant="contained" onClick={() => form && save.mutate(form)} disabled={save.isPending}>Save</Button></DialogActions>
+        {form && <Box sx={{ px: 3 }}><ErrorAlert error={remove.error} /></Box>}
+        <DialogActions sx={{ justifyContent: 'space-between' }}>
+          <Stack direction="row" spacing={1} alignItems="center">
+            {form?.id ? (!confirmDelete
+              ? <Button color="error" onClick={() => setConfirmDelete(true)}>Delete programme</Button>
+              : <>
+                  <Typography variant="body2">Delete it for good?</Typography>
+                  <Button color="error" variant="contained" size="small" disabled={remove.isPending} onClick={() => form && remove.mutate(form.id)}>Yes, delete</Button>
+                  <Button size="small" onClick={() => setConfirmDelete(false)}>No</Button>
+                </>) : null}
+            {form && <FormControlLabel control={<Checkbox checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />}
+              label="Active (offered and listed)" sx={{ ml: 1 }} />}
+          </Stack>
+          <Stack direction="row" spacing={1}>
+            <Button onClick={() => { setForm(null); setConfirmDelete(false); remove.reset(); }}>Cancel</Button>
+            <Button variant="contained" onClick={() => form && save.mutate(form)} disabled={save.isPending || badNactvetId}>Save</Button>
+          </Stack>
+        </DialogActions>
       </Dialog>
     </>
   );

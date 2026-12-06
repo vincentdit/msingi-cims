@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -185,5 +186,14 @@ class NactvetCatalogueIT {
         assertThat(fixed.get("name").asString()).isEqualTo("Civil Works (NVA III)");
         assertThat(fixed.get("awardFamily").asString()).isEqualTo("NVA");
         assertThat(fixed.path("nactvetProgrammeId").isMissingNode() || fixed.path("nactvetProgrammeId").isNull()).isTrue();
+
+        // b229: a programme entered by mistake is deleted while nothing uses it; NACTVET's are not; one in use is made inactive instead
+        long typo = body(call(post("/api/academic/programmes"), admin, code, """
+                {"departmentId":%d,"code":"TYPO1","name":"Entered by mistake","awardFamily":"NVA","awardLevel":2,"durationSemesters":2,"active":true}"""
+                .formatted(dept)).andExpect(status().isCreated())).get("id").asLong();
+        call(delete("/api/academic/programmes/" + typo), admin, code, null).andExpect(status().isNoContent());
+        assertThat(body(call(get("/api/academic/programmes"), admin, code, null)).findValues("id").stream().map(tools.jackson.databind.JsonNode::asLong))
+                .doesNotContain(typo);
+        call(delete("/api/academic/programmes/" + diploma.get("id").asLong()), admin, code, null).andExpect(jsonPath("$.code").value("FROM_NACTVET"));
     }
 }
