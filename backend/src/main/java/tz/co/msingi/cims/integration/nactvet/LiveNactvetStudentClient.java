@@ -84,11 +84,15 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
     public Answer updateBiodata(List<BiodataBatch> batches) {
         List<Map<String, Object>> body = new ArrayList<>();
         for (BiodataBatch b : batches) {
+            // b239: NACTVET answered "400 Bad array data Format in Heading" to the fields at the top: like its upload and exams services,
+            // updatebiodata takes [{ "heading": {...}, "students": [{ "particulars": {...} }] }]
+            Map<String, Object> h = new LinkedHashMap<>();
+            h.put("authorization", authorization);
+            h.put("programme_id", b.programmeId());
+            h.put("application_year", b.applicationYear());
+            h.put("intake", b.intake());
             Map<String, Object> m = new LinkedHashMap<>();
-            m.put("authorization", authorization);
-            m.put("programme_id", b.programmeId());
-            m.put("application_year", b.applicationYear());
-            m.put("intake", b.intake());
+            m.put("heading", h);
             List<Map<String, Object>> students = new ArrayList<>();
             for (Particulars p : b.students()) {
                 Map<String, Object> s = new LinkedHashMap<>();

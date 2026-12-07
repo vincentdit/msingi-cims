@@ -42,7 +42,7 @@ interface RegItem { studentId: number; registrationNo: string; name: string; pro
 
 const has = (roles: string[], ...r: string[]) => roles.some((x) => r.includes(x));
 const SYSTEMS: Record<string, string> = {
-  GEPG: 'GePG', NACTVET: 'NACTVET verification', NACTVET_SUBMISSION: 'NACTVET registration & results', HESLB: 'HESLB', NIDA: 'NIDA', MUSE: 'MUSE', TAMISEMI: 'TAMISEMI', NHIF: 'NHIF',
+  GEPG: 'GePG', NACTVET: 'NACTVET verification', NACTVET_STUDENTS: 'NACTVET student registration', NACTVET_EXAMS: 'NACTVET results upload', HESLB: 'HESLB', NIDA: 'NIDA', MUSE: 'MUSE', TAMISEMI: 'TAMISEMI', NHIF: 'NHIF',
 };
 
 /** The institution's government integrations (FR-INT-03/05/06/07/08, FR-REG-07): settings and the exchanges staff start. */

@@ -159,7 +159,9 @@ public class IntegrationSettingsService {
         Map<String, String> m = new LinkedHashMap<>();
         m.put("GEPG", mode("cims.gepg.mode"));
         m.put("NACTVET", mode("cims.nactvet.mode"));
-        m.put("NACTVET_SUBMISSION", mode("cims.nactvet.submission.mode"));
+        // b239: what registers students at NACTVET and takes their results (the older submission exchange is no longer used)
+        m.put("NACTVET_STUDENTS", mode("cims.nactvet.students.mode"));
+        m.put("NACTVET_EXAMS", mode("cims.nactvet.exams.mode"));
         m.put("HESLB", mode("cims.heslb.mode"));
         m.put("NIDA", mode("cims.nida.mode"));
         m.put("MUSE", mode("cims.muse.mode"));
