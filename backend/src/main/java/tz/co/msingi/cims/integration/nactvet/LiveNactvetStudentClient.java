@@ -31,6 +31,7 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
     private final RestClient http;
     private final ObjectMapper json = new ObjectMapper();
     private final String registerPath, biodataPath, statusPath, nextLevelPath, resultsPath, authorization, apiCode;
+    private final org.springframework.beans.factory.ObjectProvider<tz.co.msingi.cims.admission.verification.NactvetUploadKeyService> collegeKeys;
 
     public LiveNactvetStudentClient(@Value("${cims.nactvet.awards.base-url:https://www.nacte.go.tz}") String baseUrl,
                                     @Value("${cims.nactvet.students.register-path}") String registerPath,
@@ -40,7 +41,9 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
                                     @Value("${cims.nactvet.students.results-path}") String resultsPath,
                                     @Value("${cims.nactvet.awards.authorization:}") String authorization,
                                     @Value("${cims.nactvet.awards.api-code:}") String apiCode,
-                                    @Value("${cims.nactvet.awards.prefer-ip:}") String preferIp) {
+                                    @Value("${cims.nactvet.awards.prefer-ip:}") String preferIp,
+                                    org.springframework.beans.factory.ObjectProvider<tz.co.msingi.cims.admission.verification.NactvetUploadKeyService> collegeKeys) {
+        this.collegeKeys = collegeKeys;
         if (authorization == null || authorization.isBlank() || apiCode == null || apiCode.isBlank()) {
             throw new IllegalStateException("cims.nactvet.students.mode=live needs NACTE_AUTHORIZATION and NACTE_API_CODE");
         }
@@ -66,10 +69,11 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
 
     @Override
     public Answer register(String userAccount, List<Registration> students) {
+        String key = collegeKey();
         List<Map<String, Object>> body = new ArrayList<>();
         for (Registration r : students) {
             Map<String, Object> m = new LinkedHashMap<>();
-            m.put("authorization", authorization);
+            m.put("authorization", key);
             m.put("student_verification_id", r.verificationId());
             m.put("upload_user", userAccount);
             m.put("programme_id", r.programmeId());
@@ -82,12 +86,13 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
 
     @Override
     public Answer updateBiodata(List<BiodataBatch> batches) {
+        String key = collegeKey();
         List<Map<String, Object>> body = new ArrayList<>();
         for (BiodataBatch b : batches) {
             // b239: NACTVET answered "400 Bad array data Format in Heading" to the fields at the top: like its upload and exams services,
             // updatebiodata takes [{ "heading": {...}, "students": [{ "particulars": {...} }] }]
             Map<String, Object> h = new LinkedHashMap<>();
-            h.put("authorization", authorization);
+            h.put("authorization", key);
             h.put("programme_id", b.programmeId());
             h.put("application_year", b.applicationYear());
             h.put("intake", b.intake());
@@ -148,6 +153,22 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
         return gpa(post(resultsPath, m, "result details"), registrationNumber);
     }
 
+    /**
+     * b240: registering and particulars are the college's own business at NACTVET, which refuses the shared key there ("Not authorized
+     * or Invalid key"), as it does for applicant and results uploads (b145, b177): they go with the college's NACTVET upload key
+     * (Admissions › Admission windows › a window › NACTVET verification & offers › Submissions › NACTVET upload key); the server's key only when the college has none.
+     */
+    private String collegeKey() {
+        try {
+            var keys = collegeKeys == null ? null : collegeKeys.getIfAvailable();
+            String k = keys == null ? null : keys.current();
+            if (k != null && !k.isBlank()) return k.trim();
+        } catch (RuntimeException e) {
+            log.warn("NACTVET: the college's upload key could not be read ({}); using the server's key", e.getMessage());
+        }
+        return authorization;
+    }
+
     private JsonNode post(String path, Object body, String what) {
         RuntimeException last = null;
         for (int attempt = 1; attempt <= 2; attempt++) {
@@ -179,8 +200,10 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
         int code = n.get("code") == null ? (n.get("status") == null ? 200 : n.get("status").asInt(200)) : n.get("code").asInt(200);
         String message = text(n, "message", "description", "remarks", "msg");
         if (code == 401 || code == 403) {
-            throw new NactvetUnavailableException("NACTVET refused the request (" + (message == null ? code : message)
-                    + "). Check NACTE_AUTHORIZATION and NACTE_API_CODE.", null);
+            throw new NactvetUnavailableException("NACTVET refused the key (" + (message == null ? code : message)
+                    + "). Registrations and particulars go with the college's NACTVET upload key (Admissions › Admission windows › a window ›"
+                    + " NACTVET verification & offers › Submissions › NACTVET upload key): check it there; other services use the server's"
+                    + " NACTE_AUTHORIZATION and NACTE_API_CODE.", null);
         }
         return new Answer(code, message == null ? (code == 200 ? "Accepted" : "Code " + code) : message);
     }

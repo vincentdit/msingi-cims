@@ -37,7 +37,7 @@ class LiveNactvetStudentClientTest {
         });
         server.start();
         var c = new LiveNactvetStudentClient("http://127.0.0.1:" + server.getAddress().getPort(), "/reg", "/bio", "/status", "/next", "/results",
-                "auth-key", "api-code", "");
+                "auth-key", "api-code", "", null);
         var p = new NactvetStudentClient.Particulars("SV123", "2005-02-15", "None", "F", "a@b.tz", "0712345678", "Tanzanian",
                 "Kin Name", "Tabora", "", "0755000000", "Mother", "Tabora");
         var a = c.updateBiodata(List.of(new NactvetStudentClient.BiodataBatch("PRG1", "2026", "SEPTEMBER", List.of(p))));
@@ -51,6 +51,18 @@ class LiveNactvetStudentClientTest {
         assertThat(batch.get("heading").get("application_year").asString()).isEqualTo("2026");
         assertThat(batch.get("heading").get("intake").asString()).isEqualTo("SEPTEMBER");
         assertThat(batch.has("programme_id")).isFalse();
+        // b240: with no college key at hand, the server's key; with one, the college's own key for particulars and registration
+        var keys = org.mockito.Mockito.mock(tz.co.msingi.cims.admission.verification.NactvetUploadKeyService.class);
+        org.mockito.Mockito.when(keys.current()).thenReturn(" college-key-77 ");
+        var provider = org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+        org.mockito.Mockito.when(provider.getIfAvailable()).thenReturn(keys);
+        @SuppressWarnings("unchecked")
+        var c2 = new LiveNactvetStudentClient("http://127.0.0.1:" + server.getAddress().getPort(), "/reg", "/bio", "/status", "/next", "/results",
+                "auth-key", "api-code", "", provider);
+        c2.updateBiodata(List.of(new NactvetStudentClient.BiodataBatch("PRG1", "2026", "SEPTEMBER", List.of(p))));
+        c2.register("college.account", List.of(new NactvetStudentClient.Registration("SV123", "PRG1", "SEPTEMBER", "2026")));
+        assertThat(seen.get(1)).contains("\"authorization\":\"college-key-77\"").doesNotContain("auth-key");
+        assertThat(seen.get(2)).startsWith("/reg ").contains("\"authorization\":\"college-key-77\"", "\"upload_user\":\"college.account\"");
         assertThat(batch.get("students").get(0).get("particulars").get("student_verification_id").asString()).isEqualTo("SV123");
     }
 }
