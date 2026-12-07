@@ -104,6 +104,7 @@ public class EligibilityService {
         int done = 0, total = 0, ok = 0, barred = 0, skipped = 0;
         List<String> notes = new ArrayList<>();
         Set<Long> eligibleStudents = new HashSet<>();
+        Map<Long, Notice> notices = new java.util.LinkedHashMap<>();
         OffsetDateTime now = OffsetDateTime.now();
         for (ModuleOffering o : offerings.findBySemesterIdOrderByIdAsc(semesterId)) {
             if (o.getStatus() != ModuleOffering.Status.DRAFT) {
@@ -168,13 +169,20 @@ public class EligibilityService {
                 } else {
                     barred++;
                     if (wasEligible) {
-                        messaging.event("EXAM_NOT_ELIGIBLE", st.getPhone(), Map.of("module", o.getModule().getCode(), "semester", sem.getName(),
-                                "reason", String.join("; ", reasons)));
+                        // b235: one SMS per student after the run, naming every module they have just become ineligible for
+                        Notice n = notices.computeIfAbsent(st.getId(), k -> new Notice(st.getPhone(), new ArrayList<>(), new java.util.LinkedHashSet<>()));
+                        n.modules().add(o.getModule().getCode());
+                        n.reasons().addAll(reasons);
                     }
                 }
             }
             existing.values().stream().filter(e -> !inClass.contains(e.getModuleRegistrationId())).forEach(eligibility::delete);
             done++;
+        }
+        for (Notice n : notices.values()) {
+            String why = String.join("; ", n.reasons());
+            if (why.length() > 160) why = why.substring(0, 157) + "...";
+            messaging.event("EXAM_NOT_ELIGIBLE", n.phone(), Map.of("module", String.join(", ", n.modules()), "semester", sem.getName(), "reason", why));
         }
         eligibility.flush();
         // b232: examination numbers for the students eligible for at least one module (also those of modules whose results are in)
@@ -185,6 +193,10 @@ public class EligibilityService {
         audit.record("EXAM_ELIGIBILITY_GENERATED", "Semester", sem.getId(), Map.of("offerings", done, "students", total, "eligible", ok,
                 "notEligible", barred, "examNumbersGiven", given));
         return new GenerateResult(done, total, ok, barred, skipped, notes, given, eligibleStudents.size());
+    }
+
+    /** b235: what a student is told after a run: the modules they have just become ineligible for, and why. */
+    private record Notice(String phone, List<String> modules, Set<String> reasons) {
     }
 
     // ------------------------------------------------------------------ reading

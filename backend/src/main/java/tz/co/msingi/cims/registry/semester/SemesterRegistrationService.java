@@ -296,11 +296,11 @@ public class SemesterRegistrationService {
                     default -> reason;
                 };
                 reasons.merge(group, 1, Integer::sum);
-                if (skipped.size() < 500) skipped.add(new Skipped(who[0], who[1], reason));
+                skipped.add(new Skipped(who[0], who[1], reason));
             } catch (RuntimeException e) {
                 org.slf4j.LoggerFactory.getLogger(SemesterRegistrationService.class).warn("Registering student {} for semester {} failed", id, sem.getId(), e);
                 reasons.merge("Could not be registered (an error; Msingi support can see it)", 1, Integer::sum);
-                if (skipped.size() < 500) skipped.add(new Skipped(who[0], who[1], "Could not be registered: " + e.getClass().getSimpleName()));
+                skipped.add(new Skipped(who[0], who[1], "Could not be registered: " + e.getClass().getSimpleName()));
             }
             job.at(++n, ids.size(), who[0] + " " + who[1]);
         }

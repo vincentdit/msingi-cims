@@ -307,13 +307,13 @@ function RegisterStudentsDialog({ semesterId, semesterName, onClose }: { semeste
                   <Table size="small" stickyHeader>
                     <TableHead><TableRow><TableCell>Registration no.</TableCell><TableCell>Student</TableCell><TableCell>Why not registered</TableCell></TableRow></TableHead>
                     <TableBody>
-                      {result.skippedStudents.map((x) => (
+                      {result.skippedStudents.slice(0, 300).map((x) => (
                         <TableRow key={x.registrationNo + x.reason}><TableCell sx={{ whiteSpace: 'nowrap' }}>{x.registrationNo}</TableCell><TableCell>{x.name}</TableCell><TableCell>{x.reason}</TableCell></TableRow>
                       ))}
                     </TableBody>
                   </Table>
                 </TableContainer>
-                {result.skippedStudents.length < result.skipped && <Typography variant="caption" color="text.secondary">The first {result.skippedStudents.length} are listed.</Typography>}
+                {result.skippedStudents.length > 300 && <Typography variant="caption" color="text.secondary">The first 300 are shown here; the CSV has all {result.skippedStudents.length}.</Typography>}
               </>
             )}
           </Stack>

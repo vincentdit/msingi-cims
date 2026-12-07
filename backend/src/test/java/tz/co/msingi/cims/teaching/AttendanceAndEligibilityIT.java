@@ -244,7 +244,11 @@ class AttendanceAndEligibilityIT {
         assertThat(o1.get("eligible").asInt()).isEqualTo(1);
         assertThat(o1.get("notEligible").asInt()).isEqualTo(2);
         JsonNode sms = s.body(s.call(get("/api/messaging/messages?size=100"), viewer, null)).get("content");
-        assertThat(sms.findValuesAsString("templateCode").stream().filter("EXAM_NOT_ELIGIBLE"::equals).count()).isEqualTo(8);   // a (no CA yet in two modules), b and c in all three
+        // b235: one SMS per student naming every module (a: no CA yet in two modules; b and c: all three)
+        List<JsonNode> notElig = new java.util.ArrayList<>();
+        sms.forEach(x -> { if ("EXAM_NOT_ELIGIBLE".equals(x.get("templateCode").asString())) notElig.add(x); });
+        assertThat(notElig).hasSize(3);
+        assertThat(notElig).anyMatch(x -> x.get("body").asString().contains("ITU 04101, ITU 04102, ITU 04103"));
 
         // b199: a department sets its own rules (here: 50% attendance, coursework not needed); its students are judged by them
         long dept = -1;
