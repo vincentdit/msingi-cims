@@ -2,9 +2,9 @@ import DownloadIcon from '@mui/icons-material/Download';
 import { PercentBar } from '../../components/JobProgress';
 import UploadIcon from '@mui/icons-material/UploadFile';
 import {
-  Alert, Box, Button, Card, CardContent, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Stack, Tab, Table, TableBody,
-  TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Tooltip, Typography, FormControlLabel,
+  Alert, Box, Button, Card, CardContent, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Stack, Tab, Table, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Tooltip, Typography, FormControlLabel,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, download, formatDateTime, uploadForm } from '../../api/client';

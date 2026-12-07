@@ -8,9 +8,10 @@ import UnpublishedIcon from '@mui/icons-material/UnpublishedOutlined';
 import {
   ListSubheader,
   Alert, Autocomplete, Box, Button, Card, CardContent, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel,
-  IconButton, MenuItem, Paper, Stack, Switch, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Tooltip,
+  IconButton, MenuItem, Paper, Stack, Switch, Tab, Table, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Tooltip,
   Typography, useMediaQuery, useTheme,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';

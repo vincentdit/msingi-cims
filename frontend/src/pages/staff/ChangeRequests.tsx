@@ -1,8 +1,8 @@
 import FactCheckIcon from '@mui/icons-material/FactCheckOutlined';
 import {
-  Alert, Badge, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Tab, Table, TableBody,
-  TableCell, TableHead, TableRow, Tabs, Typography,
+  Alert, Badge, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Tab, Table, TableCell, TableHead, TableRow, Tabs, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, formatDateTime } from '../../api/client';

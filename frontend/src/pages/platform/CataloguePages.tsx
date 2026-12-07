@@ -3,8 +3,9 @@ import SearchIcon from '@mui/icons-material/Search';
 import SyncIcon from '@mui/icons-material/Sync';
 import {
   Alert, Box, Button, Card, CardContent, Checkbox, Chip, Drawer, IconButton, InputAdornment, LinearProgress, MenuItem, Stack, Table,
-  TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, TextField, Tooltip, Typography,
+  TableCell, TableContainer, TableHead, TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
@@ -115,7 +116,7 @@ export function CataloguePage() {
                   <TableCell align="right">Programmes</TableCell><TableCell>Levels</TableCell><TableCell align="right">CIMS</TableCell>
                 </TableRow>
               </TableHead>
-              <TableBody>
+              <TableBody paged={false}>
                 {(list.data?.content ?? []).map((r) => (
                   <TableRow key={r.id} hover sx={{ cursor: 'pointer' }} onClick={() => setOpen(r.id)}>
                     <TableCell>

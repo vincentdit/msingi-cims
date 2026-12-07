@@ -1,8 +1,9 @@
 import { IndexNo } from '../../components/IndexNo';
 import {
   Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, LinearProgress, MenuItem, Stack,
-  Switch, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography,
+  Switch, Tab, Table, TableCell, TableHead, TableRow, Tabs, TextField, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';

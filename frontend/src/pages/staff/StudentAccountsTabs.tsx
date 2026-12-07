@@ -4,9 +4,10 @@ import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdfOutlined';
 import TableViewIcon from '@mui/icons-material/TableViewOutlined';
 import SearchIcon from '@mui/icons-material/Search';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Collapse, IconButton, InputAdornment, MenuItem, Stack, Table, TableBody, TableCell,
+  Alert, Box, Button, Card, CardContent, Chip, Collapse, IconButton, InputAdornment, MenuItem, Stack, Table, TableCell,
   TableContainer, TableHead, TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { api, download, formatDate, formatDateTime, formatTzs } from '../../api/client';
@@ -215,7 +216,7 @@ function AccountsTable({ rows, scope, expandable }: { rows: StudentAccountRow[];
               <TableCell align="right">Payments</TableCell><TableCell>Last payment</TableCell><TableCell align="right">Statement</TableCell>
             </TableRow>
           </TableHead>
-          <TableBody>
+          <TableBody paged={false}>
             {shown.map((r) => (
               <FragmentRow key={r.studentId} r={r} scope={scope} expandable={expandable} open={open === r.studentId}
                 toggle={() => setOpen(open === r.studentId ? null : r.studentId)} />

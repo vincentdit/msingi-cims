@@ -5,9 +5,10 @@ import LockIcon from '@mui/icons-material/LockOutlined';
 import EditIcon from '@mui/icons-material/EditOutlined';
 import {
   Alert, Autocomplete, Box, Button, Card, CardActionArea, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle,
-  Divider, FormControlLabel, IconButton, MenuItem, Stack, Switch, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
+  Divider, FormControlLabel, IconButton, MenuItem, Stack, Switch, Tab, Table, TableCell, TableContainer, TableHead, TableRow,
   Tabs, TextField, Tooltip, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';

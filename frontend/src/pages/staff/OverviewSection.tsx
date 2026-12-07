@@ -2,8 +2,9 @@ import CheckIcon from '@mui/icons-material/CheckCircleOutline';
 import WarningIcon from '@mui/icons-material/WarningAmber';
 import PdfIcon from '@mui/icons-material/PictureAsPdf';
 import {
-  Box, Button, Card, CardContent, MenuItem, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
+  Box, Button, Card, CardContent, MenuItem, Stack, Table, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';

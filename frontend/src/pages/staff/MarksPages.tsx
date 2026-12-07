@@ -5,8 +5,9 @@ import GroupIcon from '@mui/icons-material/GroupOutlined';
 import UploadIcon from '@mui/icons-material/Upload';
 import {
   Alert, Autocomplete, Box, Button, Card, CardContent, Chip, Collapse, Container, Dialog, DialogActions, DialogContent, DialogTitle, IconButton,
-  LinearProgress, MenuItem, Stack, Step, StepLabel, Stepper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
+  LinearProgress, MenuItem, Stack, Step, StepLabel, Stepper, Table, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -732,7 +733,7 @@ function ItemMarksDialog({ o, c, onClose, onSaved }: { o: Offering; c: Assessmen
         {c.entryNote && <Alert severity="info" sx={{ mb: 1, py: 0 }}>{c.entryNote}</Alert>}
         <Table size="small">
           <TableHead><TableRow><TableCell>Student</TableCell><TableCell align="center" sx={{ width: 120 }}>Mark /{num(c.maxScore)}</TableCell></TableRow></TableHead>
-          <TableBody>
+          <TableBody paged={false}>
             {rows.map((r, i) => {
               const v = value(r);
               const p = parseCell(v, c.maxScore);
@@ -842,7 +843,7 @@ function ResitMarksCard({ offeringId }: { offeringId: number }) {
             <TableCell>Student</TableCell><TableCell>Resit</TableCell><TableCell>First attempt</TableCell><TableCell align="right">CA</TableCell>
             <TableCell align="center">Resit exam /100</TableCell><TableCell align="right">SE</TableCell><TableCell align="right">Total</TableCell><TableCell>Grade</TableCell><TableCell>Result</TableCell>
           </TableRow></TableHead>
-          <TableBody>
+          <TableBody paged={false}>
             {r.rows.map((x) => {
               const value = edits[x.resitId] ?? (x.absent ? 'ABS' : x.score == null ? '' : String(Number(x.score)));
               return (

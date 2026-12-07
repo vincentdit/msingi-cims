@@ -1,9 +1,10 @@
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import SearchIcon from '@mui/icons-material/Search';
 import {
-  Box, Button, Card, CardContent, Chip, Divider, InputAdornment, Link, MenuItem, Stack, Table, TableBody, TableCell, TableContainer, TableHead,
+  Box, Button, Card, CardContent, Chip, Divider, InputAdornment, Link, MenuItem, Stack, Table, TableCell, TableContainer, TableHead,
   TablePagination, TableRow, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -67,7 +68,7 @@ export function SupportPage() {
                 <TableHead>
                   <TableRow><TableCell>Ticket</TableCell><TableCell>Institution</TableCell><TableCell>About</TableCell><TableCell>Status</TableCell><TableCell>Assigned to</TableCell><TableCell>Target</TableCell></TableRow>
                 </TableHead>
-                <TableBody>
+                <TableBody paged={false}>
                   {list.data?.rows.map((s) => (
                     <TableRow key={s.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/platform/support/${s.id}`)}>
                       <TableCell sx={{ maxWidth: 240 }}>

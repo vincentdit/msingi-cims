@@ -3,8 +3,9 @@ import HistoryIcon from '@mui/icons-material/History';
 import SearchIcon from '@mui/icons-material/Search';
 import {
   Alert, Autocomplete, Box, Button, Card, Chip, Container, Divider, Drawer, FormControlLabel, IconButton, InputAdornment, MenuItem, Stack,
-  Switch, Tab, Tabs, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, TextField, ToggleButton, ToggleButtonGroup, Typography,
+  Switch, Tab, Tabs, Table, TableCell, TableContainer, TableHead, TablePagination, TableRow, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import CloseIcon from '@mui/icons-material/Close';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { Fragment, useMemo, useState } from 'react';
@@ -149,7 +150,7 @@ function ChangesTrail({ tabs }: { tabs: React.ReactNode }) {
                 <TableHead>
                   <TableRow><TableCell sx={{ width: 150 }}>When</TableCell><TableCell>Who</TableCell><TableCell>What</TableCell><TableCell>Record</TableCell><TableCell>Details</TableCell><TableCell>From</TableCell></TableRow>
                 </TableHead>
-                <TableBody>
+                <TableBody paged={false}>
                   {logs.data?.content.map((e) => (
                     <TableRow key={e.id} hover sx={{ cursor: 'pointer', verticalAlign: 'top' }} onClick={() => setOpen(e)}>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(e.occurredAt)}</TableCell>

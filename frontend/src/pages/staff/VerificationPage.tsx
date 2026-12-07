@@ -9,9 +9,10 @@ import UndoIcon from '@mui/icons-material/Undo';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import {
   Alert, Box, Button, Card, CardContent, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton,
-  LinearProgress, MenuItem, Radio, RadioGroup, Stack, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField,
+  LinearProgress, MenuItem, Radio, RadioGroup, Stack, Tab, Table, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField,
   Tooltip, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import { LettersBatch } from './LettersBatch';
 import { BalanceResult, NactvetPaymentKeyCard, NactvetUploadKeyCard, PaymentBalanceCard, useBalanceCheck, useUploadKey } from './NactvetUploadKey';

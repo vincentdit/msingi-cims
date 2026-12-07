@@ -1,4 +1,5 @@
-import { Box, Card, CardContent, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
+import { Box, Card, CardContent, Table, TableCell, TableHead, TableRow, Typography } from '@mui/material';
+import { TableBody } from './PagedTableBody';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api, formatDate, type Realm } from '../api/client';

@@ -3,9 +3,10 @@ import CheckIcon from '@mui/icons-material/CheckCircleOutline';
 import BlockIcon from '@mui/icons-material/ErrorOutline';
 import WarningIcon from '@mui/icons-material/WarningAmber';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Container, MenuItem, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField,
+  Alert, Box, Button, Card, CardContent, Chip, Container, MenuItem, Stack, Table, TableCell, TableContainer, TableHead, TableRow, TextField,
   Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';

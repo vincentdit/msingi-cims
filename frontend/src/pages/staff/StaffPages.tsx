@@ -5,9 +5,10 @@ import EditIcon from '@mui/icons-material/Edit';
 import SearchIcon from '@mui/icons-material/Search';
 import {
   Alert, Box, Button, Card, Checkbox, FormControlLabel, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Drawer,
-  IconButton, InputAdornment, MenuItem, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow,
+  IconButton, InputAdornment, MenuItem, Stack, Table, TableCell, TableContainer, TableHead, TablePagination, TableRow,
   TextField, Typography, TableSortLabel, Tab, Tabs,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import CloseIcon from '@mui/icons-material/Close';
 import DownloadIcon from '@mui/icons-material/Download';
@@ -290,7 +291,7 @@ export function ApplicationsPage() {
                   </TableCell>
                 </TableRow>
               </TableHead>
-              <TableBody>
+              <TableBody paged={false}>
                 {list.data?.content.map((a) => (
                   <TableRow key={a.id} hover onClick={() => setOpen(a.id)} sx={{ cursor: 'pointer' }}>
                     <TableCell>{a.referenceNo ?? <Typography variant="body2" color="text.secondary">Not submitted</Typography>}</TableCell>

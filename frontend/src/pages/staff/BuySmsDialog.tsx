@@ -3,8 +3,9 @@ import DownloadIcon from '@mui/icons-material/Download';
 import PhonelinkRingIcon from '@mui/icons-material/PhonelinkRing';
 import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Divider, InputAdornment, MenuItem, Stack,
-  Table, TableBody, TableCell, TableRow, TextField, Typography,
+  Table, TableCell, TableRow, TextField, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, download, formatDate, formatTzs } from '../../api/client';

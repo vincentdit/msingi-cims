@@ -1,8 +1,9 @@
 import DownloadIcon from '@mui/icons-material/DownloadOutlined';
 import {
-  Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
+  Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Stack, Table, TableCell, TableContainer, TableHead, TableRow,
   Tooltip, Typography,
 } from '@mui/material';
+import { TableBody } from '../PagedTableBody';
 import { Fragment } from 'react';
 import { download, formatDateTime } from '../../api/client';
 import { Loading } from '../common';

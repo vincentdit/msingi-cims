@@ -4,9 +4,10 @@ import EditIcon from '@mui/icons-material/EditOutlined';
 import BuildIcon from '@mui/icons-material/BuildOutlined';
 import {
   Alert, Box, Button, Card, CardActionArea, CardContent, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel,
-  IconButton, LinearProgress, MenuItem, Stack, Switch, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField,
+  IconButton, LinearProgress, MenuItem, Stack, Switch, Tab, Table, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField,
   ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';

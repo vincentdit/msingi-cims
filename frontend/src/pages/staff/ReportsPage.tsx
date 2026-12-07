@@ -5,8 +5,9 @@ import TableChartIcon from '@mui/icons-material/TableChartOutlined';
 import ScheduleSendIcon from '@mui/icons-material/ScheduleSend';
 import {
   Alert, Box, Button, Card, CardContent, Chip, Container, List, ListItemButton, ListItemText, ListSubheader, MenuItem, Stack, Table,
-  TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
+  TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';

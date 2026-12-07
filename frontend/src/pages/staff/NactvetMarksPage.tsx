@@ -2,9 +2,10 @@ import DownloadIcon from '@mui/icons-material/Download';
 import PlayIcon from '@mui/icons-material/PlayArrow';
 import StopIcon from '@mui/icons-material/Stop';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Container, LinearProgress, MenuItem, Stack, Table, TableBody, TableCell, TableContainer, TableHead,
+  Alert, Box, Button, Card, CardContent, Chip, Container, LinearProgress, MenuItem, Stack, Table, TableCell, TableContainer, TableHead,
   TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';

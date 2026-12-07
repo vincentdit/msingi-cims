@@ -1,4 +1,5 @@
-import { Box, Card, CardContent, Chip, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material';
+import { Box, Card, CardContent, Chip, MenuItem, Stack, Table, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import { useQuery } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
 import { api, formatTzs } from '../../api/client';

@@ -6,9 +6,10 @@ import EditIcon from '@mui/icons-material/Edit';
 import SearchIcon from '@mui/icons-material/Search';
 import {
   Alert, Box, Button, Card, CardContent, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, FormControlLabel, FormGroup,
-  InputAdornment, MenuItem, Stack, Switch, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, Tabs, TextField,
+  InputAdornment, MenuItem, Stack, Switch, Tab, Table, TableCell, TableContainer, TableHead, TablePagination, TableRow, Tabs, TextField,
   ToggleButton, ToggleButtonGroup, Typography, Paper,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useEffect, useState } from 'react';
@@ -124,7 +125,7 @@ function Queue() {
                   <TableCell>Assigned to</TableCell><TableCell>Target</TableCell>
                 </TableRow>
               </TableHead>
-              <TableBody>
+              <TableBody paged={false}>
                 {list.data?.rows.map((t) => (
                   <TableRow key={t.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/staff/helpdesk/${t.id}`)}>
                     <TableCell sx={{ maxWidth: 240 }}>

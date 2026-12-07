@@ -1,6 +1,7 @@
 import {
-  Box, Card, CardContent, Chip, Container, MenuItem, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
+  Box, Card, CardContent, Chip, Container, MenuItem, Stack, Table, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, formatDateTime } from '../../api/client';

@@ -10,8 +10,9 @@ import QrIcon from '@mui/icons-material/QrCode2';
 import WarningIcon from '@mui/icons-material/Warning';
 import {
   Alert, Box, Button, Card, CardActions, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, LinearProgress, Menu,
-  MenuItem, Stack, Table, TableBody, TableCell, TableContainer, TextField, Tooltip, Typography,
+  MenuItem, Stack, Table, TableCell, TableContainer, TextField, Tooltip, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';

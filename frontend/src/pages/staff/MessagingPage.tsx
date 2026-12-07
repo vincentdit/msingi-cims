@@ -6,9 +6,9 @@ import SendIcon from '@mui/icons-material/Send';
 import WarningIcon from '@mui/icons-material/WarningAmber';
 import {
   Alert, Box, Button, Card, CardContent, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider,
-  FormControlLabel, LinearProgress, ListItemText, MenuItem, Radio, RadioGroup, Stack, Switch, Tab, Table, TableBody,
-  TableCell, TableContainer, TableHead, TablePagination, TableRow, Tabs, TextField, Tooltip, Typography,
+  FormControlLabel, LinearProgress, ListItemText, MenuItem, Radio, RadioGroup, Stack, Switch, Tab, Table, TableCell, TableContainer, TableHead, TablePagination, TableRow, Tabs, TextField, Tooltip, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode } from 'react';
@@ -501,7 +501,7 @@ function MessagesTable({ rows, canDiscard, start = 0 }: { rows: MessageView[]; c
   return (<>
     <TableContainer><Table style={snStart(start)} size="small">
       <TableHead><TableRow><TableCell>To</TableCell><TableCell>Message</TableCell><TableCell>Status</TableCell><TableCell>When</TableCell></TableRow></TableHead>
-      <TableBody>
+      <TableBody paged={false}>
         {rows.map((m) => (
           <TableRow key={m.id} sx={{ verticalAlign: 'top' }}>
             <TableCell sx={{ whiteSpace: 'nowrap' }}>{m.phone}<Typography variant="caption" display="block" color="text.secondary">{m.recipientName ?? (m.templateCode ? humanise(m.templateCode) : '')}</Typography></TableCell>

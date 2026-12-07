@@ -9,9 +9,10 @@ import NumbersIcon from '@mui/icons-material/Numbers';
 import SearchIcon from '@mui/icons-material/Search';
 import {
   Alert, Box, Button, Card, CardContent, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle,
-  FormControlLabel, InputAdornment, MenuItem, Stack, Table, TableBody, TableCell, TableContainer, TableHead,
+  FormControlLabel, InputAdornment, MenuItem, Stack, Table, TableCell, TableContainer, TableHead,
   TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -365,7 +366,7 @@ export function StudentsPage() {
                   <TableCell>Registration no.</TableCell><TableCell>Name</TableCell><TableCell>Sex</TableCell><TableCell>Programme</TableCell>
                   <TableCell>Intake</TableCell><TableCell align="center">Year</TableCell><TableCell>Status</TableCell>
                 </TableRow></TableHead>
-                <TableBody>
+                <TableBody paged={false}>
                   {list.data?.content.map((s) => (
                     <TableRow key={s.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/staff/students/${s.id}`)}>
                       <TableCell sx={{ fontFamily: 'monospace', fontWeight: 600 }}>{s.registrationNo}</TableCell>

@@ -9,9 +9,10 @@ import SearchIcon from '@mui/icons-material/Search';
 import SmsIcon from '@mui/icons-material/SmsOutlined';
 import StopIcon from '@mui/icons-material/StopCircleOutlined';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, InputAdornment, LinearProgress, MenuItem, Stack, Table, TableBody, TableCell,
+  Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, InputAdornment, LinearProgress, MenuItem, Stack, Table, TableCell,
   TableContainer, TableHead, TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useEffect, useState } from 'react';
@@ -440,7 +441,7 @@ export default function NactvetVerifiedPage() {
                     <TableCell sx={{ width: '20%' }}>In CIMS and at NACTVET</TableCell>
                   </TableRow>
                 </TableHead>
-                <TableBody>
+                <TableBody paged={false}>
                   {rows.data?.content.map((r) => (
                     <TableRow key={r.id} hover>
                       <TableCell>

@@ -1,8 +1,8 @@
 import AddIcon from '@mui/icons-material/Add';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, Table, TableBody,
-  TableCell, TableContainer, TableHead, TablePagination, TableRow, TextField, Typography,
+  Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, Table, TableCell, TableContainer, TableHead, TablePagination, TableRow, TextField, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
@@ -212,7 +212,7 @@ export function CallsTable({ rows, showTenant, start = 0 }: { rows: IntegrationC
             <TableCell>Reference</TableCell><TableCell align="right">Time</TableCell><TableCell>Outcome</TableCell>
           </TableRow>
         </TableHead>
-        <TableBody>
+        <TableBody paged={false}>
           {rows.map((c) => (
             <TableRow key={c.id} sx={{ verticalAlign: 'top' }}>
               <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(c.occurredAt)}</TableCell>
@@ -358,7 +358,7 @@ export function PlatformAuditPage() {
         <TableContainer>
           <Table style={snStart(page * 50)} size="small">
             <TableHead><TableRow><TableCell>When</TableCell><TableCell>Who</TableCell><TableCell>What</TableCell><TableCell>Institution</TableCell><TableCell>Details</TableCell></TableRow></TableHead>
-            <TableBody>
+            <TableBody paged={false}>
               {(q.data?.content ?? []).map((a) => (
                 <TableRow key={a.id} sx={{ verticalAlign: 'top' }}>
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(a.occurredAt)}</TableCell>

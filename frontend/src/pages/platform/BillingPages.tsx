@@ -8,9 +8,10 @@ import QrCode2Icon from '@mui/icons-material/QrCode2';
 import SearchIcon from '@mui/icons-material/Search';
 import {
   Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, FormControlLabel, IconButton, InputAdornment,
-  Link, MenuItem, Radio, RadioGroup, Stack, Switch, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, Tabs,
+  Link, MenuItem, Radio, RadioGroup, Stack, Switch, Tab, Table, TableCell, TableContainer, TableHead, TablePagination, TableRow, Tabs,
   TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import MenuPlansTab, { useMenuPlans } from './MenuPlansTab';
@@ -209,7 +210,7 @@ function InvoicesTab() {
                   <TableCell align="right">To pay</TableCell><TableCell>Due</TableCell><TableCell>Status</TableCell>
                 </TableRow>
               </TableHead>
-              <TableBody>
+              <TableBody paged={false}>
                 {list.data?.rows.map((r) => (
                   <TableRow key={r.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/platform/billing/invoices/${r.id}`)}>
                     <TableCell sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{r.invoiceNo ?? <Typography variant="body2" color="text.secondary">Draft</Typography>}</TableCell>

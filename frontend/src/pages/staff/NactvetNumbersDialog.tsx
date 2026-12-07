@@ -1,7 +1,8 @@
 import {
-  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Stack, Table, TableBody, TableCell, TableHead,
+  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Stack, Table, TableCell, TableHead,
   TableRow, TextField, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
+import { TableBody } from '../../components/PagedTableBody';
 import { PercentBar } from '../../components/JobProgress';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
