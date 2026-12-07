@@ -284,16 +284,11 @@ export default function StaffLayout() {
   const onPassword = location.pathname.startsWith('/staff/password');
   const here = onPassword ? { group: undefined, item: { page: 'dashboard' as PageKey, to: '/staff/password', label: 'My account', icon: <KeyIcon /> } }
     : entryFor(groups, location.pathname);
-  // menu groups fold away (b101): the group of the open page stays open; the person's choice is kept on this device
-  const [unfolded, setUnfolded] = useState<Set<string>>(() => {
-    try { return new Set(JSON.parse(localStorage.getItem('cims.menu.open') ?? '[]') as string[]); } catch { return new Set(); }
-  });
-  const toggleGroup = (title: string) => setUnfolded((cur) => {
-    const next = new Set(cur);
-    if (next.has(title)) next.delete(title); else next.add(title);
-    try { localStorage.setItem('cims.menu.open', JSON.stringify([...next])); } catch { /* kept for this visit only */ }
-    return next;
-  });
+  // menu groups fold away (b101); b236: only the group of the open page is open. Another group opened to look at closes the one
+  // opened before, and all of them fold again when a page is chosen
+  const [unfolded, setUnfolded] = useState<string | null>(null);
+  useEffect(() => { setUnfolded(null); }, [location.pathname]);
+  const toggleGroup = (title: string) => setUnfolded((cur) => (cur === title ? null : title));
   const deeper = !!here && location.pathname !== here.item.to;
   // the open page stays in sight in a long menu, and the browser tab is named after it
   const navRef = useRef<HTMLElement>(null);
@@ -323,7 +318,7 @@ export default function StaffLayout() {
       <List component="nav" ref={navRef} aria-label="Main menu" sx={{ px: 1, flexGrow: 1 }} dense>
         {groups.map((g, gi) => {
           const openGroup = !!g.title && here?.group === g.title;
-          const shown = !g.title || openGroup || unfolded.has(g.title) || groups.length <= 3;
+          const shown = !g.title || openGroup || unfolded === g.title || groups.length <= 3;
           const waitingHere = g.items.some((n) => countOf(n.page) > 0);
           return (
           <Box key={g.title ?? gi} role="group" aria-label={g.title ?? undefined} sx={{ mt: gi ? 0.75 : 0.5 }}>
