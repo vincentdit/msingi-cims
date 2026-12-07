@@ -80,7 +80,9 @@ public class IntegrationSettingsService {
 
     @Transactional(readOnly = true)
     public View view() {
-        String by = jdbc.queryForList("select updated_by_name from integration_settings", String.class).stream().findFirst().orElse(null);
+        // b238: a settings row made by another page (the NACTVET user account) has no name yet: findFirst() cannot hold a null
+        String by = jdbc.queryForList("select updated_by_name from integration_settings where updated_by_name is not null", String.class)
+                .stream().findFirst().orElse(null);
         return new View(get(), modes(), institutionCode(), by);
     }
 

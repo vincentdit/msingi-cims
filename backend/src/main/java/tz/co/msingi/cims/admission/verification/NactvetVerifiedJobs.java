@@ -577,7 +577,7 @@ public class NactvetVerifiedJobs implements JobHandler {
         String intake = (String) p.get("intake");
         String account = students.readUserAccount();
         if (account == null) {
-            throw new IllegalStateException("Give the college's user account at NACTVET first (Students › NACTVET returns › NACTVET user account).");
+            throw new IllegalStateException("Give the college's user account at NACTVET first (Administration › Integrations › NACTVET registration › NACTVET user account).");
         }
         String tenantCode = TenantContext.require().code();
         List<Candidate> candidates = read.execute(x -> jdbc.query("select v.id, v.verification_id, v.nactvet_programme_id, concat_ws(' ', v.first_name, v.surname) as name,"

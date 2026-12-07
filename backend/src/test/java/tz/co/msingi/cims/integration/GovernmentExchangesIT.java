@@ -187,6 +187,9 @@ class GovernmentExchangesIT {
         s.call(post("/api/nactvet-registration"), registrar, null).andExpect(jsonPath("$.code").value("NACTVET_USER_ACCOUNT_REQUIRED"));
         s.call(put("/api/nactvet-students/user-account"), registrar, "{\"userAccount\":\"college.registrar\"}").andExpect(status().isOk());
         s.call(get("/api/nactvet-students/user-account"), registrar, null).andExpect(jsonPath("$.userAccount").value("college.registrar"));
+        // b238: a settings row with no "updated by" name (as the user account made it before) still opens Integrations
+        db(() -> jdbc.update("update integration_settings set updated_by_name = null"));
+        s.call(get("/api/integration-settings"), registrar, null).andExpect(status().isOk());
         db(() -> jdbc.update("update programmes set nactvet_programme_id = 'PRG-0001' where id = ?", inst.programmeId()));
 
         JsonNode b = s.body(s.call(post("/api/nactvet-registration"), registrar, null).andExpect(status().isOk()));

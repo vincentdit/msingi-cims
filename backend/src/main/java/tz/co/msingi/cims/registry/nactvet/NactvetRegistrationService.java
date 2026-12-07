@@ -70,7 +70,7 @@ public class NactvetRegistrationService {
         Long yid = (Long) y.get("id");
         String account = students.userAccount();
         if (account == null) {
-            throw new BusinessRuleException("NACTVET_USER_ACCOUNT_REQUIRED", "Give the college's user account at NACTVET first (NACTVET returns › NACTVET user account)");
+            throw new BusinessRuleException("NACTVET_USER_ACCOUNT_REQUIRED", "Give the college's user account at NACTVET first (Administration › Integrations › NACTVET registration › NACTVET user account)");
         }
         Map<Long, String> programmeIds = new HashMap<>();
         programmes.findAll().forEach(p -> curricula.nactvetIdOf(p).ifPresent(id -> programmeIds.put(p.getId(), id)));
