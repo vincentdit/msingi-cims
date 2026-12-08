@@ -120,64 +120,66 @@ export default function ExternalSelectionsPage() {
   const groups = [...counted.entries()].sort((a, b) => b[1] - a[1]);
   const rows = (list.data?.rows ?? []).filter((r) => !reason || reasonGroups(r.reasons).includes(reason));
   const chip = (label: string, value: string, n: number | undefined, color: 'default' | 'info' | 'success' | 'error' | 'warning') => (
-    <Chip clickable label={`${label} · ${(n ?? 0).toLocaleString()}`} color={state === value ? color : 'default'} variant={state === value ? 'filled' : 'outlined'}
+    <Chip size="small" clickable label={`${label} · ${(n ?? 0).toLocaleString()}`} color={state === value ? color : 'default'} variant={state === value ? 'filled' : 'outlined'}
       onClick={() => setState(state === value ? '' : value)} />
   );
 
   return (
-    <Container maxWidth="lg" disableGutters>
+    <Container maxWidth="xl" disableGutters>
       <PageTitle title="Selected by other bodies"
-        subtitle="Applicants selected by TAMISEMI, the Ministry of Health or a sponsor. Before they go to NACTVET, CIMS reads their results from NECTA and their earlier awards from NACTVET and tests them against the programme's entry requirements: only eligible ones are sent to NACTVET. Correct the qualifications of those not eligible and check them again." />
+        subtitle="Applicants selected by TAMISEMI, the Ministry of Health or a sponsor, checked against NECTA, NACTVET and the entry requirements before they go to NACTVET. Correct those not eligible and check them again." />
       <ErrorAlert error={windows.error ?? list.error ?? checkAll.error ?? fixError} />
       {windows.data && <NoPublishedWindow windows={windows.data} />}
       {windowId && <AdmissionsWaiting windowId={windowId} />}
-      <Card sx={{ mb: 2.5 }}>
-        <CardContent>
-          <Grid container spacing={1.5} alignItems="center">
-            <Grid size={{ xs: 12, md: 4 }}>
+      {/* b261: the window, search and actions on one line; the states and the reasons as two rows of small filters */}
+      <Card sx={{ mb: 2 }}>
+        <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
+          <Grid container spacing={1} alignItems="center">
+            <Grid size={{ xs: 12, md: 3 }}>
               <TextField select fullWidth size="small" label="Admission window" value={windowId} onChange={(e) => setWindowId(e.target.value)}>
                 {windowItems(windows.data)}
               </TextField>
             </Grid>
             <Grid size={{ xs: 12, md: 5 }}>
-              <TextField fullWidth size="small" placeholder="Search by name, index number or reference" value={q} onChange={(e) => setQ(e.target.value)}
+              <TextField fullWidth size="small" placeholder="Search name, index number or reference" value={q} onChange={(e) => setQ(e.target.value)}
                 slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
             </Grid>
-            <Grid size={{ xs: 12, md: 3 }} sx={{ display: 'flex', justifyContent: { md: 'flex-end' } }}>
-              {office && (
-                <Tooltip title="Check every applicant of the window not yet eligible: results from NECTA, awards from NACTVET, entry requirements">
-                  <span>
-                    <Button variant="contained" startIcon={<FactCheckIcon />} disabled={!windowId || checkAll.isPending || !(c && (c.notChecked + c.notEligible))}
-                      onClick={() => checkAll.mutate()}>Check eligibility</Button>
-                  </span>
-                </Tooltip>
-              )}
+            <Grid size={{ xs: 12, md: 4 }} sx={{ display: 'flex', justifyContent: { md: 'flex-end' }, gap: 1 }}>
               <Tooltip title="Those not yet eligible, from every file of the window: what to correct, with the cells concerned coloured">
                 <span>
-                  <Button sx={{ ml: 1 }} startIcon={<DownloadIcon />} disabled={!windowId || !(c && (c.notChecked + c.notEligible))}
+                  <Button startIcon={<DownloadIcon />} disabled={!windowId || !(c && (c.notChecked + c.notEligible))}
                     onClick={() => { setFixError(null); download(`/api/imports/to-fix.xlsx?windowId=${windowId}`, 'staff', `what-to-fix-window-${windowId}.xlsx`).catch(setFixError); }}>
                     What to fix
                   </Button>
                 </span>
               </Tooltip>
+              {office && (
+                <Tooltip title="Check every applicant of the window not yet eligible: results from NECTA, awards from NACTVET, entry requirements">
+                  <span>
+                    <Button variant="contained" disableElevation startIcon={<FactCheckIcon />} disabled={!windowId || checkAll.isPending || !(c && (c.notChecked + c.notEligible))}
+                      onClick={() => checkAll.mutate()}>Check eligibility</Button>
+                  </span>
+                </Tooltip>
+              )}
             </Grid>
           </Grid>
-          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 2 }}>
+          <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap" sx={{ mt: 1.5 }}>
+            <Typography variant="caption" color="text.secondary" sx={{ width: 56 }}>Show</Typography>
             {chip('Not eligible', 'NOT_ELIGIBLE', c?.notEligible, 'error')}
             {chip('Being checked', 'PENDING', c?.pending, 'info')}
             {chip('Eligible', 'ELIGIBLE', c?.eligible, 'success')}
             {chip('Not checked', 'NOT_CHECKED', c?.notChecked, 'warning')}
           </Stack>
           {!!groups.length && (
-            <Box sx={{ mt: 2 }}>
-              <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.75 }}>Why, in the list below (choose one to see those applicants):</Typography>
-              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
-                {groups.map(([g, n]) => (
-                  <Chip key={g} size="small" clickable label={`${g} · ${n}`} color={reason === g ? 'warning' : 'default'}
-                    variant={reason === g ? 'filled' : 'outlined'} onClick={() => setReason(reason === g ? '' : g)} />
-                ))}
-              </Stack>
-            </Box>
+            <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap" sx={{ mt: 1 }}>
+              <Tooltip title="Why the applicants in the list are not eligible: choose one to see only those">
+                <Typography variant="caption" color="text.secondary" sx={{ width: 56 }}>Why</Typography>
+              </Tooltip>
+              {groups.map(([g, n]) => (
+                <Chip key={g} size="small" clickable label={`${g} · ${n}`} color={reason === g ? 'warning' : 'default'}
+                  variant={reason === g ? 'filled' : 'outlined'} onClick={() => setReason(reason === g ? '' : g)} />
+              ))}
+            </Stack>
           )}
           {/* b225: how far the eligibility check has got */}
           {!!c?.pending && (() => {
@@ -188,56 +190,76 @@ export default function ExternalSelectionsPage() {
       </Card>
 
       {office && windowId && (
-        <Box sx={{ mb: 2.5 }}>
+        <Box sx={{ mb: 2 }}>
           <LettersBatch windowId={windowId} external quiet ready={!!windows.data?.find((w) => String(w.id) === windowId)?.joiningInstructions} />
         </Box>
       )}
       <Card>
+        <Stack direction="row" spacing={1} alignItems="center" sx={{ px: 2, pt: 1.5, pb: 1 }}>
+          <Typography variant="subtitle1" fontWeight={700}>Applicants</Typography>
+          {list.data && <Chip size="small" label={rows.length.toLocaleString()} />}
+          {(state || reason || search) && (
+            <Button size="small" onClick={() => { setState(''); setReason(''); setQ(''); }}>Clear filters</Button>
+          )}
+        </Stack>
         {list.isLoading ? <Loading /> : (
           <TableContainer>
-            <Table size="small">
+            <Table size="small" sx={{ '& td': { verticalAlign: 'top', py: 1 }, '& th': { py: 0.75 } }}>
               <TableHead>
                 <TableRow>
-                  <TableCell>Applicant</TableCell><TableCell>CSEE index / year</TableCell><TableCell>Programme</TableCell><TableCell>Selected by</TableCell>
-                  <TableCell>Eligibility</TableCell><TableCell sx={{ minWidth: 340 }}>Reasons</TableCell><TableCell />
+                  <TableCell sx={{ width: '24%' }}>Applicant</TableCell><TableCell sx={{ width: '22%' }}>Programme</TableCell>
+                  <TableCell sx={{ width: '10%' }}>Eligibility</TableCell><TableCell>Why</TableCell><TableCell sx={{ width: 96 }} />
                 </TableRow>
               </TableHead>
               <TableBody>
-                {rows.map((r) => (
-                  <TableRow key={r.applicationId} hover>
-                    <TableCell>
-                      <Typography variant="body2" fontWeight={600}>{r.applicantName}</Typography>
-                      <Typography variant="caption" color="text.secondary">{r.referenceNo}{r.status !== 'SELECTED' ? ' · sent to NACTVET' : ''}</Typography>
-                    </TableCell>
-                    <TableCell><IndexNo value={r.indexNumber} /></TableCell>
-                    <TableCell sx={{ maxWidth: 220 }}>{r.programme ?? '—'}</TableCell>
-                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                      {(r.selectedBy ?? '').replace(/_/g, ' ')}
-                      {r.externalRef && <Typography variant="caption" color="text.secondary" display="block">{r.externalRef}</Typography>}
-                    </TableCell>
-                    <TableCell>{r.state ? <Chip size="small" color={STATE[r.state].color} label={STATE[r.state].label} /> : <Chip size="small" variant="outlined" label="Not checked" />}</TableCell>
-                    <TableCell>
-                      <Stack spacing={0.75}>
-                        {(r.reasons ?? '').split(' · ').filter((x) => x.trim()).map((x, i) => {
-                          const f = office && r.state === 'NOT_ELIGIBLE' && r.status === 'SELECTED' ? fixTarget(x) : null;
-                          return (
-                            <IssueNote key={i} text={x} tone={r.state === 'NOT_ELIGIBLE' ? 'error' : 'info'}
-                              action={f ? <Button size="small" variant="outlined" color="error" sx={{ py: 0, px: 1, minWidth: 0, lineHeight: 1.6 }}
-                                onClick={() => openRow(r.applicationId, f)}>Fix</Button> : undefined} />
-                          );
-                        })}
-                      </Stack>
-                    </TableCell>
-                    <TableCell align="right">
-                      <Button size="small" variant={r.state === 'NOT_ELIGIBLE' && office ? 'contained' : 'text'} onClick={() => openRow(r.applicationId)}>
-                        {r.state === 'NOT_ELIGIBLE' && office ? 'Correct' : 'Open'}</Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {!list.data?.rows.length && (
-                  <TableRow><TableCell colSpan={7} sx={{ py: 4 }}>
+                {rows.map((r) => {
+                  const reasons = (r.reasons ?? '').split(' · ').filter((x) => x.trim());
+                  return (
+                    <TableRow key={r.applicationId} hover>
+                      <TableCell>
+                        <Typography variant="body2" fontWeight={600}>{r.applicantName}</Typography>
+                        <Typography variant="caption" color="text.secondary" display="block">{r.referenceNo}{r.status !== 'SELECTED' ? ' · sent to NACTVET' : ''}</Typography>
+                        {r.indexNumber && (
+                          <Typography variant="body2" component="div" sx={{ mt: 0.25 }}>
+                            <Typography component="span" variant="caption" color="text.secondary">Index </Typography><IndexNo value={r.indexNumber} />
+                          </Typography>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Typography variant="body2">{r.programme ?? '—'}</Typography>
+                        {(r.selectedBy || r.externalRef) && (
+                          <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.25 }}>
+                            Selected by {(r.selectedBy ?? '').replace(/_/g, ' ')}{r.externalRef ? ` · ${r.externalRef}` : ''}
+                          </Typography>
+                        )}
+                      </TableCell>
+                      <TableCell>{r.state ? <Chip size="small" color={STATE[r.state].color} label={STATE[r.state].label} /> : <Chip size="small" variant="outlined" label="Not checked" />}</TableCell>
+                      <TableCell>
+                        {reasons.length ? (
+                          <Stack spacing={0.5} sx={{ '& .MuiTypography-body2': { fontSize: 13, lineHeight: 1.45 } }}>
+                            {reasons.map((x, i) => {
+                              const f = office && r.state === 'NOT_ELIGIBLE' && r.status === 'SELECTED' ? fixTarget(x) : null;
+                              return (
+                                <IssueNote key={i} text={x} tone={r.state === 'NOT_ELIGIBLE' ? 'error' : 'info'}
+                                  action={f ? <Button size="small" variant="outlined" color="error" sx={{ py: 0, px: 1, minWidth: 0, lineHeight: 1.5, fontSize: 12 }}
+                                    onClick={() => openRow(r.applicationId, f)}>Fix</Button> : undefined} />
+                              );
+                            })}
+                          </Stack>
+                        ) : <Typography variant="caption" color="text.disabled">—</Typography>}
+                      </TableCell>
+                      <TableCell align="right">
+                        <Button size="small" variant={r.state === 'NOT_ELIGIBLE' && office ? 'contained' : 'text'} disableElevation onClick={() => openRow(r.applicationId)}>
+                          {r.state === 'NOT_ELIGIBLE' && office ? 'Correct' : 'Open'}</Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+                {!rows.length && (
+                  <TableRow><TableCell colSpan={5} sx={{ py: 4 }}>
                     <Typography color="text.secondary">
-                      {windowId ? 'No applicants selected by other bodies here. Bring them in with Data import › External selections, ticking Check eligibility.' : 'Choose an admission window.'}
+                      {!windowId ? 'Choose an admission window.' : list.data?.rows.length ? 'No applicants match these filters.'
+                        : 'No applicants selected by other bodies here. Bring them in with Data import › External selections, ticking Check eligibility.'}
                     </Typography>
                   </TableCell></TableRow>
                 )}
