@@ -65,4 +65,29 @@ class LiveNactvetStudentClientTest {
         assertThat(seen.get(2)).startsWith("/reg ").contains("\"authorization\":\"college-key-77\"", "\"upload_user\":\"college.account\"");
         assertThat(batch.get("students").get(0).get("particulars").get("student_verification_id").asString()).isEqualTo("SV123");
     }
+
+    @Test
+    void anErrorPageFromNactvetIsKeptInTheAnswer() throws Exception {
+        // b249: NACTVET answered HTTP 500 with no JSON: what its page says is shown, not just the status
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", ex -> {
+            byte[] b = "<html><head><style>p{}</style></head><body><h1>A PHP Error was encountered</h1><p>Message: Undefined index: Impairment</p></body></html>"
+                    .getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "text/html");
+            ex.sendResponseHeaders(500, b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
+        server.start();
+        var c = new LiveNactvetStudentClient("http://127.0.0.1:" + server.getAddress().getPort(), "/reg", "/bio", "/status", "/next", "/results",
+                "auth-key", "api-code", "", null);
+        var p = new NactvetStudentClient.Particulars("SV123", "2005-02-15", "None", "F", "a@b.tz", "0712345678", "Tanzanian",
+                "Kin Name", "Tabora", "", "0755000000", "Mother", "Tabora");
+        try {
+            c.updateBiodata(List.of(new NactvetStudentClient.BiodataBatch("PRG1", "2026", "September", List.of(p))));
+            org.assertj.core.api.Assertions.fail("expected a refusal");
+        } catch (NactvetUnavailableException e) {
+            assertThat(e.getMessage()).contains("HTTP 500", "A PHP Error was encountered", "Undefined index: Impairment").doesNotContain("<", "p{}");
+        }
+    }
 }

@@ -592,10 +592,13 @@ public class NactvetVerifiedJobs implements JobHandler {
         String biodataIntake = "MARCH".equals(intake) ? "March" : "September";
         String archivePrefix = "tenant/" + tenantCode + "/nactvet/registration/" + year + "-" + intake + "/job-" + id;
         int batchNo = 0;
+        String[] halted = {null};
+        outer:
         for (Map.Entry<String, List<Candidate>> e : byProgramme.entrySet()) {
             List<Candidate> all = e.getValue();
             for (int from = 0; from < all.size(); from += BATCH) {
                 if (!running(id)) return;
+                if (halted[0] != null) break outer;
                 List<Candidate> batch = all.subList(from, Math.min(all.size(), from + BATCH));
                 batchNo++;
                 List<NactvetStudentClient.Particulars> particulars = batch.stream().map(c -> {
@@ -610,6 +613,9 @@ public class NactvetVerifiedJobs implements JobHandler {
                         .map(c -> new NactvetStudentClient.Registration(c.verificationId(), e.getKey(), intake, year)).toList();
                 NactvetStudentClient.Answer regAnswer = bioAnswer.ok() ? call(() -> students.client().register(account, registrations))
                         : new NactvetStudentClient.Answer(0, "Not sent: NACTVET did not take the particulars (" + describe(bioAnswer) + ")");
+                // b249: NACTVET failing the first batch as a service (HTTP error, wrong key, no answer) fails every batch the same way: stop there,
+                // leaving the other applicants ready to send rather than marking them all "not taken"
+                if (batchNo == 1 && !bioAnswer.ok() && bioAnswer.code() == 0) halted[0] = describe(bioAnswer);
                 String key = archivePrefix + "/batch-" + batchNo + ".json";
                 String archived = archive(key, Map.of("job", id, "batch", batchNo, "programmeId", e.getKey(), "applicationYear", year, "intake", intake,
                         "uploadUser", account, "biodata", bio, "biodataAnswer", Map.of("code", bioAnswer.code(), "message", nz(bioAnswer.message())),
@@ -648,10 +654,22 @@ public class NactvetVerifiedJobs implements JobHandler {
         write.execute(x -> {
             Map<String, Object> s = jdbc.queryForMap("select ours_count, changed_count from nactvet_verified_pulls where id = ?", id);
             int sent = ((Number) s.get("ours_count")).intValue(), failed = ((Number) s.get("changed_count")).intValue();
+            String message;
+            if (halted[0] != null) {
+                message = "Stopped after the first " + failed + ": NACTVET did not take the particulars (" + halted[0] + "). The other "
+                        + Math.max(0, candidates.size() - failed) + " were not sent and stay ready. Run Register again once NACTVET accepts the college's key and particulars.";
+            } else if (sent == 0) {
+                String usual = jdbc.queryForList("""
+                        select reg_answer from nactvet_verified_applicants where reg_job_id = ? and reg_state = 'FAILED' and reg_answer is not null
+                        group by reg_answer order by count(*) desc limit 1""", String.class, id).stream().findFirst().orElse("see each applicant");
+                message = "Nothing was registered: " + failed + " not taken. NACTVET's answer: " + usual;
+            } else {
+                message = sent + " sent to NACTVET" + (failed > 0 ? ", " + failed + " not taken (see each applicant)" : "")
+                        + ". Their registration numbers appear once NACTVET registers them: CIMS checks at NACTVET now, and the check can be run again later.";
+            }
             jdbc.update("""
                     update nactvet_verified_pulls set status = 'DONE', finished_at = now(), heartbeat_at = now(), message = ?
-                    where id = ? and status = 'RUNNING'""", sent + " sent to NACTVET" + (failed > 0 ? ", " + failed + " not taken (see each applicant)" : "")
-                    + ". Their registration numbers appear once NACTVET registers them: CIMS checks at NACTVET now, and the check can be run again later.", id);
+                    where id = ? and status = 'RUNNING'""", message.length() > 1000 ? message.substring(0, 1000) : message, id);
             audit.recordAs(null, (String) p.get("requested_by_name"), "NACTVET_REGISTRATION_SENT", "NactvetVerifiedPull", id,
                     Map.of("academicYear", year, "intake", intake, "sent", sent, "failed", failed));
             if (sent > 0) {

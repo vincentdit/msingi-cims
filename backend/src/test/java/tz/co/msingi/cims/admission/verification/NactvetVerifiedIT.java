@@ -397,10 +397,16 @@ class NactvetVerifiedIT {
         assertThat(noAccount.get("status").asString()).isEqualTo("FAILED");
         assertThat(noAccount.get("message").asString()).contains("user account");
         s.call(put("/api/nactvet-students/user-account"), admin, "{\"userAccount\":\"college.upload\"}").andExpect(status().isOk());
+        // b249: NACTVET failing the particulars as a service (here an HTTP 500): the job stops and says why, in plain words
+        students.answerNext(new NactvetStudentClient.Answer(0, "NACTVET refused the biodata update (HTTP 500: A PHP Error was encountered)"));
+        s.call(post("/api/admission/nactvet-verified/registrations"), office, sept).andExpect(status().isOk());
+        JsonNode halted = null;
+        for (JsonNode p : settled()) if (p.get("kind").asString().equals("REGISTER") && p.get("status").asString().equals("DONE")) { halted = p; break; }
+        assertThat(halted.get("message").asString()).startsWith("Stopped after the first 1").contains("HTTP 500: A PHP Error was encountered");
         // a check after the last registration attempt is no longer needed for a failed one: the check stays fresh
         s.call(post("/api/admission/nactvet-verified/registrations"), office, sept).andExpect(status().isOk());
         JsonNode reg = null;
-        for (JsonNode p : settled()) if (p.get("kind").asString().equals("REGISTER") && p.get("status").asString().equals("DONE")) { reg = p; break; }
+        for (JsonNode p : settled()) if (p.get("kind").asString().equals("REGISTER") && p.get("status").asString().equals("DONE") && p.get("ours").asInt() > 0) { reg = p; break; }
         assertThat(reg).isNotNull();
         assertThat(reg.get("ours").asInt()).isEqualTo(1);
         assertThat(reg.get("archiveKey").asString()).startsWith("tenant/" + tenant + "/nactvet/registration/" + y + "-SEPT/");

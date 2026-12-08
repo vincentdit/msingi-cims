@@ -185,7 +185,11 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
                 } catch (RuntimeException ignored) {
                     // not JSON
                 }
-                throw new NactvetUnavailableException("NACTVET refused the " + what + " (HTTP " + e.getStatusCode().value() + ")", e);
+                // b249: what NACTVET said with it (an error page or plain text) is kept, so the bursary and Msingi can see why
+                String said = said(e.getResponseBodyAsString());
+                log.warn("NACTVET refused the {} (HTTP {}): {}", what, e.getStatusCode().value(), cut(e.getResponseBodyAsString(), 2000));
+                throw new NactvetUnavailableException("NACTVET refused the " + what + " (HTTP " + e.getStatusCode().value()
+                        + (said.isEmpty() ? ", no explanation given" : ": " + said) + ")", e);
             } catch (NactvetUnavailableException e) {
                 throw e;
             } catch (RuntimeException e) {
@@ -194,6 +198,18 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
             }
         }
         throw new NactvetUnavailableException("NACTVET did not answer the " + what + " (" + (last == null ? "no answer" : last.getMessage()) + ")", last);
+    }
+
+    /** The words of an answer that is not JSON (an HTML error page or plain text), shortened. */
+    static String said(String body) {
+        if (body == null) return "";
+        String t = body.replaceAll("(?is)<(script|style)[^>]*>.*?</\\1>", " ").replaceAll("(?s)<[^>]+>", " ").replace("&nbsp;", " ")
+                .replace("&quot;", "\"").replace("&amp;", "&").replaceAll("\\s+", " ").trim();
+        return cut(t, 300);
+    }
+
+    private static String cut(String s, int max) {
+        return s == null ? "" : s.length() > max ? s.substring(0, max) + "…" : s;
     }
 
     static Answer answer(JsonNode n) {
