@@ -40,6 +40,11 @@ class FeesIT {
     @Autowired ObjectMapper json;
     @Autowired TestData data;
     @Autowired TransactionTemplate tx;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    <T> T db(java.util.function.Supplier<T> work) {
+        return tz.co.msingi.cims.platform.tenancy.TenantContext.callAs(s.inst.info(), () -> tx.execute(x -> work.get()));
+    }
     @Autowired ApplicationRepository applications;
 
     AdmissionScenario s;
@@ -377,6 +382,52 @@ class FeesIT {
 
     private static String itemJson(String code, String name, String category, int priority) {
         return "{\"code\":\"" + code + "\",\"name\":\"" + name + "\",\"category\":\"" + category + "\",\"allocationPriority\":" + priority + ",\"active\":true}";
+    }
+
+    @Test
+    void aStructuresInstalmentsCanBeAppliedToInvoicesAlreadyIssued() throws Exception {
+        // b243: billed with everything in the first instalment, then split: the invoices follow without billing anyone again
+        long reg = item("REG", "Registration fee", "REGISTRATION", 10);
+        long tuition = item("TUITION", "Tuition fee", "TUITION", 50);
+        String allFirst = "{\"academicYearId\":" + yearId + ",\"programmeId\":" + s.inst.programmeId() + ",\"yearOfStudy\":1,\"lines\":["
+                + "{\"feeItemId\":" + reg + ",\"amount\":20000,\"instalment\":1},{\"feeItemId\":" + tuition + ",\"amount\":600000,\"instalment\":1}]}";
+        long v1 = s.body(s.call(post("/api/finance/fee-structures"), accountant, allFirst)).get("id").asLong();
+        s.call(post("/api/finance/fee-structures/" + v1 + "/approve"), bursar, null).andExpect(jsonPath("$.status").value("APPROVED"));
+        Applicant a = s.apply("S0101/0001");
+        s.admit(officer, chair, a);
+        long invoiceId = annualInvoice(account(a)).get("id").asLong();
+        pay(a, invoiceId, "400000");
+        assertThat(lineByCode(annualInvoice(account(a)), "TUITION", 1).get("amount").decimalValue()).isEqualByComparingTo("600000");
+
+        long v2 = s.body(s.call(post("/api/finance/fee-structures/" + v1 + "/revise"), accountant, null)).get("id").asLong();
+        s.call(put("/api/finance/fee-structures/" + v2), accountant, structureJson(reg, tuition, 1).replace(",\"foreignAmount\":450000", ""))
+                .andExpect(status().isOk());
+        s.call(post("/api/finance/fee-structures/" + v2 + "/apply-instalments"), bursar, null).andExpect(jsonPath("$.code").value("STRUCTURE_NOT_APPROVED"));
+        s.call(post("/api/finance/fee-structures/" + v2 + "/approve"), bursar, null).andExpect(jsonPath("$.status").value("APPROVED"));
+        s.call(post("/api/finance/fee-structures/" + v2 + "/apply-instalments"), accountant, null).andExpect(status().isForbidden());
+
+        JsonNode preview = s.body(s.call(post("/api/finance/fee-structures/" + v2 + "/apply-instalments"), bursar, null).andExpect(status().isOk()));
+        assertThat(preview.get("applied").asBoolean()).isFalse();
+        assertThat(preview.get("changed").asInt()).isEqualTo(1);
+        assertThat(lineByCode(annualInvoice(account(a)), "TUITION", 1).get("amount").decimalValue()).isEqualByComparingTo("600000");   // nothing yet
+
+        JsonNode done = s.body(s.call(post("/api/finance/fee-structures/" + v2 + "/apply-instalments?apply=true"), bursar, null).andExpect(status().isOk()));
+        assertThat(done.get("changed").asInt()).isEqualTo(1);
+        JsonNode inv = annualInvoice(account(a));
+        assertThat(inv.get("total").decimalValue()).isEqualByComparingTo("620000");
+        assertThat(inv.get("paid").decimalValue()).isEqualByComparingTo("400000");
+        assertThat(lineByCode(inv, "REG", 1).get("paid").decimalValue()).isEqualByComparingTo("20000");
+        assertThat(lineByCode(inv, "TUITION", 1).get("amount").decimalValue()).isEqualByComparingTo("300000");
+        assertThat(lineByCode(inv, "TUITION", 1).get("paid").decimalValue()).isEqualByComparingTo("300000");
+        assertThat(lineByCode(inv, "TUITION", 2).get("amount").decimalValue()).isEqualByComparingTo("300000");
+        assertThat(lineByCode(inv, "TUITION", 2).get("paid").decimalValue()).isEqualByComparingTo("80000");
+        assertThat(db(() -> jdbc.queryForObject("select sum(pa.amount) from payment_allocations pa join invoice_lines l on l.id = pa.invoice_line_id where l.invoice_id = ?",
+                java.math.BigDecimal.class, invoiceId))).isEqualByComparingTo("400000");
+        // a second run finds nothing more to change
+        assertThat(s.body(s.call(post("/api/finance/fee-structures/" + v2 + "/apply-instalments?apply=true"), bursar, null)).get("alreadySo").asInt()).isEqualTo(1);
+        // and later payments go on as usual: the rest clears it
+        pay(a, invoiceId, "220000");
+        assertThat(annualInvoice(account(a)).get("status").asString()).isEqualTo("PAID");
     }
 
     private String structureJson(long reg, long tuition, int yearOfStudy) {

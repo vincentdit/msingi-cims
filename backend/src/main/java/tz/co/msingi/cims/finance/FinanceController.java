@@ -57,6 +57,7 @@ public class FinanceController {
     private final tz.co.msingi.cims.platform.jobs.JobService jobs;
     private final AccountService accounts;
     private final tz.co.msingi.cims.finance.accounts.ClearanceImpact clearanceImpact;
+    private final tz.co.msingi.cims.finance.fees.InstalmentReplan instalmentReplan;
     private final BillingService billing;
     private final FinanceReportService reports;
 
@@ -150,6 +151,16 @@ public class FinanceController {
     @PreAuthorize(BURSAR)
     public StructureView rejectDeletion(@PathVariable Long id, @Valid @RequestBody(required = false) tz.co.msingi.cims.finance.fees.FeeDtos.DeletionRequest req) {
         return fees.rejectDeletion(id, req == null ? null : req.reason());
+    }
+
+    /**
+     * b243: this structure's instalments applied to the annual invoices already issued from it or an earlier version: apply=false shows
+     * what would change, apply=true changes them (totals stay; payments follow the earliest instalments).
+     */
+    @PostMapping("/fee-structures/{id}/apply-instalments")
+    @PreAuthorize(BURSAR)
+    public tz.co.msingi.cims.finance.fees.InstalmentReplan.Result applyInstalments(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean apply) {
+        return instalmentReplan.apply(id, apply);
     }
 
     // ---- clearance gates

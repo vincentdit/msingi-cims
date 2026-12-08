@@ -123,6 +123,7 @@ function useYears() {
 }
 
 function StructuresTab() {
+  const [replanning, setReplanning] = useState<FeeStructure | null>(null);
   const qc = useQueryClient();
   const { canEdit, isBursar } = useRoles();
   const { years, yearId, setYearId } = useYears();
@@ -240,6 +241,8 @@ function StructuresTab() {
         </TableContainer>
       </Card>
 
+      {replanning && <ApplyInstalmentsDialog structure={replanning} label={label(replanning)} onClose={() => setReplanning(null)} />}
+
       {/* view */}
       <Dialog open={!!viewing} onClose={() => setViewing(null)} maxWidth="md" fullWidth>
         {viewing && (
@@ -285,6 +288,7 @@ function StructuresTab() {
               )}
               <Button onClick={() => setViewing(null)}>Close</Button>
               {canEdit && viewing.status === 'DRAFT' && <Button onClick={() => { setForm(toForm(viewing)); setViewing(null); }}>Edit</Button>}
+              {isBursar && viewing.status === 'APPROVED' && <Button disabled={busy} onClick={() => setReplanning(viewing)}>Apply instalments to invoices</Button>}
               {canEdit && viewing.status === 'APPROVED' && !viewing.deletionRequestedAt && <Button disabled={busy} onClick={() => revise.mutate(viewing.id)}>Revise (new version)</Button>}
               {isBursar && viewing.status === 'DRAFT' && <Button variant="contained" disabled={!viewing.canApprove || busy} onClick={() => approve.mutate(viewing.id)}>Approve</Button>}
             </DialogActions>
@@ -488,6 +492,49 @@ const GATE_TEXT: Record<string, string> = {
   REGISTRATION: 'Before Registry approves registration', EXAMINATION: 'Before sitting semester examinations', RESULTS: 'Before results are released',
   HOSTEL: 'Before a hostel place is confirmed', GRADUATION: 'Before graduation clearance',
 };
+
+/** b243: an approved structure's instalments applied to the annual invoices already issued from it or an earlier version. */
+function ApplyInstalmentsDialog({ structure, label, onClose }: { structure: FeeStructure; label: string; onClose: () => void }) {
+  type R = { invoices: number; changed: number; alreadySo: number; applied: boolean; skipped: { invoiceNo: string; payer: string; reason: string }[] };
+  const qc = useQueryClient();
+  const url = `/api/finance/fee-structures/${structure.id}/apply-instalments`;
+  const preview = useQuery({ queryKey: ['staff', 'replan', structure.id], queryFn: () => api<R>(url, { method: 'POST', ...staff }), gcTime: 0 });
+  const apply = useMutation({
+    mutationFn: () => api<R>(`${url}?apply=true`, { method: 'POST', ...staff }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['staff', 'gate-impact'] }); },
+  });
+  const d = apply.data ?? preview.data;
+  return (
+    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>Apply instalments to invoices</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          The annual invoices already issued for {label} (from this version or an earlier one) take this structure&apos;s instalments. Each invoice
+          keeps its total; what a student has paid fills the earliest instalment first. Nobody is billed again.
+        </Typography>
+        <ErrorAlert error={preview.error ?? apply.error} />
+        {(preview.isLoading || apply.isPending) && <LinearProgress sx={{ my: 1 }} />}
+        {d && (
+          <Stack spacing={1}>
+            {apply.data
+              ? <Alert severity="success">{d.changed} invoice{d.changed === 1 ? '' : 's'} now follow{d.changed === 1 ? 's' : ''} this structure&apos;s instalments.</Alert>
+              : <Typography>{d.invoices} invoice(s): <strong>{d.changed}</strong> would change, {d.alreadySo} already match{d.skipped.length ? `, ${d.skipped.length} left as they are` : ''}.</Typography>}
+            {d.skipped.length > 0 && (
+              <Box sx={{ maxHeight: 220, overflow: 'auto' }}>
+                {d.skipped.map((x) => <Typography key={x.invoiceNo} variant="body2" color="text.secondary">{x.invoiceNo} · {x.payer}: {x.reason}</Typography>)}
+              </Box>
+            )}
+          </Stack>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>{apply.data ? 'Close' : 'Cancel'}</Button>
+        {!apply.data && <Button variant="contained" disabled={!d || d.changed === 0 || apply.isPending} onClick={() => apply.mutate()}>
+          {d && d.changed ? `Apply to ${d.changed} invoice${d.changed === 1 ? '' : 's'}` : 'Nothing to change'}</Button>}
+      </DialogActions>
+    </Dialog>
+  );
+}
 
 function GatesTab() {
   const qc = useQueryClient();
