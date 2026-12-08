@@ -566,6 +566,15 @@ public class NactvetVerifiedJobs implements JobHandler {
         return found.get();
     }
 
+    // ------------------------------------------------------------------ what NACTVET's student services take (b252)
+
+    /** b252: NACTVET's student services take the application year as an academic year (2026/2027); the verification lists give 2026. */
+    static String academicYear(String year) {
+        if (year == null || !year.trim().matches("\\d{4}")) return year;
+        int y = Integer.parseInt(year.trim());
+        return y + "/" + (y + 1);
+    }
+
     // ------------------------------------------------------------------ TRY ONE (b250)
 
     public record Attempt(String format, String intake, String answer, boolean crashed, boolean accepted) {
@@ -591,7 +600,9 @@ public class NactvetVerifiedJobs implements JobHandler {
         }
         Candidate c = one.get(0);
         String[] meta = c.name().split("\\|");
-        String name = meta[0], year = meta[1], intake = meta[2];
+        String name = meta[0], intake = meta[2];
+        String year = academicYear(meta[1]);
+        String code = c.programmeId();   // NACTVET's programme id in full
         Particulars q = c.particulars();
         NactvetStudentClient.Particulars p = new NactvetStudentClient.Particulars(c.verificationId(), q.dateOfBirth().toString(), q.impairment(), q.gender(),
                 q.email(), q.mobile(), q.nationality(), q.nextOfKinName(), q.nextOfKinAddress(), q.nextOfKinEmail(), q.nextOfKinPhone(),
@@ -607,7 +618,7 @@ public class NactvetVerifiedJobs implements JobHandler {
                 NactvetStudentService.BiodataStyle style = new NactvetStudentService.BiodataStyle(f, in);
                 String intakeText = style.intakeFor(intake);
                 if (attempts.stream().anyMatch(x -> x.format().equals(f.name()) && x.intake().equals(intakeText))) continue;   // the same request again
-                NactvetStudentClient.BiodataBatch bio = new NactvetStudentClient.BiodataBatch(c.programmeId(), year, intakeText, List.of(p));
+                NactvetStudentClient.BiodataBatch bio = new NactvetStudentClient.BiodataBatch(code, year, intakeText, List.of(p));
                 NactvetStudentClient.Answer a = call(() -> students.client().updateBiodata(List.of(bio), f));
                 boolean crashed = !a.ok() && a.code() == 0;
                 attempts.add(new Attempt(f.name(), intakeText, describe(a), crashed, a.ok()));
@@ -622,7 +633,7 @@ public class NactvetVerifiedJobs implements JobHandler {
                 }
             }
         }
-        NactvetStudentClient.BiodataBatch bio = new NactvetStudentClient.BiodataBatch(c.programmeId(), year, intake, List.of(p));
+        NactvetStudentClient.BiodataBatch bio = new NactvetStudentClient.BiodataBatch(code, year, intake, List.of(p));
         if (chosen != null) {
             students.saveBiodataStyle(chosen);
             long id = c.id();
@@ -681,10 +692,12 @@ public class NactvetVerifiedJobs implements JobHandler {
                             q.mobile(), q.nationality(), q.nextOfKinName(), q.nextOfKinAddress(), q.nextOfKinEmail(), q.nextOfKinPhone(),
                             q.nextOfKinRelationship(), q.nextOfKinRegion());
                 }).toList();
-                NactvetStudentClient.BiodataBatch bio = new NactvetStudentClient.BiodataBatch(e.getKey(), year, biodataIntake, particulars);
+                String code = e.getKey();   // NACTVET's programme id in full
+                String academicYear = academicYear(year);
+                NactvetStudentClient.BiodataBatch bio = new NactvetStudentClient.BiodataBatch(code, academicYear, biodataIntake, particulars);
                 NactvetStudentClient.Answer bioAnswer = call(() -> students.client().updateBiodata(List.of(bio), format));
                 List<NactvetStudentClient.Registration> registrations = batch.stream()
-                        .map(c -> new NactvetStudentClient.Registration(c.verificationId(), e.getKey(), intake, year)).toList();
+                        .map(c -> new NactvetStudentClient.Registration(c.verificationId(), code, intake, academicYear)).toList();
                 NactvetStudentClient.Answer regAnswer = bioAnswer.ok() ? call(() -> students.client().register(account, registrations))
                         : new NactvetStudentClient.Answer(0, "Not sent: NACTVET did not take the particulars (" + describe(bioAnswer) + ")");
                 // b249: NACTVET failing the first batch as a service (HTTP error, wrong key, no answer) fails every batch the same way: stop there,

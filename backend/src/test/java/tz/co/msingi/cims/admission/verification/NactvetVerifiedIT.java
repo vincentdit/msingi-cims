@@ -425,7 +425,9 @@ class NactvetVerifiedIT {
         assertThat(reg.get("ours").asInt()).isEqualTo(1);
         assertThat(reg.get("archiveKey").asString()).startsWith("tenant/" + tenant + "/nactvet/registration/" + y + "-SEPT/");
         assertThat(students.received.toString()).contains("SVID-0001", "college.upload", "asha@example.com", "0713000111").doesNotContain("SVID-0003");
-        assertThat(students.received.subList(before, students.received.size()).toString()).contains("format=ARRAY_FLAT", "intake=SEPTEMBER");   // the layout found is used
+        assertThat(students.received.subList(before, students.received.size()).toString()).contains("format=ARRAY_FLAT", "intake=SEPTEMBER");
+        // b252: NACTVET's student services get the programme id in full and the academic year
+        assertThat(students.received.subList(before, students.received.size()).toString()).contains("programmeId=" + PROGRAMME, "applicationYear=" + y + "/" + (Integer.parseInt(y) + 1));   // the layout found is used
         Integer archived = jdbc.queryForObject("select count(*) from stored_objects where object_key like ?", Integer.class, reg.get("archiveKey").asString() + "/%");
         assertThat(archived).isEqualTo(1);
         JsonNode sent = s.body(s.call(get("/api/admission/nactvet-verified?registration=SENT&year=" + y), office, null));
