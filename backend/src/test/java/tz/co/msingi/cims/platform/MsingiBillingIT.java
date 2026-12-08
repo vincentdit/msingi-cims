@@ -296,6 +296,54 @@ class MsingiBillingIT {
     }
 
     @Test
+    void msingisNmbAccountIsReadAndAPaymentQuotingAnInvoiceIsRecorded() throws Exception {
+        // b254: Msingi's own NMB account, read like a college's (b253)
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        String[] txns = {"{\"transactions\":[]}"};
+        server.createContext("/", ex -> {
+            String path = ex.getRequestURI().getPath();
+            String body = path.equals("/my/logins/direct") ? "{\"token\":\"tok-m\"}" : txns[0];
+            byte[] b = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
+        server.start();
+        try {
+            p(put("/api/platform/billing/contracts/" + tenantId), "{\"startDate\":\"" + today + "\",\"annualFee\":1200000,\"usageCycle\":\"MONTHLY\",\"autoIssue\":true}")
+                    .andExpect(status().isOk());
+            p(post("/api/platform/billing/run"), null).andExpect(jsonPath("$.issued").value(1));
+            long lic = body(p(get("/api/platform/billing/invoices?status=open&tenantId=" + tenantId), null)).at("/rows/0/id").asLong();
+            JsonNode inv = body(p(get("/api/platform/billing/invoices/" + lic), null));
+            String ref = inv.at("/invoice/paymentReference").asString();
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            s.call(get("/api/platform/billing/nmb"), admin, null).andExpect(r -> assertThat(r.getResponse().getStatus()).isIn(401, 403));
+            JsonNode v = body(p(put("/api/platform/billing/nmb"), "{\"active\":true,\"baseUrl\":\"" + base + "\",\"bankId\":\"nmb.01.tz\",\"accountId\":\"MSG1\","
+                    + "\"username\":\"msingi.api\",\"password\":\"pw\",\"consumerKey\":\"ck\"}").andExpect(status().isOk()));
+            assertThat(v.toString()).doesNotContain("\"pw\"", "\"ck\"");
+            assertThat(v.get("notifyUrl").asString()).contains("/api/integrations/msingi-collections/nmb/");
+            txns[0] = "{\"transactions\":[{\"id\":\"M1\",\"other_account\":{\"holder\":{\"name\":\"TEST COLLEGE\"}},\"details\":{\"description\":\"LICENCE "
+                    + ref + "\",\"completed\":\"2026-12-08T09:00:00Z\",\"value\":{\"currency\":\"TZS\",\"amount\":\"" + inv.at("/invoice/total").decimalValue().toPlainString() + "\"}}},"
+                    + "{\"id\":\"M2\",\"details\":{\"description\":\"CASH DEPOSIT\",\"completed\":\"2026-12-08T10:00:00Z\",\"value\":{\"currency\":\"TZS\",\"amount\":\"5000.00\"}}}]}";
+            JsonNode f = body(p(post("/api/platform/billing/nmb/fetch"), null).andExpect(status().isOk()));
+            assertThat(f.get("recorded").asInt()).isEqualTo(1);
+            assertThat(f.get("waiting").asInt()).isEqualTo(1);
+            assertThat(body(p(get("/api/platform/billing/invoices/" + lic), null)).at("/invoice/status").asString()).isEqualTo("PAID");
+            assertThat(body(p(post("/api/platform/billing/nmb/fetch"), null)).get("already").asInt()).isEqualTo(2);
+            JsonNode lines = body(p(get("/api/platform/billing/nmb/credits"), null));
+            long m2 = 0;
+            for (JsonNode l : lines) if (l.get("transactionId").asString().equals("M2")) m2 = l.get("id").asLong();
+            p(post("/api/platform/billing/nmb/credits/" + m2 + "/aside"), "{\"reason\":\"Petty cash deposit\"}").andExpect(status().isOk());
+            String token = v.get("notifyUrl").asString().replaceAll(".*/nmb/", "");
+            s.call(post("/api/integrations/msingi-collections/nmb/wrong"), null, "{}").andExpect(status().isForbidden());
+            s.call(post("/api/integrations/msingi-collections/nmb/" + token), null, "{}").andExpect(status().isOk());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void msingiLogoOnDocumentsBuiltInOrUploaded() throws Exception {
         // the built-in Msingi logo is there from the start
         assertThat(body(p(get("/api/platform/billing/settings"), null)).get("customLogo").asBoolean()).isFalse();

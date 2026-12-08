@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { api, formatDateTime, uploadForm } from '../../api/client';
 import { Clamp, ErrorAlert, Loading } from '../../components/common';
 import { platform } from './shared';
+import NmbTab from '../staff/NmbTab';
 
 interface SmsPricing { pricePerSms: number; minUnits: number; vatPercent: number }
 interface Field { name: string; label: string; secret: boolean; value?: string; set: boolean }
@@ -29,7 +30,56 @@ export function SmsBundlesTab() {
       </Alert>
       <PricingCard />
       <CollectionCard />
+      <NmbTab canEdit base="/api/platform/billing/nmb" realm="platform" msingi />
+      <MsingiNmbCredits />
     </Stack>
+  );
+}
+
+type MsingiNmbLine = { id: number; transactionId: string; postedAt?: string; amount: number; description?: string; counterparty?: string; reference?: string;
+  status: 'RECORDED' | 'NO_REFERENCE' | 'UNKNOWN_REFERENCE' | 'SET_ASIDE'; receiptNo?: string; note?: string };
+const NMB_STATUS: Record<MsingiNmbLine['status'], { label: string; colour: 'success' | 'warning' | 'default' }> = {
+  RECORDED: { label: 'Recorded', colour: 'success' }, NO_REFERENCE: { label: 'No reference', colour: 'warning' },
+  UNKNOWN_REFERENCE: { label: 'Unknown reference', colour: 'warning' }, SET_ASIDE: { label: 'Set aside', colour: 'default' },
+};
+
+/** b254: what was read from Msingi's NMB account: recorded against invoices, or to look at (and set aside with a reason). */
+function MsingiNmbCredits() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['platform', 'nmb-credits'], queryFn: () => api<MsingiNmbLine[]>('/api/platform/billing/nmb/credits', platform) });
+  const aside = useMutation({
+    mutationFn: (l: MsingiNmbLine) => {
+      const reason = window.prompt('Why is this credit not a payment of a Msingi invoice?');
+      if (!reason) return Promise.resolve(null);
+      return api(`/api/platform/billing/nmb/credits/${l.id}/aside`, { ...platform, method: 'POST', body: { reason } });
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'nmb-credits'] }),
+  });
+  if (!q.data?.length) return null;
+  return (
+    <Card>
+      <CardContent sx={{ pb: 0 }}>
+        <Typography variant="subtitle1" fontWeight={700}>Read from Msingi&apos;s NMB account</Typography>
+        <ErrorAlert error={q.error ?? aside.error} />
+      </CardContent>
+      <Table size="small">
+        <TableHead><TableRow><TableCell>Date</TableCell><TableCell>Narration</TableCell><TableCell align="right">Amount</TableCell><TableCell>Outcome</TableCell><TableCell /></TableRow></TableHead>
+        <TableBody>
+          {q.data.map((l) => (
+            <TableRow key={l.id}>
+              <TableCell sx={{ whiteSpace: 'nowrap' }}>{l.postedAt ? formatDateTime(l.postedAt) : '—'}</TableCell>
+              <TableCell sx={{ maxWidth: 380 }}><Typography variant="body2">{l.description ?? '—'}</Typography>
+                <Typography variant="caption" color="text.secondary">{[l.counterparty, l.transactionId].filter(Boolean).join(' · ')}</Typography></TableCell>
+              <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>TZS {Number(l.amount).toLocaleString()}</TableCell>
+              <TableCell><Chip size="small" color={NMB_STATUS[l.status].colour} label={NMB_STATUS[l.status].label} />
+                {(l.receiptNo || l.note) && <Typography variant="caption" display="block" color="text.secondary">{[l.receiptNo, l.note].filter(Boolean).join(' · ')}</Typography>}</TableCell>
+              <TableCell align="right">{(l.status === 'NO_REFERENCE' || l.status === 'UNKNOWN_REFERENCE')
+                && <Button size="small" color="inherit" onClick={() => aside.mutate(l)}>Set aside</Button>}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Card>
   );
 }
 
