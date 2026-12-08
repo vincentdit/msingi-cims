@@ -167,22 +167,24 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
 
     @Override
     public Answer changeStatus(String registrationNumber, int status, String userAccount) {
+        // b262: the college's own key and user name, as registration takes them: with the shared key NACTVET answered "Currently
+        // enrolled in another institution" for a student it lists at the college
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("authorization", authorization);
+        m.put("authorization", collegeKey());
         m.put("api_code", apiCode);
         m.put("registration_number", registrationNumber);
         m.put("enrollment_status", status);
-        m.put("user_account", userAccount);
+        m.put("user_account", uploadUser(userAccount));
         return answer(post(statusPath, m, "status change"));
     }
 
     @Override
     public Answer nextLevel(String registrationNumber, String userAccount) {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("authorization", authorization);
+        m.put("authorization", collegeKey());   // b262: as changestatus
         m.put("registration_number", registrationNumber);
         m.put("api_code", apiCode);
-        m.put("user_account", userAccount);
+        m.put("user_account", uploadUser(userAccount));
         return answer(post(nextLevelPath, m, "next level"));
     }
 
