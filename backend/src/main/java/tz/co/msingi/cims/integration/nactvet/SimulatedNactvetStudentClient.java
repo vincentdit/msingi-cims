@@ -32,6 +32,8 @@ public class SimulatedNactvetStudentClient implements NactvetStudentClient {
     }
 
     public void clear() {
+        crashOn.clear();
+        crashOnOriginal = false;
         received.clear();
         gpas.clear();
         next = null;
@@ -52,6 +54,19 @@ public class SimulatedNactvetStudentClient implements NactvetStudentClient {
     @Override
     public Answer updateBiodata(List<BiodataBatch> batches) {
         return take(Map.of("biodata", batches));
+    }
+
+    /** b250: the layouts NACTVET crashes on (as it did for TEAPCT), to test the trial; none by default. */
+    public final java.util.Set<BiodataFormat> crashOn = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    public volatile boolean crashOnOriginal;
+
+    @Override
+    public Answer updateBiodata(List<BiodataBatch> batches, BiodataFormat format) {
+        if (format == null ? crashOnOriginal : crashOn.contains(format)) {
+            received.add(Map.of("biodata", batches, "format", String.valueOf(format)));
+            throw new NactvetUnavailableException("NACTVET refused the biodata update (HTTP 500: Error (#2) An internal server error occurred.)", null);
+        }
+        return format == null ? updateBiodata(batches) : take(Map.of("biodata", batches, "format", format.name()));
     }
 
     @Override

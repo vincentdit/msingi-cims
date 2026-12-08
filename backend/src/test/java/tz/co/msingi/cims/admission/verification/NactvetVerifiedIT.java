@@ -403,6 +403,16 @@ class NactvetVerifiedIT {
         JsonNode halted = null;
         for (JsonNode p : settled()) if (p.get("kind").asString().equals("REGISTER") && p.get("status").asString().equals("DONE")) { halted = p; break; }
         assertThat(halted.get("message").asString()).startsWith("Stopped after the first 1").contains("HTTP 500: A PHP Error was encountered");
+        // b250: Try with NACTVET on one applicant: the layouts in turn until NACTVET takes one; it is kept and used by Register
+        students.crashOnOriginal = true;
+        students.crashOn.add(NactvetStudentClient.BiodataFormat.ARRAY_WRAPPED);
+        s.call(post("/api/admission/nactvet-verified/" + asha + "/try-biodata"), lecturer, null).andExpect(status().isForbidden());
+        JsonNode trial = s.body(s.call(post("/api/admission/nactvet-verified/" + asha + "/try-biodata"), office, null).andExpect(status().isOk()));
+        assertThat(trial.get("attempts")).hasSize(2);
+        assertThat(trial.get("attempts").get(0).get("crashed").asBoolean()).isTrue();
+        assertThat(trial.get("chosen").asString()).isEqualTo("ARRAY_FLAT");
+        assertThat(trial.get("outcome").asString()).contains("ARRAY_FLAT");
+        int before = students.received.size();
         // a check after the last registration attempt is no longer needed for a failed one: the check stays fresh
         s.call(post("/api/admission/nactvet-verified/registrations"), office, sept).andExpect(status().isOk());
         JsonNode reg = null;
@@ -411,6 +421,7 @@ class NactvetVerifiedIT {
         assertThat(reg.get("ours").asInt()).isEqualTo(1);
         assertThat(reg.get("archiveKey").asString()).startsWith("tenant/" + tenant + "/nactvet/registration/" + y + "-SEPT/");
         assertThat(students.received.toString()).contains("SVID-0001", "college.upload", "asha@example.com", "0713000111").doesNotContain("SVID-0003");
+        assertThat(students.received.subList(before, students.received.size()).toString()).contains("format=ARRAY_FLAT");   // the layout found is used
         Integer archived = jdbc.queryForObject("select count(*) from stored_objects where object_key like ?", Integer.class, reg.get("archiveKey").asString() + "/%");
         assertThat(archived).isEqualTo(1);
         JsonNode sent = s.body(s.call(get("/api/admission/nactvet-verified?registration=SENT&year=" + y), office, null));

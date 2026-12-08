@@ -58,6 +58,18 @@ public interface NactvetStudentClient {
 
     Answer updateBiodata(List<BiodataBatch> batches);
 
+    /**
+     * b250: the layouts tried for updatebiodata. ARRAY_* send [ {heading, students} ], OBJECT_* send {heading, students}; *_WRAPPED put each
+     * student's fields under "particulars", *_FLAT give them directly. Every one of them sends gender as F/M, nationality as "Tanzanian"
+     * for Tanzania and empty text instead of nothing. {@code null}: the first layout (b239), values as recorded.
+     */
+    enum BiodataFormat { ARRAY_WRAPPED, ARRAY_FLAT, OBJECT_WRAPPED, OBJECT_FLAT }
+
+    /** As {@link #updateBiodata(List)} in a given layout (null: the original one). */
+    default Answer updateBiodata(List<BiodataBatch> batches, BiodataFormat format) {
+        return updateBiodata(batches);
+    }
+
     Answer changeStatus(String registrationNumber, int status, String userAccount);
 
     Answer nextLevel(String registrationNumber, String userAccount);

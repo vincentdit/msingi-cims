@@ -38,6 +38,7 @@ public class NactvetVerifiedController {
 
     private final NactvetVerifiedService service;
     private final NactvetVerifiedRegistry registry;
+    private final NactvetVerifiedJobs jobs;
     /** Making students is the registry's (as a Students file of Data import, b111). */
     private static final String REGISTRY = "hasAnyRole('INSTITUTION_ADMIN','REGISTRAR')";
 
@@ -138,6 +139,13 @@ public class NactvetVerifiedController {
     @PreAuthorize(READ)
     public Biodata biodata(@PathVariable Long id) {
         return service.biodata(id);
+    }
+
+    /** b250: one applicant's particulars sent to NACTVET in each layout until NACTVET takes them; the layout is kept for the college. */
+    @PostMapping(BASE + "/{id}/try-biodata")
+    @PreAuthorize(OFFICE)
+    public NactvetVerifiedJobs.Trial tryBiodata(@PathVariable Long id) {
+        return jobs.tryBiodata(id);
     }
 
     @PutMapping(BASE + "/{id}/biodata")

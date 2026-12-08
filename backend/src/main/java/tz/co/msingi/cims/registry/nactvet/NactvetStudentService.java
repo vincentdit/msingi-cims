@@ -69,6 +69,20 @@ public class NactvetStudentService {
         return tx().execute(x -> userAccount());
     }
 
+    /** b250: the updatebiodata layout NACTVET accepted for the college (null: the original one). */
+    public NactvetStudentClient.BiodataFormat readBiodataFormat() {
+        return tx().execute(x -> jdbc.queryForList("select nactvet_biodata_format from integration_settings where nactvet_biodata_format is not null",
+                String.class).stream().findFirst().map(NactvetStudentClient.BiodataFormat::valueOf).orElse(null));
+    }
+
+    public void saveBiodataFormat(NactvetStudentClient.BiodataFormat f) {
+        tx().executeWithoutResult(x -> {
+            int n = jdbc.update("update integration_settings set nactvet_biodata_format = ?", f == null ? null : f.name());
+            if (n == 0) jdbc.update("insert into integration_settings (tenant_id, nactvet_biodata_format) values (cims_current_tenant(), ?)", f == null ? null : f.name());
+            audit.record("NACTVET_BIODATA_FORMAT_SET", "IntegrationSettings", null, Map.of("format", String.valueOf(f)));
+        });
+    }
+
     public String setUserAccount(String account) {
         String a = account == null || account.isBlank() ? null : account.trim();
         if (a != null && (a.length() > 60 || !a.matches("[A-Za-z0-9@._/-]+"))) {

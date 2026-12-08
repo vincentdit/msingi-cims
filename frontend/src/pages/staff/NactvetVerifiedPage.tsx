@@ -148,6 +148,7 @@ export default function NactvetVerifiedPage() {
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(25);
   const [details, setDetails] = useState<number | null>(null);
+  const [trying, setTrying] = useState<Row | null>(null);
   useEffect(() => { const t = setTimeout(() => { setSearch(q.trim()); setPage(0); }, 300); return () => clearTimeout(t); }, [q]);
   const params = new URLSearchParams();
   if (year) params.set('year', year);
@@ -486,7 +487,7 @@ export default function NactvetVerifiedPage() {
                         {r.outcome === 'VERIFIED' && (
                           <>
                             <Typography variant="caption" color="text.secondary" display="block" lineHeight={1.2} sx={{ mt: 1 }}>Registration at NACTVET</Typography>
-                            <Box sx={{ mt: 0.25 }}><Registration r={r} onDetails={() => setDetails(r.id)} /></Box>
+                            <Box sx={{ mt: 0.25 }}><Registration r={r} onDetails={() => setDetails(r.id)} onTry={office ? () => setTrying(r) : undefined} /></Box>
                           </>
                         )}
                       </TableCell>
@@ -516,13 +517,14 @@ export default function NactvetVerifiedPage() {
         </Typography>
       )}
       <NactvetDetailsDialog id={details} open={details != null} onClose={() => setDetails(null)} canEdit={office} />
+      {trying && <TryDialog r={trying} onClose={() => setTrying(null)} />}
       {toRegistry && <ToStudentsDialog s={toRegistry} onClose={() => setToRegistry(null)} />}
     </Container>
   );
 }
 
 /** Where an approved applicant stands at NACTVET, with the way to their particulars while they are not registered. */
-function Registration({ r, onDetails }: { r: Row; onDetails: () => void }) {
+function Registration({ r, onDetails, onTry }: { r: Row; onDetails: () => void; onTry?: () => void }) {
   if (r.outcome !== 'VERIFIED') return <>—</>;
   if (r.registeredAtNactvet) {
     return (
@@ -545,6 +547,8 @@ function Registration({ r, onDetails }: { r: Row; onDetails: () => void }) {
       <Stack direction="row" spacing={0.5} alignItems="center" useFlexGap flexWrap="wrap">
         {chip}
         {r.regState !== 'SENT' && <Button size="small" onClick={onDetails} sx={{ minWidth: 0 }}>Particulars</Button>}
+        {onTry && r.regState !== 'SENT' && !r.missing.length && <Tooltip title="Send this applicant's particulars to NACTVET in each layout CIMS knows, until NACTVET takes them; the layout is then used for everyone">
+          <Button size="small" onClick={onTry} sx={{ minWidth: 0 }}>Try with NACTVET</Button></Tooltip>}
       </Stack>
       {r.regState === 'FAILED' && r.regAnswer && <Typography variant="caption" color="error.main" display="block" sx={{ mt: 0.5 }}>{r.regAnswer}</Typography>}
       {r.regState !== 'FAILED' && r.regState !== 'SENT' && r.missing.length > 0
@@ -614,6 +618,50 @@ function ToStudentsDialog({ s, onClose }: { s: Summary; onClose: () => void }) {
           : <Button variant="contained" startIcon={<GroupAddIcon />} disabled={!p || !p.toMake || !!p.waitingBatchNo || bring.isPending} onClick={() => bring.mutate()}>
             Make the Data import file{p?.toMake ? ` (${p.toMake})` : ''}
           </Button>}
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+interface Trial { id: number; name: string; verificationId: string; chosen?: string; outcome: string; attempts: { format: string; answer: string; crashed: boolean; accepted: boolean }[] }
+const LAYOUT: Record<string, string> = {
+  ARRAY_WRAPPED: 'List, each student under "particulars"', ARRAY_FLAT: 'List, student fields directly',
+  OBJECT_WRAPPED: 'Single request, each student under "particulars"', OBJECT_FLAT: 'Single request, student fields directly',
+};
+
+/** b250: one applicant's particulars tried with NACTVET in each layout until NACTVET takes them; the layout found is kept for Register. */
+function TryDialog({ r, onClose }: { r: Row; onClose: () => void }) {
+  const qc = useQueryClient();
+  const go = useMutation({
+    mutationFn: () => api<Trial>(`${BASE}/${r.id}/try-biodata`, { ...staff, method: 'POST' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['staff', 'nactvet-verified'] }),
+  });
+  const t = go.data;
+  return (
+    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>Try with NACTVET</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          Sends only this applicant&apos;s particulars to NACTVET, in each layout CIMS knows (gender as F/M, nationality as Tanzanian, empty text for
+          what is blank), until NACTVET takes them or gives a reason. The layout it takes is used for every Register from then on. Nobody is registered here.
+        </Typography>
+        <ErrorAlert error={go.error} />
+        {go.isPending && <LinearProgress sx={{ my: 1 }} />}
+        {t && (
+          <Stack spacing={1}>
+            <Alert severity={t.chosen ? 'success' : 'warning'}>{t.outcome}</Alert>
+            {t.attempts.map((a, i) => (
+              <Box key={a.format}>
+                <Typography variant="body2" fontWeight={600}>{i + 1}. {LAYOUT[a.format] ?? a.format} {a.accepted ? '· taken' : a.crashed ? '· NACTVET failed' : '· NACTVET answered'}</Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{a.answer}</Typography>
+              </Box>
+            ))}
+          </Stack>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>{t ? 'Close' : 'Cancel'}</Button>
+        {!t && <Button variant="contained" disabled={go.isPending} onClick={() => go.mutate()}>Try {r.fullName}</Button>}
       </DialogActions>
     </Dialog>
   );

@@ -90,4 +90,42 @@ class LiveNactvetStudentClientTest {
             assertThat(e.getMessage()).contains("HTTP 500", "A PHP Error was encountered", "Undefined index: Impairment").doesNotContain("<", "p{}");
         }
     }
+
+    @Test
+    void theOtherLayoutsSendCleanValues() throws Exception {
+        // b250: without the particulars wrapper, or without the outer list; gender F/M, nationality Tanzanian, empty text rather than null
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", ex -> {
+            seen.add(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] b = "{\"code\":200,\"message\":\"Updated\"}".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
+        server.start();
+        var c = new LiveNactvetStudentClient("http://127.0.0.1:" + server.getAddress().getPort(), "/reg", "/bio", "/status", "/next", "/results",
+                "auth-key", "api-code", "", null);
+        var p = new NactvetStudentClient.Particulars("S0824/0044/2025", "2005-02-20", "None", "Female", "a@b.tz", "0712345678", "TANZANIA",
+                "Kin Name", "Tabora", null, "0755000000", "Father", "Tabora");
+        var batch = List.of(new NactvetStudentClient.BiodataBatch("PRG1", "2026", "September", List.of(p)));
+        assertThat(c.updateBiodata(batch, NactvetStudentClient.BiodataFormat.ARRAY_FLAT).ok()).isTrue();
+        assertThat(c.updateBiodata(batch, NactvetStudentClient.BiodataFormat.OBJECT_WRAPPED).ok()).isTrue();
+        assertThat(c.updateBiodata(batch, null).ok()).isTrue();
+        ObjectMapper m = new ObjectMapper();
+        JsonNode flat = m.readTree(seen.get(0));
+        assertThat(flat.isArray()).isTrue();
+        JsonNode st = flat.get(0).get("students").get(0);
+        assertThat(st.has("particulars")).isFalse();
+        assertThat(st.get("Gender").asString()).isEqualTo("F");
+        assertThat(st.get("Nationality").asString()).isEqualTo("Tanzanian");
+        assertThat(st.get("next_kin_email").isString()).isTrue();
+        assertThat(st.get("next_kin_email").asString()).isEmpty();
+        JsonNode object = m.readTree(seen.get(1));
+        assertThat(object.isObject()).isTrue();
+        assertThat(object.get("heading").get("programme_id").asString()).isEqualTo("PRG1");
+        assertThat(object.get("students").get(0).get("particulars").get("Gender").asString()).isEqualTo("F");
+        JsonNode original = m.readTree(seen.get(2));   // the original layout keeps the values as recorded
+        assertThat(original.get(0).get("students").get(0).get("particulars").get("Gender").asString()).isEqualTo("Female");
+    }
 }

@@ -86,6 +86,32 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
 
     @Override
     public Answer updateBiodata(List<BiodataBatch> batches) {
+        return updateBiodata(batches, null);
+    }
+
+    /** b250: F or M; NACTVET's lists write sex that way. */
+    static String sex(String g) {
+        if (g == null) return "";
+        String t = g.trim().toUpperCase(java.util.Locale.ROOT);
+        return t.startsWith("F") ? "F" : t.startsWith("M") ? "M" : g.trim();
+    }
+
+    /** b250: "Tanzanian" for Tanzania, as a nationality; other countries as recorded. */
+    static String nationality(String n) {
+        if (n == null) return "";
+        String t = n.trim().toUpperCase(java.util.Locale.ROOT);
+        return t.startsWith("TANZANIA") || t.equals("TZ") || t.equals("TZA") ? "Tanzanian" : n.trim();
+    }
+
+    private static Object text(String v, boolean clean) {
+        return clean ? (v == null ? "" : v.trim()) : v;
+    }
+
+    @Override
+    public Answer updateBiodata(List<BiodataBatch> batches, BiodataFormat format) {
+        boolean clean = format != null;
+        boolean wrapped = format == null || format == BiodataFormat.ARRAY_WRAPPED || format == BiodataFormat.OBJECT_WRAPPED;
+        boolean array = format == null || format == BiodataFormat.ARRAY_WRAPPED || format == BiodataFormat.ARRAY_FLAT;
         String key = collegeKey();
         List<Map<String, Object>> body = new ArrayList<>();
         for (BiodataBatch b : batches) {
@@ -101,25 +127,27 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
             List<Map<String, Object>> students = new ArrayList<>();
             for (Particulars p : b.students()) {
                 Map<String, Object> s = new LinkedHashMap<>();
-                s.put("student_verification_id", p.verificationId());
-                s.put("DOB", p.dateOfBirth());
-                s.put("Impairment", p.impairment());
-                s.put("Gender", p.gender());
-                s.put("email_address", p.email());
-                s.put("mobile_number", p.mobile());
-                s.put("next_kin_region", p.nextOfKinRegion());
-                s.put("Nationality", p.nationality());
-                s.put("next_of_kin_name", p.nextOfKinName());
-                s.put("next_kin_address", p.nextOfKinAddress());
-                s.put("next_kin_email", p.nextOfKinEmail());
-                s.put("next_kin_phone", p.nextOfKinPhone());
-                s.put("next_kin_relationship", p.nextOfKinRelationship());
-                students.add(Map.of("particulars", s));
+                s.put("student_verification_id", text(p.verificationId(), clean));
+                s.put("DOB", text(p.dateOfBirth(), clean));
+                s.put("Impairment", text(p.impairment(), clean));
+                s.put("Gender", clean ? sex(p.gender()) : p.gender());
+                s.put("email_address", text(p.email(), clean));
+                s.put("mobile_number", text(p.mobile(), clean));
+                s.put("next_kin_region", text(p.nextOfKinRegion(), clean));
+                s.put("Nationality", clean ? nationality(p.nationality()) : p.nationality());
+                s.put("next_of_kin_name", text(p.nextOfKinName(), clean));
+                s.put("next_kin_address", text(p.nextOfKinAddress(), clean));
+                s.put("next_kin_email", text(p.nextOfKinEmail(), clean));
+                s.put("next_kin_phone", text(p.nextOfKinPhone(), clean));
+                s.put("next_kin_relationship", text(p.nextOfKinRelationship(), clean));
+                students.add(wrapped ? Map.of("particulars", s) : s);
             }
             m.put("students", students);
             body.add(m);
         }
-        return answer(post(biodataPath, body, "biodata update"));
+        // OBJECT_*: one programme per request, so the single {heading, students} is sent on its own
+        Object payload = array ? body : body.size() == 1 ? body.get(0) : body;
+        return answer(post(biodataPath, payload, "biodata update"));
     }
 
     @Override
