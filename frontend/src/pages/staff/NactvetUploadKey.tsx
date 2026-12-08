@@ -30,6 +30,25 @@ export function NactvetPaymentKeyCard({ canEdit }: { canEdit: boolean }) {
     unsetText="The key NACTVET gives the college for checking what is left of the verification fee paid under a payment reference. Until it is entered, CIMS checks with the upload key." />;
 }
 
+/**
+ * b265: the college's own NACTVET pair for its student services (status changes, next levels): the authorization key and the
+ * api_code NACTVET issues to the institution. Both are needed; without them CIMS uses the server's shared pair.
+ */
+export function NactvetServiceKeyCards({ canEdit }: { canEdit: boolean }) {
+  return (
+    <Stack spacing={1.5}>
+      <KeyCard canEdit={canEdit} path="/api/admission/nactvet-service-key/key" queryKey={['admission', 'nactvet-service-key', 'key']}
+        title="NACTVET services key (authorization)" label="Authorization from NACTVET"
+        setText="Status changes and next levels use it, with the api code."
+        unsetText={'The authorization NACTVET issues to the college for its student services (change of status, next NTA level). Until it and the api code are entered, CIMS uses the server\'s shared key, which NACTVET answers with "Currently enrolled in another institution".'} />
+      <KeyCard canEdit={canEdit} path="/api/admission/nactvet-service-key/code" queryKey={['admission', 'nactvet-service-key', 'code']}
+        title="NACTVET services api code" label="api_code from NACTVET"
+        setText="Status changes and next levels use it, with the services key."
+        unsetText="The api_code NACTVET issues to the college together with its services key." />
+    </Stack>
+  );
+}
+
 export interface Balance {
   reference: string; found: boolean; message?: string | null; paid?: number | null; used?: number | null; balance?: number | null;
   applicants?: number | null; details: Record<string, string>;

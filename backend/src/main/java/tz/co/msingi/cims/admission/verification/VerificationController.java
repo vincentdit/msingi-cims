@@ -97,6 +97,35 @@ public class VerificationController {
         return uploadKey.clear(NactvetUploadKeyService.Purpose.PAYMENT);
     }
 
+    @Operation(summary = "b265: whether the college's NACTVET services key or api_code (status changes, next levels) is set")
+    @GetMapping("/nactvet-service-key/{part}")
+    @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN', 'REGISTRAR')")
+    public NactvetUploadKeyService.KeyStatus serviceKey(@PathVariable String part) {
+        return uploadKey.status(servicePart(part));
+    }
+
+    @Operation(summary = "b265: set the college's NACTVET services key or api_code (kept encrypted, never shown again)")
+    @PutMapping("/nactvet-service-key/{part}")
+    @PreAuthorize("hasRole('INSTITUTION_ADMIN')")
+    public NactvetUploadKeyService.KeyStatus setServiceKey(@PathVariable String part, @RequestBody UploadKeyRequest req) {
+        return uploadKey.save(servicePart(part), req.key());
+    }
+
+    @Operation(summary = "b265: remove the college's NACTVET services key or api_code")
+    @DeleteMapping("/nactvet-service-key/{part}")
+    @PreAuthorize("hasRole('INSTITUTION_ADMIN')")
+    public NactvetUploadKeyService.KeyStatus removeServiceKey(@PathVariable String part) {
+        return uploadKey.clear(servicePart(part));
+    }
+
+    private static NactvetUploadKeyService.Purpose servicePart(String part) {
+        return switch (part) {
+            case "key" -> NactvetUploadKeyService.Purpose.SERVICE;
+            case "code" -> NactvetUploadKeyService.Purpose.APICODE;
+            default -> throw new tz.co.msingi.cims.common.exception.BusinessRuleException("UNKNOWN_KEY", "The part is key or code");
+        };
+    }
+
     @Operation(summary = "Verification overview: applicants ready to submit, submissions, outcomes and offers")
     @GetMapping("/windows/{windowId}/verification")
     @PreAuthorize(READ)

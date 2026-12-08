@@ -34,6 +34,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -187,6 +188,14 @@ class GovernmentExchangesIT {
         s.call(post("/api/nactvet-registration"), registrar, null).andExpect(jsonPath("$.code").value("NACTVET_USER_ACCOUNT_REQUIRED"));
         s.call(put("/api/nactvet-students/user-account"), registrar, "{\"userAccount\":\"college.registrar\"}").andExpect(status().isOk());
         s.call(get("/api/nactvet-students/user-account"), registrar, null).andExpect(jsonPath("$.userAccount").value("college.registrar"));
+        // b265: the college's own NACTVET services key and api_code: the administrator enters them, the Registrar sees only that they are set
+        s.call(put("/api/admission/nactvet-service-key/key"), registrar, "{\"key\":\"svc-key-1234567\"}").andExpect(status().isForbidden());
+        s.call(put("/api/admission/nactvet-service-key/key"), admin, "{\"key\":\"svc-key-1234567\"}").andExpect(jsonPath("$.set").value(true))
+                .andExpect(jsonPath("$.last4").value("4567"));
+        s.call(put("/api/admission/nactvet-service-key/code"), admin, "{\"key\":\"CODE79311503\"}").andExpect(jsonPath("$.last4").value("1503"));
+        s.call(get("/api/admission/nactvet-service-key/code"), registrar, null).andExpect(jsonPath("$.set").value(true));
+        s.call(delete("/api/admission/nactvet-service-key/key"), admin, null).andExpect(jsonPath("$.set").value(false));
+        s.call(delete("/api/admission/nactvet-service-key/code"), admin, null).andExpect(jsonPath("$.set").value(false));
         // b238: a settings row with no "updated by" name (as the user account made it before) still opens Integrations
         db(() -> jdbc.update("update integration_settings set updated_by_name = null"));
         s.call(get("/api/integration-settings"), registrar, null).andExpect(status().isOk());

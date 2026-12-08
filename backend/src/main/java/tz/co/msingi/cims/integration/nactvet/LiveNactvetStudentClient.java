@@ -172,15 +172,16 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
 
     @Override
     public Answer changeStatus(String registrationNumber, int status, String userAccount, String institutionId) {
-        // b263: the server's key (NACTVET refuses the college's upload key here: "Not authorized or Invalid key", b262) with the user
-        // name without the e-mail domain, as registration takes it (with the full e-mail NACTVET answered 604 "Currently enrolled in another institution")
+        // b265: as NACTVET's own sample: the institution's own authorization and api_code (Integrations › NACTVET registration), the
+        // user name without the e-mail domain. Without the college's pair, the server's shared pair with the institution_id (b263-b264).
+        String[] pair = servicePair();
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("authorization", authorization);
-        m.put("api_code", apiCode);
+        m.put("authorization", pair == null ? authorization : pair[0]);
+        m.put("api_code", pair == null ? apiCode : pair[1]);
         m.put("registration_number", registrationNumber);
         m.put("enrollment_status", status);
         m.put("user_account", uploadUser(userAccount));
-        if (institutionId != null && !institutionId.isBlank()) m.put("institution_id", institutionId.trim());   // b264
+        if (pair == null && institutionId != null && !institutionId.isBlank()) m.put("institution_id", institutionId.trim());   // b264
         return answer(post(statusPath, m, "status change"));
     }
 
@@ -191,12 +192,13 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
 
     @Override
     public Answer nextLevel(String registrationNumber, String userAccount, String institutionId) {
+        String[] pair = servicePair();   // b265: as changestatus
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("authorization", authorization);   // b263: as changestatus
+        m.put("authorization", pair == null ? authorization : pair[0]);
         m.put("registration_number", registrationNumber);
-        m.put("api_code", apiCode);
+        m.put("api_code", pair == null ? apiCode : pair[1]);
         m.put("user_account", uploadUser(userAccount));
-        if (institutionId != null && !institutionId.isBlank()) m.put("institution_id", institutionId.trim());   // b264
+        if (pair == null && institutionId != null && !institutionId.isBlank()) m.put("institution_id", institutionId.trim());   // b264
         return answer(post(nextLevelPath, m, "next level"));
     }
 
@@ -215,6 +217,21 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
      * or Invalid key"), as it does for applicant and results uploads (b145, b177): they go with the college's NACTVET upload key
      * (Admissions › Admission windows › a window › NACTVET verification & offers › Submissions › NACTVET upload key); the server's key only when the college has none.
      */
+    /** b265: the college's own authorization and api_code for NACTVET's student services, or null unless both are set. */
+    private String[] servicePair() {
+        try {
+            var keys = collegeKeys == null ? null : collegeKeys.getIfAvailable();
+            if (keys == null) return null;
+            String k = keys.current(tz.co.msingi.cims.admission.verification.NactvetUploadKeyService.Purpose.SERVICE);
+            String c = keys.current(tz.co.msingi.cims.admission.verification.NactvetUploadKeyService.Purpose.APICODE);
+            if (k == null || k.isBlank() || c == null || c.isBlank()) return null;
+            return new String[] {k.trim(), c.trim()};
+        } catch (RuntimeException e) {
+            log.warn("NACTVET: the college's services key could not be read ({}); using the server's", e.getMessage());
+            return null;
+        }
+    }
+
     private String collegeKey() {
         try {
             var keys = collegeKeys == null ? null : collegeKeys.getIfAvailable();

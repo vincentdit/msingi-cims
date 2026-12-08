@@ -7,6 +7,9 @@ import { useState } from 'react';
 import { api, formatDateTime } from '../../api/client';
 import { ErrorAlert, Loading } from '../../components/common';
 import type { AcademicYear } from '../../api/types';
+import { useSession } from '../../auth/session';
+import { ROLES } from '../../auth/access';
+import { NactvetServiceKeyCards } from './NactvetUploadKey';
 
 const staff = { realm: 'staff' as const };
 
@@ -22,6 +25,7 @@ const KIND: Record<Update['kind'], string> = { STATUS: 'Status', NEXT_LEVEL: 'Ne
 /** The college's user account at NACTVET, and what NACTVET must hear about its students: status changes, next levels, particulars. */
 export default function NactvetUpdatesCard() {
   const qc = useQueryClient();
+  const admin = (useSession().user('staff')?.roles ?? []).includes(ROLES.ADMIN);
   const q = useQuery({ queryKey: ['nactvet-updates'], queryFn: () => api<Overview>('/api/nactvet-students/updates', staff) });
   const years = useQuery({ queryKey: ['staff', 'years'], queryFn: () => api<AcademicYear[]>('/api/academic/years', staff) });
   const [account, setAccount] = useState<string | null>(null);
@@ -63,6 +67,9 @@ export default function NactvetUpdatesCard() {
         </Stack>
       )}
       <ErrorAlert error={saveAccount.error} />
+
+      {/* b265: the college's own pair for status changes and next levels */}
+      <Box sx={{ mb: 2.5 }}><NactvetServiceKeyCards canEdit={admin} /></Box>
 
       <Typography variant="subtitle2" gutterBottom>Updates for NACTVET</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>

@@ -29,8 +29,11 @@ public class NactvetUploadKeyService {
     public record KeyStatus(boolean set, String last4, String setByName, OffsetDateTime setAt) {
     }
 
-    /** b165: what a key is for: uploading applicants, or checking the verification fee's balance. */
-    public enum Purpose { UPLOAD, PAYMENT }
+    /**
+     * b165: what a key is for: uploading applicants, or checking the verification fee's balance. b265: SERVICE and APICODE, the
+     * college's own authorization and api_code for NACTVET's student services (changestatus, nextlevel).
+     */
+    public enum Purpose { UPLOAD, PAYMENT, SERVICE, APICODE }
 
     @Transactional(readOnly = true)
     public KeyStatus status() {

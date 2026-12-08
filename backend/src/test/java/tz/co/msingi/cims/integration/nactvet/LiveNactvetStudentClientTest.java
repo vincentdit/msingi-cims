@@ -79,6 +79,14 @@ class LiveNactvetStudentClientTest {
         assertThat(seen.get(3)).startsWith("/status ").contains("\"authorization\":\"auth-key\"", "\"user_account\":\"college.account\"", "\"enrollment_status\":1", "\"institution_id\":\"4fb22f8a1e33\"")
                 .doesNotContain("college-key-77", "@yahoo");
         assertThat(seen.get(4)).startsWith("/next ").contains("\"authorization\":\"auth-key\"", "\"user_account\":\"college.account\"", "\"institution_id\":\"4fb22f8a1e33\"").doesNotContain("college-key-77", "@yahoo");
+        // b265: with the college's own services key and api_code, as NACTVET's sample: those, and no institution_id
+        org.mockito.Mockito.when(keys.current(tz.co.msingi.cims.admission.verification.NactvetUploadKeyService.Purpose.SERVICE)).thenReturn(" svc-key-12345 ");
+        org.mockito.Mockito.when(keys.current(tz.co.msingi.cims.admission.verification.NactvetUploadKeyService.Purpose.APICODE)).thenReturn("CODE7931");
+        c2.changeStatus("NS4116/0180/2024", 4, "emkenda", "4fb22f8a1e33");
+        c2.nextLevel("NS4116/0180/2024", "emkenda", "4fb22f8a1e33");
+        assertThat(seen.get(5)).startsWith("/status ").contains("\"authorization\":\"svc-key-12345\"", "\"api_code\":\"CODE7931\"",
+                "\"registration_number\":\"NS4116/0180/2024\"", "\"enrollment_status\":4", "\"user_account\":\"emkenda\"").doesNotContain("institution_id", "auth-key", "api-code");
+        assertThat(seen.get(6)).startsWith("/next ").contains("\"authorization\":\"svc-key-12345\"", "\"api_code\":\"CODE7931\"").doesNotContain("institution_id");
         assertThat(batch.get("students").get(0).get("particulars").get("student_verification_id").asString()).isEqualTo("SV123");
     }
 
