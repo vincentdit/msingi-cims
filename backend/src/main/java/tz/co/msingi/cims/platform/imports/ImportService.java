@@ -53,6 +53,11 @@ public class ImportService {
             Kind.DETAILS, Set.of("INSTITUTION_ADMIN", "REGISTRAR"),
             Kind.GRADUATES, Set.of("INSTITUTION_ADMIN", "REGISTRAR"));
 
+    /** A date as people type it or a bank writes it (b248: for bank statements), or null. */
+    public static java.time.LocalDate parseDate(String raw) {
+        return raw == null || raw.isBlank() ? null : ImportValidator.parseDate(raw);
+    }
+
     public static final List<String> EXTERNAL_BODIES = List.of("TAMISEMI", "MINISTRY_OF_HEALTH", "NACTVET_CAS", "SPONSOR", "OTHER");
 
     private final JdbcTemplate jdbc;

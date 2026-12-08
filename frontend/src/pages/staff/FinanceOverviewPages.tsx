@@ -802,7 +802,7 @@ function SchemesTab({ canEdit }: { canEdit: boolean }) {
   );
 }
 
-type FinanceSettings = { approvalThreshold: number; requestFees?: Record<string, number>; payerInvoiceRequired?: boolean };
+type FinanceSettings = { approvalThreshold: number; payerInvoiceRequired?: boolean };
 
 /** The approval threshold and (b247) whether every request is first paid for by a payer other than the student. */
 function ThresholdButton({ value, onDone }: { value: FinanceSettings; onDone: () => void }) {

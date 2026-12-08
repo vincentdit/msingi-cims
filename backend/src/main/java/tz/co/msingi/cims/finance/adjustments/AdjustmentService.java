@@ -58,9 +58,6 @@ public class AdjustmentService {
             FinanceAdjustment.Status.FEE_DUE);
     /** b245: the invoice purpose of a request fee. */
     public static final String FEE_PURPOSE = "REQUEST_FEES";
-    private static final Map<FinanceAdjustment.Kind, String> FEE_COLUMN = Map.of(FinanceAdjustment.Kind.WAIVER, "fee_waiver",
-            FinanceAdjustment.Kind.DISCOUNT, "fee_discount", FinanceAdjustment.Kind.SCHOLARSHIP, "fee_scholarship", FinanceAdjustment.Kind.REFUND, "fee_refund",
-            FinanceAdjustment.Kind.WRITE_OFF, "fee_write_off", FinanceAdjustment.Kind.TRANSFER, "fee_transfer");
 
     private final AdjustmentRepository adjustments;
     private final InvoiceRepository invoices;
@@ -82,9 +79,7 @@ public class AdjustmentService {
 
     @Transactional(readOnly = true)
     public SettingsView settings() {
-        Map<String, BigDecimal> fees = new java.util.LinkedHashMap<>();
-        for (FinanceAdjustment.Kind k : FinanceAdjustment.Kind.values()) fees.put(k.name(), fee(k));
-        return new SettingsView(threshold(), fees, payerRequired());
+        return new SettingsView(threshold(), payerRequired());
     }
 
     /** b247: whether every request recorded by the bursary is first invoiced, for its whole amount, to a payer other than the student. */
@@ -93,31 +88,17 @@ public class AdjustmentService {
     }
 
     public SettingsView updateSettings(BigDecimal threshold) {
-        return updateSettings(threshold, null, null);
+        return updateSettings(threshold, null);
     }
 
     /** The approval threshold and (b245) the request fee per kind; a kind left out keeps its fee. */
     @Transactional
-    public SettingsView updateSettings(BigDecimal threshold, Map<String, BigDecimal> requestFees, Boolean payerInvoiceRequired) {
+    public SettingsView updateSettings(BigDecimal threshold, Boolean payerInvoiceRequired) {
         if (!has(Role.INSTITUTION_ADMIN, Role.BURSAR)) throw new AccessDeniedException("Only the Bursar sets the approval threshold");
         if (threshold == null || threshold.signum() < 0) throw new BusinessRuleException("INVALID_SETTING", "The threshold cannot be negative");
         int n = jdbc.update("update finance_settings set approval_threshold = ?, updated_at = now()", threshold);
         if (n == 0) jdbc.update("insert into finance_settings (tenant_id, approval_threshold) values (cims_current_tenant(), ?)", threshold);
         Map<String, Object> changed = new java.util.LinkedHashMap<>(Map.of("approvalThreshold", threshold));
-        if (requestFees != null) {
-            for (Map.Entry<String, BigDecimal> e : requestFees.entrySet()) {
-                FinanceAdjustment.Kind k;
-                try {
-                    k = FinanceAdjustment.Kind.valueOf(e.getKey());
-                } catch (IllegalArgumentException x) {
-                    throw new BusinessRuleException("INVALID_SETTING", "Unknown kind of request: " + e.getKey());
-                }
-                BigDecimal v = e.getValue() == null ? BigDecimal.ZERO : e.getValue().setScale(0, RoundingMode.HALF_UP);
-                if (v.signum() < 0) throw new BusinessRuleException("INVALID_SETTING", "A request fee cannot be negative");
-                jdbc.update("update finance_settings set " + FEE_COLUMN.get(k) + " = ?, updated_at = now()", v);
-                changed.put("fee" + k.name(), v);
-            }
-        }
         if (payerInvoiceRequired != null) {
             jdbc.update("update finance_settings set payer_invoice_required = ?, updated_at = now()", payerInvoiceRequired);
             changed.put("payerInvoiceRequired", payerInvoiceRequired);
@@ -134,6 +115,7 @@ public class AdjustmentService {
             if (payerRequired()) throw new BusinessRuleException("PAYER_REQUIRED", "Choose who pays for this request: a sponsor or another payer such as a parent (not the student)");
             return;
         }
+        if (!payerRequired()) return;   // payers are invoiced only while the college has it switched on
         if (req.feePayerId() == null) throw new BusinessRuleException("PAYER_REQUIRED", "Choose who pays");
         if (payer(type, req.feePayerId()) == null) throw new BusinessRuleException("PAYER_UNKNOWN", "That " + type.toLowerCase() + " is not active");
         a.setFeePayerType(type);
@@ -145,11 +127,6 @@ public class AdjustmentService {
         String sql = "SPONSOR".equals(type) ? "select name, contact_phone, contact_email from sponsors where id = ? and active"
                 : "select name, phone, email from customers where id = ? and active";
         return jdbc.query(sql, (rs, i) -> new String[]{rs.getString(1), rs.getString(2), rs.getString(3)}, id).stream().findFirst().orElse(null);
-    }
-
-    /** b245: the fee for a kind of request (0 when there is none). */
-    BigDecimal fee(FinanceAdjustment.Kind k) {
-        return jdbc.queryForList("select " + FEE_COLUMN.get(k) + " from finance_settings", BigDecimal.class).stream().findFirst().orElse(BigDecimal.ZERO);
     }
 
     BigDecimal threshold() {
@@ -345,7 +322,8 @@ public class AdjustmentService {
     private void finish(FinanceAdjustment a) {
         // b247: with a payer chosen and payer invoices switched on, the payer is invoiced the request's whole amount (no separate fee)
         boolean whole = a.getOrigin() == null && a.getFeePayerType() != null && payerRequired();
-        BigDecimal fee = whole ? a.getAmount() : a.getOrigin() == null ? fee(a.getKind()) : BigDecimal.ZERO;
+        // b248: no other fee: without a payer to invoice, the request is applied on approval
+        BigDecimal fee = whole ? a.getAmount() : BigDecimal.ZERO;
         if (fee.signum() <= 0) {
             apply(a);
             return;

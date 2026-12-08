@@ -33,6 +33,13 @@ public final class TabularFile {
         return header == null ? "" : header.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
     }
 
+    /** b248: the file's rows as they are, the header not taken out (a bank statement has title rows above its header). */
+    public static List<List<String>> table(byte[] data) {
+        if (data == null || data.length == 0) throw new BusinessRuleException("EMPTY_FILE", "The file is empty.");
+        boolean zip = data.length > 3 && data[0] == 'P' && data[1] == 'K';
+        return zip ? excel(data) : Csv.parse(new String(data, StandardCharsets.UTF_8).replace("\uFEFF", ""));
+    }
+
     public static List<Map<String, String>> read(byte[] data) {
         if (data == null || data.length == 0) throw new BusinessRuleException("EMPTY_FILE", "The file is empty.");
         boolean zip = data.length > 3 && data[0] == 'P' && data[1] == 'K';

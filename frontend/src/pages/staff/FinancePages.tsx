@@ -29,12 +29,13 @@ import { RemarkField } from '../../components/RemarkField';
 import { useSearchParams } from 'react-router-dom';
 import { WaiversPage } from './FinanceOverviewPages';
 import ChargesTab from './ChargesTab';
+import BankStatementTab from './BankStatementTab';
 import { PaymentHistoryTab, ProgrammeReportsTab } from './StudentAccountsTabs';
 import { pcodeOnly } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const CATEGORIES = ['TUITION', 'REGISTRATION', 'EXAMINATION', 'ACCOMMODATION', 'CAUTION', 'STUDENT_UNION', 'OTHER'];
-type TabKey = 'structures' | 'items' | 'categories' | 'instalments' | 'gates' | 'collections' | 'history' | 'reports' | 'debtors' | 'reconciliation' | 'methods' | 'charges' | 'waivers';
+type TabKey = 'structures' | 'items' | 'categories' | 'instalments' | 'gates' | 'collections' | 'history' | 'reports' | 'debtors' | 'reconciliation' | 'methods' | 'charges' | 'waivers' | 'statements';
 
 function useRoles() {
   const { user } = useSession();
@@ -46,7 +47,7 @@ function useRoles() {
 }
 
 const SETUP_TABS: TabKey[] = ['structures', 'items', 'categories', 'instalments', 'gates', 'methods'];
-const COLLECTION_TABS: TabKey[] = ['collections', 'history', 'reports', 'debtors', 'reconciliation', 'charges', 'waivers'];
+const COLLECTION_TABS: TabKey[] = ['collections', 'history', 'reports', 'debtors', 'reconciliation', 'statements', 'charges', 'waivers'];
 
 /**
  * Bursar's office (BP-06), in two pages (b196): fee setup (fee structures, items, categories, instalments, clearance rules, payment
@@ -87,6 +88,7 @@ export default function FinancePage({ section = 'setup' }: { section?: 'setup' |
           <Tab key="reports" value="reports" label="Programme reports" />,
           <Tab key="debtors" value="debtors" label="Debtors" />,
           <Tab key="reconciliation" value="reconciliation" label={gepg ? 'GePG reconciliation' : 'Reconciliation'} />,
+          canEdit && <Tab key="statements" value="statements" label="Bank statements" />,
           <Tab key="charges" value="charges" label="One-off charges" />,
           waiversOn && <Tab key="waivers" value="waivers" label="Waivers, refunds & transfers" />,
         ]}
@@ -102,6 +104,7 @@ export default function FinancePage({ section = 'setup' }: { section?: 'setup' |
       {tab === 'debtors' && <DebtorsTab />}
       {tab === 'reconciliation' && <ReconciliationTab canWork={canEdit} isBursar={isBursar} />}
       {tab === 'charges' && <ChargesTab canEdit={canEdit} />}
+      {tab === 'statements' && canEdit && <BankStatementTab />}
       {tab === 'waivers' && waiversOn && <WaiversPage embedded />}
       {tab === 'methods' && <PaymentMethodsTab canManage={isBursar} />}
     </Container>

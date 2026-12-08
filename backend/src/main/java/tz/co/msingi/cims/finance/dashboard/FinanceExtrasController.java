@@ -43,8 +43,7 @@ public class FinanceExtrasController {
     public record TargetsRequest(@NotNull List<FinanceDashboardService.TargetDto> targets) {
     }
 
-    public record ThresholdRequest(@NotNull java.math.BigDecimal approvalThreshold, java.util.Map<String, java.math.BigDecimal> requestFees,
-                                   Boolean payerInvoiceRequired) {
+    public record ThresholdRequest(@NotNull java.math.BigDecimal approvalThreshold, Boolean payerInvoiceRequired) {
     }
 
     // ------------------------------------------------------------------ dashboard and targets
@@ -222,6 +221,6 @@ public class FinanceExtrasController {
     @PutMapping("/api/finance/settings")
     @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','BURSAR')")
     public AdjustmentDtos.SettingsView updateSettings(@Valid @RequestBody ThresholdRequest req) {
-        return adjustments.updateSettings(req.approvalThreshold(), req.requestFees(), req.payerInvoiceRequired());
+        return adjustments.updateSettings(req.approvalThreshold(), req.payerInvoiceRequired());
     }
 }

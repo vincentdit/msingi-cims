@@ -489,6 +489,48 @@ class FeesIT {
         assertThat(s.body(s.call(get("/api/finance/fee-structures/all-in-first?academicYearId=" + yearId), bursar, null)).get("allInFirst").asInt()).isZero();
     }
 
+    @Test
+    void aBankStatementIsMatchedToStudentsAndSentToDataImport() throws Exception {
+        // b248: payments made to the bank (e.g. the college's old account) come in from the bank's statement, matched by what the narration carries
+        approvedStructure();
+        Applicant a = s.apply("S0101/0001");
+        s.admit(officer, chair, a);
+        long sid = s.body(s.call(post("/api/registry/windows/" + s.inst.windowId() + "/handover"), registrar, "{}")).at("/students/0/studentId").asLong();
+        JsonNode st = s.body(s.call(get("/api/registry/students/" + sid), registrar, null));
+        String reg = st.at("/summary/registrationNo").asString();
+        String name = st.at("/summary/fullName").isMissingNode() ? st.at("/summary/name").asString() : st.at("/summary/fullName").asString();
+        String[] parts = name.split(" ");
+        String csv = "NMB BANK PLC,,,,,\nAccount statement: TEAPCT collection,,,,,\n,,,,,\n"
+                + "Tran Date,Value Date,Narration,Reference,Debit,Credit\n"
+                + "10/01/2026,10/01/2026,CASH DEP " + reg.replace("/", " ") + " FEES,GWX1001,,\"200,000.00\"\n"
+                + "11/01/2026,11/01/2026,DEPOSIT BY " + parts[0] + " " + parts[parts.length - 1] + ",GWX1002,,150000\n"
+                + "12/01/2026,12/01/2026,BANK CHARGES,CHG01,5000,\n"
+                + "13/01/2026,13/01/2026,UNKNOWN DEPOSITOR,GWX1003,,90000\n";
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "nmb-jan.csv", "text/csv", csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/finance/statement-match").file(file)
+                .header("Authorization", "Bearer " + registrar).header("X-Tenant", s.inst.tenant().getCode())).andExpect(status().isForbidden());
+        JsonNode m = s.body(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/finance/statement-match").file(file)
+                .header("Authorization", "Bearer " + accountant).header("X-Tenant", s.inst.tenant().getCode())).andExpect(status().isOk()));
+        assertThat(m.get("credits").asInt()).isEqualTo(3);   // the bank charge is a debit
+        assertThat(m.get("total").decimalValue()).isEqualByComparingTo("440000");
+        JsonNode lines = m.get("lines");
+        assertThat(lines.get(0).at("/match/registrationNo").asString()).isEqualTo(reg);
+        assertThat(lines.get(0).at("/match/how").asString()).isEqualTo("registration number");
+        assertThat(lines.get(0).get("date").asString()).isEqualTo("2026-01-10");
+        assertThat(lines.get(1).at("/match/registrationNo").asString()).isEqualTo(reg);
+        assertThat(lines.get(1).at("/match/how").asString()).contains("names");
+        assertThat(lines.get(2).hasNonNull("match")).isFalse();
+        assertThat(s.body(s.call(get("/api/finance/statement-match/students?q=" + parts[parts.length - 1]), accountant, null)).get(0).get("registrationNo").asString()).isEqualTo(reg);
+
+        JsonNode batch = s.body(s.call(post("/api/finance/statement-match/send"), accountant, "{\"fileName\":\"nmb-jan.csv\",\"bank\":\"NMB\",\"lines\":["
+                + "{\"registrationNo\":\"" + reg + "\",\"amount\":200000,\"paidDate\":\"2026-01-10\",\"reference\":\"GWX1001\",\"narration\":\"CASH DEP\"},"
+                + "{\"registrationNo\":\"" + reg + "\",\"amount\":150000,\"paidDate\":\"2026-01-11\",\"reference\":\"GWX1002\",\"narration\":\"DEPOSIT, by parent\"}]}")
+                .andExpect(status().isOk()));
+        assertThat(batch.get("kind").asString()).isEqualTo("PAYMENTS");
+        assertThat(batch.get("totalRows").asInt()).isEqualTo(2);
+        assertThat(batch.get("errorRows").asInt()).isZero();
+    }
+
     private String structureJson(long reg, long tuition, int yearOfStudy) {
         return "{\"academicYearId\":" + yearId + ",\"programmeId\":" + s.inst.programmeId() + ",\"yearOfStudy\":" + yearOfStudy + ",\"lines\":["
                 + "{\"feeItemId\":" + reg + ",\"amount\":20000,\"instalment\":1},"

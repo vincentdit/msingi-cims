@@ -57,8 +57,8 @@ public final class AdjustmentDtos {
     public record PaidRequest(@NotBlank @Size(max = 100) String reference) {
     }
 
-    /** requestFees (b245): the fee per kind (WAIVER, DISCOUNT, SCHOLARSHIP, REFUND, WRITE_OFF, TRANSFER), 0 for none. */
-    public record SettingsView(BigDecimal approvalThreshold, java.util.Map<String, BigDecimal> requestFees, boolean payerInvoiceRequired) {
+    /** payerInvoiceRequired (b247): every request is invoiced to its payer, and applied once paid. */
+    public record SettingsView(BigDecimal approvalThreshold, boolean payerInvoiceRequired) {
     }
 
     public record AdjustmentView(Long id, String adjustmentNo, String kind, Long studentId, String registrationNo, String studentName,
