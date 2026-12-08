@@ -274,6 +274,26 @@ class VerificationIT {
         JsonNode row = null;
         for (JsonNode r : overview().get("applicants")) if (r.get("applicationId").asLong() == rejected.applicationId()) row = r;
         assertThat(row.get("provisionallyAcceptedAt").isNull()).isFalse();
+
+        // b267: corrected in CIMS, the particulars go to NACTVET's error correction under the payment reference first paid with
+        String correction = "/api/admission/applications/" + rejected.applicationId() + "/nactvet-correction";
+        JsonNode draft = s.body(s.call(get(correction), officer, null).andExpect(status().isOk()));
+        assertThat(draft.get("status").asString()).isEqualTo("NACTVET_REJECTED");
+        assertThat(draft.get("paymentReference").asString()).isEqualTo("991100223344");
+        assertThat(draft.get("issues")).isEmpty();
+        assertThat(draft.get("sent")).isEmpty();
+        s.call(post(correction), registrar, "{\"note\":\"x\"}").andExpect(status().isOk());   // the Registrar may correct too
+        JsonNode sent = s.body(s.call(post(correction), officer, "{\"note\":\"Form Four results corrected to the NECTA certificate\"}")
+                .andExpect(status().isOk()));
+        assertThat(sent.get("status").asString()).isEqualTo("PENDING_VERIFICATION");
+        assertThat(sent.get("sent")).hasSize(2);
+        assertThat(sent.at("/sent/0/ok").asBoolean()).isTrue();
+        assertThat(sent.at("/sent/0/answer").asString()).contains("Successfully received");
+        assertThat(sent.at("/sent/0/note").asString()).contains("NECTA certificate");
+        assertThat(statusOf(rejected)).isEqualTo("PENDING_VERIFICATION");
+        // only applicants waiting for NACTVET, queried or not verified are corrected
+        s.call(post("/api/admission/applications/" + single.applicationId() + "/nactvet-correction"), officer, "{}")
+                .andExpect(jsonPath("$.code").value("NOT_READY_FOR_CORRECTION"));
     }
 
     @Test

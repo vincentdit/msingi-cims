@@ -93,6 +93,20 @@ class LiveNactvetGatewayTest {
     }
 
     @Test
+    void aCorrectionGoesToNactvetsErrorCorrectionInTheUploadsForm() {
+        String correction = "/nacteapi/index.php/api-out-service/error-correction";
+        answers.put(correction, "{\"code\":200,\"message\":\"S0101/0001 Successfully received\"}");
+        Heading own = new Heading("SEPTEMBER", "4501", "2026", "5", "926306503150382", "INST-77", "college-key-1234");
+        assertThat(gateway.correct(own, List.of(candidate("APP-1", "S0101/0001")))).contains("Successfully received");
+        JsonNode sent = received.get(correction);
+        assertThat(sent.isArray()).isTrue();
+        assertThat(sent.get(0).path("heading").path("authorization").asString()).isEqualTo("college-key-1234");
+        assertThat(sent.get(0).path("heading").path("payment_reference_number").asString()).isEqualTo("926306503150382");
+        assertThat(sent.get(0).path("students").get(0).path("particulars").path("firstname").asString()).isEqualTo("Asha");
+        assertThat(received).doesNotContainKey(UPLOAD);
+    }
+
+    @Test
     void uploadsOneProgrammeAsAnArrayWrappingTheHeadingAndParticulars() {
         answers.put(UPLOAD, "{\"code\":200,\"message\":\"Uploaded successfully\"}");
         assertThat(gateway.upload(HEADING, List.of(candidate("APP-1", "S0101/0001")))).contains("Uploaded successfully");

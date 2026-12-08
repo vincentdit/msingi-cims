@@ -234,4 +234,22 @@ public class VerificationController {
     public ApplicantRow resolve(@PathVariable Long applicationId, @Valid @RequestBody ResolveQueryRequest req) {
         return service.resolveQuery(applicationId, req.remarks());
     }
+
+    public record CorrectionRequest(@jakarta.validation.constraints.Size(max = 40) String paymentReference,
+                                    @jakarta.validation.constraints.Size(max = 500) String note) {
+    }
+
+    @Operation(summary = "b267: what a NACTVET correction of the applicant would go with, and the corrections sent before")
+    @GetMapping("/applications/{applicationId}/nactvet-correction")
+    @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER','REGISTRAR')")
+    public VerificationService.CorrectionDraft correction(@PathVariable Long applicationId) {
+        return service.correctionDraft(applicationId);
+    }
+
+    @Operation(summary = "b267: send the applicant's corrected particulars to NACTVET (api-out-service/error-correction)")
+    @PostMapping("/applications/{applicationId}/nactvet-correction")
+    @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER','REGISTRAR')")
+    public VerificationService.CorrectionDraft sendCorrection(@PathVariable Long applicationId, @Valid @RequestBody CorrectionRequest req) {
+        return service.sendCorrection(applicationId, req.paymentReference(), req.note());
+    }
 }

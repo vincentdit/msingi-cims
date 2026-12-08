@@ -107,14 +107,27 @@ public class LiveNactvetGateway implements NactvetGateway {
 
     @Override
     public String upload(Heading heading, List<Candidate> candidates) {
+        return send(uploadPath, "upload", heading, candidates);
+    }
+
+    /** b267: NACTVET's error correction, in the upload's form (as NACTVET's own working request). */
+    @org.springframework.beans.factory.annotation.Value("${cims.nactvet.verification.correction-path:/nacteapi/index.php/api-out-service/error-correction}")
+    private String correctionPath = "/nacteapi/index.php/api-out-service/error-correction";
+
+    @Override
+    public String correct(Heading heading, List<Candidate> candidates) {
+        return send(correctionPath, "correction", heading, candidates);
+    }
+
+    private String send(String path, String kind, Heading heading, List<Candidate> candidates) {
         // b145: the heading NACTVET accepts - the institution's own upload key as "authorization", without api_code or institution_id
         Map<String, Object> batch = NactvetTemplate.batch(heading, candidates,
                 heading.uploadKey() != null && !heading.uploadKey().isBlank() ? heading.uploadKey().trim() : authorization);
-        String what = "upload of " + candidates.size() + " applicant(s) for programme " + heading.programmeId();
+        String what = kind + " of " + candidates.size() + " applicant(s) for programme " + heading.programmeId();
 
         String raw;
         try {
-            raw = http.post().uri(uploadPath).contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+            raw = http.post().uri(path).contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
                     .body(List.of(batch)).retrieve().body(String.class);
         } catch (RestClientResponseException e) {
             throw refused(what, e.getStatusCode().value(), e.getResponseBodyAsString(), e);

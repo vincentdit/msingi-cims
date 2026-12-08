@@ -44,6 +44,12 @@ public class SimulatedNactvetGateway implements NactvetGateway {
         return "{\"code\":200,\"message\":\"Simulated: received " + candidates.size() + " applicant(s)\"}";
     }
 
+    @Override
+    public String correct(Heading heading, List<Candidate> candidates) {
+        log.info("[NACTVET simulated] correction of {} applicant(s) for programme {}", candidates.size(), heading.programmeId());
+        return "{\"code\":200,\"message\":\"" + (candidates.isEmpty() ? "" : candidates.get(0).indexNumber() + " ") + "Successfully received\"}";
+    }
+
     /** Simulated: a reference ending in 0 is unknown; 9 has 10,000 left; others have 1,000,000 left of 2,000,000. */
     @Override
     public PaymentBalance paymentBalance(String reference, String uploadKey) {

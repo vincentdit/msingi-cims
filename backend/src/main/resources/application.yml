@@ -140,6 +140,8 @@ cims:
       base-url: ${CIMS_NACTVET_VERIFICATION_URL:${cims.nactvet.awards.base-url}}
       # b266: NACTVET's upload moved under api-out-service (was /nacteapi/index.php/api/upload); CIMS_NACTVET_UPLOAD_PATH still overrides it
       upload-path: ${CIMS_NACTVET_UPLOAD_PATH:/nacteapi/index.php/api-out-service/upload}
+      # b267: corrected particulars of applicants NACTVET did not verify or found not eligible, in the upload's form
+      correction-path: ${CIMS_NACTVET_CORRECTION_PATH:/nacteapi/index.php/api-out-service/error-correction}
       feedback-path: ${CIMS_NACTVET_FEEDBACK_PATH:/nacteapi/index.php/api-out-service/verifiedresultsall}
       confirm-path: ${CIMS_NACTVET_CONFIRM_PATH:/nacteapi/index.php/api-out-service/admissionconfirmation}
       # b163: the verification fee balance: {payment-path}/{reference}/{upload key}

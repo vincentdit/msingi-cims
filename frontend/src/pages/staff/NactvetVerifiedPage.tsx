@@ -24,6 +24,7 @@ import { ROLES } from '../../auth/access';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle, snStart } from '../../components/common';
 import { NactvetDetailsDialog } from '../../components/NactvetDetails';
+import NactvetCorrectionDialog from './NactvetCorrectionDialog';
 
 const staff = { realm: 'staff' as const };
 const BASE = '/api/admission/nactvet-verified';
@@ -42,7 +43,7 @@ interface Summary {
 interface Row {
   id: number; academicYear: string; intake: string; indexNumber?: string; verificationId?: string; fullName: string; sex?: string; dateOfBirth?: string;
   programme?: string; verificationStatus?: string; eligibility?: string; multipleSelection?: string; remarks?: string;
-  outcome: 'VERIFIED' | 'QUERIED' | 'REJECTED' | 'PENDING'; applicationRef?: string; registrationNo?: string; nactvetRegNo?: string;
+  outcome: 'VERIFIED' | 'QUERIED' | 'REJECTED' | 'PENDING'; applicationId?: number; applicationRef?: string; registrationNo?: string; nactvetRegNo?: string;
   registeredAtNactvet: boolean; regState: 'NOT_SENT' | 'SENT' | 'REGISTERED' | 'FAILED'; regAnswer?: string; regSentAt?: string; missing: string[];
 }
 interface RowPage { content: Row[]; totalElements: number; page: number; size: number }
@@ -165,6 +166,7 @@ export default function NactvetVerifiedPage() {
   const [size, setSize] = useState(25);
   const [details, setDetails] = useState<number | null>(null);
   const [trying, setTrying] = useState<Row | null>(null);
+  const [correcting, setCorrecting] = useState<number | null>(null);
   useEffect(() => { const t = setTimeout(() => { setSearch(q.trim()); setPage(0); }, 300); return () => clearTimeout(t); }, [q]);
   const params = new URLSearchParams();
   if (year) params.set('year', year);
@@ -474,6 +476,10 @@ export default function NactvetVerifiedPage() {
                           {notes.map((t) => (
                             <Typography key={t.text} variant="caption" display="block" sx={{ mt: 0.5, overflowWrap: 'anywhere', color: t.tone }}>{t.text}</Typography>
                           ))}
+                          {/* b267: not verified or not eligible: corrected in CIMS, the particulars go to NACTVET's error correction */}
+                          {office && r.outcome !== 'VERIFIED' && r.applicationId && (
+                            <Button size="small" sx={{ mt: 0.5, ml: -0.75 }} onClick={() => setCorrecting(r.applicationId!)}>Send correction</Button>
+                          )}
                         </TableCell>
                         <TableCell>
                           <Typography variant="body2" sx={{ mb: r.outcome === 'VERIFIED' ? 0.75 : 0 }}>
@@ -511,6 +517,7 @@ export default function NactvetVerifiedPage() {
       )}
       <NactvetDetailsDialog id={details} open={details != null} onClose={() => setDetails(null)} canEdit={office} />
       {trying && <TryDialog r={trying} onClose={() => setTrying(null)} />}
+      {correcting != null && <NactvetCorrectionDialog applicationId={correcting} onClose={() => setCorrecting(null)} />}
       {toRegistry && <ToStudentsDialog s={toRegistry} onClose={() => setToRegistry(null)} />}
     </Container>
   );

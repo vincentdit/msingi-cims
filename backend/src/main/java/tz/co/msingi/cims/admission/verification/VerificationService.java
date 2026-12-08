@@ -599,6 +599,114 @@ public class VerificationService {
         return out;
     }
 
+    // ------------------------------------------------------------------ b267: corrections after NACTVET's feedback
+
+    /** A correction sent to NACTVET for an applicant it did not verify or found not eligible, with NACTVET's answer. */
+    public record CorrectionRow(Long id, String paymentReference, String reasonBefore, String note, boolean ok, String answer, String sentByName,
+                                OffsetDateTime sentAt) {
+    }
+
+    /** What a correction would go with, and what was sent before: for the office to check before sending. */
+    public record CorrectionDraft(Long applicationId, String referenceNo, String applicantName, String status, String reason, String programme,
+                                  String programmeId, String paymentReference, List<String> issues, List<CorrectionRow> sent) {
+    }
+
+    private static final Set<Status> CORRECTABLE = Set.of(Status.SELECTED, Status.PENDING_VERIFICATION, Status.QUERIED, Status.NACTVET_REJECTED);
+
+    /** b267: what a correction of this applicant would go with (their particulars as CIMS has them now) and the corrections sent before. */
+    @Transactional(readOnly = true)
+    public CorrectionDraft correctionDraft(Long applicationId) {
+        Application a = requireApplication(applicationId);
+        return draft(a);
+    }
+
+    private CorrectionDraft draft(Application a) {
+        Map<Long, List<ApplicantQualification>> quals = qualificationsOf(List.of(a));
+        Map<Long, String> index = new HashMap<>();
+        csee(quals).forEach((k, q) -> index.put(k, q.getIndexNumber()));
+        List<String> issues = new ArrayList<>(issues(a, index, currentTenant(), Map.of()));
+        if (!CORRECTABLE.contains(a.getStatus())) issues.add(0, "The application is " + a.getStatus().name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ')
+                + ": only applicants waiting for NACTVET, queried or not verified are corrected");
+        var wp = a.getSelectedWindowProgramme();
+        String reason = a.getVerificationReason();
+        if (blank(reason)) {
+            reason = jdbc.queryForList("""
+                    select nullif(concat_ws(' · ', nullif(v.eligibility, ''), nullif(v.remarks, '')), '') from nactvet_verified_applicants v
+                    where v.applicant_id = ? and v.outcome <> 'VERIFIED' order by v.changed_at desc limit 1""", String.class,
+                    a.getApplicant().getId()).stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        }
+        return new CorrectionDraft(a.getId(), a.getReferenceNo(), a.getApplicant().fullName(), a.getStatus().name(), reason,
+                wp == null ? null : wp.getProgramme().getName(), wp == null ? null : nactvetId(wp.getProgramme()), lastPaymentReference(a.getId()),
+                issues, corrections(a.getId()));
+    }
+
+    private String lastPaymentReference(Long applicationId) {
+        return items.findByApplicationIdOrderByIdDesc(applicationId).stream().map(i -> i.getSubmission().getPaymentReference())
+                .filter(x -> !blank(x)).findFirst().orElse(null);
+    }
+
+    private List<CorrectionRow> corrections(Long applicationId) {
+        return jdbc.query("""
+                select id, payment_reference, reason_before, note, ok, answer, sent_by_name, sent_at from nactvet_corrections
+                where application_id = ? order by sent_at desc""", (rs, i) -> new CorrectionRow(rs.getLong(1), rs.getString(2), rs.getString(3),
+                rs.getString(4), rs.getBoolean(5), rs.getString(6), rs.getString(7), rs.getObject(8, OffsetDateTime.class)), applicationId);
+    }
+
+    /**
+     * b267: sends the applicant's particulars, corrected in CIMS, to NACTVET's error correction (api-out-service/error-correction) in the
+     * upload's form, under the payment reference they were first paid with. NACTVET's answer is kept; once it takes the correction the
+     * applicant waits for NACTVET's outcome again.
+     */
+    @Transactional
+    public CorrectionDraft sendCorrection(Long applicationId, String paymentReference, String note) {
+        Application a = requireApplication(applicationId);
+        CorrectionDraft d = draft(a);
+        if (!d.issues().isEmpty()) {
+            throw new BusinessRuleException("NOT_READY_FOR_CORRECTION", "Correct these first: " + String.join("; ", d.issues()));
+        }
+        String payment = !blank(paymentReference) ? paymentReference.trim() : d.paymentReference();
+        if (blank(payment)) {
+            throw new BusinessRuleException("PAYMENT_REFERENCE_REQUIRED", "Enter the payment reference the applicant was verified under");
+        }
+        AdmissionWindow window = a.getWindow();
+        var programme = a.getSelectedWindowProgramme().getProgramme();
+        String programmeId = nactvetId(programme);
+        Map<Long, List<ApplicantQualification>> quals = qualificationsOf(List.of(a));
+        Map<Long, ApplicantQualification> csee = csee(quals);
+        Long applicantId = a.getApplicant().getId();
+        String cleanNote = blank(note) ? null : note.trim().length() > 500 ? note.trim().substring(0, 500) : note.trim();
+        NactvetGateway.Heading heading = new NactvetGateway.Heading(nactvetIntake(window), programmeId, applicationYear(window),
+                String.valueOf(programme.getAwardLevel()), payment, nactvetInstitutionId(), uploadKeys.current());
+        Candidate c = candidate(a, csee.get(applicantId), csee.get(applicantId) == null ? null : csee.get(applicantId).getIndexNumber(),
+                cleanNote, quals.get(applicantId), programmeId);
+        String answer;
+        boolean ok;
+        try {
+            answer = nactvet.correct(heading, List.of(c));
+            ok = true;
+        } catch (NactvetUnavailableException e) {
+            answer = e.getMessage();
+            ok = false;
+        }
+        String cut = answer == null ? null : answer.length() > 1000 ? answer.substring(0, 1000) : answer;
+        jdbc.update("""
+                insert into nactvet_corrections (tenant_id, application_id, programme_id, payment_reference, reason_before, note, ok, answer, sent_by_name)
+                values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, ?)""", a.getId(), programmeId, payment,
+                d.reason() == null ? null : d.reason().length() > 1000 ? d.reason().substring(0, 1000) : d.reason(), cleanNote, ok, cut, CurrentUser.name());
+        if (ok) {
+            // NACTVET looks at the applicant again: the outcome of their last submission is open once more
+            if (a.getStatus() == Status.QUERIED || a.getStatus() == Status.NACTVET_REJECTED) a.setStatus(Status.PENDING_VERIFICATION);
+            items.findByApplicationIdOrderByIdDesc(a.getId()).stream().findFirst().ifPresent(i -> {
+                i.setOutcome(NactvetSubmissionItem.Outcome.PENDING);
+                i.setOutcomeAt(null);
+            });
+            if (cleanNote != null) a.setVerificationRemarks(cleanNote);
+        }
+        audit.record(ok ? "NACTVET_CORRECTION_SENT" : "NACTVET_CORRECTION_FAILED", "Application", a.getId(),
+                Map.of("paymentReference", payment, "programmeId", String.valueOf(programmeId), "answer", String.valueOf(cut)));
+        return draft(a);
+    }
+
     // ------------------------------------------------------------------ b163: the verification fee's balance
 
     /** What is left of the verification fee paid under a payment reference, as NACTVET says, asked with the college's upload key. */
@@ -791,8 +899,8 @@ public class VerificationService {
     @Transactional
     public Contacts saveContacts(Long applicationId, Contacts c) {
         Application app = requireApplication(applicationId);
-        if (app.getStatus() != Status.SELECTED && app.getStatus() != Status.QUERIED) {
-            throw new BusinessRuleException("NOT_AWAITING_SUBMISSION", "Only applicants waiting to be submitted to NACTVET can be completed here");
+        if (!CORRECTABLE.contains(app.getStatus())) {   // b267: also while NACTVET looks, or after it did not verify, to send a correction
+            throw new BusinessRuleException("NOT_AWAITING_SUBMISSION", "Only applicants waiting for or corrected after NACTVET's verification can be completed here");
         }
         List<String> changed = applyContacts(app.getApplicant(), c);
         if (!changed.isEmpty()) {

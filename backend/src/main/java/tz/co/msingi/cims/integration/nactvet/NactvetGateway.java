@@ -38,6 +38,12 @@ public interface NactvetGateway {
     String upload(Heading heading, List<Candidate> candidates);
 
     /**
+     * b267: sends corrected particulars of applicants NACTVET did not verify or found not eligible (api-out-service/error-correction),
+     * in the upload's form. Returns NACTVET's answer.
+     */
+    String correct(Heading heading, List<Candidate> candidates);
+
+    /**
      * Outcomes NACTVET has published so far for an application year and intake, for the candidates still awaiting one.
      * Candidates NACTVET has not decided yet are omitted, so the admissions office fetches again later. NACTVET's feedback
      * covers every institution: as NOAS does, only rows whose institution_id is one of the college's own NACTVET ids are read

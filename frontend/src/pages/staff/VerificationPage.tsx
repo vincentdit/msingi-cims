@@ -29,6 +29,7 @@ import { useSession } from '../../auth/session';
 import { StaffLink } from '../../components/StaffLink';
 import { IndexNo, IssueNote } from '../../components/IndexNo';
 import { RemarkField } from '../../components/RemarkField';
+import NactvetCorrectionDialog from './NactvetCorrectionDialog';
 
 const staff = { realm: 'staff' as const };
 const OFFER_STATUSES = ['OFFERED', 'ACCEPTED', 'DECLINED', 'OFFER_LAPSED'];
@@ -67,6 +68,7 @@ export default function VerificationPage() {
   const [paymentRef, setPaymentRef] = useState('');
   // b150: one applicant, those ticked, or (null) every applicant who is ready
   const [ticked, setTicked] = useState<number[]>([]);
+  const [correcting, setCorrecting] = useState<number | null>(null);   // b267: a correction sent to NACTVET
   const [filling, setFilling] = useState<number | null>(null);   // b151: completing the contacts NACTVET needs
   const [chosen, setChosen] = useState<number[] | null>(null);
   const openSubmit = (ids: number[] | null) => { submit.reset(); setChosen(ids); setSubmitOpen(true); };
@@ -360,7 +362,14 @@ export default function VerificationPage() {
         <Section empty={!queries.length} emptyText="No open NACTVET queries."
           intro="Correct the record (for example the applicant's name or index number), then mark the query resolved with a note. The applicant goes into the next submission with your note.">
           <ApplicantTable rows={queries} columns={['ref', 'name', 'programme', 'index', 'reason']}
-            action={office ? (r) => <Button size="small" onClick={() => { setResolving(r); setRemarks(''); }}>Resolve</Button> : undefined} />
+            action={office ? (r) => (
+              <Stack direction="row" spacing={0.5}>
+                <Button size="small" onClick={() => { setResolving(r); setRemarks(''); }}>Resolve</Button>
+                <Tooltip title="Send the corrected particulars to NACTVET now (error correction), without waiting for the next submission">
+                  <Button size="small" onClick={() => setCorrecting(r.applicationId)}>Send correction</Button>
+                </Tooltip>
+              </Stack>
+            ) : undefined} />
         </Section>
       )}
 
@@ -386,11 +395,14 @@ export default function VerificationPage() {
 
       {tab === 'rejected' && (
         <Section empty={!rejected.length} emptyText="No applicant has been rejected by NACTVET."
-          intro="These admissions are withdrawn and the applicants were told the reason by SMS. Their places return to the next selection round.">
-          <ApplicantTable rows={rejected} columns={['ref', 'name', 'programme', 'index', 'reason']} />
+          intro="NACTVET did not verify these applicants, and they were told the reason by SMS. Where the reason is a mistake in the record (a wrong index number, name or result), correct it and send the correction to NACTVET: NACTVET looks at the applicant again.">
+          <ApplicantTable rows={rejected} columns={['ref', 'name', 'programme', 'index', 'reason']}
+            action={office ? (r) => <Button size="small" onClick={() => setCorrecting(r.applicationId)}>Correct and resend</Button> : undefined} />
         </Section>
       )}
 
+      {correcting != null && <NactvetCorrectionDialog applicationId={correcting} onClose={() => { setCorrecting(null); refresh(); }}
+        onEditParticulars={() => setFilling(correcting)} />}
       {filling != null && <ContactsDialog applicationId={filling} onClose={() => setFilling(null)}
         onSaved={(name) => { setFilling(null); setNotice(`${name}'s contacts saved.`); refresh(); }} />}
 
