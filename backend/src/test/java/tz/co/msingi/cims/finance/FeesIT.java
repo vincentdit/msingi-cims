@@ -430,6 +430,65 @@ class FeesIT {
         assertThat(annualInvoice(account(a)).get("status").asString()).isEqualTo("PAID");
     }
 
+    @Test
+    void structuresWithEverythingInTheFirstInstalmentAreSplitApprovedAndAppliedTogether() throws Exception {
+        // b244: the year's structures that put everything in the first instalment: drafts with tuition split, all approved, all applied
+        long reg = item("REG", "Registration fee", "REGISTRATION", 10);
+        long tuition = item("TUITION", "Tuition fee", "TUITION", 50);
+        String allFirst = "{\"academicYearId\":" + yearId + ",\"programmeId\":" + s.inst.programmeId() + ",\"yearOfStudy\":1,\"lines\":["
+                + "{\"feeItemId\":" + reg + ",\"amount\":20000,\"instalment\":1},{\"feeItemId\":" + tuition + ",\"amount\":600001,\"foreignAmount\":900000,\"instalment\":1}]}";
+        long v1 = s.body(s.call(post("/api/finance/fee-structures"), accountant, allFirst)).get("id").asLong();
+        s.call(post("/api/finance/fee-structures/" + v1 + "/approve"), bursar, null).andExpect(status().isOk());
+        Applicant a = s.apply("S0101/0001");
+        s.admit(officer, chair, a);
+        long invoiceId = annualInvoice(account(a)).get("id").asLong();
+        pay(a, invoiceId, "400000");
+
+        JsonNode plan = s.body(s.call(get("/api/finance/fee-structures/all-in-first?academicYearId=" + yearId), bursar, null).andExpect(status().isOk()));
+        assertThat(plan.get("allInFirst").asInt()).isEqualTo(1);
+        assertThat(plan.get("items").get(0).get("category").asString()).isEqualTo("TUITION");
+        s.call(post("/api/finance/fee-structures/split"), accountant, "{\"academicYearId\":" + yearId + ",\"feeItemIds\":[" + tuition + "],\"shares\":[50,50]}")
+                .andExpect(status().isForbidden());
+        s.call(post("/api/finance/fee-structures/split"), bursar, "{\"academicYearId\":" + yearId + ",\"feeItemIds\":[" + tuition + "],\"shares\":[50,40]}")
+                .andExpect(jsonPath("$.code").value("SHARES_INVALID"));
+        JsonNode split = s.body(s.call(post("/api/finance/fee-structures/split"), bursar,
+                "{\"academicYearId\":" + yearId + ",\"feeItemIds\":[" + tuition + "],\"shares\":[50,50]}").andExpect(status().isOk()));
+        assertThat(split.get("done").asInt()).isEqualTo(1);
+        // a second split finds the draft waiting and leaves it
+        JsonNode again = s.body(s.call(post("/api/finance/fee-structures/split"), bursar,
+                "{\"academicYearId\":" + yearId + ",\"feeItemIds\":[" + tuition + "],\"shares\":[50,50]}"));
+        assertThat(again.get("done").asInt()).isZero();
+        assertThat(again.get("skipped").size()).isEqualTo(1);
+
+        // the bursar prepared the draft, so the bursar cannot approve it; a second bursar can
+        JsonNode mine = s.body(s.call(post("/api/finance/fee-structures/approve-drafts?academicYearId=" + yearId), bursar, null).andExpect(status().isOk()));
+        assertThat(mine.get("done").asInt()).isZero();
+        assertThat(mine.get("skipped").get(0).get("note").asString()).contains("you prepared it");
+        data.staff(s.inst.tenant(), "bursar2", Role.BURSAR);
+        String bursar2 = s.staffToken("bursar2");
+        assertThat(s.body(s.call(post("/api/finance/fee-structures/approve-drafts?academicYearId=" + yearId), bursar2, null)).get("done").asInt()).isEqualTo(1);
+        JsonNode v2 = null;
+        for (JsonNode f : s.body(s.call(get("/api/finance/fee-structures?academicYearId=" + yearId), bursar, null))) if (f.get("status").asString().equals("APPROVED")) v2 = f;
+        assertThat(v2.get("structureVersion").asInt()).isEqualTo(2);
+        BigDecimal first = BigDecimal.ZERO, second = BigDecimal.ZERO;
+        for (JsonNode l : v2.get("lines")) {
+            if (l.get("feeItemCode").asString().equals("TUITION") && l.get("instalment").asInt() == 1) first = l.get("amount").decimalValue();
+            if (l.get("feeItemCode").asString().equals("TUITION") && l.get("instalment").asInt() == 2) second = l.get("amount").decimalValue();
+        }
+        assertThat(first).isEqualByComparingTo("300001");   // what rounding leaves goes to the first instalment
+        assertThat(second).isEqualByComparingTo("300000");
+
+        JsonNode preview = s.body(s.call(post("/api/finance/fee-structures/apply-instalments?academicYearId=" + yearId), bursar, null).andExpect(status().isOk()));
+        assertThat(preview.get("invoicesChanged").asInt()).isEqualTo(1);
+        assertThat(lineByCode(annualInvoice(account(a)), "TUITION", 1).get("amount").decimalValue()).isEqualByComparingTo("600001");
+        s.call(post("/api/finance/fee-structures/apply-instalments?academicYearId=" + yearId + "&apply=true"), bursar, null)
+                .andExpect(jsonPath("$.invoicesChanged").value(1));
+        JsonNode inv = annualInvoice(account(a));
+        assertThat(inv.get("total").decimalValue()).isEqualByComparingTo("620001");
+        assertThat(lineByCode(inv, "TUITION", 2).get("amount").decimalValue()).isEqualByComparingTo("300000");
+        assertThat(s.body(s.call(get("/api/finance/fee-structures/all-in-first?academicYearId=" + yearId), bursar, null)).get("allInFirst").asInt()).isZero();
+    }
+
     private String structureJson(long reg, long tuition, int yearOfStudy) {
         return "{\"academicYearId\":" + yearId + ",\"programmeId\":" + s.inst.programmeId() + ",\"yearOfStudy\":" + yearOfStudy + ",\"lines\":["
                 + "{\"feeItemId\":" + reg + ",\"amount\":20000,\"instalment\":1},"

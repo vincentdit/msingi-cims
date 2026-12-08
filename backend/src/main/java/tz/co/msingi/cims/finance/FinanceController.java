@@ -58,6 +58,7 @@ public class FinanceController {
     private final AccountService accounts;
     private final tz.co.msingi.cims.finance.accounts.ClearanceImpact clearanceImpact;
     private final tz.co.msingi.cims.finance.fees.InstalmentReplan instalmentReplan;
+    private final tz.co.msingi.cims.finance.fees.FeeStructureBulk structureBulk;
     private final BillingService billing;
     private final FinanceReportService reports;
 
@@ -161,6 +162,35 @@ public class FinanceController {
     @PreAuthorize(BURSAR)
     public tz.co.msingi.cims.finance.fees.InstalmentReplan.Result applyInstalments(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean apply) {
         return instalmentReplan.apply(id, apply);
+    }
+
+    /** b244: the year's approved structures with everything in the first instalment, and their fee items. */
+    @GetMapping("/fee-structures/all-in-first")
+    @PreAuthorize(BURSAR)
+    public tz.co.msingi.cims.finance.fees.FeeStructureBulk.AllFirst allInFirst(@RequestParam Long academicYearId) {
+        return structureBulk.allInFirst(academicYearId);
+    }
+
+    /** b244: new draft versions of those structures with the chosen fee items split into instalments by shares. */
+    @PostMapping("/fee-structures/split")
+    @PreAuthorize(BURSAR)
+    public tz.co.msingi.cims.finance.fees.FeeStructureBulk.BulkResult split(@RequestBody tz.co.msingi.cims.finance.fees.FeeStructureBulk.SplitRequest req) {
+        return structureBulk.split(req);
+    }
+
+    /** b244: every draft of the year approved, except those the current user prepared. */
+    @PostMapping("/fee-structures/approve-drafts")
+    @PreAuthorize(BURSAR)
+    public tz.co.msingi.cims.finance.fees.FeeStructureBulk.BulkResult approveDrafts(@RequestParam Long academicYearId) {
+        return structureBulk.approveDrafts(academicYearId);
+    }
+
+    /** b244: every approved structure's instalments applied to the year's invoices already issued (apply=false: what would change). */
+    @PostMapping("/fee-structures/apply-instalments")
+    @PreAuthorize(BURSAR)
+    public tz.co.msingi.cims.finance.fees.FeeStructureBulk.BulkResult applyAllInstalments(@RequestParam Long academicYearId,
+                                                                                       @RequestParam(defaultValue = "false") boolean apply) {
+        return structureBulk.applyAll(academicYearId, apply);
     }
 
     // ---- clearance gates

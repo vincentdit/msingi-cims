@@ -9,10 +9,22 @@ import type { Programme } from '../api/types';
  * when NACTVET gives none: NACTVET is asked to correct those). The staff layout loads the college's programmes once.
  */
 const shown = new Map<string, string>();
+const codes = new Map<string, string>();
 
 export function setProgrammeCodes(list: Programme[]) {
   shown.clear();
-  for (const p of list) shown.set(p.code, programmeLabel(p.displayCode ?? p.code, p.name));
+  codes.clear();
+  for (const p of list) {
+    shown.set(p.code, programmeLabel(p.displayCode ?? p.code, p.name));
+    codes.set(p.code, programmeLabel(p.displayCode ?? p.code, null));
+  }
+}
+
+/** b244: the code people see alone (e.g. "OD0011"), for a caption under the programme's name; empty when there is none to show. */
+export function pcodeOnly(code?: string | null): string {
+  if (!code) return '';
+  const s = codes.get(code);
+  return s === undefined ? programmeLabel(code, null) : s;
 }
 
 /** "BT0053 · Full name", or the name alone when there is no code to show (never CIMS's internal N code or NACTVET's long ID). */

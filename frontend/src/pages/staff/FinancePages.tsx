@@ -30,7 +30,7 @@ import { useSearchParams } from 'react-router-dom';
 import { WaiversPage } from './FinanceOverviewPages';
 import ChargesTab from './ChargesTab';
 import { PaymentHistoryTab, ProgrammeReportsTab } from './StudentAccountsTabs';
-import { pcode } from '../../components/programmeCodes';
+import { pcodeOnly } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const CATEGORIES = ['TUITION', 'REGISTRATION', 'EXAMINATION', 'ACCOMMODATION', 'CAUTION', 'STUDENT_UNION', 'OTHER'];
@@ -124,6 +124,7 @@ function useYears() {
 
 function StructuresTab() {
   const [replanning, setReplanning] = useState<FeeStructure | null>(null);
+  const [bulk, setBulk] = useState<'split' | 'apply' | null>(null);
   const qc = useQueryClient();
   const { canEdit, isBursar } = useRoles();
   const { years, yearId, setYearId } = useYears();
@@ -182,9 +183,18 @@ function StructuresTab() {
     `Billing run: ${r.billed} invoice(s) issued with payment numbers by SMS; ${r.alreadyBilled} already billed.`
       + (r.noStructure ? ` ${r.noStructure} not billed — no approved structure for ${r.programmesWithoutStructure.join('; ')}.` : '')));
   const run = { isPending: runJob.running, error: runJob.error, mutate: () => runJob.start('/api/finance/billing-runs', { body: { academicYearId: yearId } }) };
+  // b244: every draft of the year at once, by someone who did not prepare them
+  const approveAll = useMutation({
+    mutationFn: () => api<BulkResult>(`/api/finance/fee-structures/approve-drafts?academicYearId=${yearId}`, { method: 'POST', ...staff }),
+    onSuccess: (r) => { refresh(); setNotice(`${r.done} draft${r.done === 1 ? '' : 's'} approved.`
+      + (r.skipped.length ? ` Not approved: ${r.skipped.map((x) => `${x.structure} (${x.note})`).join('; ')}.` : '')
+      + (r.done ? ' Use Apply instalments to invoices so the invoices already issued follow them.' : '')); },
+  });
+  const drafts = list.data?.filter((s) => s.status === 'DRAFT').length ?? 0;
+  const yearCode = years.data?.find((y) => y.id === yearId)?.code ?? '';
 
   if (years.isLoading) return <Loading />;
-  const busy = save.isPending || approve.isPending || revise.isPending || run.isPending || remove.isPending || askDeletion.isPending || decideDeletion.isPending;
+  const busy = approveAll.isPending || save.isPending || approve.isPending || revise.isPending || run.isPending || remove.isPending || askDeletion.isPending || decideDeletion.isPending;
   const toForm = (s: FeeStructure): StructureForm => ({
     id: s.id, programmeId: String(s.programmeId), yearOfStudy: String(s.yearOfStudy), notes: s.notes ?? '',
     intakeId: s.intakeId ? String(s.intakeId) : '', categoryId: s.studentCategoryId ? String(s.studentCategoryId) : '',
@@ -210,8 +220,19 @@ function StructuresTab() {
           </Stack>
         )}
       </Stack>
+      {isBursar && yearId != null && !!list.data?.length && (
+        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mb: 2 }}>
+          <Button size="small" variant="outlined" onClick={() => setBulk('split')}>Split into instalments</Button>
+          <Tooltip title="Approve every draft of this year, except the ones you prepared yourself">
+            <span><Button size="small" variant="outlined" disabled={!drafts || busy} onClick={() => approveAll.mutate()}>Approve all drafts ({drafts})</Button></span>
+          </Tooltip>
+          <Button size="small" variant="outlined" onClick={() => setBulk('apply')}>Apply instalments to invoices</Button>
+        </Stack>
+      )}
+      {bulk === 'split' && yearId != null && <SplitStructuresDialog yearId={yearId} year={yearCode} onClose={() => setBulk(null)} />}
+      {bulk === 'apply' && yearId != null && <ApplyAllDialog yearId={yearId} year={yearCode} onClose={() => setBulk(null)} />}
       {busy && !run.isPending && <LinearProgress sx={{ mb: 2 }} />}
-      <ErrorAlert error={list.error ?? run.error ?? approve.error ?? revise.error} />
+      <ErrorAlert error={list.error ?? run.error ?? approve.error ?? revise.error ?? approveAll.error} />
       {runJob.job && runJob.job.state !== 'DONE' && <Box sx={{ mb: 2 }}><JobProgress job={runJob.job} note="You can leave this page; the billing run carries on." /></Box>}
       {notice && <Alert severity="success" onClose={() => setNotice(null)} sx={{ mb: 2 }}>{notice}</Alert>}
       <Card>
@@ -536,6 +557,115 @@ function ApplyInstalmentsDialog({ structure, label, onClose }: { structure: FeeS
   );
 }
 
+type BulkResult = { done: number; skipped: { structure: string; note: string }[]; invoicesChanged: number };
+type AllInFirst = { academicYearId: number; approved: number; allInFirst: number; withDraft: number;
+  items: { feeItemId: number; code: string; name: string; category: string; structures: number; total: number }[] };
+
+function Skipped({ list }: { list: BulkResult['skipped'] }) {
+  if (!list.length) return null;
+  return (
+    <Box sx={{ maxHeight: 220, overflow: 'auto', mt: 1 }}>
+      {list.map((x, i) => <Typography key={i} variant="body2" color="text.secondary">{x.structure}: {x.note}</Typography>)}
+    </Box>
+  );
+}
+
+const SHARES = ['50/50', '60/40', '40/30/30', '25/25/25/25'];
+
+/** b244: new draft versions of the structures that put the whole year in the first instalment, with the chosen items split. */
+function SplitStructuresDialog({ yearId, year, onClose }: { yearId: number; year: string; onClose: () => void }) {
+  const qc = useQueryClient();
+  const plan = useQuery({ queryKey: ['staff', 'all-in-first', yearId], gcTime: 0,
+    queryFn: () => api<AllInFirst>(`/api/finance/fee-structures/all-in-first?academicYearId=${yearId}`, staff) });
+  const [chosen, setChosen] = useState<number[] | null>(null);
+  const [shares, setShares] = useState('50/50');
+  const picked = chosen ?? plan.data?.items.filter((i) => i.category === 'TUITION').map((i) => i.feeItemId) ?? [];
+  const parts = shares.split(/[/,\s]+/).filter(Boolean).map(Number);
+  const valid = parts.length >= 2 && parts.length <= 4 && parts.every((x) => x > 0) && Math.abs(parts.reduce((a, b) => a + b, 0) - 100) < 0.001;
+  const split = useMutation({
+    mutationFn: () => api<BulkResult>('/api/finance/fee-structures/split', { method: 'POST', ...staff, body: { academicYearId: yearId, feeItemIds: picked, shares: parts } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['staff', 'fee-structures'] }),
+  });
+  const d = plan.data;
+  return (
+    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>Split fee structures into instalments — {year}</DialogTitle>
+      <DialogContent>
+        <ErrorAlert error={plan.error ?? split.error} />
+        {plan.isLoading && <LinearProgress sx={{ my: 1 }} />}
+        {split.data ? (
+          <>
+            <Alert severity="success">{split.data.done} new draft version{split.data.done === 1 ? '' : 's'} made. Nothing is used until approved: another member of the
+              Bursar&apos;s office opens Fee setup › Fee structures and uses <strong>Approve all drafts</strong>, then <strong>Apply instalments to invoices</strong> so
+              the invoices already issued follow them.</Alert>
+            <Skipped list={split.data.skipped} />
+          </>
+        ) : d && (
+          <Stack spacing={2}>
+            <Typography variant="body2" color="text.secondary">
+              {d.allInFirst} of the {d.approved} approved fee structures put the whole year&apos;s fees in the first instalment{d.withDraft ? ` (${d.withDraft} already have a draft waiting and are left out)` : ''}.
+              Each gets a new draft version with the items ticked here split into instalments; the other items stay in the first instalment and the year&apos;s totals do not change.
+            </Typography>
+            <Box>
+              <Typography variant="subtitle2">Fee items to split</Typography>
+              {d.items.map((i) => (
+                <FormControlLabel key={i.feeItemId} sx={{ display: 'flex' }} label={<>{i.name} <Typography component="span" variant="caption" color="text.secondary">· {humanise(i.category)} · in {i.structures} structure{i.structures === 1 ? '' : 's'}</Typography></>}
+                  control={<Checkbox size="small" checked={picked.includes(i.feeItemId)}
+                    onChange={(e) => setChosen(e.target.checked ? [...picked, i.feeItemId] : picked.filter((x) => x !== i.feeItemId))} />} />
+              ))}
+            </Box>
+            <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+              <TextField fullWidth={false} size="small" label="Shares (%)" value={shares} onChange={(e) => setShares(e.target.value)} sx={{ width: 160 }}
+                error={!valid} helperText={valid ? `${parts.length} instalments` : '2 to 4 parts adding up to 100'} />
+              {SHARES.map((x) => <Chip key={x} label={x} size="small" variant={shares === x ? 'filled' : 'outlined'} onClick={() => setShares(x)} />)}
+            </Stack>
+          </Stack>
+        )}
+        {split.isPending && <LinearProgress sx={{ mt: 2 }} />}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>{split.data ? 'Close' : 'Cancel'}</Button>
+        {!split.data && <Button variant="contained" disabled={!d || !d.allInFirst || !picked.length || !valid || split.isPending} onClick={() => split.mutate()}>
+          Make {d?.allInFirst ?? 0} draft{d?.allInFirst === 1 ? '' : 's'}</Button>}
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/** b244: every approved structure of the year applied to its annual invoices already issued (b243), preview first. */
+function ApplyAllDialog({ yearId, year, onClose }: { yearId: number; year: string; onClose: () => void }) {
+  const qc = useQueryClient();
+  const url = `/api/finance/fee-structures/apply-instalments?academicYearId=${yearId}`;
+  const preview = useQuery({ queryKey: ['staff', 'replan-all', yearId], gcTime: 0, queryFn: () => api<BulkResult>(url, { method: 'POST', ...staff }) });
+  const apply = useMutation({
+    mutationFn: () => api<BulkResult>(`${url}&apply=true`, { method: 'POST', ...staff }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['staff', 'gate-impact'] }),
+  });
+  const d = apply.data ?? preview.data;
+  return (
+    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>Apply instalments to invoices — {year}</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          Every annual invoice already issued for {year} takes the instalments of its programme&apos;s approved fee structure. Each invoice keeps its total;
+          what a student has paid fills the earliest instalment first. Nobody is billed again.
+        </Typography>
+        <ErrorAlert error={preview.error ?? apply.error} />
+        {(preview.isLoading || apply.isPending) && <LinearProgress sx={{ my: 1 }} />}
+        {d && (apply.data
+          ? <Alert severity="success">{d.invoicesChanged} invoice{d.invoicesChanged === 1 ? '' : 's'} in {d.done} fee structure{d.done === 1 ? '' : 's'} now follow the instalments.</Alert>
+          : <Typography><strong>{d.invoicesChanged}</strong> invoice{d.invoicesChanged === 1 ? '' : 's'} in {d.done} fee structure{d.done === 1 ? '' : 's'} would change{d.skipped.length ? `; ${d.skipped.length} left as they are:` : '.'}</Typography>)}
+        {d && <Skipped list={d.skipped} />}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>{apply.data ? 'Close' : 'Cancel'}</Button>
+        {!apply.data && <Button variant="contained" disabled={!d || !d.invoicesChanged || apply.isPending} onClick={() => apply.mutate()}>
+          {d?.invoicesChanged ? `Apply to ${d.invoicesChanged} invoice${d.invoicesChanged === 1 ? '' : 's'}` : 'Nothing to change'}</Button>}
+      </DialogActions>
+    </Dialog>
+  );
+}
+
 function GatesTab() {
   const qc = useQueryClient();
   const { isBursar } = useRoles();
@@ -589,14 +719,15 @@ function GatesTab() {
         const off = !g.enabled || (Number(g.minPercentPaid) === 0 && !g.firstInstalmentRequired);
         const exam = g.gate === 'EXAMINATION' && off;
         return <GateImpact step={humanise(g.gate)} minPercent={exam ? 100 : off ? 0 : g.minPercentPaid} firstInstalment={!off && g.firstInstalmentRequired}
-          edited={!!edits[g0.gate]} note={exam ? 'With no Examination rule, the year\'s fees must be paid in full to sit an examination: that is what is counted.' : undefined} />;
+          edited={!!edits[g0.gate]} isBursar={isBursar} note={exam ? 'With no Examination rule, the year\'s fees must be paid in full to sit an examination: that is what is counted.' : undefined} />;
       })()}
     </Card>
   );
 }
 
 /** b242: how many current students the rule (as edited, before saving) would clear now, against plain alternatives and per programme. */
-function GateImpact({ step, minPercent, firstInstalment, edited, note }: { step: string; minPercent: number; firstInstalment: boolean; edited: boolean; note?: string }) {
+function GateImpact({ step, minPercent, firstInstalment, edited, note, isBursar }: { step: string; minPercent: number; firstInstalment: boolean; edited: boolean; note?: string; isBursar: boolean }) {
+  const [splitting, setSplitting] = useState(false);
   const q = useQuery({
     queryKey: ['staff', 'gate-impact', minPercent, firstInstalment],
     queryFn: () => api<ClearanceImpact>(`/api/finance/clearance-gates/impact?minPercent=${minPercent}&firstInstalment=${firstInstalment}`, staff),
@@ -619,11 +750,12 @@ function GateImpact({ step, minPercent, firstInstalment, edited, note }: { step:
             {d.others.map((o) => <Chip key={o.label} variant="outlined" label={`${o.label}: ${o.cleared} cleared`} />)}
           </Stack>
           {full.length > 0 && firstInstalment && (
-            <Alert severity="warning" sx={{ mb: 2 }}>
-              {full.length === 1 ? 'One programme puts' : `${full.length} programmes put`} the whole year&apos;s fees in the first instalment ({full.map((p) => pcode(p.code)).join(', ')}): there,
-              &quot;the first instalment&quot; means paying everything. Split the fee structure into instalments under Fee setup › Fee structures, or ask for a share of the fees instead.
+            <Alert severity="warning" sx={{ mb: 2 }} action={isBursar && <Button color="inherit" size="small" sx={{ whiteSpace: 'nowrap' }} onClick={() => setSplitting(true)}>Split into instalments</Button>}>
+              {full.length === 1 ? 'One programme puts' : `${full.length} programmes put`} the whole year&apos;s fees in the first instalment (marked below), so there
+              &quot;the first instalment&quot; means paying everything. Split their fee structures into instalments, or ask for a share of the fees instead.
             </Alert>
           )}
+          {splitting && <SplitStructuresDialog yearId={d.academicYearId} year={d.academicYear} onClose={() => setSplitting(false)} />}
           <TableContainer><Table size="small">
             <TableHead><TableRow>
               <TableCell>Programme</TableCell><TableCell align="right">Students</TableCell><TableCell align="right">Fees for the year</TableCell>
@@ -633,7 +765,7 @@ function GateImpact({ step, minPercent, firstInstalment, edited, note }: { step:
             <TableBody>
               {d.programmes.map((p) => (
                 <TableRow key={p.code}>
-                  <TableCell><Typography variant="body2">{p.name}</Typography><Typography variant="caption" color="text.secondary">{pcode(p.code)}{p.noInvoice ? ` · ${p.noInvoice} not billed` : ''}</Typography></TableCell>
+                  <TableCell><Typography variant="body2">{p.name}</Typography><Typography variant="caption" color="text.secondary">{[pcodeOnly(p.code), p.noInvoice ? `${p.noInvoice} not billed` : ''].filter(Boolean).join(' · ')}</Typography></TableCell>
                   <TableCell align="right">{p.students}</TableCell>
                   <TableCell align="right">{p.typicalFees == null ? '—' : formatTzs(p.typicalFees)}</TableCell>
                   <TableCell align="right" sx={{ color: (p.firstInstalmentPercent ?? 0) >= 100 ? 'warning.main' : undefined, fontWeight: (p.firstInstalmentPercent ?? 0) >= 100 ? 700 : undefined }}>
