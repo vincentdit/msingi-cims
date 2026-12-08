@@ -90,6 +90,14 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
     }
 
     /** b250: F or M; NACTVET's lists write sex that way. */
+    /** b256: updatebiodata takes the NACTVET user name without the e-mail domain (musomautaliitabora@yahoo.com goes as musomautaliitabora). */
+    static String uploadUser(String account) {
+        if (account == null) return "";
+        String t = account.trim();
+        int at = t.indexOf('@');
+        return at > 0 ? t.substring(0, at) : t;
+    }
+
     static String sex(String g) {
         if (g == null) return "";
         String t = g.trim().toUpperCase(java.util.Locale.ROOT);
@@ -126,7 +134,7 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
             h.put("programme_id", b.programmeId());
             h.put("application_year", b.applicationYear());
             h.put("intake", b.intake());
-            h.put("upload_user", b.uploadUser() == null ? "" : b.uploadUser());
+            h.put("upload_user", uploadUser(b.uploadUser()));
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("heading", h);
             List<Object> students = new ArrayList<>();

@@ -40,7 +40,7 @@ class LiveNactvetStudentClientTest {
                 "auth-key", "api-code", "", null);
         var p = new NactvetStudentClient.Particulars("SV123", "2005-02-15", "None", "F", "a@b.tz", "0712345678", "Tanzanian",
                 "Kin Name", "Tabora", "", "0755000000", "Mother", "Tabora", "P.O. Box 1, Tabora", "Tabora", "Uyui");
-        var a = c.updateBiodata(List.of(new NactvetStudentClient.BiodataBatch("PRG1", "2026", "SEPT", List.of(p), "college.account")));
+        var a = c.updateBiodata(List.of(new NactvetStudentClient.BiodataBatch("PRG1", "2026", "SEPT", List.of(p), " musomautaliitabora@yahoo.com ")));
         assertThat(a.ok()).isTrue();
         assertThat(seen.get(0)).startsWith("/bio ");
         JsonNode body = new ObjectMapper().readTree(seen.get(0).substring(5));
@@ -50,7 +50,7 @@ class LiveNactvetStudentClientTest {
         assertThat(batch.get("heading").get("programme_id").asString()).isEqualTo("PRG1");
         assertThat(batch.get("heading").get("application_year").asString()).isEqualTo("2026");
         assertThat(batch.get("heading").get("intake").asString()).isEqualTo("SEPT");
-        assertThat(batch.get("heading").get("upload_user").asString()).isEqualTo("college.account");
+        assertThat(batch.get("heading").get("upload_user").asString()).isEqualTo("musomautaliitabora");   // b256: without the e-mail domain
         // b255: the particulars as NACTVET's own working request names them, in that order
         JsonNode pt = batch.get("students").get(0).get("particulars");
         List<String> names = new java.util.ArrayList<>();
