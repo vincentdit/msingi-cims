@@ -428,6 +428,12 @@ class NactvetVerifiedIT {
         // b252: NACTVET's student services get the programme id in full and the academic year
         assertThat(students.received.subList(before, students.received.size()).toString()).contains("programmeId=" + PROGRAMME, "applicationYear=" + y + ",");   // b255: the year as listed
         assertThat(students.received.subList(before, students.received.size()).toString()).contains("year=" + y + "]").doesNotContain(y + "/");   // b257: registration too
+        // b258: one applicant per registration request, and the registration number in NACTVET's answer is that applicant's
+        assertThat(students.received.subList(before, students.received.size()).stream().filter(m -> m instanceof Map<?, ?> mm && mm.containsKey("register"))
+                .allMatch(m -> ((java.util.List<?>) ((Map<?, ?>) m).get("register")).size() == 1)).isTrue();
+        assertThat(NactvetVerifiedJobs.registrationNumber(new NactvetStudentClient.Answer(200, "Successfully enrolled-registration_number-ns2083/0067/2025")))
+                .isEqualTo("NS2083/0067/2025");
+        assertThat(NactvetVerifiedJobs.registrationNumber(new NactvetStudentClient.Answer(200, "Alreday registered in your institution"))).isNull();
         Integer archived = jdbc.queryForObject("select count(*) from stored_objects where object_key like ?", Integer.class, reg.get("archiveKey").asString() + "/%");
         assertThat(archived).isEqualTo(1);
         JsonNode sent = s.body(s.call(get("/api/admission/nactvet-verified?registration=SENT&year=" + y), office, null));

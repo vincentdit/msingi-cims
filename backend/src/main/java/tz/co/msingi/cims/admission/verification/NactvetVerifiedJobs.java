@@ -568,6 +568,15 @@ public class NactvetVerifiedJobs implements JobHandler {
 
     // ------------------------------------------------------------------ what NACTVET's student services take (b252)
 
+    private static final java.util.regex.Pattern REG_NO = java.util.regex.Pattern.compile("registration_number-\\s*([A-Za-z0-9]+/\\d+/\\d{4})");
+
+    /** b258: the registration number in NACTVET's answer ("Successfully enrolled-registration_number-NS2083/0067/2025"), or null. */
+    static String registrationNumber(NactvetStudentClient.Answer a) {
+        if (a == null || !a.ok() || a.message() == null) return null;
+        java.util.regex.Matcher m = REG_NO.matcher(a.message());
+        return m.find() ? m.group(1).toUpperCase(java.util.Locale.ROOT) : null;
+    }
+
     /** b255: NACTVET's updatebiodata takes the intake as SEPT or MARCH (its own working request). */
     static String nactvetIntake(String raw) {
         return raw != null && raw.trim().toUpperCase(java.util.Locale.ROOT).startsWith("MAR") ? "MARCH" : "SEPT";
@@ -686,17 +695,31 @@ public class NactvetVerifiedJobs implements JobHandler {
                 String code = e.getKey();   // NACTVET's programme id in full
                 NactvetStudentClient.BiodataBatch bio = new NactvetStudentClient.BiodataBatch(code, year, biodataIntake, particulars, account);
                 NactvetStudentClient.Answer bioAnswer = call(() -> students.client().updateBiodata(List.of(bio), format));
-                List<NactvetStudentClient.Registration> registrations = batch.stream()
-                        .map(c -> new NactvetStudentClient.Registration(c.verificationId(), code, intake, year)).toList();   // b257: the year as listed, as updatebiodata takes it
-                NactvetStudentClient.Answer regAnswer = bioAnswer.ok() ? call(() -> students.client().register(account, registrations))
-                        : new NactvetStudentClient.Answer(0, "Not sent: NACTVET did not take the particulars (" + describe(bioAnswer) + ")");
+                // b258: NACTVET answers a registration request with one message, so each applicant goes in a request of their own and gets
+                // their own answer (and registration number)
+                List<NactvetStudentClient.Registration> registrations = new ArrayList<>();
+                List<NactvetStudentClient.Answer> regAnswers = new ArrayList<>();
+                for (Candidate c : batch) {
+                    NactvetStudentClient.Registration r = new NactvetStudentClient.Registration(c.verificationId(), code, intake, year);   // b257: the year as listed
+                    registrations.add(r);
+                    if (!bioAnswer.ok()) {
+                        regAnswers.add(new NactvetStudentClient.Answer(0, "Not sent: NACTVET did not take the particulars (" + describe(bioAnswer) + ")"));
+                    } else {
+                        if (!running(id)) return;
+                        regAnswers.add(call(() -> students.client().register(account, List.of(r))));
+                    }
+                }
+                List<Map<String, Object>> regLog = new ArrayList<>();
+                for (int k = 0; k < registrations.size(); k++) {
+                    regLog.add(Map.of("svid", nz(registrations.get(k).verificationId()), "code", regAnswers.get(k).code(), "message", nz(regAnswers.get(k).message())));
+                }
                 // b249: NACTVET failing the first batch as a service (HTTP error, wrong key, no answer) fails every batch the same way: stop there,
                 // leaving the other applicants ready to send rather than marking them all "not taken"
                 if (batchNo == 1 && !bioAnswer.ok() && bioAnswer.code() == 0) halted[0] = describe(bioAnswer);
                 String key = archivePrefix + "/batch-" + batchNo + ".json";
                 String archived = archive(key, Map.of("job", id, "batch", batchNo, "programmeId", e.getKey(), "applicationYear", year, "intake", intake,
                         "uploadUser", account, "biodata", bio, "biodataAnswer", Map.of("code", bioAnswer.code(), "message", nz(bioAnswer.message())),
-                        "registrations", registrations, "registrationAnswer", Map.of("code", regAnswer.code(), "message", nz(regAnswer.message()))));
+                        "registrations", regLog));
                 long[] ids = batch.stream().mapToLong(Candidate::id).toArray();
                 write.execute(x -> {
                     Long[] boxed = java.util.Arrays.stream(ids).boxed().toArray(Long[]::new);
@@ -709,20 +732,28 @@ public class NactvetVerifiedJobs implements JobHandler {
                             return ps;
                         });
                     }
-                    jdbc.update(con -> {
-                        PreparedStatement ps = con.prepareStatement("""
+                    int ok = 0;
+                    for (int k = 0; k < batch.size(); k++) {
+                        NactvetStudentClient.Answer ans = regAnswers.get(k);
+                        if (ans.ok()) ok++;
+                        String regNo = registrationNumber(ans);
+                        long vid = batch.get(k).id();
+                        jdbc.update("""
                                 update nactvet_verified_applicants set reg_state = ?, reg_answer = ?, reg_sent_at = now(), reg_job_id = ?
-                                where id = any(?) and reg_state in ('NOT_SENT', 'FAILED')""");
-                        ps.setString(1, regAnswer.ok() ? "SENT" : "FAILED");
-                        ps.setString(2, cut(describe(regAnswer), 1000));
-                        ps.setLong(3, id);
-                        ps.setArray(4, con.createArrayOf("bigint", boxed));
-                        return ps;
-                    });
+                                where id = ? and reg_state in ('NOT_SENT', 'FAILED')""", ans.ok() ? "SENT" : "FAILED", cut(describe(ans), 1000), id, vid);
+                        if (regNo != null) {
+                            // b258: NACTVET gave this applicant's registration number in its answer: recorded at once (the check at NACTVET confirms it)
+                            jdbc.update("""
+                                    update nactvet_verified_applicants v set nactvet_reg_no = ?, reg_state = 'REGISTERED', registered_at = coalesce(v.registered_at, now())
+                                    where v.id = ? and v.nactvet_reg_no is null
+                                      and not exists (select 1 from nactvet_verified_applicants o where o.id <> v.id and upper(o.nactvet_reg_no) = upper(?))""",
+                                    regNo, vid, regNo);
+                        }
+                    }
                     jdbc.update("""
                             update nactvet_verified_pulls set heartbeat_at = now(), next_page = next_page + 1, read_count = read_count + ?,
                               ours_count = ours_count + ?, changed_count = changed_count + ?, matched_count = coalesce(matched_count, 0) + ?, archive_key = ?
-                            where id = ? and status = 'RUNNING'""", batch.size(), regAnswer.ok() ? batch.size() : 0, regAnswer.ok() ? 0 : batch.size(),
+                            where id = ? and status = 'RUNNING'""", batch.size(), ok, batch.size() - ok,
                             bioAnswer.ok() ? batch.size() : 0, archived == null ? null : archivePrefix, id);
                     return null;
                 });
