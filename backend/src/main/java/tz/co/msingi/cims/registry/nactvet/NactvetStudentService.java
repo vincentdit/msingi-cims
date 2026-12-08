@@ -69,17 +69,45 @@ public class NactvetStudentService {
         return tx().execute(x -> userAccount());
     }
 
-    /** b250: the updatebiodata layout NACTVET accepted for the college (null: the original one). */
-    public NactvetStudentClient.BiodataFormat readBiodataFormat() {
-        return tx().execute(x -> jdbc.queryForList("select nactvet_biodata_format from integration_settings where nactvet_biodata_format is not null",
-                String.class).stream().findFirst().map(NactvetStudentClient.BiodataFormat::valueOf).orElse(null));
+    /**
+     * b250-b251: how the college's particulars go to NACTVET once one layout was taken: the layout, and how the heading's intake is written
+     * (RAW: as NACTVET's own lists write it, e.g. SEPT; UPPER: SEPTEMBER; TITLE: September, the first way CIMS wrote it).
+     */
+    public record BiodataStyle(NactvetStudentClient.BiodataFormat layout, String intake) {
+        public static final List<String> INTAKES = List.of("RAW", "UPPER", "TITLE");
+
+        public String intakeFor(String raw) {
+            boolean march = raw != null && raw.toUpperCase(java.util.Locale.ROOT).startsWith("MAR");
+            return switch (intake) {
+                case "RAW" -> raw;
+                case "UPPER" -> march ? "MARCH" : "SEPTEMBER";
+                default -> march ? "March" : "September";
+            };
+        }
+
+        public String code() {
+            return layout.name() + ":" + intake;
+        }
+
+        static BiodataStyle parse(String v) {
+            if (v == null || v.isBlank()) return null;
+            String[] p = v.split(":");
+            return new BiodataStyle(NactvetStudentClient.BiodataFormat.valueOf(p[0]), p.length > 1 ? p[1] : "TITLE");
+        }
     }
 
-    public void saveBiodataFormat(NactvetStudentClient.BiodataFormat f) {
+    /** The style NACTVET took for the college, or null (the first layout, values as recorded, intake as September/March). */
+    public BiodataStyle readBiodataStyle() {
+        return tx().execute(x -> jdbc.queryForList("select nactvet_biodata_format from integration_settings where nactvet_biodata_format is not null",
+                String.class).stream().findFirst().map(BiodataStyle::parse).orElse(null));
+    }
+
+    public void saveBiodataStyle(BiodataStyle f) {
+        String v = f == null ? null : f.code();
         tx().executeWithoutResult(x -> {
-            int n = jdbc.update("update integration_settings set nactvet_biodata_format = ?", f == null ? null : f.name());
-            if (n == 0) jdbc.update("insert into integration_settings (tenant_id, nactvet_biodata_format) values (cims_current_tenant(), ?)", f == null ? null : f.name());
-            audit.record("NACTVET_BIODATA_FORMAT_SET", "IntegrationSettings", null, Map.of("format", String.valueOf(f)));
+            int n = jdbc.update("update integration_settings set nactvet_biodata_format = ?", v);
+            if (n == 0) jdbc.update("insert into integration_settings (tenant_id, nactvet_biodata_format) values (cims_current_tenant(), ?)", v);
+            audit.record("NACTVET_BIODATA_FORMAT_SET", "IntegrationSettings", null, Map.of("format", String.valueOf(v)));
         });
     }
 

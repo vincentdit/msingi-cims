@@ -623,7 +623,7 @@ function ToStudentsDialog({ s, onClose }: { s: Summary; onClose: () => void }) {
   );
 }
 
-interface Trial { id: number; name: string; verificationId: string; chosen?: string; outcome: string; attempts: { format: string; answer: string; crashed: boolean; accepted: boolean }[] }
+interface Trial { id: number; name: string; verificationId: string; chosen?: string; outcome: string; attempts: { format: string; intake: string; answer: string; crashed: boolean; accepted: boolean }[] }
 const LAYOUT: Record<string, string> = {
   ARRAY_WRAPPED: 'List, each student under "particulars"', ARRAY_FLAT: 'List, student fields directly',
   OBJECT_WRAPPED: 'Single request, each student under "particulars"', OBJECT_FLAT: 'Single request, student fields directly',
@@ -651,8 +651,8 @@ function TryDialog({ r, onClose }: { r: Row; onClose: () => void }) {
           <Stack spacing={1}>
             <Alert severity={t.chosen ? 'success' : 'warning'}>{t.outcome}</Alert>
             {t.attempts.map((a, i) => (
-              <Box key={a.format}>
-                <Typography variant="body2" fontWeight={600}>{i + 1}. {LAYOUT[a.format] ?? a.format} {a.accepted ? '· taken' : a.crashed ? '· NACTVET failed' : '· NACTVET answered'}</Typography>
+              <Box key={a.format + a.intake}>
+                <Typography variant="body2" fontWeight={600}>{i + 1}. {LAYOUT[a.format] ?? a.format}, intake &quot;{a.intake}&quot; {a.accepted ? '· taken' : a.crashed ? '· NACTVET failed' : '· NACTVET answered'}</Typography>
                 <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{a.answer}</Typography>
               </Box>
             ))}
