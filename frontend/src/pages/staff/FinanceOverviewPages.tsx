@@ -12,6 +12,7 @@ import {
   Alert, Box, Button, Card, CardContent, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, LinearProgress, MenuItem,
   Stack, Tab, Table, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Tooltip, Typography,
   FormControlLabel, Switch,
+  InputAdornment,
 } from '@mui/material';
 import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
@@ -628,13 +629,15 @@ function RemittanceDialog({ invoice, onClose, onDone }: { invoice: SponsorInvoic
 
 interface Adjustment {
   id: number; adjustmentNo: string; kind: AdjKind; schemeName?: string; studentId: number; registrationNo: string; studentName: string; invoiceNo?: string; amount: number;
-  reason: string; evidenceRef: string; status: 'PENDING' | 'ENDORSED' | 'APPROVED' | 'REJECTED' | 'PAID'; needsSecondLevel: boolean; requestedByName: string; requestedAt: string;
+  reason: string; evidenceRef: string; status: 'PENDING' | 'ENDORSED' | 'FEE_DUE' | 'APPROVED' | 'REJECTED' | 'PAID'; needsSecondLevel: boolean; requestedByName: string; requestedAt: string;
   firstByName?: string; firstAt?: string; secondByName?: string; secondAt?: string; decisionNote?: string; documentNo?: string; paidReference?: string; paidAt?: string;
   waitingFor?: string; canApprove: boolean; canReject: boolean; canMarkPaid: boolean;
   /** Raised by CIMS itself after a status change or a hostel bed change, check-out or cancellation. */
   origin?: 'STATUS_CHANGE' | 'HOSTEL_CHANGE' | 'HOSTEL_CHECKOUT' | 'HOSTEL_CANCEL' | 'CLEARANCE';
   /** A payment transfer: the receipt moved and the invoice it goes to. */
   receiptNo?: string; targetInvoiceNo?: string; targetPayerName?: string;
+  /** b245: the request fee invoiced once approved; the request is applied when it is paid. */
+  fee?: number; feeInvoiceNo?: string; feeControlNo?: string; feePaid: boolean; applyError?: string; canApplyNow: boolean;
 }
 const ORIGIN_LABEL: Record<NonNullable<Adjustment['origin']>, string> = {
   STATUS_CHANGE: 'Raised after a status change', HOSTEL_CHANGE: 'Raised after a hostel bed change', HOSTEL_CHECKOUT: 'Raised at hostel check-out',
@@ -647,6 +650,7 @@ const schemeText = (x: Scheme) => `${x.basis === 'PERCENT' ? `${x.value}%` : for
 
 const ADJ_STATUS: Record<Adjustment['status'], { label: string; colour: 'default' | 'info' | 'warning' | 'success' | 'error' }> = {
   PENDING: { label: 'Waiting for the Bursar', colour: 'warning' }, ENDORSED: { label: 'Waiting for the Principal', colour: 'info' },
+  FEE_DUE: { label: 'Approved · fee to pay', colour: 'warning' },
   APPROVED: { label: 'Approved', colour: 'success' }, REJECTED: { label: 'Rejected', colour: 'error' }, PAID: { label: 'Paid out', colour: 'success' },
 };
 
@@ -658,14 +662,17 @@ export function WaiversPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [deciding, setDeciding] = useState<{ a: Adjustment; approve: boolean } | null>(null);
   const [paying, setPaying] = useState<Adjustment | null>(null);
   const list = useQuery({ queryKey: ['staff', 'adjustments', tab], enabled: tab !== 'schemes', queryFn: () => api<Adjustment[]>(`/api/finance/adjustments${tab === 'open' ? '?open=true' : ''}`, staff) });
-  const settings = useQuery({ queryKey: ['staff', 'finance-settings'], queryFn: () => api<{ approvalThreshold: number }>('/api/finance/settings', staff) });
+  const settings = useQuery({ queryKey: ['staff', 'finance-settings'], queryFn: () => api<FinanceSettings>('/api/finance/settings', staff) });
   const refresh = () => qc.invalidateQueries({ queryKey: ['staff'] });
+  const applyNow = useMutation({ mutationFn: (id: number) => api(`/api/finance/adjustments/${id}/apply`, { ...staff, method: 'POST' }), onSuccess: refresh });
+  const fees = Object.entries(settings.data?.requestFees ?? {}).filter(([, v]) => Number(v) > 0);
   return (
     <>
       {(() => {
-        const subtitle = `Waivers, discounts, scholarships, refunds, write-offs and payment transfers: requested by the bursary with evidence; approved by the Bursar, and by the Principal as well above ${settings.data ? formatTzs(settings.data.approvalThreshold) : 'the threshold'}.`;
+        const subtitle = `Waivers, discounts, scholarships, refunds, write-offs and payment transfers: requested by the bursary with evidence; approved by the Bursar, and by the Principal as well above ${settings.data ? formatTzs(settings.data.approvalThreshold) : 'the threshold'}.`
+          + (fees.length ? ` Once approved, the student pays the request fee (${fees.map(([k, v]) => `${KIND_NAME[k as AdjKind].toLowerCase()} ${formatTzs(Number(v))}`).join(', ')}) and the request is applied when it is paid.` : '');
         const action = <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
-          {can(BURSAR) && settings.data && <ThresholdButton value={settings.data.approvalThreshold} onDone={refresh} />}
+          {can(BURSAR) && settings.data && <ThresholdButton value={settings.data} onDone={refresh} />}
           {can(BURSARY) && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)}>New request</Button>}
         </Stack>;
         return embedded
@@ -676,7 +683,7 @@ export function WaiversPage({ embedded = false }: { embedded?: boolean } = {}) {
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}>
         <Tab value="open" label="Waiting" /><Tab value="all" label="All" /><Tab value="schemes" label="Discount and scholarship schemes" />
       </Tabs>
-      <ErrorAlert error={list.error} />
+      <ErrorAlert error={list.error ?? applyNow.error} />
       {list.isLoading && <Loading />}
       {tab === 'schemes' && <SchemesTab canEdit={can(BURSAR)} />}
       {tab !== 'schemes' && list.data && (
@@ -699,16 +706,19 @@ export function WaiversPage({ embedded = false }: { embedded?: boolean } = {}) {
                   <TableCell><Typography variant="body2">{a.studentName}</Typography><Typography variant="caption" color="text.secondary">{a.registrationNo}</Typography></TableCell>
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{formatTzs(a.amount)}{a.needsSecondLevel && <Typography variant="caption" color="text.secondary" display="block">two levels</Typography>}</TableCell>
                   <TableCell>
-                    <Chip size="small" color={ADJ_STATUS[a.status].colour} label={ADJ_STATUS[a.status].label} variant={a.status === 'PENDING' || a.status === 'ENDORSED' ? 'outlined' : 'filled'} />
+                    <Chip size="small" color={ADJ_STATUS[a.status].colour} label={ADJ_STATUS[a.status].label} variant={a.status === 'PENDING' || a.status === 'ENDORSED' || a.status === 'FEE_DUE' ? 'outlined' : 'filled'} />
                     {a.firstByName && <Typography variant="caption" display="block" color="text.secondary">{a.status === 'REJECTED' && !a.secondByName ? 'Rejected' : 'Approved'} by {a.firstByName}</Typography>}
                     {a.secondByName && <Typography variant="caption" display="block" color="text.secondary">{a.status === 'REJECTED' ? 'Rejected' : 'Approved'} by {a.secondByName}</Typography>}
                     {a.documentNo && <Typography variant="caption" display="block">{a.kind === 'REFUND' ? 'Voucher' : a.kind === 'TRANSFER' ? 'Transfer' : a.kind === 'WRITE_OFF' ? 'Write-off' : 'Credit note'} {a.documentNo}</Typography>}
                     {a.decisionNote && <Typography variant="caption" display="block" color="text.secondary">“{a.decisionNote}”</Typography>}
                     {a.paidReference && <Typography variant="caption" display="block" color="text.secondary">Paid: {a.paidReference}</Typography>}
+                    {a.fee != null && <Typography variant="caption" display="block">Request fee {formatTzs(a.fee)} · {a.feeInvoiceNo}{a.feePaid ? ' · paid' : a.feeControlNo ? ` · pay with ${a.feeControlNo}` : ''}</Typography>}
+                    {a.applyError && <Typography variant="caption" display="block" color="error.main">Not applied: {a.applyError}</Typography>}
                   </TableCell>
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                     {a.canApprove && <Button size="small" variant="contained" onClick={() => setDeciding({ a, approve: true })}>Approve</Button>}
-                    {a.canReject && <Button size="small" color="error" onClick={() => setDeciding({ a, approve: false })}>Reject</Button>}
+                    {a.canReject && <Button size="small" color="error" onClick={() => setDeciding({ a, approve: false })}>{a.status === 'FEE_DUE' ? 'Withdraw' : 'Reject'}</Button>}
+                    {a.canApplyNow && <Button size="small" variant="contained" disabled={applyNow.isPending} onClick={() => applyNow.mutate(a.id)}>Apply now</Button>}
                     {a.canMarkPaid && <Button size="small" onClick={() => setPaying(a)}>Record payment</Button>}
                   </TableCell>
                 </TableRow>
@@ -793,21 +803,44 @@ function SchemesTab({ canEdit }: { canEdit: boolean }) {
   );
 }
 
-function ThresholdButton({ value, onDone }: { value: number; onDone: () => void }) {
+type FinanceSettings = { approvalThreshold: number; requestFees?: Record<string, number> };
+const FEE_KINDS: AdjKind[] = ['WAIVER', 'DISCOUNT', 'SCHOLARSHIP', 'REFUND', 'WRITE_OFF', 'TRANSFER'];
+
+/** The approval threshold and (b245) the fee the student pays for each kind of request once it is approved. */
+function ThresholdButton({ value, onDone }: { value: FinanceSettings; onDone: () => void }) {
   const [open, setOpen] = useState(false);
-  const [v, setV] = useState(String(value));
-  const save = useMutation({ mutationFn: () => api('/api/finance/settings', { ...staff, method: 'PUT', body: { approvalThreshold: Number(v) } }), onSuccess: () => { setOpen(false); onDone(); } });
+  const [v, setV] = useState(String(value.approvalThreshold));
+  const [fees, setFees] = useState<Record<string, string>>(() => Object.fromEntries(FEE_KINDS.map((k) => [k, String(value.requestFees?.[k] ?? 0)])));
+  const save = useMutation({
+    mutationFn: () => api('/api/finance/settings', { ...staff, method: 'PUT', body: { approvalThreshold: Number(v),
+      requestFees: Object.fromEntries(FEE_KINDS.map((k) => [k, Number(fees[k] || 0)])) } }),
+    onSuccess: () => { setOpen(false); onDone(); },
+  });
   return (
     <>
-      <Button onClick={() => setOpen(true)}>Threshold</Button>
-      <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="xs">
-        <DialogTitle>Approval threshold</DialogTitle>
+      <Button onClick={() => setOpen(true)}>Threshold and fees</Button>
+      <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm">
+        <DialogTitle>Approval threshold and request fees</DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Above this amount, a waiver or refund approved by the Bursar also needs the Principal's approval.</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Above this amount, a request approved by the Bursar also needs the Principal's approval.</Typography>
           <ErrorAlert error={save.error} />
-          <TextField fullWidth size="small" type="number" label="Amount (TZS)" value={v} onChange={(e) => setV(e.target.value)} />
+          <TextField fullWidth size="small" type="number" label="Threshold (TZS)" value={v} onChange={(e) => setV(e.target.value)} />
+          <Typography variant="subtitle2" sx={{ mt: 3 }}>Request fees</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+            Once a request is approved, the student is sent an invoice with a payment number for its fee; the request is applied when the fee is paid.
+            0 means no fee: the request is applied as soon as it is approved. Requests CIMS raises itself (after a status or hostel change) carry no fee.
+          </Typography>
+          <Grid container spacing={1.5}>
+            {FEE_KINDS.map((k) => (
+              <Grid key={k} size={{ xs: 6, sm: 4 }}>
+                <TextField fullWidth size="small" type="number" label={KIND_NAME[k]} value={fees[k]} onChange={(e) => setFees({ ...fees, [k]: e.target.value })}
+                  slotProps={{ input: { endAdornment: <InputAdornment position="end">TZS</InputAdornment> } }} />
+              </Grid>
+            ))}
+          </Grid>
         </DialogContent>
-        <DialogActions><Button onClick={() => setOpen(false)}>Cancel</Button><Button variant="contained" onClick={() => save.mutate()} disabled={v === '' || save.isPending}>Save</Button></DialogActions>
+        <DialogActions><Button onClick={() => setOpen(false)}>Cancel</Button>
+          <Button variant="contained" onClick={() => save.mutate()} disabled={v === '' || FEE_KINDS.some((k) => Number(fees[k]) < 0) || save.isPending}>Save</Button></DialogActions>
       </Dialog>
     </>
   );
@@ -940,15 +973,18 @@ function DecideDialog({ a, approve, onClose, onDone }: { a: Adjustment; approve:
   const save = useMutation({ mutationFn: () => api(`/api/finance/adjustments/${a.id}/${approve ? 'approve' : 'reject'}`, { ...staff, method: 'POST', body: { note: note || undefined } }), onSuccess: onDone });
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{approve ? 'Approve' : 'Reject'} {KIND_NAME[a.kind].toLowerCase()} {a.adjustmentNo}</DialogTitle>
+      <DialogTitle>{approve ? 'Approve' : a.status === 'FEE_DUE' ? 'Withdraw' : 'Reject'} {KIND_NAME[a.kind].toLowerCase()} {a.adjustmentNo}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" sx={{ mb: 1.5 }}>{a.studentName} ({a.registrationNo}) · {formatTzs(a.amount)}. {a.reason}</Typography>
         {approve && a.needsSecondLevel && a.status === 'PENDING' && <Alert severity="info" sx={{ mb: 1.5 }}>Above the threshold: after you, the Principal approves as well.</Alert>}
+        {a.status === 'FEE_DUE' && <Alert severity="info" sx={{ mb: 1.5 }}>{a.feePaid
+          ? 'The request is closed without being applied. The fee paid stays paid: record a refund request if it is to be returned.'
+          : `The fee is not paid yet: its invoice ${a.feeInvoiceNo} is cancelled and the request is not applied.`}</Alert>}
         <ErrorAlert error={save.error} />
         <TextField fullWidth multiline minRows={2} label={approve ? 'Note (optional)' : 'Reason for rejecting'} value={note} onChange={(e) => setNote(e.target.value)} />
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" color={approve ? 'primary' : 'error'} onClick={() => save.mutate()} disabled={(!approve && !note.trim()) || save.isPending}>{approve ? 'Approve' : 'Reject'}</Button></DialogActions>
+        <Button variant="contained" color={approve ? 'primary' : 'error'} onClick={() => save.mutate()} disabled={(!approve && !note.trim()) || save.isPending}>{approve ? 'Approve' : a.status === 'FEE_DUE' ? 'Withdraw' : 'Reject'}</Button></DialogActions>
     </Dialog>
   );
 }

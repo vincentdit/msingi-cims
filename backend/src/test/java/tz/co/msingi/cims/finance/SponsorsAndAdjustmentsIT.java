@@ -220,6 +220,67 @@ class SponsorsAndAdjustmentsIT {
         assertThat(postings).contains("WAIVER").contains("BANK").contains("SPONSOR");
     }
 
+    @Test
+    void aRequestWithAFeeIsAppliedOnceTheStudentPaysTheFee() throws Exception {
+        // b245: the Bursar sets a fee per kind of request; once approved the student is invoiced the fee, and the request waits for it
+        long tuition = item("TUITION", "Tuition fee", 50);
+        long fs = s.body(s.call(post("/api/finance/fee-structures"), accountant, "{\"academicYearId\":" + yearId + ",\"programmeId\":" + inst.programmeId()
+                + ",\"yearOfStudy\":1,\"lines\":[{\"feeItemId\":" + tuition + ",\"amount\":600000,\"instalment\":1}]}")).get("id").asLong();
+        s.call(post("/api/finance/fee-structures/" + fs + "/approve"), bursar, null).andExpect(status().isOk());
+        Applicant a = s.apply("S0101/0001");
+        s.admit(officer, chair, a);
+        long sa = s.body(s.call(post("/api/registry/windows/" + inst.windowId() + "/handover"), registrar, "{}")).at("/students/0/studentId").asLong();
+        long invA = annual(sa);
+
+        s.call(put("/api/finance/settings"), accountant, "{\"approvalThreshold\":500000,\"requestFees\":{\"WAIVER\":10000}}").andExpect(status().isForbidden());
+        s.call(put("/api/finance/settings"), bursar, "{\"approvalThreshold\":500000,\"requestFees\":{\"WAIVER\":10000,\"REFUND\":5000,\"NOPE\":1}}")
+                .andExpect(jsonPath("$.code").value("INVALID_SETTING"));
+        JsonNode set = s.body(s.call(put("/api/finance/settings"), bursar, "{\"approvalThreshold\":500000,\"requestFees\":{\"WAIVER\":10000,\"REFUND\":5000}}")
+                .andExpect(status().isOk()));
+        assertThat(set.at("/requestFees/WAIVER").decimalValue()).isEqualByComparingTo("10000");
+        assertThat(set.at("/requestFees/TRANSFER").decimalValue()).isZero();
+
+        long w = s.body(s.call(post("/api/finance/adjustments"), accountant, waiver(sa, invA, "100000")).andExpect(status().isOk())).get("id").asLong();
+        JsonNode due = s.body(s.call(post("/api/finance/adjustments/" + w + "/approve"), bursar, "{}").andExpect(status().isOk()));
+        assertThat(due.get("status").asString()).isEqualTo("FEE_DUE");
+        assertThat(due.get("fee").decimalValue()).isEqualByComparingTo("10000");
+        assertThat(due.get("feeControlNo").isNull()).isFalse();
+        assertThat(due.get("waitingFor").asString()).contains("request fee");
+        assertThat(s.body(s.call(get("/api/finance/students/" + sa + "/statement"), registrar, null)).get("balance").decimalValue())
+                .isEqualByComparingTo("610000");   // the waiver is not applied yet; the fee is owed
+        s.call(post("/api/finance/adjustments/" + w + "/apply"), bursar, null).andExpect(jsonPath("$.code").value("FEE_NOT_PAID"));
+
+        long feeInv = 0;
+        for (JsonNode i : s.body(s.call(get("/api/finance/students/" + sa + "/statement"), registrar, null)).get("invoices")) {
+            if (i.get("purpose").asString().equals("REQUEST_FEES")) feeInv = i.get("id").asLong();
+        }
+        pay(a, feeInv, "10000");
+        JsonNode applied = null;
+        for (JsonNode x : s.body(s.call(get("/api/finance/adjustments"), bursar, null))) if (x.get("id").asLong() == w) applied = x;
+        assertThat(applied.get("status").asString()).isEqualTo("APPROVED");
+        assertThat(applied.get("documentNo").asString()).isNotBlank();
+        assertThat(applied.get("feePaid").asBoolean()).isTrue();
+        assertThat(s.body(s.call(get("/api/finance/students/" + sa + "/statement"), registrar, null)).get("balance").decimalValue())
+                .isEqualByComparingTo("500000");
+
+        // an approved request whose fee is not paid can be withdrawn by the Bursar: the fee invoice is cancelled
+        long w2 = s.body(s.call(post("/api/finance/adjustments"), accountant, waiver(sa, invA, "50000"))).get("id").asLong();
+        s.call(post("/api/finance/adjustments/" + w2 + "/approve"), bursar, "{}").andExpect(jsonPath("$.status").value("FEE_DUE"));
+        s.call(post("/api/finance/adjustments/" + w2 + "/reject"), bursar, "{\"note\":\"Student no longer asks for it\"}").andExpect(jsonPath("$.status").value("REJECTED"));
+        assertThat(s.body(s.call(get("/api/finance/students/" + sa + "/statement"), registrar, null)).get("balance").decimalValue())
+                .isEqualByComparingTo("500000");
+
+        // a refund: the fee is paid from the student's credit at once, and the refund is that much less
+        pay(a, invA, "520000");
+        long r = s.body(s.call(post("/api/finance/adjustments"), accountant, refund(sa, "20000")).andExpect(status().isOk())).get("id").asLong();
+        s.call(post("/api/finance/adjustments/" + r + "/approve"), bursar, "{}").andExpect(status().isOk());
+        JsonNode rv = null;
+        for (JsonNode x : s.body(s.call(get("/api/finance/adjustments"), bursar, null))) if (x.get("id").asLong() == r) rv = x;
+        assertThat(rv.get("status").asString()).isEqualTo("APPROVED");
+        assertThat(rv.get("amount").decimalValue()).isEqualByComparingTo("15000");
+        assertThat(rv.get("decisionNote").asString()).contains("less the request fee");
+    }
+
     private long item(String code, String name, int priority) throws Exception {
         return s.body(s.call(post("/api/finance/fee-items"), accountant, "{\"code\":\"" + code + "\",\"name\":\"" + name + "\",\"category\":\"TUITION\","
                 + "\"allocationPriority\":" + priority + ",\"active\":true}")).get("id").asLong();

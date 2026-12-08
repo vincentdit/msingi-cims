@@ -30,7 +30,8 @@ public class FinanceAdjustment extends BaseEntity {
         return kind != Kind.REFUND && kind != Kind.TRANSFER;
     }
 
-    public enum Status { PENDING, ENDORSED, APPROVED, REJECTED, PAID }
+    /** FEE_DUE (b245): approved, waiting for the student to pay the request fee; applied once it is paid. */
+    public enum Status { PENDING, ENDORSED, FEE_DUE, APPROVED, REJECTED, PAID }
 
     /** Where CIMS raised the request itself (the bursary still decides it); null when someone in the bursary recorded it. */
     public enum Origin { STATUS_CHANGE, HOSTEL_CHANGE, HOSTEL_CHECKOUT, HOSTEL_CANCEL, CLEARANCE }
@@ -55,6 +56,12 @@ public class FinanceAdjustment extends BaseEntity {
     /** Transfer (b196): the payment moved and the invoice it goes to. */
     private Long paymentId;
     private Long targetInvoiceId;
+
+    /** b245: the request fee invoiced to the student once approved; the request is applied when it is paid. */
+    private BigDecimal fee;
+    private Long feeInvoiceId;
+    /** b245: why the request could not be applied after its fee was paid (the bursary applies it again or rejects it). */
+    private String applyError;
 
     /** The discount or scholarship scheme the amount was worked out from, if any. */
     private Long schemeId;

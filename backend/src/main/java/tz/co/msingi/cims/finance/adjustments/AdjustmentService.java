@@ -54,7 +54,13 @@ public class AdjustmentService {
 
     static final BigDecimal DEFAULT_THRESHOLD = new BigDecimal("500000");
     private static final Set<Invoice.Status> VOID = EnumSet.of(Invoice.Status.CANCELLED, Invoice.Status.CREDITED);
-    private static final Set<FinanceAdjustment.Status> OPEN = EnumSet.of(FinanceAdjustment.Status.PENDING, FinanceAdjustment.Status.ENDORSED);
+    private static final Set<FinanceAdjustment.Status> OPEN = EnumSet.of(FinanceAdjustment.Status.PENDING, FinanceAdjustment.Status.ENDORSED,
+            FinanceAdjustment.Status.FEE_DUE);
+    /** b245: the invoice purpose of a request fee. */
+    public static final String FEE_PURPOSE = "REQUEST_FEES";
+    private static final Map<FinanceAdjustment.Kind, String> FEE_COLUMN = Map.of(FinanceAdjustment.Kind.WAIVER, "fee_waiver",
+            FinanceAdjustment.Kind.DISCOUNT, "fee_discount", FinanceAdjustment.Kind.SCHOLARSHIP, "fee_scholarship", FinanceAdjustment.Kind.REFUND, "fee_refund",
+            FinanceAdjustment.Kind.WRITE_OFF, "fee_write_off", FinanceAdjustment.Kind.TRANSFER, "fee_transfer");
 
     private final AdjustmentRepository adjustments;
     private final InvoiceRepository invoices;
@@ -76,17 +82,44 @@ public class AdjustmentService {
 
     @Transactional(readOnly = true)
     public SettingsView settings() {
-        return new SettingsView(threshold());
+        Map<String, BigDecimal> fees = new java.util.LinkedHashMap<>();
+        for (FinanceAdjustment.Kind k : FinanceAdjustment.Kind.values()) fees.put(k.name(), fee(k));
+        return new SettingsView(threshold(), fees);
     }
 
-    @Transactional
     public SettingsView updateSettings(BigDecimal threshold) {
+        return updateSettings(threshold, null);
+    }
+
+    /** The approval threshold and (b245) the request fee per kind; a kind left out keeps its fee. */
+    @Transactional
+    public SettingsView updateSettings(BigDecimal threshold, Map<String, BigDecimal> requestFees) {
         if (!has(Role.INSTITUTION_ADMIN, Role.BURSAR)) throw new AccessDeniedException("Only the Bursar sets the approval threshold");
         if (threshold == null || threshold.signum() < 0) throw new BusinessRuleException("INVALID_SETTING", "The threshold cannot be negative");
         int n = jdbc.update("update finance_settings set approval_threshold = ?, updated_at = now()", threshold);
         if (n == 0) jdbc.update("insert into finance_settings (tenant_id, approval_threshold) values (cims_current_tenant(), ?)", threshold);
-        audit.record("FINANCE_SETTINGS_UPDATED", "FinanceSettings", null, Map.of("approvalThreshold", threshold));
+        Map<String, Object> changed = new java.util.LinkedHashMap<>(Map.of("approvalThreshold", threshold));
+        if (requestFees != null) {
+            for (Map.Entry<String, BigDecimal> e : requestFees.entrySet()) {
+                FinanceAdjustment.Kind k;
+                try {
+                    k = FinanceAdjustment.Kind.valueOf(e.getKey());
+                } catch (IllegalArgumentException x) {
+                    throw new BusinessRuleException("INVALID_SETTING", "Unknown kind of request: " + e.getKey());
+                }
+                BigDecimal v = e.getValue() == null ? BigDecimal.ZERO : e.getValue().setScale(0, RoundingMode.HALF_UP);
+                if (v.signum() < 0) throw new BusinessRuleException("INVALID_SETTING", "A request fee cannot be negative");
+                jdbc.update("update finance_settings set " + FEE_COLUMN.get(k) + " = ?, updated_at = now()", v);
+                changed.put("fee" + k.name(), v);
+            }
+        }
+        audit.record("FINANCE_SETTINGS_UPDATED", "FinanceSettings", null, changed);
         return settings();
+    }
+
+    /** b245: the fee for a kind of request (0 when there is none). */
+    BigDecimal fee(FinanceAdjustment.Kind k) {
+        return jdbc.queryForList("select " + FEE_COLUMN.get(k) + " from finance_settings", BigDecimal.class).stream().findFirst().orElse(BigDecimal.ZERO);
     }
 
     BigDecimal threshold() {
@@ -269,13 +302,77 @@ public class AdjustmentService {
             a.setSecondAt(OffsetDateTime.now());
         }
         a.setDecisionNote(blank(note) == null ? a.getDecisionNote() : blank(note));
-        apply(a);
+        finish(a);
         return view(a);
+    }
+
+    /**
+     * b245: with a fee for this kind of request, the approved request waits for it: the student is invoiced the fee with a payment
+     * number, and the request is applied once the fee is paid. Without a fee (or for a request CIMS raised itself) it is applied now.
+     */
+    private void finish(FinanceAdjustment a) {
+        BigDecimal fee = a.getOrigin() == null ? fee(a.getKind()) : BigDecimal.ZERO;
+        if (fee.signum() <= 0) {
+            apply(a);
+            return;
+        }
+        check(a, false);
+        Student s = students.findById(a.getStudentId()).orElseThrow();
+        String label = "Fee for " + label(a.getKind()) + " request " + a.getAdjustmentNo();
+        Invoice inv = billing.createInvoice(new BillingService.NewInvoice(Invoice.PayerType.STUDENT, s.getId(), s.fullName(), s.getPhone(), s.getEmail(),
+                FEE_PURPOSE, a.getId(), label, List.of(new BillingService.NewInvoice.Line("REQUEST_FEE", label, fee))));
+        a.setFee(fee);
+        a.setFeeInvoiceId(inv.getId());
+        a.setStatus(FinanceAdjustment.Status.FEE_DUE);
+        adjustments.saveAndFlush(a);
+        String controlNo = billing.ensureControlNumber(inv.getId()).getControlNo();
+        messaging.event("FIN_REQUEST_FEE", s.getPhone(), Map.of("kind", label(a.getKind()), "reqNo", a.getAdjustmentNo(), "amount", "TZS " + tzs(fee),
+                "controlNo", controlNo == null ? inv.getInvoiceNo() : controlNo));
+        audit.record(a.getKind() + "_FEE_INVOICED", "FinanceAdjustment", a.getId(), Map.of("no", a.getAdjustmentNo(), "fee", fee,
+                "invoice", inv.getInvoiceNo(), "student", s.getRegistrationNo()));
+    }
+
+    /** b245: once its fee is paid, the request is applied in its own transaction; if it no longer fits, why is kept for the bursary. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void feePaid(Long adjustmentId) {
+        FinanceAdjustment a = adjustments.findById(adjustmentId).orElse(null);
+        if (a == null || a.getStatus() != FinanceAdjustment.Status.FEE_DUE || !feeIsPaid(a)) return;
+        try {
+            apply(a);
+            a.setApplyError(null);
+            adjustments.saveAndFlush(a);
+        } catch (RuntimeException e) {
+            a.setApplyError(cut(e.getMessage()));
+            adjustments.saveAndFlush(a);
+            audit.record(a.getKind() + "_NOT_APPLIED", "FinanceAdjustment", a.getId(), Map.of("no", a.getAdjustmentNo(), "reason", String.valueOf(e.getMessage())));
+        }
+    }
+
+    /** b245: the bursary applies a request whose fee is paid but which could not be applied then. */
+    @Transactional
+    public AdjustmentView applyNow(Long id) {
+        if (!has(Role.INSTITUTION_ADMIN, Role.BURSAR)) throw new AccessDeniedException("Only the Bursar applies a request");
+        FinanceAdjustment a = require(id);
+        if (a.getStatus() != FinanceAdjustment.Status.FEE_DUE) throw new BusinessRuleException("NOT_WAITING", "This request is not waiting for its fee");
+        if (!feeIsPaid(a)) throw new BusinessRuleException("FEE_NOT_PAID", "The request fee is not paid yet");
+        apply(a);
+        a.setApplyError(null);
+        adjustments.saveAndFlush(a);
+        return view(a);
+    }
+
+    private boolean feeIsPaid(FinanceAdjustment a) {
+        return a.getFeeInvoiceId() != null && invoices.findById(a.getFeeInvoiceId()).map(Invoice::isPaid).orElse(false);
+    }
+
+    private static String cut(String m) {
+        return m == null ? "Could not be applied" : m.length() > 500 ? m.substring(0, 500) : m;
     }
 
     @Transactional
     public AdjustmentView reject(Long id, String note) {
         FinanceAdjustment a = require(id);
+        if (a.getStatus() == FinanceAdjustment.Status.FEE_DUE) return withdrawFeeDue(a, note);
         if (!canApprove(a, CurrentUser.requireId())) throw new AccessDeniedException("Not allowed to decide this request");
         if (blank(note) == null) throw new BusinessRuleException("NOTE_REQUIRED", "Give the reason for rejecting");
         a.setStatus(FinanceAdjustment.Status.REJECTED);
@@ -296,15 +393,50 @@ public class AdjustmentService {
         return view(a);
     }
 
+    /** b245: an approved request whose fee is not paid yet is withdrawn by the Bursar; the fee invoice is cancelled. */
+    private AdjustmentView withdrawFeeDue(FinanceAdjustment a, String note) {
+        if (!has(Role.INSTITUTION_ADMIN, Role.BURSAR)) throw new AccessDeniedException("Only the Bursar withdraws an approved request");
+        if (blank(note) == null) throw new BusinessRuleException("NOTE_REQUIRED", "Give the reason for withdrawing");
+        // a request that could not be applied after its fee was paid can be closed too: the fee stays paid (refund it by a refund request if due)
+        boolean stuck = a.getApplyError() != null && feeIsPaid(a);
+        if (!stuck && (feeIsPaid(a) || !billing.cancelIfUnpaid(a.getFeeInvoiceId(), "Request " + a.getAdjustmentNo() + " withdrawn"))) {
+            throw new BusinessRuleException("FEE_PAID", "The request fee is paid (or partly paid): apply the request instead");
+        }
+        a.setStatus(FinanceAdjustment.Status.REJECTED);
+        a.setDecisionNote(note.trim());
+        adjustments.saveAndFlush(a);
+        audit.record(a.getKind() + "_WITHDRAWN", "FinanceAdjustment", a.getId(), Map.of("no", a.getAdjustmentNo(), "note", note.trim()));
+        return view(a);
+    }
+
     /** The approved waiver is posted to the invoice as a credit note; the approved refund becomes a voucher and uses up the credit. */
-    private void apply(FinanceAdjustment a) {
-        Student s = students.findById(a.getStudentId()).orElseThrow();
+    /** What must still hold for the request to be applied (b245: checked at approval as well, before a fee is invoiced). */
+    private void check(FinanceAdjustment a, boolean feePaid) {
         if (a.isCredit()) {
             Invoice inv = invoices.findById(a.getInvoiceId()).orElseThrow();
             BigDecimal room = inv.balance().subtract(invoices.sponsorPending(inv.getId()));
             if (a.getAmount().compareTo(room) > 0) {
                 throw new BusinessRuleException("WAIVER_TOO_LARGE", "The invoice now has only TZS " + tzs(room.max(BigDecimal.ZERO)) + " to waive; reject this request and record a new one");
             }
+        } else if (a.getKind() == FinanceAdjustment.Kind.REFUND && a.getInvoiceId() != null) {
+            Invoice inv = invoices.findById(a.getInvoiceId()).orElseThrow();
+            if (a.getAmount().compareTo(inv.getPaidAmount()) > 0) {
+                throw new BusinessRuleException("REFUND_TOO_LARGE", "Only TZS " + tzs(inv.getPaidAmount()) + " is now paid on " + inv.getInvoiceNo()
+                        + "; reject this request and record a new one");
+            }
+        } else if (a.getKind() == FinanceAdjustment.Kind.REFUND && !feePaid) {
+            BigDecimal credit = credit(a.getStudentId());
+            if (credit.compareTo(a.getAmount()) < 0) {
+                throw new BusinessRuleException("REFUND_TOO_LARGE", "The student now has only TZS " + tzs(credit) + " of credit; reject this request and record a new one");
+            }
+        }
+    }
+
+    private void apply(FinanceAdjustment a) {
+        Student s = students.findById(a.getStudentId()).orElseThrow();
+        check(a, a.getFeeInvoiceId() != null);
+        if (a.isCredit()) {
+            Invoice inv = invoices.findById(a.getInvoiceId()).orElseThrow();
             a.setDocumentNo(number(a.getKind() == FinanceAdjustment.Kind.WRITE_OFF ? "WO" : "CN"));
             billing.postDirect(inv, a.getAmount(), Payment.Source.INTERNAL, a.getKind().name(), a.getAdjustmentNo(), a.getDocumentNo(), OffsetDateTime.now());
         } else if (a.getKind() == FinanceAdjustment.Kind.TRANSFER) {
@@ -328,7 +460,15 @@ public class AdjustmentService {
                     .sorted(Comparator.comparing(Payment::getPaidAt)).toList();
             BigDecimal credit = withCredit.stream().map(Payment::getUnallocatedAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
             if (credit.compareTo(left) < 0) {
-                throw new BusinessRuleException("REFUND_TOO_LARGE", "The student now has only TZS " + tzs(credit) + " of credit; reject this request and record a new one");
+                // b245: the request fee was paid from the very credit being refunded: the refund is that much less
+                if (a.getFee() != null && a.getFeeInvoiceId() != null && credit.signum() > 0 && left.subtract(credit).compareTo(a.getFee()) <= 0) {
+                    a.setDecisionNote((a.getDecisionNote() == null ? "" : a.getDecisionNote() + " ") + "Refund of TZS " + tzs(a.getAmount())
+                            + " less the request fee paid from the credit: TZS " + tzs(credit) + ".");
+                    a.setAmount(credit);
+                    left = credit;
+                } else {
+                    throw new BusinessRuleException("REFUND_TOO_LARGE", "The student now has only TZS " + tzs(credit) + " of credit; reject this request and record a new one");
+                }
             }
             for (Payment p : withCredit) {
                 if (left.signum() == 0) break;
@@ -374,22 +514,29 @@ public class AdjustmentService {
         String invoiceNo = a.getInvoiceId() == null ? null : invoices.findById(a.getInvoiceId()).map(Invoice::getInvoiceNo).orElse(null);
         Long me = CurrentUser.id().orElse(-1L);
         boolean can = canApprove(a, me);
+        Invoice feeInv = a.getFeeInvoiceId() == null ? null : invoices.findById(a.getFeeInvoiceId()).orElse(null);
         return new AdjustmentView(a.getId(), a.getAdjustmentNo(), a.getKind().name(), s.getId(), s.getRegistrationNo(), s.fullName(), a.getInvoiceId(),
                 invoiceNo, a.getAmount(), a.getReason(), a.getEvidenceRef(), a.getStatus().name(), a.getAmount().compareTo(threshold()) > 0,
                 a.getRequestedByName(), a.getRequestedAt(), a.getFirstByName(), a.getFirstAt(), a.getSecondByName(), a.getSecondAt(), a.getDecisionNote(),
-                a.getDocumentNo(), a.getPaidReference(), a.getPaidAt(), waitingFor(a), can, can,
+                a.getDocumentNo(), a.getPaidReference(), a.getPaidAt(), waitingFor(a), can, can || (a.getStatus() == FinanceAdjustment.Status.FEE_DUE && feeInv != null
+                        && (feeInv.getPaidAmount().signum() == 0 || a.getApplyError() != null) && has(Role.INSTITUTION_ADMIN, Role.BURSAR)),
                 a.getKind() == FinanceAdjustment.Kind.REFUND && a.getStatus() == FinanceAdjustment.Status.APPROVED
                         && has(Role.INSTITUTION_ADMIN, Role.BURSAR, Role.ACCOUNTANT),
                 a.getSchemeId(), a.getSchemeId() == null ? null : schemeName(a.getSchemeId()), a.getOrigin() == null ? null : a.getOrigin().name(),
                 a.getPaymentId() == null ? null : payments.findById(a.getPaymentId()).map(Payment::getReceiptNo).orElse(null),
                 a.getTargetInvoiceId() == null ? null : invoices.findById(a.getTargetInvoiceId()).map(Invoice::getInvoiceNo).orElse(null),
-                a.getTargetInvoiceId() == null ? null : invoices.findById(a.getTargetInvoiceId()).map(Invoice::getPayerName).orElse(null));
+                a.getTargetInvoiceId() == null ? null : invoices.findById(a.getTargetInvoiceId()).map(Invoice::getPayerName).orElse(null),
+                a.getFee(), feeInv == null ? null : feeInv.getInvoiceNo(),
+                feeInv == null || feeInv.isPaid() ? null : java.util.Optional.ofNullable(billing.currentControlNumber(feeInv.getId())).map(c -> c.getControlNo()).orElse(null),
+                feeInv != null && feeInv.isPaid(), a.getApplyError(),
+                a.getStatus() == FinanceAdjustment.Status.FEE_DUE && feeInv != null && feeInv.isPaid() && has(Role.INSTITUTION_ADMIN, Role.BURSAR));
     }
 
     static String waitingFor(FinanceAdjustment a) {
         return switch (a.getStatus()) {
             case PENDING -> "the Bursar";
             case ENDORSED -> "the Principal (above the threshold)";
+            case FEE_DUE -> "the student to pay the request fee";
             default -> null;
         };
     }

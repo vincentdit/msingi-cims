@@ -56,7 +56,8 @@ public final class AdjustmentDtos {
     public record PaidRequest(@NotBlank @Size(max = 100) String reference) {
     }
 
-    public record SettingsView(BigDecimal approvalThreshold) {
+    /** requestFees (b245): the fee per kind (WAIVER, DISCOUNT, SCHOLARSHIP, REFUND, WRITE_OFF, TRANSFER), 0 for none. */
+    public record SettingsView(BigDecimal approvalThreshold, java.util.Map<String, BigDecimal> requestFees) {
     }
 
     public record AdjustmentView(Long id, String adjustmentNo, String kind, Long studentId, String registrationNo, String studentName,
@@ -65,7 +66,8 @@ public final class AdjustmentDtos {
                                  OffsetDateTime firstAt, String secondByName, OffsetDateTime secondAt, String decisionNote, String documentNo,
                                  String paidReference, OffsetDateTime paidAt, String waitingFor, boolean canApprove, boolean canReject,
                                  boolean canMarkPaid, Long schemeId, String schemeName, String origin, String receiptNo,
-                                 String targetInvoiceNo, String targetPayerName) {
+                                 String targetInvoiceNo, String targetPayerName, BigDecimal fee, String feeInvoiceNo, String feeControlNo,
+                                 boolean feePaid, String applyError, boolean canApplyNow) {
     }
 
     /** What can be waived or refunded for a student: open invoices and credit. */

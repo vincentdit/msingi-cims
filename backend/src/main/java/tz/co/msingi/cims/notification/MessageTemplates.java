@@ -316,6 +316,10 @@ public final class MessageTemplates {
                 List.of("kind", "amount", "decision", "institution"), Set.of("kind", "amount", "decision"),
                 "{institution}: your {kind} of {amount} has been {decision}. See the student portal for your statement.",
                 "{institution}: ombi lako la {kind} la {amount}: {decision}. Angalia taarifa ya akaunti kwenye tovuti ya mwanafunzi.", s);
+        add("FIN_REQUEST_FEE", "Request fee to pay", "A waiver, refund or other finance request is approved and its fee is to be paid before it is applied", "Finance",
+                List.of("kind", "reqNo", "amount", "controlNo", "institution"), Set.of("kind", "amount", "controlNo"),
+                "{institution}: your {kind} request {reqNo} is approved. Pay the fee of {amount} with number {controlNo}; it is applied once paid.",
+                "{institution}: ombi lako la {kind} {reqNo} limeidhinishwa. Lipa ada ya {amount} kwa namba {controlNo}; litatekelezwa baada ya malipo.", s);
         add("SPONSOR_ASSIGNED", "Sponsorship recorded", "The bursary records that a sponsor pays part of a student's fees", "Finance",
                 List.of("sponsor", "institution"), Set.of("sponsor"),
                 "{institution}: your fees are now sponsored by {sponsor}. Your statement shows the sponsor's share.",

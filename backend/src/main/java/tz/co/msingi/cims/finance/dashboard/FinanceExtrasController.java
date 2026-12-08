@@ -43,7 +43,7 @@ public class FinanceExtrasController {
     public record TargetsRequest(@NotNull List<FinanceDashboardService.TargetDto> targets) {
     }
 
-    public record ThresholdRequest(@NotNull java.math.BigDecimal approvalThreshold) {
+    public record ThresholdRequest(@NotNull java.math.BigDecimal approvalThreshold, java.util.Map<String, java.math.BigDecimal> requestFees) {
     }
 
     // ------------------------------------------------------------------ dashboard and targets
@@ -181,6 +181,13 @@ public class FinanceExtrasController {
         return adjustments.reject(id, req.note());
     }
 
+    /** b245: a request whose fee is paid but which could not be applied then. */
+    @PostMapping("/api/finance/adjustments/{id}/apply")
+    @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','BURSAR')")
+    public AdjustmentDtos.AdjustmentView applyNow(@PathVariable Long id) {
+        return adjustments.applyNow(id);
+    }
+
     @PostMapping("/api/finance/adjustments/{id}/paid")
     @PreAuthorize(BURSARY)
     public AdjustmentDtos.AdjustmentView paid(@PathVariable Long id, @Valid @RequestBody AdjustmentDtos.PaidRequest req) {
@@ -214,6 +221,6 @@ public class FinanceExtrasController {
     @PutMapping("/api/finance/settings")
     @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','BURSAR')")
     public AdjustmentDtos.SettingsView updateSettings(@Valid @RequestBody ThresholdRequest req) {
-        return adjustments.updateSettings(req.approvalThreshold());
+        return adjustments.updateSettings(req.approvalThreshold(), req.requestFees());
     }
 }

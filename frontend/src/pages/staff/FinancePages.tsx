@@ -587,6 +587,7 @@ function SplitStructuresDialog({ yearId, year, onClose }: { yearId: number; year
     onSuccess: () => qc.invalidateQueries({ queryKey: ['staff', 'fee-structures'] }),
   });
   const d = plan.data;
+  const toMake = d ? d.allInFirst - d.withDraft : 0;
   return (
     <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>Split fee structures into instalments — {year}</DialogTitle>
@@ -603,7 +604,7 @@ function SplitStructuresDialog({ yearId, year, onClose }: { yearId: number; year
         ) : d && (
           <Stack spacing={2}>
             <Typography variant="body2" color="text.secondary">
-              {d.allInFirst} of the {d.approved} approved fee structures put the whole year&apos;s fees in the first instalment{d.withDraft ? ` (${d.withDraft} already have a draft waiting and are left out)` : ''}.
+              {d.allInFirst} of the {d.approved} approved fee structures put the whole year&apos;s fees in the first instalment{d.withDraft ? ` (${d.withDraft} already ${d.withDraft === 1 ? 'has a draft' : 'have drafts'} waiting and ${d.withDraft === 1 ? 'is' : 'are'} left out)` : ''}.
               Each gets a new draft version with the items ticked here split into instalments; the other items stay in the first instalment and the year&apos;s totals do not change.
             </Typography>
             <Box>
@@ -625,8 +626,8 @@ function SplitStructuresDialog({ yearId, year, onClose }: { yearId: number; year
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{split.data ? 'Close' : 'Cancel'}</Button>
-        {!split.data && <Button variant="contained" disabled={!d || !d.allInFirst || !picked.length || !valid || split.isPending} onClick={() => split.mutate()}>
-          Make {d?.allInFirst ?? 0} draft{d?.allInFirst === 1 ? '' : 's'}</Button>}
+        {!split.data && <Button variant="contained" disabled={!toMake || !picked.length || !valid || split.isPending} onClick={() => split.mutate()}>
+          Make {toMake} draft{toMake === 1 ? '' : 's'}</Button>}
       </DialogActions>
     </Dialog>
   );
