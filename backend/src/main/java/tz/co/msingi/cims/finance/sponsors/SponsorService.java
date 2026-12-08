@@ -146,11 +146,16 @@ public class SponsorService {
         Long yearId = academicYearId != null ? academicYearId : all.isEmpty() ? null : currentYear(all).getId();
         List<SponsorshipView> list = yearId == null ? List.of() : sponsorships.findBySponsorIdAndAcademicYearIdOrderByIdAsc(sponsorId, yearId).stream()
                 .map(this::view).sorted(Comparator.comparing(SponsorshipView::registrationNo)).toList();
-        List<SponsorInvoice> invs = invoices.findByPayerTypeAndPayerIdOrderByCreatedAtDesc(Invoice.PayerType.SPONSOR, sponsorId).stream()
+        List<Invoice> mine = invoices.findByPayerTypeAndPayerIdOrderByCreatedAtDesc(Invoice.PayerType.SPONSOR, sponsorId);
+        List<SponsorInvoice> shareInvs = mine.stream()
                 .filter(i -> PURPOSE.equals(i.getPurpose()) && (yearId == null || yearId.equals(i.getAcademicYearId()))).map(this::invoiceView).toList();
+        // b246: request fees the sponsor was asked to pay for a student's waiver, refund or transfer are listed too (not part of the shares)
+        List<SponsorInvoice> invs = new java.util.ArrayList<>(shareInvs);
+        mine.stream().filter(i -> tz.co.msingi.cims.finance.adjustments.AdjustmentService.FEE_PURPOSE.equals(i.getPurpose()) && !VOID.contains(i.getStatus()))
+                .map(this::invoiceView).forEach(invs::add);
         BigDecimal shares = list.stream().filter(v -> "ACTIVE".equals(v.status())).map(SponsorshipView::share).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal invoiced = invs.stream().filter(i -> !"CANCELLED".equals(i.status())).map(SponsorInvoice::total).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal paid = invs.stream().map(SponsorInvoice::paid).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal invoiced = shareInvs.stream().filter(i -> !"CANCELLED".equals(i.status())).map(SponsorInvoice::total).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal paid = shareInvs.stream().map(SponsorInvoice::paid).reduce(BigDecimal.ZERO, BigDecimal::add);
         // what can still be invoiced: each share not yet invoiced, never more than the student still owes
         BigDecimal notYet = yearId == null ? BigDecimal.ZERO : sponsorships.findBySponsorIdAndAcademicYearIdOrderByIdAsc(sponsorId, yearId).stream()
                 .filter(x -> x.getStatus() == Sponsorship.Status.ACTIVE).map(x -> {

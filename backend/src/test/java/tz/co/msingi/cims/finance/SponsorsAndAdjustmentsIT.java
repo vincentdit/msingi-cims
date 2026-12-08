@@ -270,8 +270,28 @@ class SponsorsAndAdjustmentsIT {
         assertThat(s.body(s.call(get("/api/finance/students/" + sa + "/statement"), registrar, null)).get("balance").decimalValue())
                 .isEqualByComparingTo("500000");
 
+        // b246: the fee can be invoiced to someone else, e.g. a sponsor: the waiver is still the student's
+        long tpa = s.body(s.call(post("/api/finance/sponsors"), accountant, "{\"code\":\"TPA\",\"name\":\"Tanzania Ports Authority\",\"kind\":\"COMPANY\"}")).get("id").asLong();
+        String bySponsor = waiver(sa, invA, "40000").replace("}", ",\"feePayerType\":\"SPONSOR\",\"feePayerId\":" + tpa + "}");
+        s.call(post("/api/finance/adjustments"), accountant, waiver(sa, invA, "40000").replace("}", ",\"feePayerType\":\"SPONSOR\"}"))
+                .andExpect(jsonPath("$.code").value("PAYER_REQUIRED"));
+        long w3 = s.body(s.call(post("/api/finance/adjustments"), accountant, bySponsor).andExpect(status().isOk())).get("id").asLong();
+        JsonNode due3 = s.body(s.call(post("/api/finance/adjustments/" + w3 + "/approve"), bursar, "{}").andExpect(status().isOk()));
+        assertThat(due3.get("status").asString()).isEqualTo("FEE_DUE");
+        assertThat(due3.get("feePayerType").asString()).isEqualTo("SPONSOR");
+        assertThat(due3.get("feePayerName").asString()).isEqualTo("Tanzania Ports Authority");
+        assertThat(s.body(s.call(get("/api/finance/students/" + sa + "/statement"), registrar, null)).get("balance").decimalValue())
+                .isEqualByComparingTo("500000");   // the fee is not on the student's account
+        JsonNode sponsorInvs = s.body(s.call(get("/api/finance/sponsors/" + tpa), bursar, null)).get("invoices");
+        assertThat(sponsorInvs).hasSize(1);
+        assertThat(sponsorInvs.get(0).get("description").asString()).contains(due3.get("registrationNo").asString());
+        s.call(post("/api/finance/sponsor-invoices/" + sponsorInvs.get(0).get("id").asLong() + "/remittances"), accountant,
+                "{\"amount\":10000,\"reference\":\"TPA-FEE-1\",\"paidOn\":\"" + TODAY + "\"}").andExpect(status().isOk());
+        assertThat(s.body(s.call(get("/api/finance/students/" + sa + "/statement"), registrar, null)).get("balance").decimalValue())
+                .isEqualByComparingTo("460000");   // the waiver is applied to the student's invoice
+
         // a refund: the fee is paid from the student's credit at once, and the refund is that much less
-        pay(a, invA, "520000");
+        pay(a, invA, "480000");
         long r = s.body(s.call(post("/api/finance/adjustments"), accountant, refund(sa, "20000")).andExpect(status().isOk())).get("id").asLong();
         s.call(post("/api/finance/adjustments/" + r + "/approve"), bursar, "{}").andExpect(status().isOk());
         JsonNode rv = null;

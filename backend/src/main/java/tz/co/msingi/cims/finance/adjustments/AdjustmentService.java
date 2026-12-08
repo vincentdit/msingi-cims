@@ -117,6 +117,23 @@ public class AdjustmentService {
         return settings();
     }
 
+    /** b246: who is invoiced the request fee, if not the student: an active sponsor or customer (e.g. a parent). */
+    private void feePayer(FinanceAdjustment a, AdjustmentRequest req) {
+        String type = req.feePayerType();
+        if (type == null || type.equals("STUDENT")) return;
+        if (req.feePayerId() == null) throw new BusinessRuleException("PAYER_REQUIRED", "Choose who pays the request fee");
+        if (payer(type, req.feePayerId()) == null) throw new BusinessRuleException("PAYER_UNKNOWN", "That " + type.toLowerCase() + " is not active");
+        a.setFeePayerType(type);
+        a.setFeePayerId(req.feePayerId());
+    }
+
+    /** b246: an active sponsor's or customer's name, phone and email (null when there is none). */
+    private String[] payer(String type, Long id) {
+        String sql = "SPONSOR".equals(type) ? "select name, contact_phone, contact_email from sponsors where id = ? and active"
+                : "select name, phone, email from customers where id = ? and active";
+        return jdbc.query(sql, (rs, i) -> new String[]{rs.getString(1), rs.getString(2), rs.getString(3)}, id).stream().findFirst().orElse(null);
+    }
+
     /** b245: the fee for a kind of request (0 when there is none). */
     BigDecimal fee(FinanceAdjustment.Kind k) {
         return jdbc.queryForList("select " + FEE_COLUMN.get(k) + " from finance_settings", BigDecimal.class).stream().findFirst().orElse(BigDecimal.ZERO);
@@ -189,6 +206,7 @@ public class AdjustmentService {
         a.setStudentId(s.getId());
         a.setInvoiceId(from.getId());
         a.setPaymentId(p.getId());
+        feePayer(a, req);
         a.setTargetInvoiceId(to.getId());
         a.setAmount(p.getAmount());
         a.setReason(req.reason().trim());
@@ -265,6 +283,7 @@ public class AdjustmentService {
         a.setStudentId(s.getId());
         a.setInvoiceId(inv == null ? null : inv.getId());
         a.setSchemeId(scheme == null ? null : scheme.id());
+        feePayer(a, req);
         a.setAmount(amount);
         a.setReason(req.reason().trim());
         a.setEvidenceRef(req.evidenceRef().trim());
@@ -318,15 +337,23 @@ public class AdjustmentService {
         }
         check(a, false);
         Student s = students.findById(a.getStudentId()).orElseThrow();
-        String label = "Fee for " + label(a.getKind()) + " request " + a.getAdjustmentNo();
-        Invoice inv = billing.createInvoice(new BillingService.NewInvoice(Invoice.PayerType.STUDENT, s.getId(), s.fullName(), s.getPhone(), s.getEmail(),
+        // b246: the fee may be invoiced to a sponsor or a customer (e.g. a parent); the request stays the student's
+        String label = "Fee for " + label(a.getKind()) + " request " + a.getAdjustmentNo() + " of " + s.fullName() + " (" + s.getRegistrationNo() + ")";
+        Invoice.PayerType payerType = a.getFeePayerType() == null ? Invoice.PayerType.STUDENT : Invoice.PayerType.valueOf(a.getFeePayerType());
+        String[] other = payerType == Invoice.PayerType.STUDENT ? null : payer(a.getFeePayerType(), a.getFeePayerId());
+        if (payerType != Invoice.PayerType.STUDENT && other == null) {
+            throw new BusinessRuleException("PAYER_UNKNOWN", "The " + a.getFeePayerType().toLowerCase() + " chosen to pay the request fee is no longer active");
+        }
+        String payerPhone = other == null ? s.getPhone() : other[1];
+        Invoice inv = billing.createInvoice(new BillingService.NewInvoice(payerType, other == null ? s.getId() : a.getFeePayerId(),
+                other == null ? s.fullName() : other[0], payerPhone, other == null ? s.getEmail() : other[2],
                 FEE_PURPOSE, a.getId(), label, List.of(new BillingService.NewInvoice.Line("REQUEST_FEE", label, fee))));
         a.setFee(fee);
         a.setFeeInvoiceId(inv.getId());
         a.setStatus(FinanceAdjustment.Status.FEE_DUE);
         adjustments.saveAndFlush(a);
         String controlNo = billing.ensureControlNumber(inv.getId()).getControlNo();
-        messaging.event("FIN_REQUEST_FEE", s.getPhone(), Map.of("kind", label(a.getKind()), "reqNo", a.getAdjustmentNo(), "amount", "TZS " + tzs(fee),
+        if (payerPhone != null) messaging.event("FIN_REQUEST_FEE", payerPhone, Map.of("kind", label(a.getKind()), "reqNo", a.getAdjustmentNo(), "amount", "TZS " + tzs(fee),
                 "controlNo", controlNo == null ? inv.getInvoiceNo() : controlNo));
         audit.record(a.getKind() + "_FEE_INVOICED", "FinanceAdjustment", a.getId(), Map.of("no", a.getAdjustmentNo(), "fee", fee,
                 "invoice", inv.getInvoiceNo(), "student", s.getRegistrationNo()));
@@ -461,7 +488,7 @@ public class AdjustmentService {
             BigDecimal credit = withCredit.stream().map(Payment::getUnallocatedAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
             if (credit.compareTo(left) < 0) {
                 // b245: the request fee was paid from the very credit being refunded: the refund is that much less
-                if (a.getFee() != null && a.getFeeInvoiceId() != null && credit.signum() > 0 && left.subtract(credit).compareTo(a.getFee()) <= 0) {
+                if (a.getFee() != null && a.getFeeInvoiceId() != null && a.getFeePayerType() == null && credit.signum() > 0 && left.subtract(credit).compareTo(a.getFee()) <= 0) {
                     a.setDecisionNote((a.getDecisionNote() == null ? "" : a.getDecisionNote() + " ") + "Refund of TZS " + tzs(a.getAmount())
                             + " less the request fee paid from the credit: TZS " + tzs(credit) + ".");
                     a.setAmount(credit);
@@ -529,7 +556,10 @@ public class AdjustmentService {
                 a.getFee(), feeInv == null ? null : feeInv.getInvoiceNo(),
                 feeInv == null || feeInv.isPaid() ? null : java.util.Optional.ofNullable(billing.currentControlNumber(feeInv.getId())).map(c -> c.getControlNo()).orElse(null),
                 feeInv != null && feeInv.isPaid(), a.getApplyError(),
-                a.getStatus() == FinanceAdjustment.Status.FEE_DUE && feeInv != null && feeInv.isPaid() && has(Role.INSTITUTION_ADMIN, Role.BURSAR));
+                a.getStatus() == FinanceAdjustment.Status.FEE_DUE && feeInv != null && feeInv.isPaid() && has(Role.INSTITUTION_ADMIN, Role.BURSAR),
+                a.getFeePayerType() == null ? "STUDENT" : a.getFeePayerType(),
+                a.getFeePayerType() == null ? s.fullName() : java.util.Optional.ofNullable(payer(a.getFeePayerType(), a.getFeePayerId())).map(x -> x[0])
+                        .orElseGet(() -> feeInv == null ? null : feeInv.getPayerName()));
     }
 
     static String waitingFor(FinanceAdjustment a) {

@@ -60,6 +60,9 @@ public class FinanceAdjustment extends BaseEntity {
     /** b245: the request fee invoiced to the student once approved; the request is applied when it is paid. */
     private BigDecimal fee;
     private Long feeInvoiceId;
+    /** b246: who is invoiced the fee: null or STUDENT for the student, SPONSOR or CUSTOMER with its id. */
+    private String feePayerType;
+    private Long feePayerId;
     /** b245: why the request could not be applied after its fee was paid (the bursary applies it again or rejects it). */
     private String applyError;
 

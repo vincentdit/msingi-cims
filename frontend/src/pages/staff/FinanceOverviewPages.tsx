@@ -638,6 +638,7 @@ interface Adjustment {
   receiptNo?: string; targetInvoiceNo?: string; targetPayerName?: string;
   /** b245: the request fee invoiced once approved; the request is applied when it is paid. */
   fee?: number; feeInvoiceNo?: string; feeControlNo?: string; feePaid: boolean; applyError?: string; canApplyNow: boolean;
+  feePayerType?: 'STUDENT' | 'SPONSOR' | 'CUSTOMER'; feePayerName?: string;
 }
 const ORIGIN_LABEL: Record<NonNullable<Adjustment['origin']>, string> = {
   STATUS_CHANGE: 'Raised after a status change', HOSTEL_CHANGE: 'Raised after a hostel bed change', HOSTEL_CHECKOUT: 'Raised at hostel check-out',
@@ -712,7 +713,7 @@ export function WaiversPage({ embedded = false }: { embedded?: boolean } = {}) {
                     {a.documentNo && <Typography variant="caption" display="block">{a.kind === 'REFUND' ? 'Voucher' : a.kind === 'TRANSFER' ? 'Transfer' : a.kind === 'WRITE_OFF' ? 'Write-off' : 'Credit note'} {a.documentNo}</Typography>}
                     {a.decisionNote && <Typography variant="caption" display="block" color="text.secondary">“{a.decisionNote}”</Typography>}
                     {a.paidReference && <Typography variant="caption" display="block" color="text.secondary">Paid: {a.paidReference}</Typography>}
-                    {a.fee != null && <Typography variant="caption" display="block">Request fee {formatTzs(a.fee)} · {a.feeInvoiceNo}{a.feePaid ? ' · paid' : a.feeControlNo ? ` · pay with ${a.feeControlNo}` : ''}</Typography>}
+                    {a.fee != null && <Typography variant="caption" display="block">Request fee {formatTzs(a.fee)}{a.feePayerType && a.feePayerType !== 'STUDENT' ? ` (invoiced to ${a.feePayerName})` : ''} · {a.feeInvoiceNo}{a.feePaid ? ' · paid' : a.feeControlNo ? ` · pay with ${a.feeControlNo}` : ''}</Typography>}
                     {a.applyError && <Typography variant="caption" display="block" color="error.main">Not applied: {a.applyError}</Typography>}
                   </TableCell>
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
@@ -876,6 +877,16 @@ function AdjustmentDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
   const [evidence, setEvidence] = useState('');
+  // b246: who is invoiced the request fee (the student by default; the request stays the student's)
+  const settings = useQuery({ queryKey: ['staff', 'finance-settings'], queryFn: () => api<FinanceSettings>('/api/finance/settings', staff) });
+  const fee = Number(settings.data?.requestFees?.[kind] ?? 0);
+  const [payerType, setPayerType] = useState<'STUDENT' | 'SPONSOR' | 'CUSTOMER'>('STUDENT');
+  const [payerId, setPayerId] = useState<number | ''>('');
+  const sponsors = useQuery({ queryKey: ['staff', 'sponsors'], enabled: fee > 0 && payerType === 'SPONSOR',
+    queryFn: () => api<{ id: number; name: string; active: boolean }[]>('/api/finance/sponsors', staff) });
+  const customers = useQuery({ queryKey: ['staff', 'customers'], enabled: fee > 0 && payerType === 'CUSTOMER',
+    queryFn: () => api<{ id: number; name: string; phone?: string; active: boolean }[]>('/api/finance/customers', staff) });
+  const payer = fee > 0 && payerType !== 'STUDENT' ? { feePayerType: payerType, feePayerId: payerId } : {};
   const opts = useQuery({ queryKey: ['staff', 'adjustment-options', lookup], enabled: !!lookup, retry: false,
     queryFn: () => api<Options>(`/api/finance/adjustments/options?registrationNo=${encodeURIComponent(lookup)}`, staff) });
   const o = opts.data;
@@ -883,9 +894,9 @@ function AdjustmentDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
   const max = credit ? chosen?.waivable : fromInvoice ? chosen?.refundable : o?.refundable;
   const save = useMutation({
     mutationFn: () => api('/api/finance/adjustments', { ...staff, method: 'POST', body: transfer
-      ? { kind, studentId: o!.studentId, paymentId, targetInvoiceId: target?.id, reason: reason.trim(), evidenceRef: evidence.trim() }
+      ? { kind, studentId: o!.studentId, paymentId, targetInvoiceId: target?.id, reason: reason.trim(), evidenceRef: evidence.trim(), ...payer }
       : { kind, studentId: o!.studentId, invoiceId: credit || fromInvoice ? invoiceId : undefined,
-        amount: byScheme ? undefined : Number(amount), schemeId: byScheme ? schemeId : undefined, reason: reason.trim(), evidenceRef: evidence.trim() } }),
+        amount: byScheme ? undefined : Number(amount), schemeId: byScheme ? schemeId : undefined, reason: reason.trim(), evidenceRef: evidence.trim(), ...payer } }),
     onSuccess: onDone,
   });
   return (
@@ -957,13 +968,42 @@ function AdjustmentDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
                 helperText={max != null ? `At most ${formatTzs(max)}` : undefined} error={max != null && Number(amount) > max} />}
               <RemarkField field="finance.reason" size="small" multiline minRows={2} label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
               <TextField size="small" label="Evidence" placeholder="e.g. board minute, letter reference" value={evidence} onChange={(e) => setEvidence(e.target.value)} />
+              {fee > 0 && (
+                <Box sx={{ p: 1.5, border: 1, borderColor: 'divider', borderRadius: 1 }}>
+                  <Typography variant="subtitle2">Request fee {formatTzs(fee)}: who is invoiced?</Typography>
+                  <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+                    The {KIND_NAME[kind].toLowerCase()} is for {o.name} ({o.registrationNo}) whoever pays the fee. Once approved, the payer gets the invoice with a payment number; the request is applied when it is paid.
+                  </Typography>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+                    <TextField select size="small" label="Invoice the fee to" value={payerType} sx={{ minWidth: 200 }}
+                      onChange={(e) => { setPayerType(e.target.value as typeof payerType); setPayerId(''); }}>
+                      <MenuItem value="STUDENT">The student</MenuItem>
+                      <MenuItem value="SPONSOR">A sponsor</MenuItem>
+                      <MenuItem value="CUSTOMER">Another payer (e.g. a parent)</MenuItem>
+                    </TextField>
+                    {payerType === 'SPONSOR' && (
+                      <TextField select size="small" fullWidth label="Sponsor" value={payerId} onChange={(e) => setPayerId(Number(e.target.value))}>
+                        {sponsors.data?.filter((x) => x.active).map((x) => <MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}
+                        {sponsors.data && !sponsors.data.some((x) => x.active) && <MenuItem disabled value="">No sponsors yet: add one under Finance › Sponsors</MenuItem>}
+                      </TextField>
+                    )}
+                    {payerType === 'CUSTOMER' && (
+                      <TextField select size="small" fullWidth label="Payer" value={payerId} onChange={(e) => setPayerId(Number(e.target.value))}
+                        helperText="Payers are added under Collections › One-off charges › Customers">
+                        {customers.data?.filter((x) => x.active).map((x) => <MenuItem key={x.id} value={x.id}>{x.name}{x.phone ? ` · ${x.phone}` : ''}</MenuItem>)}
+                        {customers.data && !customers.data.some((x) => x.active) && <MenuItem disabled value="">No payers yet</MenuItem>}
+                      </TextField>
+                    )}
+                  </Stack>
+                </Box>
+              )}
             </>
           )}
         </Stack>
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Cancel</Button>
         <Button variant="contained" onClick={() => save.mutate()} disabled={!o || (transfer ? !paymentId || !target : (!byScheme && !Number(amount)) || ((credit || fromInvoice) && !invoiceId))
-          || (kind === 'SCHOLARSHIP' && !byScheme) || (kind === 'WRITE_OFF' && !o.canWriteOff) || reason.trim().length < 10 || !evidence.trim() || save.isPending}>Submit</Button></DialogActions>
+          || (kind === 'SCHOLARSHIP' && !byScheme) || (kind === 'WRITE_OFF' && !o.canWriteOff) || reason.trim().length < 10 || !evidence.trim() || (fee > 0 && payerType !== 'STUDENT' && !payerId) || save.isPending}>Submit</Button></DialogActions>
     </Dialog>
   );
 }

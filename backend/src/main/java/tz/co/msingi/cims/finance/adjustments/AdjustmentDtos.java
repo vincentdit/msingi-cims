@@ -17,15 +17,16 @@ public final class AdjustmentDtos {
     /** amount may be left out for a discount or scholarship with a scheme: it is worked out from the scheme. */
     public record AdjustmentRequest(@NotNull FinanceAdjustment.Kind kind, Long studentId, @Size(max = 40) String registrationNo, Long invoiceId,
                                     @DecimalMin("1") BigDecimal amount, @NotBlank @Size(min = 10, max = 1000) String reason,
-                                    @NotBlank @Size(max = 300) String evidenceRef, Long schemeId, Long paymentId, Long targetInvoiceId) {
+                                    @NotBlank @Size(max = 300) String evidenceRef, Long schemeId, Long paymentId, Long targetInvoiceId,
+                                    @jakarta.validation.constraints.Pattern(regexp = "STUDENT|SPONSOR|CUSTOMER") String feePayerType, Long feePayerId) {
         public AdjustmentRequest(FinanceAdjustment.Kind kind, Long studentId, String registrationNo, Long invoiceId, BigDecimal amount,
                                  String reason, String evidenceRef) {
-            this(kind, studentId, registrationNo, invoiceId, amount, reason, evidenceRef, null, null, null);
+            this(kind, studentId, registrationNo, invoiceId, amount, reason, evidenceRef, null, null, null, null, null);
         }
 
         public AdjustmentRequest(FinanceAdjustment.Kind kind, Long studentId, String registrationNo, Long invoiceId, BigDecimal amount,
                                  String reason, String evidenceRef, Long schemeId) {
-            this(kind, studentId, registrationNo, invoiceId, amount, reason, evidenceRef, schemeId, null, null);
+            this(kind, studentId, registrationNo, invoiceId, amount, reason, evidenceRef, schemeId, null, null, null, null);
         }
     }
 
@@ -67,7 +68,7 @@ public final class AdjustmentDtos {
                                  String paidReference, OffsetDateTime paidAt, String waitingFor, boolean canApprove, boolean canReject,
                                  boolean canMarkPaid, Long schemeId, String schemeName, String origin, String receiptNo,
                                  String targetInvoiceNo, String targetPayerName, BigDecimal fee, String feeInvoiceNo, String feeControlNo,
-                                 boolean feePaid, String applyError, boolean canApplyNow) {
+                                 boolean feePaid, String applyError, boolean canApplyNow, String feePayerType, String feePayerName) {
     }
 
     /** What can be waived or refunded for a student: open invoices and credit. */
