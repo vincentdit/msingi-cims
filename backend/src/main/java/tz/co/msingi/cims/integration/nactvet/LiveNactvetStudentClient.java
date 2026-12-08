@@ -167,10 +167,10 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
 
     @Override
     public Answer changeStatus(String registrationNumber, int status, String userAccount) {
-        // b262: the college's own key and user name, as registration takes them: with the shared key NACTVET answered "Currently
-        // enrolled in another institution" for a student it lists at the college
+        // b263: the server's key (NACTVET refuses the college's upload key here: "Not authorized or Invalid key", b262) with the user
+        // name without the e-mail domain, as registration takes it (with the full e-mail NACTVET answered 604 "Currently enrolled in another institution")
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("authorization", collegeKey());
+        m.put("authorization", authorization);
         m.put("api_code", apiCode);
         m.put("registration_number", registrationNumber);
         m.put("enrollment_status", status);
@@ -181,7 +181,7 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
     @Override
     public Answer nextLevel(String registrationNumber, String userAccount) {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("authorization", collegeKey());   // b262: as changestatus
+        m.put("authorization", authorization);   // b263: as changestatus
         m.put("registration_number", registrationNumber);
         m.put("api_code", apiCode);
         m.put("user_account", uploadUser(userAccount));
