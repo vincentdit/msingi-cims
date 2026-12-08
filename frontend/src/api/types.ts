@@ -711,6 +711,19 @@ export interface FeeStructure {
   canApprove: boolean;
 }
 
+/** b242: what a clearance rule would clear now, before it is saved. */
+export interface ClearanceScenario { label: string; minPercent: number; firstInstalment: boolean; cleared: number; notCleared: number }
+export interface ClearanceImpact {
+  academicYearId: number;
+  academicYear: string;
+  students: number;
+  noInvoice: number;
+  rule: ClearanceScenario;
+  others: ClearanceScenario[];
+  programmes: { code: string; name: string; students: number; noInvoice: number; typicalFees?: number | null; firstInstalmentPercent?: number | null;
+    clearedByRule: number; clearedByHalf: number; paidInFull: number }[];
+}
+
 export interface ClearanceGateRule {
   gate: string;
   enabled: boolean;

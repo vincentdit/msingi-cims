@@ -156,8 +156,21 @@ class FeesIT {
         JsonNode clearance = s.body(s.call(get("/api/finance/students/" + studentId + "/clearance"), registrar, null));
         assertThat(clearance.get("cleared").asBoolean()).isFalse();
         assertThat(clearance.get("amountNeeded").decimalValue()).isEqualByComparingTo("220000");
+        // b242: what a rule would clear before it is saved: here one student, 100,000 of 620,000 paid, 320,000 in the first instalment
+        JsonNode impact = s.body(s.call(get("/api/finance/clearance-gates/impact?minPercent=0&firstInstalment=true&academicYearId=" + yearId), accountant, null)
+                .andExpect(status().isOk()));
+        assertThat(impact.get("students").asInt()).isEqualTo(1);
+        assertThat(impact.at("/rule/cleared").asInt()).isZero();
+        assertThat(impact.at("/rule/notCleared").asInt()).isEqualTo(1);
+        assertThat(impact.at("/programmes/0/firstInstalmentPercent").asInt()).isEqualTo(52);
+        assertThat(impact.at("/programmes/0/typicalFees").decimalValue()).isEqualByComparingTo("620000");
+        assertThat(s.body(s.call(get("/api/finance/clearance-gates/impact?minPercent=10&academicYearId=" + yearId), accountant, null))
+                .at("/rule/cleared").asInt()).isEqualTo(1);
+        s.call(get("/api/finance/clearance-gates/impact?minPercent=120"), accountant, null).andExpect(jsonPath("$.code").value("INVALID_PERCENT"));
 
         pay(a, invoiceId, "220000");
+        assertThat(s.body(s.call(get("/api/finance/clearance-gates/impact?minPercent=0&firstInstalment=true&academicYearId=" + yearId), accountant, null))
+                .at("/rule/cleared").asInt()).isEqualTo(1);
         assertThat(s.body(s.call(get("/api/finance/students/" + studentId + "/clearance"), registrar, null)).get("cleared").asBoolean()).isTrue();
         s.call(post("/api/registry/students/" + studentId + "/first-registration/approve"), registrar, null)
                 .andExpect(jsonPath("$.summary.status").value("ACTIVE"));

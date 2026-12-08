@@ -13,6 +13,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, download, formatDate, formatDateTime, formatTzs } from '../../api/client';
 import type {
+  ClearanceImpact,
   AcademicYear, ClearanceGateRule, CollectionsReport, DebtorsReport, FeeItem, FeeStructure, Programme,
 } from '../../api/types';
 import { useSession } from '../../auth/session';
@@ -29,6 +30,7 @@ import { useSearchParams } from 'react-router-dom';
 import { WaiversPage } from './FinanceOverviewPages';
 import ChargesTab from './ChargesTab';
 import { PaymentHistoryTab, ProgrammeReportsTab } from './StudentAccountsTabs';
+import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
 const CATEGORIES = ['TUITION', 'REGISTRATION', 'EXAMINATION', 'ACCOMMODATION', 'CAUTION', 'STUDENT_UNION', 'OTHER'];
@@ -492,6 +494,7 @@ function GatesTab() {
   const { isBursar } = useRoles();
   const gates = useQuery({ queryKey: ['staff', 'gates'], queryFn: () => api<ClearanceGateRule[]>('/api/finance/clearance-gates', staff) });
   const [edits, setEdits] = useState<Record<string, ClearanceGateRule>>({});
+  const [looking, setLooking] = useState<string>('REGISTRATION');
   const save = useMutation({
     mutationFn: (g: ClearanceGateRule) => api<ClearanceGateRule[]>(`/api/finance/clearance-gates/${g.gate}`, { method: 'PUT', ...staff, body: g }),
     onSuccess: (d, g) => { qc.setQueryData(['staff', 'gates'], d); setEdits((e) => { const n = { ...e }; delete n[g.gate]; return n; }); },
@@ -519,14 +522,85 @@ function GatesTab() {
                   onChange={(e) => set({ minPercentPaid: Math.min(100, Number(e.target.value.replace(/[^\d.]/g, '')) || 0) })}
                   slotProps={{ input: { endAdornment: <InputAdornment position="end">%</InputAdornment> } }} /></TableCell>
                 <TableCell><FormControlLabel control={<Checkbox checked={g.firstInstalmentRequired} disabled={!isBursar || !g.enabled} onChange={(e) => set({ firstInstalmentRequired: e.target.checked })} />} label="Required" /></TableCell>
-                <TableCell align="right">{isBursar && edits[g0.gate] && <Button size="small" variant="contained" disabled={save.isPending} onClick={() => save.mutate(g)}>Save</Button>}</TableCell>
+                <TableCell align="right">
+                  <Stack direction="row" spacing={1} justifyContent="flex-end">
+                    <Button size="small" variant={looking === g.gate ? 'outlined' : 'text'} onClick={() => setLooking(g.gate)}>Who clears</Button>
+                    {isBursar && edits[g0.gate] && <Button size="small" variant="contained" disabled={save.isPending} onClick={() => save.mutate(g)}>Save</Button>}
+                  </Stack>
+                </TableCell>
               </TableRow>
             );
           })}
         </TableBody>
       </Table></TableContainer>
       <CardContent><ErrorAlert error={save.error} /></CardContent>
+      {(() => {
+        const g0 = gates.data?.find((x) => x.gate === looking);
+        if (!g0) return null;
+        const g = edits[g0.gate] ?? g0;
+        // b232: without an Examination rule, the year's fees must be paid in full to sit an examination
+        const off = !g.enabled || (Number(g.minPercentPaid) === 0 && !g.firstInstalmentRequired);
+        const exam = g.gate === 'EXAMINATION' && off;
+        return <GateImpact step={humanise(g.gate)} minPercent={exam ? 100 : off ? 0 : g.minPercentPaid} firstInstalment={!off && g.firstInstalmentRequired}
+          edited={!!edits[g0.gate]} note={exam ? 'With no Examination rule, the year\'s fees must be paid in full to sit an examination: that is what is counted.' : undefined} />;
+      })()}
     </Card>
+  );
+}
+
+/** b242: how many current students the rule (as edited, before saving) would clear now, against plain alternatives and per programme. */
+function GateImpact({ step, minPercent, firstInstalment, edited, note }: { step: string; minPercent: number; firstInstalment: boolean; edited: boolean; note?: string }) {
+  const q = useQuery({
+    queryKey: ['staff', 'gate-impact', minPercent, firstInstalment],
+    queryFn: () => api<ClearanceImpact>(`/api/finance/clearance-gates/impact?minPercent=${minPercent}&firstInstalment=${firstInstalment}`, staff),
+  });
+  const d = q.data;
+  const full = d?.programmes.filter((p) => (p.firstInstalmentPercent ?? 0) >= 100) ?? [];
+  return (
+    <CardContent sx={{ borderTop: 1, borderColor: 'divider' }}>
+      <Typography variant="subtitle1" fontWeight={700}>Who {step.toLowerCase()} clears{edited ? ' with the rule as changed (not saved yet)' : ''}</Typography>
+      <ErrorAlert error={q.error} />
+      {q.isLoading && <LinearProgress sx={{ my: 1 }} />}
+      {d && (
+        <>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+            {d.academicYear} fees, {d.students} current students (admitted or studying), as paid today{d.noInvoice ? `; ${d.noInvoice} have no fees invoice yet and are not cleared` : ''}.
+            {note ? ` ${note}` : ''}
+          </Typography>
+          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mb: 2 }}>
+            <Chip color="primary" label={`This rule: ${d.rule.cleared} cleared · ${d.rule.notCleared} not`} sx={{ fontWeight: 700 }} />
+            {d.others.map((o) => <Chip key={o.label} variant="outlined" label={`${o.label}: ${o.cleared} cleared`} />)}
+          </Stack>
+          {full.length > 0 && firstInstalment && (
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              {full.length === 1 ? 'One programme puts' : `${full.length} programmes put`} the whole year&apos;s fees in the first instalment ({full.map((p) => pcode(p.code)).join(', ')}): there,
+              &quot;the first instalment&quot; means paying everything. Split the fee structure into instalments under Fee setup › Fee structures, or ask for a share of the fees instead.
+            </Alert>
+          )}
+          <TableContainer><Table size="small">
+            <TableHead><TableRow>
+              <TableCell>Programme</TableCell><TableCell align="right">Students</TableCell><TableCell align="right">Fees for the year</TableCell>
+              <TableCell align="right">In the first instalment</TableCell><TableCell align="right">Cleared by this rule</TableCell>
+              <TableCell align="right">With 50% only</TableCell><TableCell align="right">Paid in full</TableCell>
+            </TableRow></TableHead>
+            <TableBody>
+              {d.programmes.map((p) => (
+                <TableRow key={p.code}>
+                  <TableCell><Typography variant="body2">{p.name}</Typography><Typography variant="caption" color="text.secondary">{pcode(p.code)}{p.noInvoice ? ` · ${p.noInvoice} not billed` : ''}</Typography></TableCell>
+                  <TableCell align="right">{p.students}</TableCell>
+                  <TableCell align="right">{p.typicalFees == null ? '—' : formatTzs(p.typicalFees)}</TableCell>
+                  <TableCell align="right" sx={{ color: (p.firstInstalmentPercent ?? 0) >= 100 ? 'warning.main' : undefined, fontWeight: (p.firstInstalmentPercent ?? 0) >= 100 ? 700 : undefined }}>
+                    {p.firstInstalmentPercent == null ? '—' : `${p.firstInstalmentPercent}%`}</TableCell>
+                  <TableCell align="right" sx={{ fontWeight: 700 }}>{p.clearedByRule}</TableCell>
+                  <TableCell align="right">{p.clearedByHalf}</TableCell>
+                  <TableCell align="right">{p.paidInFull}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table></TableContainer>
+        </>
+      )}
+    </CardContent>
   );
 }
 

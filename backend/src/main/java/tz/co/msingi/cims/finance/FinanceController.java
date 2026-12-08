@@ -56,6 +56,7 @@ public class FinanceController {
     private final AnnualBillingService billingRuns;
     private final tz.co.msingi.cims.platform.jobs.JobService jobs;
     private final AccountService accounts;
+    private final tz.co.msingi.cims.finance.accounts.ClearanceImpact clearanceImpact;
     private final BillingService billing;
     private final FinanceReportService reports;
 
@@ -157,6 +158,15 @@ public class FinanceController {
     @PreAuthorize(STUDENT_READ)
     public List<GateView> gates() {
         return fees.gates();
+    }
+
+    /** b242: how many current students a rule would clear now, against plain alternatives and per programme, before it is saved. */
+    @GetMapping("/clearance-gates/impact")
+    @PreAuthorize(STUDENT_READ)
+    public tz.co.msingi.cims.finance.accounts.ClearanceImpact.Impact gateImpact(@RequestParam(required = false) java.math.BigDecimal minPercent,
+                                                                             @RequestParam(defaultValue = "false") boolean firstInstalment,
+                                                                             @RequestParam(required = false) Long academicYearId) {
+        return clearanceImpact.preview(academicYearId, minPercent, firstInstalment);
     }
 
     @PutMapping("/clearance-gates/{gate}")
