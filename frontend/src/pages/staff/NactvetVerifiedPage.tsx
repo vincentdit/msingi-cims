@@ -81,6 +81,21 @@ function result(p: Pull) {
   return `${n(p.read)} read · ${n(p.ours)} this college · ${n(p.created)} new · ${n(p.changed)} changed${p.matched != null ? ` · ${n(p.matched)} linked` : ''}`;
 }
 
+/** b260: what NACTVET said besides the outcome, without the words that only repeat it ("Eligible", "Verified and Approved", "No multiple selection"). */
+const SAME = /^(eligible|eligible for the programme|verified|approved|verified and approved|in progress|rejected|not verified)$/i;
+function said(r: Row): { text: string; tone: string }[] {
+  const out: { text: string; tone: string }[] = [];
+  const add = (t: string | undefined | null, tone: string) => {
+    const v = (t ?? '').trim();
+    if (v && !SAME.test(v) && !out.some((x) => x.text.toLowerCase() === v.toLowerCase())) out.push({ text: v, tone });
+  };
+  add(r.eligibility, 'text.secondary');
+  add(r.verificationStatus, 'text.secondary');
+  add(r.remarks, r.outcome === 'VERIFIED' ? 'text.secondary' : r.outcome === 'REJECTED' ? 'error.main' : 'warning.dark');
+  if (r.multipleSelection && !/^no multiple/i.test(r.multipleSelection.trim())) add(`Multiple selection: ${r.multipleSelection}`, 'warning.dark');
+  return out;
+}
+
 /**
  * The college's applicants as NACTVET's verification lists them, with each one's student verification id (SVID), and their
  * registration at NACTVET: check who NACTVET has registered, complete the particulars it needs, register the rest.
@@ -359,45 +374,49 @@ export default function NactvetVerifiedPage() {
         </Grid>
       )}
 
+      {/* b260: the applicants as a tidy list: filters on one line, each applicant in four short columns, NACTVET's repeated words left out */}
       <Card>
-        <CardContent sx={{ pb: 1 }}>
-          <Grid container spacing={1.5}>
-            <Grid size={{ xs: 12, md: 8 }}>
-              <TextField fullWidth size="small" placeholder="Search by name, index number, SVID or NACTVET registration number" value={q} onChange={(e) => setQ(e.target.value)}
+        <Box sx={{ px: 2, pt: 1.5, pb: 1.5 }}>
+          <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
+            <Typography variant="subtitle1" fontWeight={700}>Applicants</Typography>
+            {rows.data && <Chip size="small" label={rows.data.totalElements.toLocaleString()} />}
+            <Box sx={{ flexGrow: 1 }} />
+            {filtered && <Button size="small" onClick={() => { show('', '', ''); setProgrammeId(''); setQ(''); }}>Clear filters</Button>}
+            <Button size="small" variant="outlined" startIcon={<DownloadIcon />} disabled={!rows.data?.totalElements}
+              onClick={() => download(`${BASE}/export.csv?${params}`, 'staff', 'nactvet-verification-results.csv').catch(setDlError)}>Export CSV</Button>
+          </Stack>
+          <Grid container spacing={1}>
+            <Grid size={{ xs: 12, md: 3.5 }}>
+              <TextField fullWidth size="small" placeholder="Search name, index, SVID or reg. no." value={q} onChange={(e) => setQ(e.target.value)}
                 slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
             </Grid>
-            <Grid size={{ xs: 12, md: 4 }} sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
-              {filtered && <Button onClick={() => { show('', '', ''); setProgrammeId(''); setQ(''); }}>Clear filters</Button>}
-              <Button variant="outlined" startIcon={<DownloadIcon />} disabled={!rows.data?.totalElements}
-                onClick={() => download(`${BASE}/export.csv?${params}`, 'staff', 'nactvet-verification-results.csv').catch(setDlError)}>Export CSV</Button>
-            </Grid>
-            <Grid size={{ xs: 6, md: 1.5 }}>
+            <Grid size={{ xs: 6, sm: 4, md: 1.25 }}>
               <TextField select fullWidth size="small" label="Year" value={year} onChange={(e) => { setYear(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">All years</MenuItem>
                 {o?.years.map((y) => <MenuItem key={y} value={y}>{y}</MenuItem>)}
               </TextField>
             </Grid>
-            <Grid size={{ xs: 6, md: 1.5 }}>
+            <Grid size={{ xs: 6, sm: 4, md: 1.25 }}>
               <TextField select fullWidth size="small" label="Intake" value={intake} onChange={(e) => { setIntake(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">All intakes</MenuItem>
                 {o?.intakes.map((i) => <MenuItem key={i} value={i}>{intakeName(i)}</MenuItem>)}
               </TextField>
             </Grid>
-            <Grid size={{ xs: 12, md: 3 }}>
+            <Grid size={{ xs: 6, sm: 4, md: 1.75 }}>
               <TextField select fullWidth size="small" label="Outcome" value={outcome} onChange={(e) => { setOutcome(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 {OUTCOMES.map((x) => <MenuItem key={x.value} value={x.value}>{x.label}</MenuItem>)}
               </TextField>
             </Grid>
-            <Grid size={{ xs: 12, md: 2 }}>
+            <Grid size={{ xs: 6, sm: 4, md: 1.5 }}>
               <TextField select fullWidth size="small" label="Registration" value={registration} onChange={(e) => { setRegistration(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 {REGISTRATION.map((x) => <MenuItem key={x.value} value={x.value}>{x.label}</MenuItem>)}
               </TextField>
             </Grid>
-            <Grid size={{ xs: 12, md: 1.5 }}>
+            <Grid size={{ xs: 6, sm: 4, md: 1.25 }}>
               <TextField select fullWidth size="small" label="In CIMS" value={match} onChange={(e) => { setMatch(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">Any</MenuItem>
@@ -406,7 +425,7 @@ export default function NactvetVerifiedPage() {
                 <MenuItem value="STUDENT">Already a student</MenuItem>
               </TextField>
             </Grid>
-            <Grid size={{ xs: 12, md: 2.5 }}>
+            <Grid size={{ xs: 6, sm: 4, md: 1.5 }}>
               <TextField select fullWidth size="small" label="Programme" value={programmeId} onChange={(e) => { setProgrammeId(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">All programmes</MenuItem>
@@ -414,71 +433,59 @@ export default function NactvetVerifiedPage() {
               </TextField>
             </Grid>
           </Grid>
-        </CardContent>
+        </Box>
         <ErrorAlert error={rows.error} />
         {rows.isLoading ? <Loading /> : (
           <>
             <TableContainer>
-              <Table style={snStart(page * size)} size="small" sx={{ '& td': { verticalAlign: 'top', py: 1.25 } }}>
+              <Table style={snStart(page * size)} size="small" sx={{ '& td': { verticalAlign: 'top', py: 1 }, '& th': { py: 0.75 } }}>
                 <TableHead>
                   <TableRow>
-                    <TableCell sx={{ width: '28%' }}>Applicant</TableCell>
-                    <TableCell sx={{ width: '26%' }}>Programme</TableCell>
-                    <TableCell sx={{ width: '26%' }}>NACTVET says</TableCell>
-                    <TableCell sx={{ width: '20%' }}>In CIMS and at NACTVET</TableCell>
+                    <TableCell sx={{ width: '27%' }}>Applicant</TableCell>
+                    <TableCell sx={{ width: '25%' }}>Programme</TableCell>
+                    <TableCell sx={{ width: '22%' }}>NACTVET says</TableCell>
+                    <TableCell sx={{ width: '26%' }}>In CIMS · at NACTVET</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody paged={false}>
-                  {rows.data?.content.map((r) => (
-                    <TableRow key={r.id} hover>
-                      <TableCell>
-                        <Typography variant="body2" fontWeight={600}>{r.fullName || '—'}</Typography>
-                        <Typography variant="caption" color="text.secondary" display="block">
-                          {[r.sex, r.dateOfBirth ? formatDate(r.dateOfBirth) : null, `${r.academicYear} ${intakeName(r.intake)}`].filter(Boolean).join(' · ')}
-                        </Typography>
-                        <Stack direction="row" spacing={1.5} useFlexGap flexWrap="wrap" sx={{ mt: 0.5 }}>
-                          <Box>
-                            <Typography variant="caption" color="text.secondary" display="block" lineHeight={1.2}>CSEE index</Typography>
-                            <Typography variant="body2" component="div"><IndexNo value={r.indexNumber} /></Typography>
-                          </Box>
-                          {r.verificationId && r.verificationId !== r.indexNumber && (
-                            <Box>
-                              <Typography variant="caption" color="text.secondary" display="block" lineHeight={1.2}>SVID</Typography>
-                              <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>{r.verificationId}</Typography>
-                            </Box>
-                          )}
-                        </Stack>
-                      </TableCell>
-                      <TableCell>
-                        {r.programme ? <Typography variant="body2">{r.programme}</Typography>
-                          : <Typography variant="caption" color="text.secondary">Not in NACTVET's catalogue here</Typography>}
-                      </TableCell>
-                      <TableCell>
-                        <Chip size="small" color={OUTCOME_CHIP[r.outcome].color} label={OUTCOME_CHIP[r.outcome].label} />
-                        {[r.eligibility, r.verificationStatus && r.verificationStatus !== r.eligibility && !['approved', 'rejected', 'verified', 'not verified'].includes(r.verificationStatus.toLowerCase()) ? r.verificationStatus : null].filter(Boolean).map((t) => (
-                          <Typography key={t} variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>{t}</Typography>
-                        ))}
-                        {r.remarks && r.remarks !== r.eligibility && (
-                          <Typography variant="body2" sx={{ mt: 0.5, color: r.outcome === 'VERIFIED' ? 'text.secondary' : r.outcome === 'REJECTED' ? 'error.main' : 'warning.dark', overflowWrap: 'anywhere' }}>
-                            {r.remarks}
+                  {rows.data?.content.map((r) => {
+                    const notes = said(r);
+                    return (
+                      <TableRow key={r.id} hover>
+                        <TableCell>
+                          <Typography variant="body2" fontWeight={600}>{r.fullName || '—'}</Typography>
+                          <Typography variant="caption" color="text.secondary" display="block">
+                            {[r.sex, r.dateOfBirth ? formatDate(r.dateOfBirth) : null, `${r.academicYear} ${intakeName(r.intake)}`].filter(Boolean).join(' · ')}
                           </Typography>
-                        )}
-                        {r.multipleSelection && <Typography variant="caption" color="warning.dark" display="block" sx={{ mt: 0.5 }}>Multiple selection: {r.multipleSelection}</Typography>}
-                      </TableCell>
-                      <TableCell>
-                        <Typography variant="caption" color="text.secondary" display="block" lineHeight={1.2}>In CIMS</Typography>
-                        {r.registrationNo ? <Typography variant="body2">Student {r.registrationNo}</Typography>
-                          : r.applicationRef ? <Typography variant="body2">Applicant {r.applicationRef}</Typography>
-                            : <Typography variant="body2" color="text.secondary">Not found</Typography>}
-                        {r.outcome === 'VERIFIED' && (
-                          <>
-                            <Typography variant="caption" color="text.secondary" display="block" lineHeight={1.2} sx={{ mt: 1 }}>Registration at NACTVET</Typography>
-                            <Box sx={{ mt: 0.25 }}><Registration r={r} onDetails={() => setDetails(r.id)} onTry={office ? () => setTrying(r) : undefined} /></Box>
-                          </>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                          <Stack direction="row" spacing={1.5} alignItems="baseline" useFlexGap flexWrap="wrap" sx={{ mt: 0.25 }}>
+                            <Typography variant="body2" component="div"><Typography component="span" variant="caption" color="text.secondary">Index </Typography><IndexNo value={r.indexNumber} /></Typography>
+                            {r.verificationId && r.verificationId !== r.indexNumber && (
+                              <Typography variant="body2"><Typography component="span" variant="caption" color="text.secondary">SVID </Typography>
+                                <Box component="span" sx={{ fontFamily: 'monospace' }}>{r.verificationId}</Box></Typography>
+                            )}
+                          </Stack>
+                        </TableCell>
+                        <TableCell>
+                          {r.programme ? <Typography variant="body2">{r.programme}</Typography>
+                            : <Typography variant="caption" color="text.secondary">Not in NACTVET's catalogue here</Typography>}
+                        </TableCell>
+                        <TableCell>
+                          <Chip size="small" color={OUTCOME_CHIP[r.outcome].color} label={OUTCOME_CHIP[r.outcome].label} />
+                          {notes.map((t) => (
+                            <Typography key={t.text} variant="caption" display="block" sx={{ mt: 0.5, overflowWrap: 'anywhere', color: t.tone }}>{t.text}</Typography>
+                          ))}
+                        </TableCell>
+                        <TableCell>
+                          <Typography variant="body2" sx={{ mb: r.outcome === 'VERIFIED' ? 0.75 : 0 }}>
+                            {r.registrationNo ? <>Student <b>{r.registrationNo}</b></>
+                              : r.applicationRef ? <>Applicant <Box component="span" sx={{ color: 'text.secondary' }}>{r.applicationRef}</Box></>
+                                : <Box component="span" sx={{ color: 'text.disabled' }}>Not found in CIMS</Box>}
+                          </Typography>
+                          {r.outcome === 'VERIFIED' && <Registration r={r} onDetails={() => setDetails(r.id)} onTry={office ? () => setTrying(r) : undefined} />}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                   {!rows.data?.content.length && (
                     <TableRow>
                       <TableCell colSpan={4} sx={{ py: 4 }}>
@@ -534,11 +541,15 @@ function Registration({ r, onDetails, onTry }: { r: Row; onDetails: () => void; 
         {chip}
         {r.regState !== 'SENT' && <Button size="small" onClick={onDetails} sx={{ minWidth: 0 }}>Particulars</Button>}
         {onTry && r.regState !== 'SENT' && !r.missing.length && <Tooltip title="Send this applicant's particulars to NACTVET the way NACTVET's own working request does, and see NACTVET's answer">
-          <Button size="small" onClick={onTry} sx={{ minWidth: 0 }}>Try with NACTVET</Button></Tooltip>}
+          <Button size="small" onClick={onTry} sx={{ minWidth: 0, whiteSpace: 'nowrap' }}>Try</Button></Tooltip>}
       </Stack>
-      {r.regState === 'FAILED' && r.regAnswer && <Typography variant="caption" color="error.main" display="block" sx={{ mt: 0.5 }}>{r.regAnswer}</Typography>}
-      {r.regState !== 'FAILED' && r.regState !== 'SENT' && r.missing.length > 0
-        && <Typography variant="caption" color="warning.dark" display="block" sx={{ mt: 0.5 }}>Missing: {r.missing.join(', ')}</Typography>}
+      {r.regState === 'FAILED' && r.regAnswer && <Typography variant="caption" color="error.main" display="block" sx={{ mt: 0.5, overflowWrap: 'anywhere' }}>{r.regAnswer}</Typography>}
+      {r.regState !== 'FAILED' && r.regState !== 'SENT' && r.missing.length > 0 && (
+        <Tooltip title={`Missing: ${r.missing.join(', ')}`}>
+          <Typography variant="caption" color="warning.dark" display="-webkit-box"
+            sx={{ mt: 0.5, WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>Missing: {r.missing.join(', ')}</Typography>
+        </Tooltip>
+      )}
     </>
   );
 }
