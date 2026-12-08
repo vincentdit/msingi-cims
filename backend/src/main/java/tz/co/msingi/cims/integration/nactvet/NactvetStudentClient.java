@@ -16,10 +16,21 @@ public interface NactvetStudentClient {
     /** One student's particulars for updatebiodata, sent per programme, application year and intake. */
     record Particulars(String verificationId, String dateOfBirth, String impairment, String gender, String email, String mobile, String nationality,
                        String nextOfKinName, String nextOfKinAddress, String nextOfKinEmail, String nextOfKinPhone, String nextOfKinRelationship,
-                       String nextOfKinRegion) {
+                       String nextOfKinRegion, String address, String region, String district) {
+        /** Without the student's own address, region and district (b255: NACTVET takes them; empty when CIMS has none). */
+        public Particulars(String verificationId, String dateOfBirth, String impairment, String gender, String email, String mobile, String nationality,
+                           String nextOfKinName, String nextOfKinAddress, String nextOfKinEmail, String nextOfKinPhone, String nextOfKinRelationship,
+                           String nextOfKinRegion) {
+            this(verificationId, dateOfBirth, impairment, gender, email, mobile, nationality, nextOfKinName, nextOfKinAddress, nextOfKinEmail, nextOfKinPhone,
+                    nextOfKinRelationship, nextOfKinRegion, null, null, null);
+        }
     }
 
-    record BiodataBatch(String programmeId, String applicationYear, String intake, List<Particulars> students) {
+    /** uploadUser (b255): the college's user account at NACTVET, which updatebiodata takes in its heading. */
+    record BiodataBatch(String programmeId, String applicationYear, String intake, List<Particulars> students, String uploadUser) {
+        public BiodataBatch(String programmeId, String applicationYear, String intake, List<Particulars> students) {
+            this(programmeId, applicationYear, intake, students, null);
+        }
     }
 
     /** NACTVET's answer: its code (200 when it took the request) and message. */

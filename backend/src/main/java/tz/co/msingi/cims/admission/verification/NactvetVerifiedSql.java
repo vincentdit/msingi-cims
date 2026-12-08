@@ -29,7 +29,10 @@ final class NactvetVerifiedSql {
                coalesce(nullif(b.next_of_kin_phone, ''), nullif(s.next_of_kin_phone, ''), nullif(a.next_of_kin_phone, '')) as nok_phone,
                coalesce(nullif(b.next_of_kin_relationship, ''), nullif(s.next_of_kin_relation, ''), nullif(a.next_of_kin_relation, '')) as nok_relationship,
                coalesce(nullif(b.next_of_kin_region, ''), nullif(s.next_of_kin_region, ''), nullif(a.next_of_kin_region, ''),
-                        nullif(s.region, ''), nullif(a.region, '')) as nok_region) bio on true
+                        nullif(s.region, ''), nullif(a.region, '')) as nok_region,
+               coalesce(nullif(s.postal_address, ''), nullif(a.postal_address, ''), nullif(s.region, ''), nullif(a.region, '')) as address,
+               coalesce(nullif(s.region, ''), nullif(a.region, '')) as region,
+               coalesce(nullif(s.district, ''), nullif(a.district, '')) as district) bio on true
             """;
 
     /**
@@ -51,18 +54,18 @@ final class NactvetVerifiedSql {
     static final String BIO_COLUMNS = " bio.dob as bio_dob, bio.impairment as bio_impairment, bio.gender as bio_gender, bio.email as bio_email,"
             + " bio.mobile as bio_mobile, bio.nationality as bio_nationality, bio.nok_name as bio_nok_name, bio.nok_address as bio_nok_address,"
             + " bio.nok_email as bio_nok_email, bio.nok_phone as bio_nok_phone, bio.nok_relationship as bio_nok_relationship,"
-            + " bio.nok_region as bio_nok_region";
+            + " bio.nok_region as bio_nok_region, bio.address as bio_address, bio.region as bio_region, bio.district as bio_district";
 
     /** One applicant's particulars for NACTVET. */
     record Particulars(LocalDate dateOfBirth, String impairment, String gender, String email, String mobile, String nationality,
                        String nextOfKinName, String nextOfKinAddress, String nextOfKinEmail, String nextOfKinPhone, String nextOfKinRelationship,
-                       String nextOfKinRegion) {
+                       String nextOfKinRegion, String address, String region, String district) {
 
         static Particulars from(java.sql.ResultSet rs) throws java.sql.SQLException {
             return new Particulars(rs.getObject("bio_dob", LocalDate.class), rs.getString("bio_impairment"), rs.getString("bio_gender"),
                     rs.getString("bio_email"), rs.getString("bio_mobile"), rs.getString("bio_nationality"), rs.getString("bio_nok_name"),
                     rs.getString("bio_nok_address"), rs.getString("bio_nok_email"), rs.getString("bio_nok_phone"), rs.getString("bio_nok_relationship"),
-                    rs.getString("bio_nok_region"));
+                    rs.getString("bio_nok_region"), rs.getString("bio_address"), rs.getString("bio_region"), rs.getString("bio_district"));
         }
 
         /** What NACTVET needs and is missing, in the words of the form. */

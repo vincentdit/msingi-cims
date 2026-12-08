@@ -39,8 +39,8 @@ class LiveNactvetStudentClientTest {
         var c = new LiveNactvetStudentClient("http://127.0.0.1:" + server.getAddress().getPort(), "/reg", "/bio", "/status", "/next", "/results",
                 "auth-key", "api-code", "", null);
         var p = new NactvetStudentClient.Particulars("SV123", "2005-02-15", "None", "F", "a@b.tz", "0712345678", "Tanzanian",
-                "Kin Name", "Tabora", "", "0755000000", "Mother", "Tabora");
-        var a = c.updateBiodata(List.of(new NactvetStudentClient.BiodataBatch("PRG1", "2026", "SEPTEMBER", List.of(p))));
+                "Kin Name", "Tabora", "", "0755000000", "Mother", "Tabora", "P.O. Box 1, Tabora", "Tabora", "Uyui");
+        var a = c.updateBiodata(List.of(new NactvetStudentClient.BiodataBatch("PRG1", "2026", "SEPT", List.of(p), "college.account")));
         assertThat(a.ok()).isTrue();
         assertThat(seen.get(0)).startsWith("/bio ");
         JsonNode body = new ObjectMapper().readTree(seen.get(0).substring(5));
@@ -49,7 +49,17 @@ class LiveNactvetStudentClientTest {
         assertThat(batch.get("heading").get("authorization").asString()).isEqualTo("auth-key");
         assertThat(batch.get("heading").get("programme_id").asString()).isEqualTo("PRG1");
         assertThat(batch.get("heading").get("application_year").asString()).isEqualTo("2026");
-        assertThat(batch.get("heading").get("intake").asString()).isEqualTo("SEPTEMBER");
+        assertThat(batch.get("heading").get("intake").asString()).isEqualTo("SEPT");
+        assertThat(batch.get("heading").get("upload_user").asString()).isEqualTo("college.account");
+        // b255: the particulars as NACTVET's own working request names them, in that order
+        JsonNode pt = batch.get("students").get(0).get("particulars");
+        List<String> names = new java.util.ArrayList<>();
+        pt.propertyNames().forEach(names::add);
+        assertThat(names).containsExactly("student_verification_id", "DOB", "gender", "impairement", "email_address", "mobile_number", "address",
+                "region", "district", "nationality", "next_kin_name", "next_kin_address", "next_kin_email_address", "next_kin_phone", "next_kin_region",
+                "next_kin_relation");
+        assertThat(pt.get("district").asString()).isEqualTo("Uyui");
+        assertThat(pt.get("next_kin_relation").asString()).isEqualTo("Mother");
         assertThat(batch.has("programme_id")).isFalse();
         // b240: with no college key at hand, the server's key; with one, the college's own key for particulars and registration
         var keys = org.mockito.Mockito.mock(tz.co.msingi.cims.admission.verification.NactvetUploadKeyService.class);
@@ -117,15 +127,16 @@ class LiveNactvetStudentClientTest {
         assertThat(flat.isArray()).isTrue();
         JsonNode st = flat.get(0).get("students").get(0);
         assertThat(st.has("particulars")).isFalse();
-        assertThat(st.get("Gender").asString()).isEqualTo("F");
-        assertThat(st.get("Nationality").asString()).isEqualTo("Tanzanian");
-        assertThat(st.get("next_kin_email").isString()).isTrue();
-        assertThat(st.get("next_kin_email").asString()).isEmpty();
+        assertThat(st.get("gender").asString()).isEqualTo("F");
+        assertThat(st.get("nationality").asString()).isEqualTo("Tanzanian");
+        assertThat(st.get("next_kin_email_address").isString()).isTrue();
+        assertThat(st.get("next_kin_email_address").asString()).isEmpty();
+        assertThat(st.get("district").asString()).isEmpty();
         JsonNode object = m.readTree(seen.get(1));
         assertThat(object.isObject()).isTrue();
         assertThat(object.get("heading").get("programme_id").asString()).isEqualTo("PRG1");
-        assertThat(object.get("students").get(0).get("particulars").get("Gender").asString()).isEqualTo("F");
-        JsonNode original = m.readTree(seen.get(2));   // the original layout keeps the values as recorded
-        assertThat(original.get(0).get("students").get(0).get("particulars").get("Gender").asString()).isEqualTo("Female");
+        assertThat(object.get("students").get(0).get("particulars").get("gender").asString()).isEqualTo("F");
+        JsonNode original = m.readTree(seen.get(2));   // b255: the default layout is NACTVET's own, with the values cleaned too
+        assertThat(original.get(0).get("students").get(0).get("particulars").get("gender").asString()).isEqualTo("F");
     }
 }

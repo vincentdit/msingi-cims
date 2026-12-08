@@ -568,7 +568,19 @@ public class NactvetVerifiedJobs implements JobHandler {
 
     // ------------------------------------------------------------------ what NACTVET's student services take (b252)
 
-    /** b252: NACTVET's student services take the application year as an academic year (2026/2027); the verification lists give 2026. */
+    /** b255: NACTVET's updatebiodata takes the intake as SEPT or MARCH (its own working request). */
+    static String nactvetIntake(String raw) {
+        return raw != null && raw.trim().toUpperCase(java.util.Locale.ROOT).startsWith("MAR") ? "MARCH" : "SEPT";
+    }
+
+    /** b255: the particulars in NACTVET's terms, the student's own address, region and district included. */
+    static NactvetStudentClient.Particulars toNactvet(String verificationId, Particulars q) {
+        return new NactvetStudentClient.Particulars(verificationId, q.dateOfBirth().toString(), q.impairment(), q.gender(), q.email(), q.mobile(),
+                q.nationality(), q.nextOfKinName(), q.nextOfKinAddress(), q.nextOfKinEmail(), q.nextOfKinPhone(), q.nextOfKinRelationship(),
+                q.nextOfKinRegion(), q.address(), q.region(), q.district());
+    }
+
+    /** b252: NACTVET's student registration takes the application year as an academic year (2026/2027); the verification lists give 2026. */
     static String academicYear(String year) {
         if (year == null || !year.trim().matches("\\d{4}")) return year;
         int y = Integer.parseInt(year.trim());
@@ -598,55 +610,38 @@ public class NactvetVerifiedJobs implements JobHandler {
             throw new tz.co.msingi.cims.common.exception.BusinessRuleException("NOT_READY",
                     "Choose an approved applicant who is not registered at NACTVET and whose particulars are complete");
         }
+        String account = students.readUserAccount();
+        if (account == null) {
+            throw new tz.co.msingi.cims.common.exception.BusinessRuleException("NO_ACCOUNT",
+                    "Give the college's user account at NACTVET first (Administration › Integrations › NACTVET registration › NACTVET user account)");
+        }
         Candidate c = one.get(0);
         String[] meta = c.name().split("\\|");
-        String name = meta[0], intake = meta[2];
-        String year = academicYear(meta[1]);
-        String code = c.programmeId();   // NACTVET's programme id in full
-        Particulars q = c.particulars();
-        NactvetStudentClient.Particulars p = new NactvetStudentClient.Particulars(c.verificationId(), q.dateOfBirth().toString(), q.impairment(), q.gender(),
-                q.email(), q.mobile(), q.nationality(), q.nextOfKinName(), q.nextOfKinAddress(), q.nextOfKinEmail(), q.nextOfKinPhone(),
-                q.nextOfKinRelationship(), q.nextOfKinRegion());
-        List<Attempt> attempts = new ArrayList<>();
-        NactvetStudentService.BiodataStyle chosen = null;
-        String outcome = null;
-        // b251: NACTVET reads the heading only from a list (a single request is answered "Bad array data Format in Heading"), so the list
-        // layouts are tried, with the intake written NACTVET's own way (e.g. SEPT), in capitals and as a word
-        outer:
-        for (String in : NactvetStudentService.BiodataStyle.INTAKES) {
-            for (NactvetStudentClient.BiodataFormat f : List.of(NactvetStudentClient.BiodataFormat.ARRAY_WRAPPED, NactvetStudentClient.BiodataFormat.ARRAY_FLAT)) {
-                NactvetStudentService.BiodataStyle style = new NactvetStudentService.BiodataStyle(f, in);
-                String intakeText = style.intakeFor(intake);
-                if (attempts.stream().anyMatch(x -> x.format().equals(f.name()) && x.intake().equals(intakeText))) continue;   // the same request again
-                NactvetStudentClient.BiodataBatch bio = new NactvetStudentClient.BiodataBatch(code, year, intakeText, List.of(p));
-                NactvetStudentClient.Answer a = call(() -> students.client().updateBiodata(List.of(bio), f));
-                boolean crashed = !a.ok() && a.code() == 0;
-                attempts.add(new Attempt(f.name(), intakeText, describe(a), crashed, a.ok()));
-                if (a.ok()) {
-                    chosen = style;
-                    outcome = "NACTVET took the particulars: " + f.name() + " with the intake written " + intakeText + ". Every Register job uses this from now on.";
-                    break outer;
-                }
-                if (!crashed) {
-                    outcome = "NACTVET read the request and answered: " + describe(a) + ". Correct what it says, then try again.";
-                    break outer;
-                }
-            }
-        }
-        NactvetStudentClient.BiodataBatch bio = new NactvetStudentClient.BiodataBatch(code, year, intake, List.of(p));
-        if (chosen != null) {
-            students.saveBiodataStyle(chosen);
+        String name = meta[0];
+        // b255: as NACTVET's own working request: the year as listed (2026), the intake SEPT or MARCH, the college's user account in the heading
+        String year = meta[1], intakeText = nactvetIntake(meta[2]);
+        NactvetStudentClient.BiodataBatch bio = new NactvetStudentClient.BiodataBatch(c.programmeId(), year, intakeText, List.of(toNactvet(c.verificationId(), c.particulars())), account);
+        NactvetStudentClient.BiodataFormat f = NactvetStudentClient.BiodataFormat.ARRAY_WRAPPED;
+        NactvetStudentClient.Answer a = call(() -> students.client().updateBiodata(List.of(bio), f));
+        boolean crashed = !a.ok() && a.code() == 0;
+        List<Attempt> attempts = List.of(new Attempt(f.name(), intakeText, describe(a), crashed, a.ok()));
+        String chosen = a.ok() ? f.name() : null;
+        String outcome;
+        if (a.ok()) {
             long id = c.id();
-            String answer = attempts.get(attempts.size() - 1).answer();
+            String answer = describe(a);
             write.execute(x -> jdbc.update("update nactvet_verified_biodata set sent_at = now(), sent_answer = ? where verified_id = ?", cut(answer, 1000), id));
-        } else if (outcome == null) {
-            outcome = "NACTVET failed in every layout CIMS knows. Send NACTVET the answers below and ask for the format it expects.";
+            outcome = "NACTVET took the particulars. Register sends the others the same way.";
+        } else if (crashed) {
+            outcome = "NACTVET could not take the particulars: " + describe(a) + ".";
+        } else {
+            outcome = "NACTVET read the request and answered: " + describe(a) + ". Correct what it says, then try again.";
         }
         String tenantCode = TenantContext.require().code();
         archive("tenant/" + tenantCode + "/nactvet/registration/trials/" + verifiedId + "-" + System.currentTimeMillis() + ".json",
                 Map.of("applicant", verifiedId, "biodata", bio, "attempts", attempts, "chosen", String.valueOf(chosen)));
         audit.record("NACTVET_BIODATA_TRIED", "NactvetVerifiedApplicant", verifiedId, Map.of("chosen", String.valueOf(chosen), "attempts", attempts.size()));
-        return new Trial(c.id(), name, c.verificationId(), attempts, chosen == null ? null : chosen.code(), outcome);
+        return new Trial(c.id(), name, c.verificationId(), attempts, chosen, outcome);
     }
 
     // ------------------------------------------------------------------ REGISTER
@@ -663,8 +658,8 @@ public class NactvetVerifiedJobs implements JobHandler {
             throw new IllegalStateException("Give the college's user account at NACTVET first (Administration › Integrations › NACTVET registration › NACTVET user account).");
         }
         String tenantCode = TenantContext.require().code();
-        NactvetStudentService.BiodataStyle style = students.readBiodataStyle();   // b250-b251: the layout and intake NACTVET accepted, if found
-        NactvetStudentClient.BiodataFormat format = style == null ? null : style.layout();
+        // b255: NACTVET's own working layout (a list, each student's "particulars" wrapped), whatever an earlier trial kept
+        NactvetStudentClient.BiodataFormat format = NactvetStudentClient.BiodataFormat.ARRAY_WRAPPED;
         List<Candidate> candidates = read.execute(x -> jdbc.query("select v.id, v.verification_id, v.nactvet_programme_id, concat_ws(' ', v.first_name, v.surname) as name,"
                         + BIO_COLUMNS + " from nactvet_verified_applicants v" + JOINS + " where v.academic_year = ? and v.intake = ? and" + WAITING
                         + " and" + COMPLETE + " order by v.nactvet_programme_id, v.id",
@@ -674,7 +669,7 @@ public class NactvetVerifiedJobs implements JobHandler {
                 candidates.size(), (candidates.size() + BATCH - 1) / BATCH, id));
         Map<String, List<Candidate>> byProgramme = new LinkedHashMap<>();
         candidates.forEach(c -> byProgramme.computeIfAbsent(c.programmeId(), k -> new ArrayList<>()).add(c));
-        String biodataIntake = style == null ? ("MARCH".equals(intake) ? "March" : "September") : style.intakeFor(intake);
+        String biodataIntake = nactvetIntake(intake);
         String archivePrefix = "tenant/" + tenantCode + "/nactvet/registration/" + year + "-" + intake + "/job-" + id;
         int batchNo = 0;
         String[] halted = {null};
@@ -686,15 +681,10 @@ public class NactvetVerifiedJobs implements JobHandler {
                 if (halted[0] != null) break outer;
                 List<Candidate> batch = all.subList(from, Math.min(all.size(), from + BATCH));
                 batchNo++;
-                List<NactvetStudentClient.Particulars> particulars = batch.stream().map(c -> {
-                    Particulars q = c.particulars();
-                    return new NactvetStudentClient.Particulars(c.verificationId(), q.dateOfBirth().toString(), q.impairment(), q.gender(), q.email(),
-                            q.mobile(), q.nationality(), q.nextOfKinName(), q.nextOfKinAddress(), q.nextOfKinEmail(), q.nextOfKinPhone(),
-                            q.nextOfKinRelationship(), q.nextOfKinRegion());
-                }).toList();
+                List<NactvetStudentClient.Particulars> particulars = batch.stream().map(c -> toNactvet(c.verificationId(), c.particulars())).toList();
                 String code = e.getKey();   // NACTVET's programme id in full
                 String academicYear = academicYear(year);
-                NactvetStudentClient.BiodataBatch bio = new NactvetStudentClient.BiodataBatch(code, academicYear, biodataIntake, particulars);
+                NactvetStudentClient.BiodataBatch bio = new NactvetStudentClient.BiodataBatch(code, year, biodataIntake, particulars, account);
                 NactvetStudentClient.Answer bioAnswer = call(() -> students.client().updateBiodata(List.of(bio), format));
                 List<NactvetStudentClient.Registration> registrations = batch.stream()
                         .map(c -> new NactvetStudentClient.Registration(c.verificationId(), code, intake, academicYear)).toList();

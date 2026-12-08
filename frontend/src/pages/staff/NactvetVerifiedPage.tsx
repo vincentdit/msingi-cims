@@ -547,7 +547,7 @@ function Registration({ r, onDetails, onTry }: { r: Row; onDetails: () => void; 
       <Stack direction="row" spacing={0.5} alignItems="center" useFlexGap flexWrap="wrap">
         {chip}
         {r.regState !== 'SENT' && <Button size="small" onClick={onDetails} sx={{ minWidth: 0 }}>Particulars</Button>}
-        {onTry && r.regState !== 'SENT' && !r.missing.length && <Tooltip title="Send this applicant's particulars to NACTVET in each layout CIMS knows, until NACTVET takes them; the layout is then used for everyone">
+        {onTry && r.regState !== 'SENT' && !r.missing.length && <Tooltip title="Send this applicant's particulars to NACTVET the way NACTVET's own working request does, and see NACTVET's answer">
           <Button size="small" onClick={onTry} sx={{ minWidth: 0 }}>Try with NACTVET</Button></Tooltip>}
       </Stack>
       {r.regState === 'FAILED' && r.regAnswer && <Typography variant="caption" color="error.main" display="block" sx={{ mt: 0.5 }}>{r.regAnswer}</Typography>}
@@ -629,7 +629,7 @@ const LAYOUT: Record<string, string> = {
   OBJECT_WRAPPED: 'Single request, each student under "particulars"', OBJECT_FLAT: 'Single request, student fields directly',
 };
 
-/** b250: one applicant's particulars tried with NACTVET in each layout until NACTVET takes them; the layout found is kept for Register. */
+/** b250, b255: one applicant's particulars sent to NACTVET as its own working request writes them, with NACTVET's answer. */
 function TryDialog({ r, onClose }: { r: Row; onClose: () => void }) {
   const qc = useQueryClient();
   const go = useMutation({
@@ -642,8 +642,9 @@ function TryDialog({ r, onClose }: { r: Row; onClose: () => void }) {
       <DialogTitle>Try with NACTVET</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          Sends only this applicant&apos;s particulars to NACTVET, in each layout CIMS knows (gender as F/M, nationality as Tanzanian, empty text for
-          what is blank), until NACTVET takes them or gives a reason. The layout it takes is used for every Register from then on. Nobody is registered here.
+          Sends only this applicant&apos;s particulars to NACTVET, as NACTVET&apos;s own working request writes them (the year as listed, the intake as
+          SEPT or MARCH, the college&apos;s NACTVET user account, gender as F/M, empty text for what is blank). Register sends everyone the same way.
+          Nobody is registered here.
         </Typography>
         <ErrorAlert error={go.error} />
         {go.isPending && <LinearProgress sx={{ my: 1 }} />}

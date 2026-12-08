@@ -277,20 +277,21 @@ public class NactvetStudentService {
                 for (Row r : biodata) {
                     Map<String, Object> s = jdbc.queryForMap("""
                             select s.nactvet_verification_no, s.date_of_birth, s.disability, s.sex, s.email, s.phone, s.nationality, s.next_of_kin_name,
-                                   s.postal_address, s.next_of_kin_phone, s.next_of_kin_relation, s.region, s.programme_id, i.start_month, i.name, ay.start_date
+                                   s.postal_address, s.next_of_kin_phone, s.next_of_kin_relation, s.region, s.district, s.programme_id, i.start_month, i.name, ay.start_date
                             from students s left join intakes i on i.id = s.intake_id join academic_years ay on ay.id = s.entry_academic_year_id
                             where s.id = ?""", r.studentId());
                     String pid = programmeIds.get(((Number) s.get("programme_id")).longValue());
                     if (pid == null) continue;
                     int month = s.get("start_month") == null ? 9 : ((Number) s.get("start_month")).intValue();
                     LocalDate start = ((java.sql.Date) s.get("start_date")).toLocalDate();
-                    String intake = String.valueOf(s.get("name")).toUpperCase(Locale.ROOT).contains("MAR") || month < 7 ? "MARCH" : "SEPTEMBER";
+                    String intake = String.valueOf(s.get("name")).toUpperCase(Locale.ROOT).contains("MAR") || month < 7 ? "MARCH" : "SEPT";   // b255: NACTVET's spelling
                     int year = month > 0 && month < start.getMonthValue() ? start.getYear() + 1 : start.getYear();
                     byBatch.computeIfAbsent(pid + "|" + year + "|" + intake, k -> new ArrayList<>()).add(r);
                     particulars.put(r.id(), new NactvetStudentClient.Particulars(str(s.get("nactvet_verification_no")), str(s.get("date_of_birth")),
                             s.get("disability") == null ? "None" : str(s.get("disability")), "M".equals(s.get("sex")) ? "Male" : "Female", str(s.get("email")),
                             phone(str(s.get("phone"))), str(s.get("nationality")), str(s.get("next_of_kin_name")), str(s.get("postal_address")), null,
-                            phone(str(s.get("next_of_kin_phone"))), str(s.get("next_of_kin_relation")), str(s.get("region"))));
+                            phone(str(s.get("next_of_kin_phone"))), str(s.get("next_of_kin_relation")), str(s.get("region")),
+                            str(s.get("postal_address")), str(s.get("region")), str(s.get("district"))));
                 }
             });
             for (Row r : biodata) {
@@ -305,7 +306,7 @@ public class NactvetStudentService {
                 NactvetStudentClient.Answer a;
                 try {
                     a = client.updateBiodata(List.of(new NactvetStudentClient.BiodataBatch(k[0], k[1], k[2],
-                            e.getValue().stream().map(r -> particulars.get(r.id())).toList())));
+                            e.getValue().stream().map(r -> particulars.get(r.id())).toList(), readUserAccount())));
                 } catch (NactvetUnavailableException ex) {
                     a = new NactvetStudentClient.Answer(0, ex.getMessage());
                 }

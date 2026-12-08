@@ -107,45 +107,52 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
         return clean ? (v == null ? "" : v.trim()) : v;
     }
 
+    /**
+     * b255: as NACTVET's own working request writes it (confirmed against www.nacte.go.tz): a list of { heading (authorization,
+     * programme_id, application_year, intake as SEPT/MARCH, upload_user), students: [ { particulars: { student_verification_id, DOB,
+     * gender, impairement, email_address, mobile_number, address, region, district, nationality, next_kin_name, next_kin_address,
+     * next_kin_email_address, next_kin_phone, next_kin_region, next_kin_relation } } ] }. Gender F/M, nationality Tanzanian, empty text
+     * rather than nothing. The other layouts (b250) differ only in the list and the "particulars" wrapper.
+     */
     @Override
     public Answer updateBiodata(List<BiodataBatch> batches, BiodataFormat format) {
-        boolean clean = format != null;
         boolean wrapped = format == null || format == BiodataFormat.ARRAY_WRAPPED || format == BiodataFormat.OBJECT_WRAPPED;
         boolean array = format == null || format == BiodataFormat.ARRAY_WRAPPED || format == BiodataFormat.ARRAY_FLAT;
         String key = collegeKey();
         List<Map<String, Object>> body = new ArrayList<>();
         for (BiodataBatch b : batches) {
-            // b239: NACTVET answered "400 Bad array data Format in Heading" to the fields at the top: like its upload and exams services,
-            // updatebiodata takes [{ "heading": {...}, "students": [{ "particulars": {...} }] }]
             Map<String, Object> h = new LinkedHashMap<>();
             h.put("authorization", key);
             h.put("programme_id", b.programmeId());
             h.put("application_year", b.applicationYear());
             h.put("intake", b.intake());
+            h.put("upload_user", b.uploadUser() == null ? "" : b.uploadUser());
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("heading", h);
-            List<Map<String, Object>> students = new ArrayList<>();
+            List<Object> students = new ArrayList<>();
             for (Particulars p : b.students()) {
                 Map<String, Object> s = new LinkedHashMap<>();
-                s.put("student_verification_id", text(p.verificationId(), clean));
-                s.put("DOB", text(p.dateOfBirth(), clean));
-                s.put("Impairment", text(p.impairment(), clean));
-                s.put("Gender", clean ? sex(p.gender()) : p.gender());
-                s.put("email_address", text(p.email(), clean));
-                s.put("mobile_number", text(p.mobile(), clean));
-                s.put("next_kin_region", text(p.nextOfKinRegion(), clean));
-                s.put("Nationality", clean ? nationality(p.nationality()) : p.nationality());
-                s.put("next_of_kin_name", text(p.nextOfKinName(), clean));
-                s.put("next_kin_address", text(p.nextOfKinAddress(), clean));
-                s.put("next_kin_email", text(p.nextOfKinEmail(), clean));
-                s.put("next_kin_phone", text(p.nextOfKinPhone(), clean));
-                s.put("next_kin_relationship", text(p.nextOfKinRelationship(), clean));
+                s.put("student_verification_id", text(p.verificationId(), true));
+                s.put("DOB", text(p.dateOfBirth(), true));
+                s.put("gender", sex(p.gender()));
+                s.put("impairement", p.impairment() == null || p.impairment().isBlank() ? "None" : p.impairment().trim());
+                s.put("email_address", text(p.email(), true));
+                s.put("mobile_number", text(p.mobile(), true));
+                s.put("address", text(p.address(), true));
+                s.put("region", text(p.region(), true));
+                s.put("district", text(p.district(), true));
+                s.put("nationality", nationality(p.nationality()));
+                s.put("next_kin_name", text(p.nextOfKinName(), true));
+                s.put("next_kin_address", text(p.nextOfKinAddress(), true));
+                s.put("next_kin_email_address", text(p.nextOfKinEmail(), true));
+                s.put("next_kin_phone", text(p.nextOfKinPhone(), true));
+                s.put("next_kin_region", text(p.nextOfKinRegion(), true));
+                s.put("next_kin_relation", text(p.nextOfKinRelationship(), true));
                 students.add(wrapped ? Map.of("particulars", s) : s);
             }
             m.put("students", students);
             body.add(m);
         }
-        // OBJECT_*: one programme per request, so the single {heading, students} is sent on its own
         Object payload = array ? body : body.size() == 1 ? body.get(0) : body;
         return answer(post(biodataPath, payload, "biodata update"));
     }

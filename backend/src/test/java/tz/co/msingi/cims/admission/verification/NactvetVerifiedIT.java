@@ -403,18 +403,17 @@ class NactvetVerifiedIT {
         JsonNode halted = null;
         for (JsonNode p : settled()) if (p.get("kind").asString().equals("REGISTER") && p.get("status").asString().equals("DONE")) { halted = p; break; }
         assertThat(halted.get("message").asString()).startsWith("Stopped after the first 1").contains("HTTP 500: A PHP Error was encountered");
-        // b250: Try with NACTVET on one applicant: the layouts in turn until NACTVET takes one; it is kept and used by Register
-        students.crashOnOriginal = true;
-        students.crashOn.add(NactvetStudentClient.BiodataFormat.ARRAY_WRAPPED);
-        students.crashOnIntake.add("SEPT");   // b251: and on NACTVET's own spelling of the intake
+        // b255: Try with NACTVET sends one applicant the way NACTVET's own working request does; NACTVET's answer is shown
         s.call(post("/api/admission/nactvet-verified/" + asha + "/try-biodata"), lecturer, null).andExpect(status().isForbidden());
+        students.crashOn.add(NactvetStudentClient.BiodataFormat.ARRAY_WRAPPED);
         JsonNode trial = s.body(s.call(post("/api/admission/nactvet-verified/" + asha + "/try-biodata"), office, null).andExpect(status().isOk()));
-        assertThat(trial.get("attempts")).hasSize(4);
+        assertThat(trial.get("attempts")).hasSize(1);
         assertThat(trial.get("attempts").get(0).get("intake").asString()).isEqualTo("SEPT");
         assertThat(trial.get("attempts").get(0).get("crashed").asBoolean()).isTrue();
-        assertThat(trial.get("chosen").asString()).isEqualTo("ARRAY_FLAT:UPPER");
-        assertThat(trial.get("outcome").asString()).contains("ARRAY_FLAT", "SEPTEMBER");
+        assertThat(trial.get("chosen") == null || trial.get("chosen").isNull()).isTrue();
+        assertThat(trial.get("outcome").asString()).contains("Error (#2)");
         students.crashOn.clear();
+        students.crashOnIntake.clear();
         students.crashOnOriginal = false;
         int before = students.received.size();
         // a check after the last registration attempt is no longer needed for a failed one: the check stays fresh
@@ -425,9 +424,9 @@ class NactvetVerifiedIT {
         assertThat(reg.get("ours").asInt()).isEqualTo(1);
         assertThat(reg.get("archiveKey").asString()).startsWith("tenant/" + tenant + "/nactvet/registration/" + y + "-SEPT/");
         assertThat(students.received.toString()).contains("SVID-0001", "college.upload", "asha@example.com", "0713000111").doesNotContain("SVID-0003");
-        assertThat(students.received.subList(before, students.received.size()).toString()).contains("format=ARRAY_FLAT", "intake=SEPTEMBER");
+        assertThat(students.received.subList(before, students.received.size()).toString()).contains("format=ARRAY_WRAPPED", "intake=SEPT", "uploadUser=college.upload");
         // b252: NACTVET's student services get the programme id in full and the academic year
-        assertThat(students.received.subList(before, students.received.size()).toString()).contains("programmeId=" + PROGRAMME, "applicationYear=" + y + "/" + (Integer.parseInt(y) + 1));   // the layout found is used
+        assertThat(students.received.subList(before, students.received.size()).toString()).contains("programmeId=" + PROGRAMME, "applicationYear=" + y + ",");   // b255: the year as listed
         Integer archived = jdbc.queryForObject("select count(*) from stored_objects where object_key like ?", Integer.class, reg.get("archiveKey").asString() + "/%");
         assertThat(archived).isEqualTo(1);
         JsonNode sent = s.body(s.call(get("/api/admission/nactvet-verified?registration=SENT&year=" + y), office, null));
