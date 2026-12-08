@@ -235,6 +235,10 @@ public class NactvetStudentService {
         if (account == null) {
             throw new BusinessRuleException("NACTVET_USER_ACCOUNT_REQUIRED", "Give the college's user account at NACTVET first");
         }
+        // b264: the college's NACTVET institution id, sent with status changes and next levels (the server's key is shared)
+        String institutionId = tx().execute(x -> jdbc.queryForList(
+                "select nactvet_id from nactvet_institutions where tenant_id = cims_current_tenant() and nactvet_id is not null", String.class)
+                .stream().findFirst().orElse(null));
         String by = CurrentUser.name();
         record Row(long id, long studentId, String kind, Integer status, String nactvetRegNo, String registrationNo) {
         }
@@ -256,7 +260,8 @@ public class NactvetStudentService {
                 a = new NactvetStudentClient.Answer(0, "No NACTVET registration number in CIMS");
             } else {
                 try {
-                    a = r.kind().equals("STATUS") ? client.changeStatus(r.nactvetRegNo(), r.status(), account) : client.nextLevel(r.nactvetRegNo(), account);
+                    a = r.kind().equals("STATUS") ? client.changeStatus(r.nactvetRegNo(), r.status(), account, institutionId)
+                            : client.nextLevel(r.nactvetRegNo(), account, institutionId);
                 } catch (NactvetUnavailableException e) {
                     a = new NactvetStudentClient.Answer(0, e.getMessage());
                 }

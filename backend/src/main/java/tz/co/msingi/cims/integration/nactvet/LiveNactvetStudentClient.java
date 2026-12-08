@@ -167,6 +167,11 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
 
     @Override
     public Answer changeStatus(String registrationNumber, int status, String userAccount) {
+        return changeStatus(registrationNumber, status, userAccount, null);
+    }
+
+    @Override
+    public Answer changeStatus(String registrationNumber, int status, String userAccount, String institutionId) {
         // b263: the server's key (NACTVET refuses the college's upload key here: "Not authorized or Invalid key", b262) with the user
         // name without the e-mail domain, as registration takes it (with the full e-mail NACTVET answered 604 "Currently enrolled in another institution")
         Map<String, Object> m = new LinkedHashMap<>();
@@ -175,16 +180,23 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
         m.put("registration_number", registrationNumber);
         m.put("enrollment_status", status);
         m.put("user_account", uploadUser(userAccount));
+        if (institutionId != null && !institutionId.isBlank()) m.put("institution_id", institutionId.trim());   // b264
         return answer(post(statusPath, m, "status change"));
     }
 
     @Override
     public Answer nextLevel(String registrationNumber, String userAccount) {
+        return nextLevel(registrationNumber, userAccount, null);
+    }
+
+    @Override
+    public Answer nextLevel(String registrationNumber, String userAccount, String institutionId) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("authorization", authorization);   // b263: as changestatus
         m.put("registration_number", registrationNumber);
         m.put("api_code", apiCode);
         m.put("user_account", uploadUser(userAccount));
+        if (institutionId != null && !institutionId.isBlank()) m.put("institution_id", institutionId.trim());   // b264
         return answer(post(nextLevelPath, m, "next level"));
     }
 

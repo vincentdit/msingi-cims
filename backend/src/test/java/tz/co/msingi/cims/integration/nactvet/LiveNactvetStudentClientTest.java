@@ -74,11 +74,11 @@ class LiveNactvetStudentClientTest {
         assertThat(seen.get(1)).contains("\"authorization\":\"college-key-77\"").doesNotContain("auth-key");
         assertThat(seen.get(2)).startsWith("/reg ").contains("\"authorization\":\"college-key-77\"", "\"upload_user\":\"college.account\"", "\"year\":\"2026\"");   // b257: the user name and year as updatebiodata takes them
         // b263: status changes and the next level go with the server's key and the user name without the e-mail domain
-        c2.changeStatus("NS7170/0008/2024", 1, "college.account@yahoo.com");
-        c2.nextLevel("NS7170/0008/2024", "college.account@yahoo.com");
-        assertThat(seen.get(3)).startsWith("/status ").contains("\"authorization\":\"auth-key\"", "\"user_account\":\"college.account\"", "\"enrollment_status\":1")
+        c2.changeStatus("NS7170/0008/2024", 1, "college.account@yahoo.com", " 4fb22f8a1e33 ");
+        c2.nextLevel("NS7170/0008/2024", "college.account@yahoo.com", "4fb22f8a1e33");
+        assertThat(seen.get(3)).startsWith("/status ").contains("\"authorization\":\"auth-key\"", "\"user_account\":\"college.account\"", "\"enrollment_status\":1", "\"institution_id\":\"4fb22f8a1e33\"")
                 .doesNotContain("college-key-77", "@yahoo");
-        assertThat(seen.get(4)).startsWith("/next ").contains("\"authorization\":\"auth-key\"", "\"user_account\":\"college.account\"").doesNotContain("college-key-77", "@yahoo");
+        assertThat(seen.get(4)).startsWith("/next ").contains("\"authorization\":\"auth-key\"", "\"user_account\":\"college.account\"", "\"institution_id\":\"4fb22f8a1e33\"").doesNotContain("college-key-77", "@yahoo");
         assertThat(batch.get("students").get(0).get("particulars").get("student_verification_id").asString()).isEqualTo("SV123");
     }
 

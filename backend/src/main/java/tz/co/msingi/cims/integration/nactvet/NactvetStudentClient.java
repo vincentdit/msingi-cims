@@ -85,5 +85,18 @@ public interface NactvetStudentClient {
 
     Answer nextLevel(String registrationNumber, String userAccount);
 
+    /**
+     * b264: with the college's NACTVET institution id. The server's key is shared (as NOAS's), so NACTVET learns which college asks
+     * from institution_id, as in its enrolment and verification lists; without it NACTVET answered 604 "Currently enrolled in another
+     * institution" for a student it lists at the college.
+     */
+    default Answer changeStatus(String registrationNumber, int status, String userAccount, String institutionId) {
+        return changeStatus(registrationNumber, status, userAccount);
+    }
+
+    default Answer nextLevel(String registrationNumber, String userAccount, String institutionId) {
+        return nextLevel(registrationNumber, userAccount);
+    }
+
     Gpa resultDetails(String registrationNumber, String academicYear);
 }

@@ -83,6 +83,16 @@ public class SimulatedNactvetStudentClient implements NactvetStudentClient {
     }
 
     @Override
+    public Answer changeStatus(String registrationNumber, int status, String userAccount, String institutionId) {
+        return take(Map.of("status", status, "registrationNumber", registrationNumber, "user", userAccount, "institution", String.valueOf(institutionId)));
+    }
+
+    @Override
+    public Answer nextLevel(String registrationNumber, String userAccount, String institutionId) {
+        return take(Map.of("nextLevel", registrationNumber, "user", userAccount, "institution", String.valueOf(institutionId)));
+    }
+
+    @Override
     public Gpa resultDetails(String registrationNumber, String academicYear) {
         Gpa g = gpas.get(registrationNumber.toUpperCase() + "|" + academicYear);
         return g != null ? g : new Gpa(registrationNumber, null, null, null, null, null, null, null, null, false, "No records found");
