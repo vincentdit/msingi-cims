@@ -75,7 +75,7 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("authorization", key);
             m.put("student_verification_id", r.verificationId());
-            m.put("upload_user", userAccount);
+            m.put("upload_user", uploadUser(userAccount));   // b257: the user name, as updatebiodata takes it
             m.put("programme_id", r.programmeId());
             m.put("intake", r.intake());
             m.put("year", r.year());

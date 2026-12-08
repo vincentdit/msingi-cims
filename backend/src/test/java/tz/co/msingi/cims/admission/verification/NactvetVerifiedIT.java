@@ -427,6 +427,7 @@ class NactvetVerifiedIT {
         assertThat(students.received.subList(before, students.received.size()).toString()).contains("format=ARRAY_WRAPPED", "intake=SEPT", "uploadUser=college.upload");
         // b252: NACTVET's student services get the programme id in full and the academic year
         assertThat(students.received.subList(before, students.received.size()).toString()).contains("programmeId=" + PROGRAMME, "applicationYear=" + y + ",");   // b255: the year as listed
+        assertThat(students.received.subList(before, students.received.size()).toString()).contains("year=" + y + "]").doesNotContain(y + "/");   // b257: registration too
         Integer archived = jdbc.queryForObject("select count(*) from stored_objects where object_key like ?", Integer.class, reg.get("archiveKey").asString() + "/%");
         assertThat(archived).isEqualTo(1);
         JsonNode sent = s.body(s.call(get("/api/admission/nactvet-verified?registration=SENT&year=" + y), office, null));

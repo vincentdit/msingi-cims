@@ -70,9 +70,9 @@ class LiveNactvetStudentClientTest {
         var c2 = new LiveNactvetStudentClient("http://127.0.0.1:" + server.getAddress().getPort(), "/reg", "/bio", "/status", "/next", "/results",
                 "auth-key", "api-code", "", provider);
         c2.updateBiodata(List.of(new NactvetStudentClient.BiodataBatch("PRG1", "2026", "SEPTEMBER", List.of(p))));
-        c2.register("college.account", List.of(new NactvetStudentClient.Registration("SV123", "PRG1", "SEPTEMBER", "2026")));
+        c2.register("college.account@yahoo.com", List.of(new NactvetStudentClient.Registration("SV123", "PRG1", "SEPT", "2026")));
         assertThat(seen.get(1)).contains("\"authorization\":\"college-key-77\"").doesNotContain("auth-key");
-        assertThat(seen.get(2)).startsWith("/reg ").contains("\"authorization\":\"college-key-77\"", "\"upload_user\":\"college.account\"");
+        assertThat(seen.get(2)).startsWith("/reg ").contains("\"authorization\":\"college-key-77\"", "\"upload_user\":\"college.account\"", "\"year\":\"2026\"");   // b257: the user name and year as updatebiodata takes them
         assertThat(batch.get("students").get(0).get("particulars").get("student_verification_id").asString()).isEqualTo("SV123");
     }
 

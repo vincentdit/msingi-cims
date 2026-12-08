@@ -665,10 +665,11 @@ public class NactvetVerifiedJobs implements JobHandler {
                         + " and" + COMPLETE + " order by v.nactvet_programme_id, v.id",
                 (rs, i) -> new Candidate(rs.getLong("id"), rs.getString("verification_id"), rs.getString("nactvet_programme_id"), Particulars.from(rs),
                         rs.getString("name")), year, intake));
-        write.execute(x -> jdbc.update("update nactvet_verified_pulls set total_records = ?, total_pages = ?, heartbeat_at = now() where id = ?",
-                candidates.size(), (candidates.size() + BATCH - 1) / BATCH, id));
         Map<String, List<Candidate>> byProgramme = new LinkedHashMap<>();
         candidates.forEach(c -> byProgramme.computeIfAbsent(c.programmeId(), k -> new ArrayList<>()).add(c));
+        int batches = byProgramme.values().stream().mapToInt(l -> (l.size() + BATCH - 1) / BATCH).sum();   // b257: batches go per programme
+        write.execute(x -> jdbc.update("update nactvet_verified_pulls set total_records = ?, total_pages = ?, heartbeat_at = now() where id = ?",
+                candidates.size(), batches, id));
         String biodataIntake = nactvetIntake(intake);
         String archivePrefix = "tenant/" + tenantCode + "/nactvet/registration/" + year + "-" + intake + "/job-" + id;
         int batchNo = 0;
@@ -683,11 +684,10 @@ public class NactvetVerifiedJobs implements JobHandler {
                 batchNo++;
                 List<NactvetStudentClient.Particulars> particulars = batch.stream().map(c -> toNactvet(c.verificationId(), c.particulars())).toList();
                 String code = e.getKey();   // NACTVET's programme id in full
-                String academicYear = academicYear(year);
                 NactvetStudentClient.BiodataBatch bio = new NactvetStudentClient.BiodataBatch(code, year, biodataIntake, particulars, account);
                 NactvetStudentClient.Answer bioAnswer = call(() -> students.client().updateBiodata(List.of(bio), format));
                 List<NactvetStudentClient.Registration> registrations = batch.stream()
-                        .map(c -> new NactvetStudentClient.Registration(c.verificationId(), code, intake, academicYear)).toList();
+                        .map(c -> new NactvetStudentClient.Registration(c.verificationId(), code, intake, year)).toList();   // b257: the year as listed, as updatebiodata takes it
                 NactvetStudentClient.Answer regAnswer = bioAnswer.ok() ? call(() -> students.client().register(account, registrations))
                         : new NactvetStudentClient.Answer(0, "Not sent: NACTVET did not take the particulars (" + describe(bioAnswer) + ")");
                 // b249: NACTVET failing the first batch as a service (HTTP error, wrong key, no answer) fails every batch the same way: stop there,
