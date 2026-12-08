@@ -151,7 +151,7 @@ public class IntegrationLoggingPostProcessor implements BeanPostProcessor {
                     default -> null;
                 };
                 case GEPG -> args.length >= 1 && args[0] instanceof GepgGateway.BillRequest b ? "bill " + b.billId() : null;
-                case COLLECTION -> null;
+                case COLLECTION, NMB -> null;
                 case NACTVET_SUBMISSION -> args.length >= 3 && args[0] instanceof tz.co.msingi.cims.integration.nactvet.NactvetExamsClient.Upload u
                         && args[2] instanceof Collection<?> c ? u.path + " · " + c.size() + " student(s)"
                         : args.length >= 1 ? String.valueOf(args[0] instanceof String s ? s : op) : null;

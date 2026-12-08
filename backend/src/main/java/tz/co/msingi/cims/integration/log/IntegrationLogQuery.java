@@ -43,7 +43,8 @@ public class IntegrationLogQuery {
             Map.entry(ExternalSystem.NIDA, "NIDA national ID check"),
             Map.entry(ExternalSystem.MUSE, "MUSE government accounting"),
             Map.entry(ExternalSystem.TAMISEMI, "TAMISEMI selections (through NACTVET)"),
-            Map.entry(ExternalSystem.NHIF, "NHIF health insurance"));
+            Map.entry(ExternalSystem.NHIF, "NHIF health insurance"),
+            Map.entry(ExternalSystem.NMB, "NMB Bank"));
 
     private final JdbcTemplate jdbc;
     private final ApplicationContext context;
@@ -195,6 +196,7 @@ public class IntegrationLogQuery {
             case MUSE -> tz.co.msingi.cims.integration.muse.MuseClient.class;
             case TAMISEMI -> tz.co.msingi.cims.integration.tamisemi.TamisemiClient.class;
             case NHIF -> tz.co.msingi.cims.integration.nhif.NhifClient.class;
+            case NMB -> tz.co.msingi.cims.finance.nmb.NmbObpClient.class;   // b253: always the real NMB, sandbox or live
         };
         if (port == null) return gepg.isSimulated() ? "SIMULATED" : "LIVE";
         try {

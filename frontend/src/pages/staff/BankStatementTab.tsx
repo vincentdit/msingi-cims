@@ -4,7 +4,7 @@ import {
   TextField, Typography,
 } from '@mui/material';
 import { TableBody } from '../../components/PagedTableBody';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { api, formatDate, formatTzs, uploadForm } from '../../api/client';
 import { ErrorAlert } from '../../components/common';
@@ -22,6 +22,78 @@ type Batch = { id: number; batchNo: string; totalRows: number; errorRows: number
  * names in the narration. The bursary checks each line and sends the ticked ones to Data import, where the Bursar and the Internal
  * Auditor approve them before they are posted to the students' accounts.
  */
+type NmbLine = { id: number; transactionId: string; postedAt?: string; amount: number; description?: string; counterparty?: string; reference?: string;
+  status: 'RECORDED' | 'NO_REFERENCE' | 'NOT_FOUND' | 'SENT' | 'SET_ASIDE'; note?: string };
+
+/** b253: credits read from the college's NMB account that carried no CIMS reference: matched to students here and sent for approval. */
+function NmbCredits() {
+  const qc = useQueryClient();
+  const nmb = useQuery({ queryKey: ['staff', 'nmb'], queryFn: () => api<{ set: boolean; active: boolean; lastFetchAt?: string; lastFetchNote?: string }>('/api/finance/nmb', staff) });
+  const list = useQuery({ queryKey: ['staff', 'nmb-credits'], enabled: !!nmb.data?.set, queryFn: () => api<NmbLine[]>('/api/finance/nmb/credits', staff) });
+  const [who, setWho] = useState<Record<number, Student | null>>({});
+  const refresh = () => qc.invalidateQueries({ queryKey: ['staff', 'nmb-credits'] });
+  const read = useMutation({ mutationFn: () => api('/api/finance/nmb/fetch', { method: 'POST', ...staff }), onSuccess: () => { refresh(); qc.invalidateQueries({ queryKey: ['staff', 'nmb'] }); } });
+  const waiting = list.data?.filter((l) => l.status === 'NO_REFERENCE' || l.status === 'NOT_FOUND') ?? [];
+  const picked = waiting.filter((l) => who[l.id]);
+  const send = useMutation({
+    mutationFn: () => api<Batch>('/api/finance/nmb/credits/send', { method: 'POST', ...staff, body: { lines: picked.map((l) => ({ id: l.id, registrationNo: who[l.id]!.registrationNo })) } }),
+    onSuccess: () => { setWho({}); refresh(); },
+  });
+  const aside = useMutation({
+    mutationFn: (l: NmbLine) => {
+      const reason = window.prompt('Why is this credit not a student\'s payment?');
+      if (!reason) return Promise.resolve(null);
+      return api(`/api/finance/nmb/credits/${l.id}/aside`, { method: 'POST', ...staff, body: { reason } });
+    },
+    onSuccess: refresh,
+  });
+  if (!nmb.data?.set) return null;
+  const recorded = list.data?.filter((l) => l.status === 'RECORDED').length ?? 0;
+  return (
+    <Card sx={{ mb: 2 }}>
+      <CardContent>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent="space-between" alignItems={{ sm: 'center' }}>
+          <Box>
+            <Typography variant="subtitle1" fontWeight={700}>Received at NMB</Typography>
+            <Typography variant="body2" color="text.secondary">
+              Read from the college&apos;s NMB account{nmb.data.lastFetchAt ? `, last ${formatDate(nmb.data.lastFetchAt)} ${new Date(nmb.data.lastFetchAt).toLocaleTimeString()}` : ''}:
+              {` ${recorded} recorded by their CIMS reference; ${waiting.length} without one wait for a student below.`}
+            </Typography>
+          </Box>
+          <Stack direction="row" spacing={1}>
+            <Button disabled={read.isPending || !nmb.data.active} onClick={() => read.mutate()}>Read NMB now</Button>
+            <Button variant="contained" disabled={!picked.length || send.isPending} onClick={() => send.mutate()}>Send {picked.length} for approval</Button>
+          </Stack>
+        </Stack>
+        {(read.isPending || send.isPending) && <LinearProgress sx={{ mt: 1 }} />}
+        <Box sx={{ mt: 1 }}><ErrorAlert error={list.error ?? read.error ?? send.error ?? aside.error} /></Box>
+        {send.data && <Alert severity="success" sx={{ mt: 1 }}>Sent as {send.data.batchNo}: approve it in <StaffLink to="/staff/imports">Data import</StaffLink>.</Alert>}
+      </CardContent>
+      {waiting.length > 0 && (
+        <TableContainer>
+          <Table size="small">
+            <TableHead><TableRow><TableCell>Date</TableCell><TableCell>NMB narration</TableCell><TableCell align="right">Amount</TableCell><TableCell sx={{ minWidth: 320 }}>Student</TableCell><TableCell /></TableRow></TableHead>
+            <TableBody>
+              {waiting.map((l) => (
+                <TableRow key={l.id}>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{l.postedAt ? formatDate(l.postedAt) : '—'}</TableCell>
+                  <TableCell sx={{ maxWidth: 360 }}>
+                    <Typography variant="body2">{l.description ?? '—'}</Typography>
+                    <Typography variant="caption" color="text.secondary">{[l.counterparty, l.transactionId, l.status === 'NOT_FOUND' ? l.note : null].filter(Boolean).join(' · ')}</Typography>
+                  </TableCell>
+                  <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{formatTzs(l.amount)}</TableCell>
+                  <TableCell><StudentPicker value={who[l.id] ?? null} options={[]} disabled={false} onChange={(st) => setWho({ ...who, [l.id]: st })} /></TableCell>
+                  <TableCell align="right"><Button size="small" color="inherit" onClick={() => aside.mutate(l)}>Not fees</Button></TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      )}
+    </Card>
+  );
+}
+
 export default function BankStatementTab() {
   const [m, setM] = useState<Matched | null>(null);
   const [who, setWho] = useState<Record<number, Student | null>>({});
@@ -45,6 +117,8 @@ export default function BankStatementTab() {
   const shown = useMemo(() => m?.lines.filter((l) => filter === 'all' || (filter === 'matched' ? !!l.match : filter === 'unclear' ? !l.match && l.others.length > 0
     : !l.match && !l.others.length)) ?? [], [m, filter]);
   return (
+    <>
+    <NmbCredits />
     <Card>
       <CardContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
@@ -115,6 +189,7 @@ export default function BankStatementTab() {
         </>
       )}
     </Card>
+    </>
   );
 }
 
