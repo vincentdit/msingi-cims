@@ -253,7 +253,7 @@ function RegisterStudentsDialog({ semesterId, semesterName, onClose }: { semeste
   const running = job.running;
   const csv = () => {
     if (!result) return;
-    const rows = [['registration_no', 'name', 'reason'], ...result.skippedStudents.map((x) => [x.registrationNo, x.name, x.reason])];
+    const rows = [['S/N', 'Registration number', 'Name', 'Reason'], ...result.skippedStudents.map((x, i) => [i + 1, x.registrationNo, x.name, x.reason])];
     const text = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));

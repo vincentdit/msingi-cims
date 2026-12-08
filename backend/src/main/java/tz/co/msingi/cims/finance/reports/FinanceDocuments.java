@@ -82,7 +82,7 @@ public class FinanceDocuments {
         StringBuilder b = new StringBuilder(start(h, title, true));
         b.append(letterhead(h, title, r.scope()));
         b.append(tiles(r.totals()));
-        b.append("<table class=\"grid\"><thead><tr><th>#</th><th>Reg. no.</th><th>Name</th><th>Programme</th><th>Level</th>")
+        b.append("<table class=\"grid\"><thead><tr><th>S/N</th><th>Reg. no.</th><th>Name</th><th>Programme</th><th>Level</th>")
                 .append("<th class=\"r\">Billed</th><th class=\"r\">Paid</th><th class=\"r\">Balance</th><th class=\"r\">Payments</th><th>Last payment</th></tr></thead><tbody>");
         int n = 0;
         for (StudentRow s : r.rows()) {

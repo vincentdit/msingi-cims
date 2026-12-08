@@ -135,8 +135,9 @@ public class FinanceReportService {
     @Transactional
     public String collectionsCsv(LocalDate from, LocalDate to) {
         Collections c = collections(from, to);
-        StringBuilder sb = new StringBuilder(Csv.line("Receipt No", "Paid at", "Payer", "Invoice", "Purpose", "Amount", "Credit", "Channel", "PSP"));
-        c.rows().forEach(r -> sb.append(Csv.line(r.receiptNo(), r.paidAt(), r.payerName(), r.invoiceNo(), r.purpose(), r.amount(),
+        int[] sn = {0};   // b241: rows numbered S/N
+        StringBuilder sb = new StringBuilder(Csv.line("S/N", "Receipt No", "Paid at", "Payer", "Invoice", "Purpose", "Amount", "Credit", "Channel", "PSP"));
+        c.rows().forEach(r -> sb.append(Csv.line(++sn[0], r.receiptNo(), r.paidAt(), r.payerName(), r.invoiceNo(), r.purpose(), r.amount(),
                 r.credit(), r.channel(), r.pspName())));
         audit.record("COLLECTIONS_EXPORTED", "Report", null, Map.of("from", from.toString(), "to", to.toString(), "payments", c.payments()));
         return sb.toString();
@@ -150,9 +151,10 @@ public class FinanceReportService {
     @Transactional
     public String debtorsCsv(Long academicYearId, LocalDate from, LocalDate to) {
         Debtors d = debtors(academicYearId, from, to);
-        StringBuilder sb = new StringBuilder(Csv.line("Invoice", "Payer", "Registration No", "Phone", "Description", "Total", "Paid",
+        int[] sn = {0};   // b241: rows numbered S/N
+        StringBuilder sb = new StringBuilder(Csv.line("S/N", "Invoice", "Payer", "Registration No", "Phone", "Description", "Total", "Paid",
                 "Balance", "Due date", "Days overdue", "Ageing"));
-        d.rows().forEach(r -> sb.append(Csv.line(r.invoiceNo(), r.payerName(), r.registrationNo(), r.phone(), r.description(), r.total(),
+        d.rows().forEach(r -> sb.append(Csv.line(++sn[0], r.invoiceNo(), r.payerName(), r.registrationNo(), r.phone(), r.description(), r.total(),
                 r.paid(), r.balance(), r.dueDate(), r.daysOverdue(), label(r.bucket()))));
         audit.record("DEBTORS_EXPORTED", "Report", null, Map.of("debtors", d.count()));
         return sb.toString();

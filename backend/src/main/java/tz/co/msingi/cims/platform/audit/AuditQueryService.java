@@ -130,10 +130,11 @@ public class AuditQueryService {
                     + MAX_EXPORT + " to export.");
         }
         StringBuilder sb = new StringBuilder("﻿");
-        sb.append(Csv.line("When (EAT)", "Who", "User ID", "Action", "Area", "Record", "Record ID", "Details", "From (IP)"));
+        int[] sn = {0};   // b241: rows numbered S/N
+        sb.append(Csv.line("S/N", "When (EAT)", "Who", "User ID", "Action", "Area", "Record", "Record ID", "Details", "From (IP)"));
         jdbc.query("select a.* from audit_logs a where " + where + " order by a.occurred_at desc, a.id desc", p, rs -> {
             Entry e = entry(rs);
-            sb.append(Csv.line(e.occurredAt().atZoneSameInstant(ZONE).toLocalDateTime().withNano(0).toString().replace('T', ' '),
+            sb.append(Csv.line(++sn[0], e.occurredAt().atZoneSameInstant(ZONE).toLocalDateTime().withNano(0).toString().replace('T', ' '),
                     e.actorName(), e.actorUserId(), e.action(), e.area(), e.entity(), e.entityId(),
                     e.details() == null ? "" : json(e.details()), e.ipAddress()));
         });

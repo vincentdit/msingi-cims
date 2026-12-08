@@ -95,13 +95,14 @@ public class ApplicantFileService {
             throw new BusinessRuleException("EXPORT_TOO_LARGE", "These filters match " + p.getTotalElements() + " applications; narrow them to at most "
                     + MAX_EXPORT + ".");
         }
-        StringBuilder sb = new StringBuilder("﻿").append(Csv.line("Reference", "Surname", "First name", "Middle name", "Sex", "Index number",
+        int sn = 0;   // b241: rows numbered S/N
+        StringBuilder sb = new StringBuilder("﻿").append(Csv.line("S/N", "Reference", "Surname", "First name", "Middle name", "Sex", "Index number",
                 "Phone", "Email", "Region", "District", "Window", "Status", "Fee paid", "First choice", "Second choice", "Third choice",
                 "Declared qualifications to check", "Submitted"));
         for (Application a : p.getContent()) {
             var ap = a.getApplicant();
             List<String> ch = choices(a).stream().map(c -> c.getWindowProgramme().getProgramme().getName()).toList();
-            sb.append(Csv.line(a.getReferenceNo(), ap.getSurname(), ap.getFirstName(), ap.getMiddleName(), ap.getSex(), index(ap.getNectaIndexNumber(),
+            sb.append(Csv.line(++sn, a.getReferenceNo(), ap.getSurname(), ap.getFirstName(), ap.getMiddleName(), ap.getSex(), index(ap.getNectaIndexNumber(),
                             ap.getNectaExamYear()), ap.getPhone(), ap.getEmail(), ap.getRegion(), ap.getDistrict(), a.getWindow().getName(),
                     a.getStatus().name(), a.isFeePaid() ? "Yes" : "No", ch.size() > 0 ? ch.get(0) : "", ch.size() > 1 ? ch.get(1) : "",
                     ch.size() > 2 ? ch.get(2) : "", pending(ap.getId()), a.getSubmittedAt() == null ? "" : WHEN.format(a.getSubmittedAt().atZoneSameInstant(ZONE))));

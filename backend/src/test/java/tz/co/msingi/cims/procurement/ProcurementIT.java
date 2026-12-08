@@ -146,7 +146,7 @@ class ProcurementIT {
         s.call(get("/api/procurement/overview"), bursar, null).andExpect(jsonPath("$.openOrders").value(0));
         byte[] xlsx = s.call(get("/api/procurement/register"), bursar, null).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
         try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new ByteArrayInputStream(xlsx))) {
-            assertThat(wb.getSheet("Orders").getRow(1).getCell(8).getNumericCellValue()).isEqualTo(2.0);
+            assertThat(wb.getSheet("Orders").getRow(1).getCell(9).getNumericCellValue()).isEqualTo(2.0);
             assertThat(wb.getSheet("Goods received").getLastRowNum()).isEqualTo(2);
         }
     }

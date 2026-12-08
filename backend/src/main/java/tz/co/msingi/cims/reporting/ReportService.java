@@ -99,12 +99,38 @@ public class ReportService {
                 r.totals(), r.notes(), r.rowCount(), true, r.institution(), r.generatedAt(), r.generatedBy());
     }
 
+    /** b241: an exported report numbers its rows S/N 1, 2, 3..., as the lists on screen do (not when it already starts with a number). */
+    static Report numbered(Report r) {
+        if (r.rows().isEmpty() || (!r.columns().isEmpty() && java.util.Set.of("s/n", "no", "no.", "#", "rank").contains(r.columns().get(0).label().trim().toLowerCase()))) {
+            return r;
+        }
+        java.util.List<ReportModel.Column> cols = new java.util.ArrayList<>();
+        cols.add(ReportModel.Column.number("sn", "S/N"));
+        cols.addAll(r.columns());
+        java.util.List<java.util.List<Object>> rows = new java.util.ArrayList<>(r.rows().size());
+        int n = 0;
+        for (java.util.List<Object> row : r.rows()) {
+            java.util.List<Object> x = new java.util.ArrayList<>(row.size() + 1);
+            x.add(++n);
+            x.addAll(row);
+            rows.add(x);
+        }
+        java.util.List<Object> totals = null;
+        if (r.totals() != null) {
+            totals = new java.util.ArrayList<>(r.totals().size() + 1);
+            totals.add(null);
+            totals.addAll(r.totals());
+        }
+        return new Report(r.code(), r.area(), r.title(), r.description(), r.filterLines(), cols, rows, totals, r.notes(), r.rowCount(), r.truncated(),
+                r.institution(), r.generatedAt(), r.generatedBy());
+    }
+
     public record Export(byte[] content, String fileName, String contentType) {
     }
 
     @Transactional
     public Export export(String code, Filter filter, String format) {
-        Report r = generate(code, filter);
+        Report r = numbered(generate(code, filter));
         String base = (r.code() + "-" + r.title()).replaceAll("[^A-Za-z0-9]+", "-").replaceAll("-+$", "") + "-" + LocalDate.now(Sql.ZONE);
         Export e = switch (format == null ? "" : format.toLowerCase()) {
             case "xlsx" -> new Export(ReportExporter.excel(r), base + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");

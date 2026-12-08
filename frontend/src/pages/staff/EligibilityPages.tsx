@@ -144,8 +144,8 @@ function ExamNumbersDialog({ semesterId, onClose }: { semesterId: number; onClos
   const rows = (list.data ?? []).filter((x) => !term || `${x.examNo} ${x.registrationNo} ${x.name}`.toLowerCase().includes(term));
   const download = () => {
     const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const lines = [['Examination number', 'Registration number', 'Name', 'Programme', 'Year', 'May sit', 'May not sit'].map(cell).join(',')]
-      .concat((list.data ?? []).map((x) => [x.examNo, x.registrationNo, x.name, pcode(x.programmeCode ?? ''), x.yearOfStudy, x.eligibleModules.join('; '),
+    const lines = [['S/N', 'Examination number', 'Registration number', 'Name', 'Programme', 'Year', 'May sit', 'May not sit'].map(cell).join(',')]
+      .concat((list.data ?? []).map((x, i) => [i + 1, x.examNo, x.registrationNo, x.name, pcode(x.programmeCode ?? ''), x.yearOfStudy, x.eligibleModules.join('; '),
         x.notEligibleModules.join('; ')].map(cell).join(',')));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n') + '\n'], { type: 'text/csv' }));

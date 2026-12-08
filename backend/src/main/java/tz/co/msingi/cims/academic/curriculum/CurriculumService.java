@@ -305,6 +305,18 @@ public class CurriculumService {
         List<String> out = slots(c).stream().flatMap(s -> s.problems().stream().map(p -> "Year " + s.yearOfStudy() + " semester " + s.semesterNo() + ": " + p))
                 .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
         if (enforceStandard) out.addAll(standardProblems(c));
+        // b241: a draft (a NACTVET fetch too) keeps every module whose results students already have locked in that semester
+        if (c.getId() != null && c.getStatus() == Curriculum.Status.DRAFT) {
+            for (CurriculumDtos.SlotLock l : locks(c)) {
+                java.util.Set<String> here = c.getModules().stream().filter(cm -> cm.getYearOfStudy() == l.yearOfStudy() && cm.getSemesterNo() == l.semesterNo())
+                        .map(cm -> cm.getModule().getCode()).collect(java.util.stream.Collectors.toSet());
+                List<String> gone = l.modules().stream().filter(code -> !here.contains(code)).toList();
+                if (!gone.isEmpty()) {
+                    out.add("Year " + l.yearOfStudy() + " semester " + l.semesterNo() + ": " + l.students() + " student(s) already have locked results in "
+                            + String.join(", ", gone) + ": keep " + (gone.size() == 1 ? "it" : "them") + " in this semester");
+                }
+            }
+        }
         return out;
     }
 

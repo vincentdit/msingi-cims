@@ -127,9 +127,10 @@ public class AlumniService {
 
     @Transactional
     public String csv(Long programmeId, Long graduationId, String status) {
-        StringBuilder sb = new StringBuilder(Csv.line("Registration no", "Name", "Programme", "Graduation", "Phone", "Email", "Doing now", "Employer",
+        int[] sn = {0};   // b241: rows numbered S/N
+        StringBuilder sb = new StringBuilder(Csv.line("S/N", "Registration no", "Name", "Programme", "Graduation", "Phone", "Email", "Doing now", "Employer",
                 "Job title", "Sector", "Region", "May be contacted", "Updated")).append("\n");
-        alumni(programmeId, graduationId, status, null).forEach(a -> sb.append(Csv.line(a.registrationNo(), a.name(), a.programmeCode() + " · " + a.programmeName(), a.graduation(),
+        alumni(programmeId, graduationId, status, null).forEach(a -> sb.append(Csv.line(++sn[0], a.registrationNo(), a.name(), a.programmeCode() + " · " + a.programmeName(), a.graduation(),
                 a.phone(), a.email(), a.employmentStatus(), a.employer(), a.jobTitle(), a.sector(), a.region(), a.consentContact() ? "Yes" : "No",
                 a.updatedAt())).append("\n"));
         audit.record("ALUMNI_EXPORTED", "Alumni", null, Map.of());

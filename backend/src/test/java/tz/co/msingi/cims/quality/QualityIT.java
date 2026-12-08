@@ -185,7 +185,7 @@ class QualityIT {
 
         byte[] xlsx = s.call(get("/api/qa/rounds/" + roundId + "/workbook"), qa, null).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
         try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new ByteArrayInputStream(xlsx))) {
-            assertThat(wb.getSheet("Modules").getRow(1).getCell(7).getNumericCellValue()).isEqualTo(4.0);
+            assertThat(wb.getSheet("Modules").getRow(1).getCell(8).getNumericCellValue()).isEqualTo(4.0);
         }
     }
 }

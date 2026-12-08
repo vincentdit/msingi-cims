@@ -122,8 +122,8 @@ class StaffAndLeaveIT {
                 }
             }
             assertThat(found).isTrue();
-            assertThat(wb.getSheet("Academic staff").getRow(1).getCell(1).getStringCellValue()).isEqualTo("Neema Kweka");
-            assertThat(wb.getSheet("Other staff").getRow(1).getCell(1).getStringCellValue()).isEqualTo("Peter Mollel");
+            assertThat(wb.getSheet("Academic staff").getRow(1).getCell(2).getStringCellValue()).isEqualTo("Neema Kweka");
+            assertThat(wb.getSheet("Other staff").getRow(1).getCell(2).getStringCellValue()).isEqualTo("Peter Mollel");
         }
 
         s.call(put("/api/hr/staff/" + id + "/left"), hr, "{\"leftOn\":\"" + LocalDate.now(TZ) + "\",\"reason\":\"RESIGNED\"}").andExpect(jsonPath("$.status").value("LEFT"));

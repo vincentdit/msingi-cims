@@ -382,6 +382,13 @@ class ResitsAndTranscriptsIT {
                 .replace("CORE", "ELECTIVE"))).andExpect(status().isOk());
         s.call(put("/api/academic/curricula/" + draft), hod, body.formatted(slot(m1, 1) + "," + slot(m2, 1) + "," + slot(m3, 1)))
                 .andExpect(status().isOk());
+        // b241: a draft made otherwise (a NACTVET fetch) without a module students have locked results in cannot be approved
+        tz.co.msingi.cims.platform.tenancy.TenantContext.callAs(inst.info(), () -> tx.execute(x -> jdbc.update(
+                "delete from curriculum_modules where curriculum_id = ? and module_id = ?", draft, m1)));
+        JsonNode d = s.body(s.call(get("/api/academic/curricula/" + draft), hod, null));
+        List<String> problems = new java.util.ArrayList<>();
+        d.get("problems").forEach(x -> problems.add(x.asString()));
+        assertThat(problems).anyMatch(p -> p.contains("locked results in ITU 04101"));
     }
 
     @Test

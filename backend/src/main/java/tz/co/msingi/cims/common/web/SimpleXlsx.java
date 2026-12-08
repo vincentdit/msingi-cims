@@ -22,8 +22,32 @@ public final class SimpleXlsx {
 
     private final List<SheetData> sheets = new ArrayList<>();
 
+    /**
+     * b241: a list sheet numbers its rows in an S/N column first, as the lists on screen do. Not a sheet with no header, one whose first
+     * header is blank (a summary with row labels) or already a number (S/N, No, #).
+     */
     public SimpleXlsx sheet(String name, List<String> header, List<List<Object>> rows, int... widths) {
-        sheets.add(new SheetData(name, header, rows, widths));
+        boolean number = header != null && !header.isEmpty() && rows != null && !rows.isEmpty()
+                && !java.util.Set.of("", "s/n", "no", "no.", "#").contains(header.get(0) == null ? "" : header.get(0).trim().toLowerCase());
+        if (!number) {
+            sheets.add(new SheetData(name, header, rows, widths));
+            return this;
+        }
+        List<String> h = new ArrayList<>(header.size() + 1);
+        h.add("S/N");
+        h.addAll(header);
+        List<List<Object>> r = new ArrayList<>(rows.size());
+        int n = 0;
+        for (List<Object> row : rows) {
+            List<Object> x = new ArrayList<>(row.size() + 1);
+            x.add(++n);
+            x.addAll(row);
+            r.add(x);
+        }
+        int[] w = new int[widths.length + 1];
+        w[0] = 6;
+        System.arraycopy(widths, 0, w, 1, widths.length);
+        sheets.add(new SheetData(name, h, r, w));
         return this;
     }
 

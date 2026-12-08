@@ -189,12 +189,15 @@ class ReportsIT {
             Sheet sh = wb.getSheetAt(0);
             assertThat(sh.getRow(0).getCell(0).getStringCellValue()).isEqualTo("Receipts register");
             Row header = null;
-            for (Row r : sh) if (r.getCell(0) != null && "Receipt".equals(r.getCell(0).toString())) { header = r; break; }
+            // b241: exported rows are numbered S/N first
+            for (Row r : sh) if (r.getCell(0) != null && "S/N".equals(r.getCell(0).toString())) { header = r; break; }
             assertThat(header).isNotNull();
+            assertThat(header.getCell(1).toString()).isEqualTo("Receipt");
             Row first = sh.getRow(header.getRowNum() + 1);
-            assertThat(first.getCell(0).getStringCellValue()).startsWith(s.tenant + "/RCT/");
-            assertThat(first.getCell(7).getCellType()).isEqualTo(CellType.NUMERIC);
-            assertThat(first.getCell(7).getNumericCellValue()).isEqualTo(150000.0);
+            assertThat(first.getCell(0).getNumericCellValue()).isEqualTo(1.0);
+            assertThat(first.getCell(1).getStringCellValue()).startsWith(s.tenant + "/RCT/");
+            assertThat(first.getCell(8).getCellType()).isEqualTo(CellType.NUMERIC);
+            assertThat(first.getCell(8).getNumericCellValue()).isEqualTo(150000.0);
         }
         byte[] pdf = s.call(get("/api/reports/ADM-06/export?format=pdf"), admin, null).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsByteArray();

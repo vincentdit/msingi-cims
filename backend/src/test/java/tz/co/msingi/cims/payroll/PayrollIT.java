@@ -127,7 +127,7 @@ class PayrollIT {
         byte[] xlsx = s.call(get("/api/payroll/runs/" + runId + "/workbook"), bursar, null).andExpect(status().isOk()).andReturn().getResponse()
                 .getContentAsByteArray();
         try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new ByteArrayInputStream(xlsx))) {
-            assertThat(wb.getSheet("PAYE").getRow(1).getCell(9).getNumericCellValue()).isEqualTo(152000.0);
+            assertThat(wb.getSheet("PAYE").getRow(1).getCell(10).getNumericCellValue()).isEqualTo(152000.0);
             assertThat(wb.getSheet("HESLB").getLastRowNum()).isEqualTo(1);
             assertThat(wb.getSheet("NSSF")).isNotNull();
         }
