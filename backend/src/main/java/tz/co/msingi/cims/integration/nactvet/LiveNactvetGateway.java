@@ -26,7 +26,7 @@ import java.util.Optional;
 /**
  * NACTVET admission verification over HTTP (BP-04, FR-ADM-12, FR-INT-02), following NOAS's integration with NACTVET:
  * <ul>
- *   <li><b>Upload</b> ({@code POST /nacteapi/index.php/api/upload}): the body is a JSON array wrapping one
+ *   <li><b>Upload</b> ({@code POST /nacteapi/index.php/api-out-service/upload}, b266; api/upload before): the body is a JSON array wrapping one
  *       {@code {heading, students}} object. The heading carries {@code authorization} (b145: the institution's own upload key
  *       when it has one), {@code intake}, {@code programme_id}, {@code application_year}, {@code level} and
  *       {@code payment_reference_number}; each student is {@code {particulars}} in NACTVET's field names (including its spelling {@code impairement}, dates of

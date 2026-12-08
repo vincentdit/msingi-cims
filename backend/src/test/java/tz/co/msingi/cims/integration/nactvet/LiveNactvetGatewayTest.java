@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** The live adapter against a stand-in HTTP server: what it sends (as NOAS sends it), how it reads NACTVET's answers, and how it fails. */
 class LiveNactvetGatewayTest {
 
-    static final String UPLOAD = "/nacteapi/index.php/api/upload";
+    static final String UPLOAD = "/nacteapi/index.php/api-out-service/upload";
     static final String FEEDBACK = "/nacteapi/index.php/api-out-service/verifiedresultsall";
     static final String CONFIRM = "/nacteapi/index.php/api-out-service/admissionconfirmation";
     static final Heading HEADING = new Heading("SEPTEMBER", "4501", "2026", "6", "991100223344", "INST-77");

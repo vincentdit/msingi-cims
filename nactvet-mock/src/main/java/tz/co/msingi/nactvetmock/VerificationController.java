@@ -61,7 +61,7 @@ public class VerificationController {
     }
 
     /** Uploads one programme's applicants for verification. */
-    @PostMapping(UPLOAD)
+    @PostMapping({UPLOAD, "/nacteapi/index.php/api-out-service/upload"})   // b266: CIMS uploads under api-out-service
     public ResponseEntity<Map<String, Object>> upload(@RequestBody(required = false) JsonNode body) {
         if (store.outage()) return unavailable();
         if (body == null || !body.isArray() || body.size() != 1 || !body.get(0).isObject()) {

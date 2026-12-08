@@ -138,7 +138,8 @@ cims:
       # NACTVET's applicant upload and verification feedback, as NOAS uses them. The confirmation of a multiple admission is
       # not part of NOAS: its path stays a placeholder until NACTVET publishes it. nactvet-mock answers all three.
       base-url: ${CIMS_NACTVET_VERIFICATION_URL:${cims.nactvet.awards.base-url}}
-      upload-path: ${CIMS_NACTVET_UPLOAD_PATH:/nacteapi/index.php/api/upload}
+      # b266: NACTVET's upload moved under api-out-service (was /nacteapi/index.php/api/upload); CIMS_NACTVET_UPLOAD_PATH still overrides it
+      upload-path: ${CIMS_NACTVET_UPLOAD_PATH:/nacteapi/index.php/api-out-service/upload}
       feedback-path: ${CIMS_NACTVET_FEEDBACK_PATH:/nacteapi/index.php/api-out-service/verifiedresultsall}
       confirm-path: ${CIMS_NACTVET_CONFIRM_PATH:/nacteapi/index.php/api-out-service/admissionconfirmation}
       # b163: the verification fee balance: {payment-path}/{reference}/{upload key}
