@@ -12,7 +12,6 @@ import {
   Alert, Box, Button, Card, CardContent, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, LinearProgress, MenuItem,
   Stack, Tab, Table, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Tooltip, Typography,
   FormControlLabel, Switch,
-  InputAdornment,
 } from '@mui/material';
 import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
@@ -651,7 +650,7 @@ const schemeText = (x: Scheme) => `${x.basis === 'PERCENT' ? `${x.value}%` : for
 
 const ADJ_STATUS: Record<Adjustment['status'], { label: string; colour: 'default' | 'info' | 'warning' | 'success' | 'error' }> = {
   PENDING: { label: 'Waiting for the Bursar', colour: 'warning' }, ENDORSED: { label: 'Waiting for the Principal', colour: 'info' },
-  FEE_DUE: { label: 'Approved · fee to pay', colour: 'warning' },
+  FEE_DUE: { label: 'Approved · waiting for payment', colour: 'warning' },
   APPROVED: { label: 'Approved', colour: 'success' }, REJECTED: { label: 'Rejected', colour: 'error' }, PAID: { label: 'Paid out', colour: 'success' },
 };
 
@@ -666,12 +665,11 @@ export function WaiversPage({ embedded = false }: { embedded?: boolean } = {}) {
   const settings = useQuery({ queryKey: ['staff', 'finance-settings'], queryFn: () => api<FinanceSettings>('/api/finance/settings', staff) });
   const refresh = () => qc.invalidateQueries({ queryKey: ['staff'] });
   const applyNow = useMutation({ mutationFn: (id: number) => api(`/api/finance/adjustments/${id}/apply`, { ...staff, method: 'POST' }), onSuccess: refresh });
-  const fees = Object.entries(settings.data?.requestFees ?? {}).filter(([, v]) => Number(v) > 0);
   return (
     <>
       {(() => {
         const subtitle = `Waivers, discounts, scholarships, refunds, write-offs and payment transfers: requested by the bursary with evidence; approved by the Bursar, and by the Principal as well above ${settings.data ? formatTzs(settings.data.approvalThreshold) : 'the threshold'}.`
-          + (fees.length ? ` Once approved, the student pays the request fee (${fees.map(([k, v]) => `${KIND_NAME[k as AdjKind].toLowerCase()} ${formatTzs(Number(v))}`).join(', ')}) and the request is applied when it is paid.` : '');
+          + (settings.data?.payerInvoiceRequired ? ' Once approved, the payer named in the request (a sponsor or a parent, not the student) is invoiced the amount; the request is applied to the student when it is paid.' : '');
         const action = <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
           {can(BURSAR) && settings.data && <ThresholdButton value={settings.data} onDone={refresh} />}
           {can(BURSARY) && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)}>New request</Button>}
@@ -713,7 +711,7 @@ export function WaiversPage({ embedded = false }: { embedded?: boolean } = {}) {
                     {a.documentNo && <Typography variant="caption" display="block">{a.kind === 'REFUND' ? 'Voucher' : a.kind === 'TRANSFER' ? 'Transfer' : a.kind === 'WRITE_OFF' ? 'Write-off' : 'Credit note'} {a.documentNo}</Typography>}
                     {a.decisionNote && <Typography variant="caption" display="block" color="text.secondary">“{a.decisionNote}”</Typography>}
                     {a.paidReference && <Typography variant="caption" display="block" color="text.secondary">Paid: {a.paidReference}</Typography>}
-                    {a.fee != null && <Typography variant="caption" display="block">Request fee {formatTzs(a.fee)}{a.feePayerType && a.feePayerType !== 'STUDENT' ? ` (invoiced to ${a.feePayerName})` : ''} · {a.feeInvoiceNo}{a.feePaid ? ' · paid' : a.feeControlNo ? ` · pay with ${a.feeControlNo}` : ''}</Typography>}
+                    {a.fee != null && <Typography variant="caption" display="block">{a.feePayerType && a.feePayerType !== 'STUDENT' ? `Invoiced to ${a.feePayerName}` : 'Fee'}: {formatTzs(a.fee)} · {a.feeInvoiceNo}{a.feePaid ? ' · paid' : a.feeControlNo ? ` · pay with ${a.feeControlNo}` : ''}</Typography>}
                     {a.applyError && <Typography variant="caption" display="block" color="error.main">Not applied: {a.applyError}</Typography>}
                   </TableCell>
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
@@ -804,44 +802,35 @@ function SchemesTab({ canEdit }: { canEdit: boolean }) {
   );
 }
 
-type FinanceSettings = { approvalThreshold: number; requestFees?: Record<string, number> };
-const FEE_KINDS: AdjKind[] = ['WAIVER', 'DISCOUNT', 'SCHOLARSHIP', 'REFUND', 'WRITE_OFF', 'TRANSFER'];
+type FinanceSettings = { approvalThreshold: number; requestFees?: Record<string, number>; payerInvoiceRequired?: boolean };
 
-/** The approval threshold and (b245) the fee the student pays for each kind of request once it is approved. */
+/** The approval threshold and (b247) whether every request is first paid for by a payer other than the student. */
 function ThresholdButton({ value, onDone }: { value: FinanceSettings; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const [v, setV] = useState(String(value.approvalThreshold));
-  const [fees, setFees] = useState<Record<string, string>>(() => Object.fromEntries(FEE_KINDS.map((k) => [k, String(value.requestFees?.[k] ?? 0)])));
+  const [payer, setPayer] = useState(!!value.payerInvoiceRequired);
   const save = useMutation({
-    mutationFn: () => api('/api/finance/settings', { ...staff, method: 'PUT', body: { approvalThreshold: Number(v),
-      requestFees: Object.fromEntries(FEE_KINDS.map((k) => [k, Number(fees[k] || 0)])) } }),
+    mutationFn: () => api('/api/finance/settings', { ...staff, method: 'PUT', body: { approvalThreshold: Number(v), payerInvoiceRequired: payer } }),
     onSuccess: () => { setOpen(false); onDone(); },
   });
   return (
     <>
-      <Button onClick={() => setOpen(true)}>Threshold and fees</Button>
+      <Button onClick={() => setOpen(true)}>Settings</Button>
       <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm">
-        <DialogTitle>Approval threshold and request fees</DialogTitle>
+        <DialogTitle>Waivers, refunds and transfers: settings</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Above this amount, a request approved by the Bursar also needs the Principal's approval.</Typography>
           <ErrorAlert error={save.error} />
           <TextField fullWidth size="small" type="number" label="Threshold (TZS)" value={v} onChange={(e) => setV(e.target.value)} />
-          <Typography variant="subtitle2" sx={{ mt: 3 }}>Request fees</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-            Once a request is approved, the student is sent an invoice with a payment number for its fee; the request is applied when the fee is paid.
-            0 means no fee: the request is applied as soon as it is approved. Requests CIMS raises itself (after a status or hostel change) carry no fee.
+          <FormControlLabel sx={{ mt: 2 }} control={<Switch checked={payer} onChange={(e) => setPayer(e.target.checked)} />} label="Every request is paid for by a payer before it is applied" />
+          <Typography variant="body2" color="text.secondary">
+            Each waiver, discount, scholarship, refund, write-off or payment transfer names who pays for it: a sponsor or another payer such as a parent, never the
+            student. Once approved, that payer is invoiced the whole amount with a payment number; when it is paid, the request is applied to the student's account.
+            Requests CIMS raises itself (after a status or hostel change) are applied on approval.
           </Typography>
-          <Grid container spacing={1.5}>
-            {FEE_KINDS.map((k) => (
-              <Grid key={k} size={{ xs: 6, sm: 4 }}>
-                <TextField fullWidth size="small" type="number" label={KIND_NAME[k]} value={fees[k]} onChange={(e) => setFees({ ...fees, [k]: e.target.value })}
-                  slotProps={{ input: { endAdornment: <InputAdornment position="end">TZS</InputAdornment> } }} />
-              </Grid>
-            ))}
-          </Grid>
         </DialogContent>
         <DialogActions><Button onClick={() => setOpen(false)}>Cancel</Button>
-          <Button variant="contained" onClick={() => save.mutate()} disabled={v === '' || FEE_KINDS.some((k) => Number(fees[k]) < 0) || save.isPending}>Save</Button></DialogActions>
+          <Button variant="contained" onClick={() => save.mutate()} disabled={v === '' || save.isPending}>Save</Button></DialogActions>
       </Dialog>
     </>
   );
@@ -879,14 +868,15 @@ function AdjustmentDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
   const [evidence, setEvidence] = useState('');
   // b246: who is invoiced the request fee (the student by default; the request stays the student's)
   const settings = useQuery({ queryKey: ['staff', 'finance-settings'], queryFn: () => api<FinanceSettings>('/api/finance/settings', staff) });
-  const fee = Number(settings.data?.requestFees?.[kind] ?? 0);
-  const [payerType, setPayerType] = useState<'STUDENT' | 'SPONSOR' | 'CUSTOMER'>('STUDENT');
+  // b247: with payer invoices on, every request names its payer (a sponsor or another payer, never the student)
+  const needPayer = !!settings.data?.payerInvoiceRequired;
+  const [payerType, setPayerType] = useState<'STUDENT' | 'SPONSOR' | 'CUSTOMER'>('SPONSOR');
   const [payerId, setPayerId] = useState<number | ''>('');
-  const sponsors = useQuery({ queryKey: ['staff', 'sponsors'], enabled: fee > 0 && payerType === 'SPONSOR',
+  const sponsors = useQuery({ queryKey: ['staff', 'sponsors'], enabled: needPayer && payerType === 'SPONSOR',
     queryFn: () => api<{ id: number; name: string; active: boolean }[]>('/api/finance/sponsors', staff) });
-  const customers = useQuery({ queryKey: ['staff', 'customers'], enabled: fee > 0 && payerType === 'CUSTOMER',
+  const customers = useQuery({ queryKey: ['staff', 'customers'], enabled: needPayer && payerType === 'CUSTOMER',
     queryFn: () => api<{ id: number; name: string; phone?: string; active: boolean }[]>('/api/finance/customers', staff) });
-  const payer = fee > 0 && payerType !== 'STUDENT' ? { feePayerType: payerType, feePayerId: payerId } : {};
+  const payer = needPayer ? { feePayerType: payerType, feePayerId: payerId } : {};
   const opts = useQuery({ queryKey: ['staff', 'adjustment-options', lookup], enabled: !!lookup, retry: false,
     queryFn: () => api<Options>(`/api/finance/adjustments/options?registrationNo=${encodeURIComponent(lookup)}`, staff) });
   const o = opts.data;
@@ -968,16 +958,16 @@ function AdjustmentDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
                 helperText={max != null ? `At most ${formatTzs(max)}` : undefined} error={max != null && Number(amount) > max} />}
               <RemarkField field="finance.reason" size="small" multiline minRows={2} label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
               <TextField size="small" label="Evidence" placeholder="e.g. board minute, letter reference" value={evidence} onChange={(e) => setEvidence(e.target.value)} />
-              {fee > 0 && (
+              {needPayer && (
                 <Box sx={{ p: 1.5, border: 1, borderColor: 'divider', borderRadius: 1 }}>
-                  <Typography variant="subtitle2">Request fee {formatTzs(fee)}: who is invoiced?</Typography>
+                  <Typography variant="subtitle2">Who pays for it?</Typography>
                   <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
-                    The {KIND_NAME[kind].toLowerCase()} is for {o.name} ({o.registrationNo}) whoever pays the fee. Once approved, the payer gets the invoice with a payment number; the request is applied when it is paid.
+                    The {KIND_NAME[kind].toLowerCase()} is for {o.name} ({o.registrationNo}). Once approved, the payer chosen here (not the student) is invoiced the amount with a
+                    payment number; when it is paid, the student's account changes.
                   </Typography>
                   <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-                    <TextField select size="small" label="Invoice the fee to" value={payerType} sx={{ minWidth: 200 }}
+                    <TextField select size="small" label="Payer" value={payerType} sx={{ minWidth: 200 }}
                       onChange={(e) => { setPayerType(e.target.value as typeof payerType); setPayerId(''); }}>
-                      <MenuItem value="STUDENT">The student</MenuItem>
                       <MenuItem value="SPONSOR">A sponsor</MenuItem>
                       <MenuItem value="CUSTOMER">Another payer (e.g. a parent)</MenuItem>
                     </TextField>
@@ -1003,7 +993,7 @@ function AdjustmentDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Cancel</Button>
         <Button variant="contained" onClick={() => save.mutate()} disabled={!o || (transfer ? !paymentId || !target : (!byScheme && !Number(amount)) || ((credit || fromInvoice) && !invoiceId))
-          || (kind === 'SCHOLARSHIP' && !byScheme) || (kind === 'WRITE_OFF' && !o.canWriteOff) || reason.trim().length < 10 || !evidence.trim() || (fee > 0 && payerType !== 'STUDENT' && !payerId) || save.isPending}>Submit</Button></DialogActions>
+          || (kind === 'SCHOLARSHIP' && !byScheme) || (kind === 'WRITE_OFF' && !o.canWriteOff) || reason.trim().length < 10 || !evidence.trim() || (needPayer && !payerId) || save.isPending}>Submit</Button></DialogActions>
     </Dialog>
   );
 }
@@ -1018,8 +1008,8 @@ function DecideDialog({ a, approve, onClose, onDone }: { a: Adjustment; approve:
         <Typography variant="body2" sx={{ mb: 1.5 }}>{a.studentName} ({a.registrationNo}) · {formatTzs(a.amount)}. {a.reason}</Typography>
         {approve && a.needsSecondLevel && a.status === 'PENDING' && <Alert severity="info" sx={{ mb: 1.5 }}>Above the threshold: after you, the Principal approves as well.</Alert>}
         {a.status === 'FEE_DUE' && <Alert severity="info" sx={{ mb: 1.5 }}>{a.feePaid
-          ? 'The request is closed without being applied. The fee paid stays paid: record a refund request if it is to be returned.'
-          : `The fee is not paid yet: its invoice ${a.feeInvoiceNo} is cancelled and the request is not applied.`}</Alert>}
+          ? 'The request is closed without being applied. What was paid for it stays paid: record a refund if it is to be returned.'
+          : `It is not paid yet: invoice ${a.feeInvoiceNo} is cancelled and the request is not applied.`}</Alert>}
         <ErrorAlert error={save.error} />
         <TextField fullWidth multiline minRows={2} label={approve ? 'Note (optional)' : 'Reason for rejecting'} value={note} onChange={(e) => setNote(e.target.value)} />
       </DialogContent>

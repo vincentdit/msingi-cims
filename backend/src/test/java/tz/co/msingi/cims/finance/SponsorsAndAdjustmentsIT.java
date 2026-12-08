@@ -301,6 +301,42 @@ class SponsorsAndAdjustmentsIT {
         assertThat(rv.get("decisionNote").asString()).contains("less the request fee");
     }
 
+    @Test
+    void withPayerInvoicesOnEveryRequestIsPaidForByItsPayerBeforeItIsApplied() throws Exception {
+        // b247: the payer chosen with the request (never the student) is invoiced the whole amount; once paid, the student's account changes
+        long tuition = item("TUITION", "Tuition fee", 50);
+        long fs = s.body(s.call(post("/api/finance/fee-structures"), accountant, "{\"academicYearId\":" + yearId + ",\"programmeId\":" + inst.programmeId()
+                + ",\"yearOfStudy\":1,\"lines\":[{\"feeItemId\":" + tuition + ",\"amount\":600000,\"instalment\":1}]}")).get("id").asLong();
+        s.call(post("/api/finance/fee-structures/" + fs + "/approve"), bursar, null).andExpect(status().isOk());
+        Applicant a = s.apply("S0101/0001");
+        s.admit(officer, chair, a);
+        long sa = s.body(s.call(post("/api/registry/windows/" + inst.windowId() + "/handover"), registrar, "{}")).at("/students/0/studentId").asLong();
+        long invA = annual(sa);
+        assertThat(s.body(s.call(get("/api/finance/settings"), bursar, null)).get("payerInvoiceRequired").asBoolean()).isFalse();
+        s.call(put("/api/finance/settings"), bursar, "{\"approvalThreshold\":500000,\"payerInvoiceRequired\":true}")
+                .andExpect(jsonPath("$.payerInvoiceRequired").value(true));
+
+        s.call(post("/api/finance/adjustments"), accountant, waiver(sa, invA, "100000")).andExpect(jsonPath("$.code").value("PAYER_REQUIRED"));
+        s.call(post("/api/finance/adjustments"), accountant, waiver(sa, invA, "100000").replace("}", ",\"feePayerType\":\"STUDENT\"}"))
+                .andExpect(jsonPath("$.code").value("PAYER_REQUIRED"));
+        long tpa = s.body(s.call(post("/api/finance/sponsors"), accountant, "{\"code\":\"TPA\",\"name\":\"Tanzania Ports Authority\",\"kind\":\"COMPANY\"}")).get("id").asLong();
+        long w = s.body(s.call(post("/api/finance/adjustments"), accountant,
+                waiver(sa, invA, "100000").replace("}", ",\"feePayerType\":\"SPONSOR\",\"feePayerId\":" + tpa + "}")).andExpect(status().isOk())).get("id").asLong();
+        JsonNode due = s.body(s.call(post("/api/finance/adjustments/" + w + "/approve"), bursar, "{}").andExpect(status().isOk()));
+        assertThat(due.get("status").asString()).isEqualTo("FEE_DUE");
+        assertThat(due.get("fee").decimalValue()).isEqualByComparingTo("100000");   // the whole amount, no separate fee
+        assertThat(due.get("feePayerName").asString()).isEqualTo("Tanzania Ports Authority");
+        assertThat(s.body(s.call(get("/api/finance/students/" + sa + "/statement"), registrar, null)).get("balance").decimalValue())
+                .isEqualByComparingTo("600000");   // nothing on the student's account yet
+        JsonNode sponsorInv = s.body(s.call(get("/api/finance/sponsors/" + tpa), bursar, null)).get("invoices").get(0);
+        assertThat(sponsorInv.get("total").decimalValue()).isEqualByComparingTo("100000");
+        assertThat(sponsorInv.get("description").asString()).startsWith("Waiver ").contains(due.get("registrationNo").asString());
+        s.call(post("/api/finance/sponsor-invoices/" + sponsorInv.get("id").asLong() + "/remittances"), accountant,
+                "{\"amount\":100000,\"reference\":\"TPA-W-1\",\"paidOn\":\"" + TODAY + "\"}").andExpect(status().isOk());
+        assertThat(s.body(s.call(get("/api/finance/students/" + sa + "/statement"), registrar, null)).get("balance").decimalValue())
+                .isEqualByComparingTo("500000");   // paid: the waiver is applied
+    }
+
     private long item(String code, String name, int priority) throws Exception {
         return s.body(s.call(post("/api/finance/fee-items"), accountant, "{\"code\":\"" + code + "\",\"name\":\"" + name + "\",\"category\":\"TUITION\","
                 + "\"allocationPriority\":" + priority + ",\"active\":true}")).get("id").asLong();

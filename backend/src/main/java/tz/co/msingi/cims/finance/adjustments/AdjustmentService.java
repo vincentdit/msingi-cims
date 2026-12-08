@@ -84,16 +84,21 @@ public class AdjustmentService {
     public SettingsView settings() {
         Map<String, BigDecimal> fees = new java.util.LinkedHashMap<>();
         for (FinanceAdjustment.Kind k : FinanceAdjustment.Kind.values()) fees.put(k.name(), fee(k));
-        return new SettingsView(threshold(), fees);
+        return new SettingsView(threshold(), fees, payerRequired());
+    }
+
+    /** b247: whether every request recorded by the bursary is first invoiced, for its whole amount, to a payer other than the student. */
+    boolean payerRequired() {
+        return jdbc.queryForList("select payer_invoice_required from finance_settings", Boolean.class).stream().findFirst().orElse(false);
     }
 
     public SettingsView updateSettings(BigDecimal threshold) {
-        return updateSettings(threshold, null);
+        return updateSettings(threshold, null, null);
     }
 
     /** The approval threshold and (b245) the request fee per kind; a kind left out keeps its fee. */
     @Transactional
-    public SettingsView updateSettings(BigDecimal threshold, Map<String, BigDecimal> requestFees) {
+    public SettingsView updateSettings(BigDecimal threshold, Map<String, BigDecimal> requestFees, Boolean payerInvoiceRequired) {
         if (!has(Role.INSTITUTION_ADMIN, Role.BURSAR)) throw new AccessDeniedException("Only the Bursar sets the approval threshold");
         if (threshold == null || threshold.signum() < 0) throw new BusinessRuleException("INVALID_SETTING", "The threshold cannot be negative");
         int n = jdbc.update("update finance_settings set approval_threshold = ?, updated_at = now()", threshold);
@@ -113,6 +118,10 @@ public class AdjustmentService {
                 changed.put("fee" + k.name(), v);
             }
         }
+        if (payerInvoiceRequired != null) {
+            jdbc.update("update finance_settings set payer_invoice_required = ?, updated_at = now()", payerInvoiceRequired);
+            changed.put("payerInvoiceRequired", payerInvoiceRequired);
+        }
         audit.record("FINANCE_SETTINGS_UPDATED", "FinanceSettings", null, changed);
         return settings();
     }
@@ -120,8 +129,12 @@ public class AdjustmentService {
     /** b246: who is invoiced the request fee, if not the student: an active sponsor or customer (e.g. a parent). */
     private void feePayer(FinanceAdjustment a, AdjustmentRequest req) {
         String type = req.feePayerType();
-        if (type == null || type.equals("STUDENT")) return;
-        if (req.feePayerId() == null) throw new BusinessRuleException("PAYER_REQUIRED", "Choose who pays the request fee");
+        if (type == null || type.equals("STUDENT")) {
+            // b247: the request is paid for by someone other than the student before it is applied
+            if (payerRequired()) throw new BusinessRuleException("PAYER_REQUIRED", "Choose who pays for this request: a sponsor or another payer such as a parent (not the student)");
+            return;
+        }
+        if (req.feePayerId() == null) throw new BusinessRuleException("PAYER_REQUIRED", "Choose who pays");
         if (payer(type, req.feePayerId()) == null) throw new BusinessRuleException("PAYER_UNKNOWN", "That " + type.toLowerCase() + " is not active");
         a.setFeePayerType(type);
         a.setFeePayerId(req.feePayerId());
@@ -330,7 +343,9 @@ public class AdjustmentService {
      * number, and the request is applied once the fee is paid. Without a fee (or for a request CIMS raised itself) it is applied now.
      */
     private void finish(FinanceAdjustment a) {
-        BigDecimal fee = a.getOrigin() == null ? fee(a.getKind()) : BigDecimal.ZERO;
+        // b247: with a payer chosen and payer invoices switched on, the payer is invoiced the request's whole amount (no separate fee)
+        boolean whole = a.getOrigin() == null && a.getFeePayerType() != null && payerRequired();
+        BigDecimal fee = whole ? a.getAmount() : a.getOrigin() == null ? fee(a.getKind()) : BigDecimal.ZERO;
         if (fee.signum() <= 0) {
             apply(a);
             return;
@@ -338,7 +353,8 @@ public class AdjustmentService {
         check(a, false);
         Student s = students.findById(a.getStudentId()).orElseThrow();
         // b246: the fee may be invoiced to a sponsor or a customer (e.g. a parent); the request stays the student's
-        String label = "Fee for " + label(a.getKind()) + " request " + a.getAdjustmentNo() + " of " + s.fullName() + " (" + s.getRegistrationNo() + ")";
+        String label = (whole ? capital(label(a.getKind())) + " " : "Fee for " + label(a.getKind()) + " request ") + a.getAdjustmentNo() + " for "
+                + s.fullName() + " (" + s.getRegistrationNo() + ")";
         Invoice.PayerType payerType = a.getFeePayerType() == null ? Invoice.PayerType.STUDENT : Invoice.PayerType.valueOf(a.getFeePayerType());
         String[] other = payerType == Invoice.PayerType.STUDENT ? null : payer(a.getFeePayerType(), a.getFeePayerId());
         if (payerType != Invoice.PayerType.STUDENT && other == null) {
@@ -390,6 +406,10 @@ public class AdjustmentService {
 
     private boolean feeIsPaid(FinanceAdjustment a) {
         return a.getFeeInvoiceId() != null && invoices.findById(a.getFeeInvoiceId()).map(Invoice::isPaid).orElse(false);
+    }
+
+    private static String capital(String x) {
+        return x.isEmpty() ? x : Character.toUpperCase(x.charAt(0)) + x.substring(1);
     }
 
     private static String cut(String m) {
