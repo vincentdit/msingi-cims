@@ -24,7 +24,7 @@ import { ROLES } from '../../auth/access';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle, snStart } from '../../components/common';
 import { NactvetDetailsDialog } from '../../components/NactvetDetails';
-import NactvetCorrectionDialog from './NactvetCorrectionDialog';
+import NactvetCorrectionDialog, { BulkCorrectionDialog } from './NactvetCorrectionDialog';
 
 const staff = { realm: 'staff' as const };
 const BASE = '/api/admission/nactvet-verified';
@@ -167,6 +167,7 @@ export default function NactvetVerifiedPage() {
   const [details, setDetails] = useState<number | null>(null);
   const [trying, setTrying] = useState<Row | null>(null);
   const [correcting, setCorrecting] = useState<number | null>(null);
+  const [bulk, setBulk] = useState(false);   // b268: all corrections at once
   useEffect(() => { const t = setTimeout(() => { setSearch(q.trim()); setPage(0); }, 300); return () => clearTimeout(t); }, [q]);
   const params = new URLSearchParams();
   if (year) params.set('year', year);
@@ -384,6 +385,11 @@ export default function NactvetVerifiedPage() {
             {rows.data && <Chip size="small" label={rows.data.totalElements.toLocaleString()} />}
             <Box sx={{ flexGrow: 1 }} />
             {filtered && <Button size="small" onClick={() => { show('', '', ''); setProgrammeId(''); setQ(''); }}>Clear filters</Button>}
+            {office && (
+              <Tooltip title={`Send the corrections of everyone NACTVET did not verify or found not eligible${year || intake ? ' in the year and intake chosen' : ''}, each on its own`}>
+                <Button size="small" variant="outlined" onClick={() => setBulk(true)}>Send corrections</Button>
+              </Tooltip>
+            )}
             <Button size="small" variant="outlined" startIcon={<DownloadIcon />} disabled={!rows.data?.totalElements}
               onClick={() => download(`${BASE}/export.csv?${params}`, 'staff', 'nactvet-verification-results.csv').catch(setDlError)}>Export CSV</Button>
           </Stack>
@@ -517,6 +523,7 @@ export default function NactvetVerifiedPage() {
       )}
       <NactvetDetailsDialog id={details} open={details != null} onClose={() => setDetails(null)} canEdit={office} />
       {trying && <TryDialog r={trying} onClose={() => setTrying(null)} />}
+      {bulk && <BulkCorrectionDialog year={year || undefined} intake={intake || undefined} onClose={() => setBulk(false)} />}
       {correcting != null && <NactvetCorrectionDialog applicationId={correcting} onClose={() => setCorrecting(null)} />}
       {toRegistry && <ToStudentsDialog s={toRegistry} onClose={() => setToRegistry(null)} />}
     </Container>

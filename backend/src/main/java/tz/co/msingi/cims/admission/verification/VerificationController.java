@@ -246,6 +246,14 @@ public class VerificationController {
         return service.correctionDraft(applicationId);
     }
 
+    @Operation(summary = "b268: the applicants of a year and intake whose corrections can be sent to NACTVET at once")
+    @GetMapping("/nactvet-corrections/candidates")
+    @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER','REGISTRAR')")
+    public List<VerificationService.CorrectionCandidate> correctionCandidates(@RequestParam(required = false) String year,
+                                                                             @RequestParam(required = false) String intake) {
+        return service.correctionCandidates(year, intake);
+    }
+
     @Operation(summary = "b267: send the applicant's corrected particulars to NACTVET (api-out-service/error-correction)")
     @PostMapping("/applications/{applicationId}/nactvet-correction")
     @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER','REGISTRAR')")

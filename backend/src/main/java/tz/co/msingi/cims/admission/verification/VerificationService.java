@@ -652,6 +652,36 @@ public class VerificationService {
                 rs.getString(4), rs.getBoolean(5), rs.getString(6), rs.getString(7), rs.getObject(8, OffsetDateTime.class)), applicationId);
     }
 
+    /** b268: one applicant the office may send a correction for, with what still stops it. */
+    public record CorrectionCandidate(Long applicationId, String referenceNo, String applicantName, String reason, String paymentReference,
+                                      List<String> issues) {
+    }
+
+    /**
+     * b268: everyone of a year and intake whom NACTVET did not verify or found not eligible, linked to an application CIMS can correct,
+     * with no correction taken since NACTVET's latest decision: for sending all corrections at once.
+     */
+    @Transactional(readOnly = true)
+    public List<CorrectionCandidate> correctionCandidates(String year, String intake) {
+        List<Long> ids = jdbc.queryForList("""
+                select distinct a.id from nactvet_verified_applicants v
+                join applications a on a.applicant_id = v.applicant_id and a.tenant_id = v.tenant_id
+                where v.outcome <> 'VERIFIED' and (cast(? as text) is null or v.academic_year = ?) and (cast(? as text) is null or v.intake = ?)
+                  and a.status in ('SELECTED', 'PENDING_VERIFICATION', 'QUERIED', 'NACTVET_REJECTED')
+                  and not exists (select 1 from nactvet_corrections c where c.application_id = a.id and c.ok and c.sent_at > v.changed_at)
+                order by a.id limit 500""", Long.class, blankToNull(year), blankToNull(year), blankToNull(intake), blankToNull(intake));
+        return ids.stream().map(id -> {
+            CorrectionDraft d = draft(requireApplication(id));
+            List<String> issues = new ArrayList<>(d.issues());
+            if (blank(d.paymentReference())) issues.add("No payment reference on record: send this one by itself and enter it");
+            return new CorrectionCandidate(d.applicationId(), d.referenceNo(), d.applicantName(), d.reason(), d.paymentReference(), issues);
+        }).toList();
+    }
+
+    private static String blankToNull(String x) {
+        return x == null || x.isBlank() ? null : x.trim();
+    }
+
     /**
      * b267: sends the applicant's particulars, corrected in CIMS, to NACTVET's error correction (api-out-service/error-correction) in the
      * upload's form, under the payment reference they were first paid with. NACTVET's answer is kept; once it takes the correction the

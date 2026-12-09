@@ -100,3 +100,113 @@ export default function NactvetCorrectionDialog({ applicationId, onClose, onEdit
     </Dialog>
   );
 }
+
+interface Candidate { applicationId: number; referenceNo: string; applicantName: string; reason?: string; paymentReference?: string; issues: string[] }
+interface Outcome { c: Candidate; ok: boolean; answer: string }
+
+/**
+ * b268: sends the corrections of everyone of a year and intake whom NACTVET did not verify or found not eligible, one applicant
+ * after another (each gets NACTVET's own answer), under the payment reference each was first submitted with. Those with something
+ * missing are listed and left out; those corrected since NACTVET's latest decision are not sent again.
+ */
+export function BulkCorrectionDialog({ year, intake, onClose }: { year?: string; intake?: string; onClose: () => void }) {
+  const qc = useQueryClient();
+  const p = new URLSearchParams();
+  if (year) p.set('year', year);
+  if (intake) p.set('intake', intake);
+  const q = useQuery({ queryKey: ['staff', 'nactvet-correction-candidates', p.toString()], queryFn: () => api<Candidate[]>(`/api/admission/nactvet-corrections/candidates?${p}`, staff) });
+  const [note, setNote] = useState('');
+  const [running, setRunning] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [done, setDone] = useState<Outcome[]>([]);
+  const stopRef = useState({ stop: false })[0];
+  const all = q.data ?? [];
+  const ready = all.filter((c) => !c.issues.length);
+  const blocked = all.filter((c) => c.issues.length);
+  const start = async () => {
+    setRunning(true); setDone([]); stopRef.stop = false;
+    for (const c of ready) {
+      if (stopRef.stop) break;
+      try {
+        const d = await api<Draft>(`/api/admission/applications/${c.applicationId}/nactvet-correction`,
+          { ...staff, method: 'POST', body: { paymentReference: null, note: note.trim() || null } });
+        const s = d.sent[0];
+        setDone((x) => [...x, { c, ok: !!s?.ok, answer: s?.answer ?? '' }]);
+      } catch (e) {
+        setDone((x) => [...x, { c, ok: false, answer: e instanceof Error ? e.message : String(e) }]);
+      }
+    }
+    setRunning(false); setStopping(false);
+    qc.invalidateQueries({ queryKey: ['staff', 'nactvet-verified'] });
+    qc.invalidateQueries({ queryKey: ['staff', 'nactvet-correction-candidates'] });
+  };
+  const taken = done.filter((x) => x.ok).length;
+  const failed = done.filter((x) => !x.ok);
+  const scope = [year, intake === 'MARCH' ? 'March' : intake === 'SEPT' ? 'September' : intake].filter(Boolean).join(' · ') || 'all years and intakes';
+  return (
+    <Dialog open onClose={running ? undefined : onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>Send corrections to NACTVET · {scope}</DialogTitle>
+      <DialogContent>
+        {q.isLoading && <LinearProgress sx={{ mb: 2 }} />}
+        <ErrorAlert error={q.error} />
+        {q.data && (
+          <Stack spacing={2}>
+            <Typography variant="body2" color="text.secondary">
+              Everyone NACTVET did not verify or found not eligible, linked to an application here, and not corrected since NACTVET&apos;s latest
+              decision. Each goes to NACTVET&apos;s error correction on its own, as CIMS has the record now, under the payment reference it was first
+              submitted with, and NACTVET&apos;s answer is kept with it. Correct the records first: a correction sends what CIMS holds.
+            </Typography>
+            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+              <Chip color="primary" label={`${ready.length} ready to send`} />
+              {blocked.length > 0 && <Chip color="warning" variant="outlined" label={`${blocked.length} need something first`} />}
+            </Stack>
+            {!all.length && <Alert severity="info">Nobody to correct here: everyone is verified, already corrected, or not linked to an application in CIMS.</Alert>}
+            {blocked.length > 0 && !running && !done.length && (
+              <Box sx={{ maxHeight: 160, overflowY: 'auto', border: 1, borderColor: 'divider', borderRadius: 1, p: 1 }}>
+                {blocked.slice(0, 50).map((c) => (
+                  <Typography key={c.applicationId} variant="caption" display="block"><b>{c.referenceNo}</b> {c.applicantName}: {c.issues.join('; ')}</Typography>
+                ))}
+              </Box>
+            )}
+            {!done.length && !running && ready.length > 0 && (
+              <TextField size="small" label="What was corrected (kept with each)" value={note} onChange={(e) => setNote(e.target.value)} multiline minRows={2}
+                placeholder="e.g. Form Four index numbers checked against NECTA" slotProps={{ htmlInput: { maxLength: 500 } }} />
+            )}
+            {(running || done.length > 0) && (
+              <Box>
+                <LinearProgress variant="determinate" value={ready.length ? (100 * done.length) / ready.length : 100} sx={{ height: 6, borderRadius: 3 }} />
+                <Typography variant="body2" sx={{ mt: 1 }}>
+                  {done.length} of {ready.length} sent · <b>{taken}</b> taken by NACTVET{failed.length ? ` · ${failed.length} not taken` : ''}
+                  {running && stopping ? ' · stopping after this one' : ''}
+                </Typography>
+              </Box>
+            )}
+            {failed.length > 0 && (
+              <Box sx={{ maxHeight: 180, overflowY: 'auto' }}>
+                {failed.map((x) => (
+                  <Typography key={x.c.applicationId} variant="caption" color="error" display="block" sx={{ overflowWrap: 'anywhere' }}>
+                    <b>{x.c.referenceNo}</b> {x.c.applicantName}: {x.answer}
+                  </Typography>
+                ))}
+              </Box>
+            )}
+          </Stack>
+        )}
+      </DialogContent>
+      <DialogActions>
+        {running ? (
+          <Button color="warning" disabled={stopping} onClick={() => { stopRef.stop = true; setStopping(true); }}>Stop</Button>
+        ) : (
+          <>
+            <Button onClick={onClose}>Close</Button>
+            {!done.length && (
+              <Button variant="contained" disabled={!ready.length} onClick={() => { void start(); }}>
+                Send {ready.length} correction{ready.length === 1 ? '' : 's'}
+              </Button>
+            )}
+          </>
+        )}
+      </DialogActions>
+    </Dialog>
+  );
+}

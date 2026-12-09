@@ -291,6 +291,9 @@ class VerificationIT {
         assertThat(sent.at("/sent/0/answer").asString()).contains("Successfully received");
         assertThat(sent.at("/sent/0/note").asString()).contains("NECTA certificate");
         assertThat(statusOf(rejected)).isEqualTo("PENDING_VERIFICATION");
+        // b268: all at once: those NACTVET's lists show not verified, linked here, with no correction taken since NACTVET's decision
+        assertThat(s.body(s.call(get("/api/admission/nactvet-corrections/candidates?year=2026&intake=SEPT"), officer, null)
+                .andExpect(status().isOk())).isArray()).isTrue();
         // only applicants waiting for NACTVET, queried or not verified are corrected
         s.call(post("/api/admission/applications/" + single.applicationId() + "/nactvet-correction"), officer, "{}")
                 .andExpect(jsonPath("$.code").value("NOT_READY_FOR_CORRECTION"));
