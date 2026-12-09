@@ -325,7 +325,7 @@ export function StudentsPage() {
         <CardContent sx={{ pb: 1 }}>
           <Grid container spacing={1.5}>
             <Grid size={12}>
-              <TextField fullWidth size="small" placeholder="Search by name, registration number or phone" value={q} onChange={(e) => setQ(e.target.value)}
+              <TextField fullWidth size="small" placeholder="Search by name, registration number, NACTVET number or phone" value={q} onChange={(e) => setQ(e.target.value)}
                 slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
             </Grid>
             <Grid size={{ xs: 12, md: 4 }}>
@@ -363,13 +363,16 @@ export function StudentsPage() {
             <TableContainer>
               <Table style={snStart(page * 25)} size="small">
                 <TableHead><TableRow>
-                  <TableCell>Registration no.</TableCell><TableCell>Name</TableCell><TableCell>Sex</TableCell><TableCell>Programme</TableCell>
+                  <TableCell>Registration no.</TableCell><TableCell>NACTVET reg. no.</TableCell><TableCell>Name</TableCell><TableCell>Sex</TableCell><TableCell>Programme</TableCell>
                   <TableCell>Intake</TableCell><TableCell align="center">Year</TableCell><TableCell>Status</TableCell>
                 </TableRow></TableHead>
                 <TableBody paged={false}>
                   {list.data?.content.map((s) => (
                     <TableRow key={s.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/staff/students/${s.id}`)}>
                       <TableCell sx={{ fontFamily: 'monospace', fontWeight: 600 }}>{s.registrationNo}</TableCell>
+                      <TableCell sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                        {s.nactvetRegNo ?? <Typography component="span" variant="caption" color="text.disabled">—</Typography>}
+                      </TableCell>
                       <TableCell>{s.fullName}</TableCell>
                       <TableCell>{s.sex}</TableCell>
                       <TableCell>{s.programmeName}</TableCell>
@@ -379,7 +382,7 @@ export function StudentsPage() {
                     </TableRow>
                   ))}
                   {!list.data?.content.length && (
-                    <TableRow><TableCell colSpan={7}><Typography color="text.secondary" sx={{ py: 2 }}>
+                    <TableRow><TableCell colSpan={8}><Typography color="text.secondary" sx={{ py: 2 }}>
                       No students found. Students appear here once Registry hands over accepted applicants from an admission window.
                     </Typography></TableCell></TableRow>
                   )}

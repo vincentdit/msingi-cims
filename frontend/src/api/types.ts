@@ -588,6 +588,7 @@ export interface HandoverOverview {
 export interface StudentSummary {
   id: number;
   registrationNo: string;
+  nactvetRegNo?: string | null;   // b275
   fullName: string;
   sex: string;
   phone: string;

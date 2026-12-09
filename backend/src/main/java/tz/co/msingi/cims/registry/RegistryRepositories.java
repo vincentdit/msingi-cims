@@ -43,6 +43,7 @@ public final class RegistryRepositories {
                   and (:q is null or lower(s.firstName) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.surname) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.registrationNo) like lower(concat('%', cast(:q as string), '%'))
+                       or lower(s.nactvetRegNo) like lower(concat('%', cast(:q as string), '%'))
                        or s.phone like concat('%', cast(:q as string), '%'))""")
         Page<Student> search(Long programmeId, Student.Status status, Long yearId, Long intakeId, String q, Pageable pageable);
 
@@ -78,6 +79,7 @@ public final class RegistryRepositories {
                   and (:q is null or lower(s.firstName) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.surname) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.registrationNo) like lower(concat('%', cast(:q as string), '%'))
+                       or lower(s.nactvetRegNo) like lower(concat('%', cast(:q as string), '%'))
                        or s.phone like concat('%', cast(:q as string), '%'))""")
         Page<Student> searchIn(Collection<Long> programmeIds, Student.Status status, Long yearId, Long intakeId, String q, Pageable pageable);
 
@@ -93,6 +95,7 @@ public final class RegistryRepositories {
                   and (:q is null or lower(s.firstName) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.surname) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.registrationNo) like lower(concat('%', cast(:q as string), '%'))
+                       or lower(s.nactvetRegNo) like lower(concat('%', cast(:q as string), '%'))
                        or s.phone like concat('%', cast(:q as string), '%'))""")
         Page<Student> searchInCampus(Collection<Long> programmeIds, Collection<Long> campusIds, boolean withMain, Student.Status status, Long yearId,
                                      Long intakeId, String q, Pageable pageable);

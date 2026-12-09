@@ -38,11 +38,11 @@ public final class RegistryDtos {
 
     public record StudentSummary(Long id, String registrationNo, String fullName, String sex, String phone, Long programmeId,
                                  String programmeCode, String programmeName, String academicYear, String intake, int yearOfStudy,
-                                 String status) {
+                                 String status, String nactvetRegNo) {
         static StudentSummary of(Student s) {
             return new StudentSummary(s.getId(), s.getRegistrationNo(), s.fullName(), s.getSex(), s.getPhone(), s.getProgramme().getId(),
                     s.getProgramme().getCode(), s.getProgramme().getName(), s.getEntryAcademicYear().getCode(), s.getIntake().getName(),
-                    s.getYearOfStudy(), s.getStatus().name());
+                    s.getYearOfStudy(), s.getStatus().name(), s.getNactvetRegNo());   // b275: NACTVET's registration number in the list
         }
     }
 

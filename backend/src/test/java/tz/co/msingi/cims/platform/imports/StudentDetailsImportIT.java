@@ -139,6 +139,10 @@ class StudentDetailsImportIT {
         long baraka = studentId("OLD/21/0002");
         JsonNode d = s.body(s.call(get("/api/registry/students/" + baraka), registrar, null));
         assertThat(d.get("nactvetRegNo").asString()).isEqualTo("NS0387/0025/2021");
+        // b275: the students list shows NACTVET's number, and finds the student by it
+        JsonNode found = s.body(s.call(get("/api/registry/students?q=NS0387/0025"), registrar, null).andExpect(status().isOk()));
+        assertThat(found.get("content")).hasSize(1);
+        assertThat(found.at("/content/0/nactvetRegNo").asString()).isEqualTo("NS0387/0025/2021");
         assertThat(d.get("nextOfKinName").asString()).isEqualTo("Mama Said");
         assertThat(d.at("/summary/phone").asString()).isEqualTo("255712000099");
         assertThat(db(() -> jdbc.queryForObject("select a.necta_exam_year from students s join applicants a on a.id = s.applicant_id where s.id = ?",
