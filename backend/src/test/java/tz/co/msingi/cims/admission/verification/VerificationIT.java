@@ -415,7 +415,17 @@ class VerificationIT {
         listed(a.applicationId(), "S010100012025", "VERIFIED", "Verified and Approved", "SVID-901", null);
         listed(b.applicationId(), "B1", "REJECTED", "Not Approved", null, "Required qualification not found");
         listed(c.applicationId(), "C1", "PENDING", "In Progress", null, null);
+        // b271: A is already a student here (brought in from the old system): recorded without an offer message
+        Integer made = TenantContext.callAs(s.inst.info(), () -> tx.execute(x -> jdbc.update("""
+                insert into students (tenant_id, registration_no, first_name, surname, sex, date_of_birth, nationality, programme_id,
+                  entry_academic_year_id, intake_id, year_of_study, status, admitted_at, admitted_by_name, applicant_id)
+                select cims_current_tenant(), 'OLD/26/0001', 'Asha', 'Old', 'F', '2005-01-01', 'Tanzanian', wp.programme_id,
+                       w.academic_year_id, w.intake_id, 1, 'ACTIVE', now(), 'test', ap.applicant_id
+                from applications ap join admission_windows w on w.id = ap.window_id join window_programmes wp on wp.id = ap.selected_window_programme_id
+                where ap.id = ?""", a.applicationId())));
+        assertThat(made).isEqualTo(1);
         JsonNode preview = s.body(s.call(get(path), officer, null).andExpect(status().isOk()));
+        assertThat(preview.get("alreadyStudents").asInt()).isEqualTo(1);
         assertThat(preview.get("verified").asInt()).isEqualTo(1);
         assertThat(preview.get("rejected").asInt()).isEqualTo(1);
         assertThat(preview.get("waiting").asInt()).isEqualTo(3);
@@ -425,8 +435,11 @@ class VerificationIT {
         assertThat(taken.get("verified").asInt()).isEqualTo(1);
         assertThat(taken.get("rejected").asInt()).isEqualTo(1);
         assertThat(taken.get("stillWaiting").asInt()).isEqualTo(1);
-        assertThat(statusOf(a)).isEqualTo("OFFERED");
+        assertThat(statusOf(a)).isEqualTo("ACCEPTED");   // b271: already a student: the place counts as taken, no offer SMS
         assertThat(statusOf(b)).isEqualTo("NACTVET_REJECTED");
+        Integer offerAudits = TenantContext.callAs(s.inst.info(), () -> tx.execute(x -> jdbc.queryForObject(
+                "select count(*) from audit_logs where action = 'OFFER_ALREADY_STUDENT' and entity_id = ?", Integer.class, a.applicationId())));
+        assertThat(offerAudits).isEqualTo(1);
         assertThat(statusOf(c)).isEqualTo("PENDING_VERIFICATION");
         String why = TenantContext.callAs(s.inst.info(), () -> tx.execute(x -> jdbc.queryForObject(
                 "select verification_reason from applications where id = ?", String.class, b.applicationId())));

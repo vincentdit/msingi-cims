@@ -53,6 +53,13 @@ public class OfferService {
     private final Messaging messaging;
     private final AuditService audit;
     private final ApplicationEventPublisher events;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    /** b271: the applicant already has a student record here (brought in from the old system, or handed over before). */
+    public boolean alreadyStudent(Application app) {
+        Integer n = jdbc.queryForObject("select count(*) from students where applicant_id = ?", Integer.class, app.getApplicant().getId());
+        return n != null && n > 0;
+    }
 
     /** Issues the offer to a verified applicant; called within the verification transaction. */
     public void issue(Application app, String verificationNo, boolean multipleAdmission, String institutionName) {
@@ -65,6 +72,14 @@ public class OfferService {
         app.setOfferIssuedAt(now);
         app.setOfferExpiresAt(deadline(now, app.getWindow().getOfferAcceptanceDays()));
         app.setConfirmationAttempts((short) 0);
+        if (!multipleAdmission && app.getProvisionallyAcceptedAt() == null && alreadyStudent(app)) {
+            // b271: NACTVET verified someone who is already a student here (brought in from the old system): the place counts as taken,
+            // with no offer message and no second hand-over to Registry. Admitted elsewhere too, they still confirm with NACTVET's code.
+            app.setStatus(Status.ACCEPTED);
+            app.setOfferRespondedAt(now);
+            audit.recordAs(null, "System", "OFFER_ALREADY_STUDENT", "Application", app.getId(), Map.of("verificationNo", String.valueOf(verificationNo)));
+            return;
+        }
         if (app.getProvisionallyAcceptedAt() != null && !multipleAdmission) {
             // b178: the applicant accepted while NACTVET verified: the offer counts as accepted now, and the admission letter follows
             app.setStatus(Status.ACCEPTED);

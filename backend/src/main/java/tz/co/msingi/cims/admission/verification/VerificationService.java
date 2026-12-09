@@ -551,7 +551,7 @@ public class VerificationService {
                     item.setOutcome(NactvetSubmissionItem.Outcome.REJECTED);
                     app.setStatus(Status.NACTVET_REJECTED);
                     app.setVerificationReason(o.reason());
-                    messaging.event("NACTVET_NOT_VERIFIED", app.getApplicant().getPhone(), Map.of("programme", programmeName(app),
+                    if (!offers.alreadyStudent(app)) messaging.event("NACTVET_NOT_VERIFIED", app.getApplicant().getPhone(), Map.of("programme", programmeName(app),
                             "institution", institution, "reason", o.reason() == null ? "" : o.reason()));
                     rejected++;
                 }
@@ -895,7 +895,7 @@ public class VerificationService {
     }
 
     /** b269: what NACTVET's lists (Pull, verifiedresultsall) already decide for the applicants this window sent and still waits for. */
-    public record ListOutcomes(int verified, int queried, int rejected, int stillWaiting, int waiting) {
+    public record ListOutcomes(int verified, int queried, int rejected, int stillWaiting, int waiting, int alreadyStudents) {
     }
 
     /** One waiting applicant and NACTVET's decision for them in the lists. */
@@ -948,7 +948,11 @@ public class VerificationService {
         long v = found.stream().filter(x -> x.outcome().result() == NactvetGateway.Result.VERIFIED).count();
         long q = found.stream().filter(x -> x.outcome().result() == NactvetGateway.Result.QUERIED).count();
         long r = found.stream().filter(x -> x.outcome().result() == NactvetGateway.Result.REJECTED).count();
-        return new ListOutcomes((int) v, (int) q, (int) r, waiting - found.size(), waiting);
+        // b271: those already students here are recorded without a message
+        Integer students = found.isEmpty() ? 0 : jdbc.queryForObject("select count(*) from nactvet_submission_items i join applications a on a.id = i.application_id"
+                + " join students st on st.applicant_id = a.applicant_id where i.id in (" + found.stream().map(x -> String.valueOf(x.itemId()))
+                .collect(Collectors.joining(",")) + ")", Integer.class);
+        return new ListOutcomes((int) v, (int) q, (int) r, waiting - found.size(), waiting, students == null ? 0 : students);
     }
 
     /**
@@ -976,7 +980,7 @@ public class VerificationService {
             r += res.rejected();
         }
         audit.record("NACTVET_LIST_OUTCOMES_TAKEN", "AdmissionWindow", windowId, Map.of("verified", v, "queried", q, "rejected", r));
-        return new ListOutcomes(v, q, r, waitingInWindow(windowId), v + q + r + waitingInWindow(windowId));
+        return new ListOutcomes(v, q, r, waitingInWindow(windowId), v + q + r + waitingInWindow(windowId), 0);
     }
 
     /**

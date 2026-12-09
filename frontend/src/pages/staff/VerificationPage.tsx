@@ -112,7 +112,7 @@ export default function VerificationPage() {
   // b269: NACTVET's decisions for those sent and still waiting, from its lists (NACTVET verification › Pull), without reading its feedback again
   const listOutcomes = useQuery({
     queryKey: ['staff', 'verification', id, 'list-outcomes'], enabled: office,
-    queryFn: () => api<{ verified: number; queried: number; rejected: number; stillWaiting: number; waiting: number }>(`/api/admission/windows/${id}/nactvet-list-outcomes`, staff),
+    queryFn: () => api<{ verified: number; queried: number; rejected: number; stillWaiting: number; waiting: number; alreadyStudents: number }>(`/api/admission/windows/${id}/nactvet-list-outcomes`, staff),
   });
   const [confirmList, setConfirmList] = useState(false);
   const takeList = useMutation({
@@ -227,6 +227,11 @@ export default function VerificationPage() {
           <Typography variant="body2">• <b>{listOutcomes.data?.verified ?? 0} verified</b>: offered a place, and told by SMS.</Typography>
           <Typography variant="body2">• <b>{listOutcomes.data?.queried ?? 0} queried</b>: moved to Queries with NACTVET&apos;s reason.</Typography>
           <Typography variant="body2">• <b>{listOutcomes.data?.rejected ?? 0} not verified</b>: moved to Not verified with NACTVET&apos;s reason, and told by SMS.</Typography>
+          {!!listOutcomes.data?.alreadyStudents && (
+            <Typography variant="body2" sx={{ mt: 1 }}>
+              • <b>{listOutcomes.data.alreadyStudents} already students here</b>: recorded without any message (the verified count as having taken their place).
+            </Typography>
+          )}
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
             {listOutcomes.data?.stillWaiting ?? 0} that NACTVET has not decided yet stay waiting. Messages cannot be called back once sent.
           </Typography>
