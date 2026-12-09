@@ -90,7 +90,11 @@ class ImportValidator {
                 case DETAILS -> details(c, line, r, clean);
                 case GRADUATES -> graduate(c, line, r, clean);
             }
-            out.add(clean);
+            if (clean.remove("_skip") == null) out.add(clean);
+        }
+        if (c.skipped > 0) {
+            c.notes.add(c.skipped + (c.skipped == 1 ? " row has" : " rows have") + " nothing filled in and " + (c.skipped == 1 ? "is" : "are") + " skipped");
+            if (out.isEmpty()) c.err(0, "registration_no", "Nothing to change: fill in at least one detail");
         }
         if (kind == Kind.RESULTS) consistentSemesters(c, out);
         if (c.missingPhones > 0) {
@@ -163,7 +167,10 @@ class ImportValidator {
         out.put("email", email);
         extras(c, line, r, out, id);
         boolean any = out.entrySet().stream().anyMatch(e -> !e.getKey().equals("_row") && !e.getKey().equals("registrationNo") && e.getValue() != null);
-        if (!any) c.err(line, "registration_no", "Nothing to change: fill in at least one detail");
+        if (!any) {   // b270: a row left empty (as in the workbook of students lacking a detail) is skipped, not refused
+            c.skipped++;
+            out.put("_skip", "1");
+        }
     }
 
     private static final Pattern NACTVET_NUMBER = tz.co.msingi.cims.registry.RegistryService.NACTVET_NUMBER;
@@ -555,6 +562,7 @@ class ImportValidator {
         final Set<String> notes = new LinkedHashSet<>();
         final Set<String> seen = new HashSet<>();
         int missingPhones;
+        int skipped;
 
         void err(int row, String field, String message) {
             errors.add(new Problem(row, field, message));

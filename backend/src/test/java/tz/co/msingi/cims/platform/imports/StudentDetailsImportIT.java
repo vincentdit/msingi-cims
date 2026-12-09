@@ -109,9 +109,25 @@ class StudentDetailsImportIT {
                 OLD/21/0001,,S0101/0023,2020,
                 """;
         JsonNode b = s.body(upload(registrar, "DETAILS", bad).andExpect(status().isCreated()));
-        assertThat(b.get("errors").toString()).contains("Already the NACTVET number of another student", "Nothing to change", "No student with this registration number");
+        assertThat(b.get("errors").toString()).contains("Already the NACTVET number of another student", "No student with this registration number");
+        assertThat(b.get("notes").toString()).contains("nothing filled in and is skipped");   // b270: an empty row is skipped, not refused
         assertThat(b.get("errorRows").asInt()).isEqualTo(3);
         upload(lecturer, "DETAILS", bad).andExpect(status().isForbidden());
+
+        // b270: the students lacking a phone, as a Student details file to fill in; empty rows are skipped, a file with nothing is refused
+        JsonNode missing = s.body(s.call(get("/api/imports/student-details/missing"), registrar, null).andExpect(status().isOk()));
+        assertThat(missing.get("noEmail").asLong()).isPositive();   // the students here have phones but no email
+        byte[] book = s.call(get("/api/imports/student-details/to-fill.xlsx?missing=EMAIL"), registrar, null).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        try (var wb = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(book))) {
+            var sh = wb.getSheetAt(0);
+            assertThat(sh.getRow(0).getCell(0).getStringCellValue()).isEqualTo("registration_no");
+            assertThat(sh.getRow(0).getCell(4).getStringCellValue()).isEqualTo("phone");
+            assertThat(sh.getLastRowNum()).isEqualTo((int) missing.get("noEmail").asLong());
+        }
+        s.call(get("/api/imports/student-details/to-fill.xlsx"), lecturer, null).andExpect(status().isForbidden());
+        JsonNode empty = s.body(upload(registrar, "DETAILS", "registration_no,student_name,phone\nOLD/21/0002,Baraka,\n").andExpect(status().isCreated()));
+        assertThat(empty.get("errors").toString()).contains("Nothing to change");
 
         String good = """
                 registration_no,nactvet_reg_no,index_number,exam_year,phone,next_of_kin_name

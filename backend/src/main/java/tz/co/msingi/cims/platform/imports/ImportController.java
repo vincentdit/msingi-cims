@@ -25,6 +25,7 @@ public class ImportController {
 
     private final ImportService service;
     private final ToFixWorkbook toFix;
+    private final DetailsWorkbook detailsWorkbook;
 
     private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -113,6 +114,21 @@ public class ImportController {
     @GetMapping(value = "/to-fix.xlsx", produces = XLSX)
     public ResponseEntity<byte[]> toFixWindow(@RequestParam Long windowId) {
         return xlsx("what-to-fix-window-" + windowId + ".xlsx", toFix.forWindow(windowId));
+    }
+
+    @Operation(summary = "b270: how many students lack a phone, an email or their next of kin")
+    @GetMapping("/student-details/missing")
+    @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','REGISTRAR')")
+    public DetailsWorkbook.Counts missingDetails() {
+        return detailsWorkbook.counts();
+    }
+
+    @Operation(summary = "b270: the students lacking a detail, as a Student details import ready to fill in")
+    @GetMapping(value = "/student-details/to-fill.xlsx", produces = XLSX)
+    @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','REGISTRAR')")
+    public ResponseEntity<byte[]> detailsToFill(@RequestParam(defaultValue = "PHONE") DetailsWorkbook.Missing missing,
+                                                @RequestParam(required = false) Long programmeId) {
+        return xlsx("students-missing-" + missing.name().toLowerCase().replace('_', '-') + ".xlsx", detailsWorkbook.build(missing, programmeId));
     }
 
     private static ResponseEntity<byte[]> xlsx(String name, byte[] body) {

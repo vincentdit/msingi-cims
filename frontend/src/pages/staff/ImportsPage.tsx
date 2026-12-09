@@ -28,6 +28,42 @@ interface Batch {
   approvedByName?: string; approvedAt?: string; approvalNote?: string;
 }
 
+/**
+ * b270: the students who lack a phone, an email or their next of kin, each list as a Student details file ready to fill in: their
+ * registration number, name, programme and year to find them, and empty columns for what is missing. Rows left empty are skipped.
+ */
+function MissingDetails() {
+  const q = useQuery({ queryKey: ['imports', 'student-details', 'missing'],
+    queryFn: () => api<{ students: number; noPhone: number; noEmail: number; noNextOfKin: number }>('/api/imports/student-details/missing', staff) });
+  const [err, setErr] = useState<unknown>(null);
+  const d = q.data;
+  if (!d || !d.students) return null;
+  const item = (label: string, n: number, missing: string, file: string) => (
+    <Stack direction="row" spacing={1} alignItems="center" key={missing}>
+      <Typography variant="body2" sx={{ minWidth: 190 }}><b>{n.toLocaleString()}</b> {label}</Typography>
+      <Button size="small" startIcon={<DownloadIcon />} disabled={!n}
+        onClick={() => { setErr(null); download(`/api/imports/student-details/to-fill.xlsx?missing=${missing}`, 'staff', file).catch(setErr); }}>
+        List to fill in
+      </Button>
+    </Stack>
+  );
+  return (
+    <Box sx={{ mb: 2, p: 2, borderRadius: 2, bgcolor: d.noPhone ? 'rgba(237, 108, 2, 0.06)' : 'action.hover', border: 1, borderColor: d.noPhone ? 'warning.light' : 'divider' }}>
+      <Typography variant="subtitle2">Students missing details · {d.students.toLocaleString()} current students</Typography>
+      <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+        {d.noPhone ? 'Without a phone, no SMS reaches a student: fee reminders, results, their portal sign-in and password reset. ' : ''}
+        Download a list, fill in what you know (one row per student, already named), and upload it here. Rows left empty are skipped.
+      </Typography>
+      <Stack spacing={0.5}>
+        {item('without a phone', d.noPhone, 'PHONE', 'students-missing-phone.xlsx')}
+        {item('without an email', d.noEmail, 'EMAIL', 'students-missing-email.xlsx')}
+        {item('without a next of kin', d.noNextOfKin, 'NEXT_OF_KIN', 'students-missing-next-of-kin.xlsx')}
+      </Stack>
+      <ErrorAlert error={err} />
+    </Box>
+  );
+}
+
 const KINDS: { kind: Kind; label: string; roles: string[]; intro: string }[] = [
   { kind: 'STUDENTS', label: 'Students', roles: ['INSTITUTION_ADMIN', 'REGISTRAR'],
     intro: 'Students already at the institution before CIMS. Leave registration_no empty to have CIMS give the college number in its format (Students › Numbering); put NACTVET\'s number in nactvet_reg_no. Each gets a student portal sign-in by registration number or NACTVET number; they set a password with "Forgot password" and their phone.' },
@@ -109,6 +145,7 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
       <Card><CardContent>
         <Typography variant="body2" sx={{ mb: 2 }}>{k.intro}</Typography>
         {k.kind === 'SELECTIONS' && windows.data && <NoPublishedWindow windows={windows.data} />}
+        {k.kind === 'DETAILS' && <MissingDetails />}
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'center' }}>
           {k.kind !== 'SELECTIONS' && (
             <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/imports/templates/${k.kind}`, 'staff', `${k.kind.toLowerCase()}-template.csv`)}>Template</Button>
