@@ -450,7 +450,16 @@ export function StudentDetailPage() {
       <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'flex-start' }} spacing={1} sx={{ mb: 3 }}>
         <Box>
           <Typography variant="h5" component="h1">{s.fullName}</Typography>
-          <Typography sx={{ fontFamily: 'monospace', fontWeight: 600, fontSize: 18 }}>{s.registrationNo}</Typography>
+          <Stack direction="row" spacing={2.5} alignItems="baseline" flexWrap="wrap" useFlexGap>
+            <Typography sx={{ fontFamily: 'monospace', fontWeight: 600, fontSize: 18 }}>{s.registrationNo}</Typography>
+            {/* b276: NACTVET's registration number beside the college's own */}
+            <Typography component="span" sx={{ fontSize: 15 }}>
+              <Box component="span" sx={{ color: 'text.secondary', mr: 0.75 }}>NACTVET</Box>
+              {d.nactvetRegNo
+                ? <Box component="span" sx={{ fontFamily: 'monospace', fontWeight: 600, fontSize: 18 }}>{d.nactvetRegNo}</Box>
+                : <Box component="span" sx={{ color: 'text.secondary' }}>no number yet</Box>}
+            </Typography>
+          </Stack>
           <Typography color="text.secondary">{s.programmeName} · {s.academicYear} {s.intake} · Year {s.yearOfStudy}</Typography>
         </Box>
         <Chip color={statusColour(s.status)} label={humanise(s.status)} />
