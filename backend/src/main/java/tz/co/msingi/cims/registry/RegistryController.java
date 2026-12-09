@@ -42,6 +42,7 @@ public class RegistryController {
 
     private final RegistryService service;
     private final tz.co.msingi.cims.platform.jobs.JobService jobs;
+    private final StudentListWorkbook studentList;
 
     @GetMapping("/settings")
     @PreAuthorize(READ)
@@ -92,6 +93,21 @@ public class RegistryController {
                                                  @RequestParam(defaultValue = "0") int page,
                                                  @RequestParam(defaultValue = "25") int size) {
         return service.search(programmeId, status, academicYearId, intakeId, nactvet, q, page, size);
+    }
+
+    @Operation(summary = "The students list as filtered, as an Excel file (b278)")
+    @GetMapping(value = "/students/list.xlsx", produces = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    @PreAuthorize(READ)
+    public ResponseEntity<byte[]> studentsXlsx(@RequestParam(required = false) Long programmeId,
+                                               @RequestParam(required = false) Student.Status status,
+                                               @RequestParam(required = false) Long academicYearId,
+                                               @RequestParam(required = false) Long intakeId,
+                                               @RequestParam(required = false) String nactvet,
+                                               @RequestParam(required = false) String q) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename("students.xlsx").build().toString())
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(studentList.build(programmeId, status, academicYearId, intakeId, nactvet, q));
     }
 
     @GetMapping("/students/stats")

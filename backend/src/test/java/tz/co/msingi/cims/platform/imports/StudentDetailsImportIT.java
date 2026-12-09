@@ -150,6 +150,16 @@ class StudentDetailsImportIT {
         assertThat(none.get("content").findValuesAsString("registrationNo")).doesNotContain("OLD/21/0001", "OLD/21/0002");
         JsonNode all = s.body(s.call(get("/api/registry/students?size=100"), registrar, null).andExpect(status().isOk()));
         assertThat(has.get("totalElements").asLong() + none.get("totalElements").asLong()).isEqualTo(all.get("totalElements").asLong());
+        // b278: the filtered list as Excel, with NACTVET's number
+        byte[] x = s.call(get("/api/registry/students/list.xlsx?nactvet=HAS&q=OLD/21/0002"), registrar, null).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(x))) {
+            var sh = wb.getSheetAt(0);
+            assertThat(sh.getRow(0).getCell(2).getStringCellValue()).isEqualTo("NACTVET reg. no.");
+            assertThat(sh.getLastRowNum()).isEqualTo(1);
+            assertThat(sh.getRow(1).getCell(1).getStringCellValue()).isEqualTo("OLD/21/0002");
+            assertThat(sh.getRow(1).getCell(2).getStringCellValue()).isEqualTo("NS0387/0025/2021");
+        }
         assertThat(d.get("nextOfKinName").asString()).isEqualTo("Mama Said");
         assertThat(d.at("/summary/phone").asString()).isEqualTo("255712000099");
         assertThat(db(() -> jdbc.queryForObject("select a.necta_exam_year from students s join applicants a on a.id = s.applicant_id where s.id = ?",

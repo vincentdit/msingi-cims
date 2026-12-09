@@ -285,6 +285,7 @@ export function StudentsPage() {
   const [portalAccess, setPortalAccess] = useState(false);
   const [nactvetResults, setNactvetResults] = useState(false);
   const [dlError, setDlError] = useState<unknown>(null);
+  const [xlsxBusy, setXlsxBusy] = useState(false);
   const canRegister = useCanRegister();
   useEffect(() => { const t = setTimeout(() => { setSearch(q); setPage(0); }, 300); return () => clearTimeout(t); }, [q]);
   const programmes = useQuery({ queryKey: ['staff', 'programmes'], queryFn: () => api<Programme[]>('/api/academic/programmes', staff) });
@@ -358,14 +359,23 @@ export function StudentsPage() {
                 <MenuItem value="NONE">No number yet</MenuItem>
               </TextField>
             </Grid>
-            {programmeId && (
-              <Grid size={12} sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <Grid size={12} sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, flexWrap: 'wrap' }}>
+              {/* b278: the list as filtered, as Excel */}
+              <Button size="small" startIcon={<DownloadIcon />} disabled={!list.data?.totalElements || xlsxBusy}
+                onClick={() => {
+                  const p = new URLSearchParams(params); p.delete('page'); p.delete('size'); setXlsxBusy(true); setDlError(null);
+                  download(`/api/registry/students/list.xlsx?${p}`, 'staff', `students${programmeName ? `-${programmeName}` : ''}.xlsx`)
+                    .catch(setDlError).finally(() => setXlsxBusy(false));
+                }}>
+                {xlsxBusy ? 'Preparing…' : `Download this list (Excel${list.data ? `, ${list.data.totalElements}` : ''})`}
+              </Button>
+              {programmeId && (
                 <Button size="small" startIcon={<DownloadIcon />}
                   onClick={() => download(`/api/registry/programmes/${programmeId}/class-list`, 'staff', `class-list-${programmeName}.csv`).catch(setDlError)}>
                   Class list of {programmeName}
                 </Button>
-              </Grid>
-            )}
+              )}
+            </Grid>
           </Grid>
         </CardContent>
         {list.isLoading ? <Loading /> : (
