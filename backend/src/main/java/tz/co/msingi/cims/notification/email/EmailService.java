@@ -42,6 +42,9 @@ public class EmailService {
     private final TenantRepository tenants;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate newTx;
+    /** b272: the institution's own mail server, when it has one switched on. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private InstitutionMailAccountService ownMail;
     private final ExecutorService executor = Executors.newFixedThreadPool(2, r -> {
         Thread t = new Thread(r, "email-dispatch");
         t.setDaemon(true);
@@ -149,9 +152,12 @@ public class EmailService {
         String replyTo = tenant == null || tenant.getContactEmail() == null || tenant.getContactEmail().isBlank() ? null : tenant.getContactEmail().trim();
         EmailGateway.Result r;
         try {
-            r = gateway.send(new EmailGateway.Outgoing(props.from(), institution, m.getToAddress(), m.getRecipientName(), m.getSubject(),
+            EmailGateway.Outgoing out = new EmailGateway.Outgoing(props.from(), institution, m.getToAddress(), m.getRecipientName(), m.getSubject(),
                     realBody != null ? realBody : m.getBody(), m.getAttachmentName(), m.getAttachmentType(), m.getAttachment(),
-                    m.getTenantId() + "-" + m.getId(), replyTo));
+                    m.getTenantId() + "-" + m.getId(), replyTo);
+            // b272: through the institution's own mail server when it has one switched on, from its own address
+            var own = ownMail == null ? java.util.Optional.<InstitutionMailAccountService.Account>empty() : ownMail.active();
+            r = own.isPresent() ? ownMail.send(own.get(), out) : gateway.send(out);
         } catch (RuntimeException e) {
             r = new EmailGateway.Result(false, null, "Mail server error: " + e.getMessage());
         }

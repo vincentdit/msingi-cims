@@ -52,6 +52,7 @@ public class MessagingController {
     private final CampaignService campaigns;
     private final MessageDispatcher dispatcher;
     private final tz.co.msingi.cims.notification.sms.InstitutionSmsAccountService ownAccounts;
+    private final tz.co.msingi.cims.notification.email.InstitutionMailAccountService ownMail;
     private final TenantRepository tenants;
     private final ObjectMapper mapper;
     @Value("${cims.sms.callback-secret:change-me}")
@@ -125,6 +126,37 @@ public class MessagingController {
                                  @RequestParam(required = false) String phone, @RequestParam(required = false) Long campaignId,
                                  @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size) {
         return tz.co.msingi.cims.common.web.PageResponse.of(admin.log(status, kind, phone, campaignId, page, size), m -> m);
+    }
+
+    // ------------------------------------------------------------------ b272: the institution's own mail server
+
+    @GetMapping("/api/messaging/mail-account")
+    @PreAuthorize(ADMIN)
+    public tz.co.msingi.cims.notification.email.InstitutionMailAccountService.View mailAccount() {
+        return ownMail.view();
+    }
+
+    @Operation(summary = "b272: the institution's own mail server (SMTP); it stays off until a test e-mail goes through")
+    @PutMapping("/api/messaging/mail-account")
+    @PreAuthorize(ADMIN)
+    public tz.co.msingi.cims.notification.email.InstitutionMailAccountService.View saveMailAccount(
+            @Valid @RequestBody tz.co.msingi.cims.notification.email.InstitutionMailAccountService.SaveRequest req) {
+        return ownMail.save(req);
+    }
+
+    @Operation(summary = "b272: send a test e-mail through the institution's mail server; once it goes through, its e-mails use it")
+    @PostMapping("/api/messaging/mail-account/test")
+    @PreAuthorize(ADMIN)
+    public tz.co.msingi.cims.notification.email.InstitutionMailAccountService.View testMailAccount(
+            @Valid @RequestBody tz.co.msingi.cims.notification.email.InstitutionMailAccountService.TestRequest req) {
+        return ownMail.test(req);
+    }
+
+    @Operation(summary = "b272: back to Msingi's mail server (the institution's settings are kept, switched off)")
+    @PostMapping("/api/messaging/mail-account/use-msingi")
+    @PreAuthorize(ADMIN)
+    public tz.co.msingi.cims.notification.email.InstitutionMailAccountService.View mailUseMsingi() {
+        return ownMail.useMsingi();
     }
 
     // ------------------------------------------------------------------ b174: the institution's own SMS account

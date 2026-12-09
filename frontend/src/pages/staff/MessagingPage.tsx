@@ -20,6 +20,7 @@ import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle, humanise, snStart } from '../../components/common';
 import { BuySmsDialog } from './BuySmsDialog';
 import { SmsAccountDialog } from './SmsAccountDialog';
+import { MailAccountDialog, useMailAccount } from './MailAccountDialog';
 import { EmailTab } from './EmailPages';
 
 const staff = { realm: 'staff' as const };
@@ -89,6 +90,8 @@ function OverviewTab() {
   const [settings, setSettings] = useState(false);
   const [discard, setDiscard] = useState(false);
   const [account, setAccount] = useState(false);
+  const [mailOpen, setMailOpen] = useState(false);   // b272
+  const mail = useMailAccount(isAdmin);
   const o = q.data;
   if (q.isLoading) return <Loading />;
   if (!o) return <ErrorAlert error={q.error} />;
@@ -143,6 +146,15 @@ function OverviewTab() {
                   {isAdmin && <Button size="small" onClick={() => setAccount(true)}>{own ? 'Change' : 'Use our own'}</Button>}
                 </Stack>
               </TableCell></TableRow>
+              {/* b272: the college's own mail server */}
+              {isAdmin && (
+                <TableRow><TableCell>Mail server</TableCell><TableCell>
+                  <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                    <span>{mail.data?.active ? `Own (${mail.data.fromAddress})` : 'Msingi Technologies (default)'}</span>
+                    <Button size="small" onClick={() => setMailOpen(true)}>{mail.data?.set ? 'Change' : 'Use our own'}</Button>
+                  </Stack>
+                </TableCell></TableRow>
+              )}
               <TableRow><TableCell>Automatic SMS</TableCell><TableCell><Chip size="small" color={o.eventSmsEnabled ? 'success' : 'warning'} label={o.eventSmsEnabled ? 'On' : 'Off'} /></TableCell></TableRow>
               <TableRow><TableCell>Language of event messages</TableCell><TableCell>{o.defaultLanguage === 'SW' ? 'Kiswahili' : 'English'}</TableCell></TableRow>
               <TableRow><TableCell>Sender name</TableCell><TableCell>
@@ -180,6 +192,7 @@ function OverviewTab() {
       {settings && <SettingsDialog o={o} onClose={() => setSettings(false)} />}
       {discard && <DiscardDialog count={o.unsent} onClose={() => setDiscard(false)} />}
       {account && <SmsAccountDialog onClose={() => setAccount(false)} />}
+      {mailOpen && <MailAccountDialog onClose={() => setMailOpen(false)} />}
     </Stack>
   );
 }
