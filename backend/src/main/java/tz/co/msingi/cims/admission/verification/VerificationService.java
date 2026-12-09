@@ -652,6 +652,32 @@ public class VerificationService {
                 rs.getString(4), rs.getBoolean(5), rs.getString(6), rs.getString(7), rs.getObject(8, OffsetDateTime.class)), applicationId);
     }
 
+    /**
+     * b273: the request a correction of this applicant sends to NACTVET's error correction, as CIMS has the record now, with the
+     * college's upload key left out: for checking it, or trying it in Postman.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> correctionPayload(Long applicationId, String paymentReference) {
+        Application a = requireApplication(applicationId);
+        var wp = a.getSelectedWindowProgramme();
+        if (wp == null) throw new BusinessRuleException("NO_PROGRAMME", "The applicant has no selected programme");
+        AdmissionWindow window = a.getWindow();
+        var programme = wp.getProgramme();
+        String programmeId = nactvetId(programme);
+        String payment = !blank(paymentReference) ? paymentReference.trim() : lastPaymentReference(a.getId());
+        Map<Long, List<ApplicantQualification>> quals = qualificationsOf(List.of(a));
+        Map<Long, ApplicantQualification> csee = csee(quals);
+        Long applicantId = a.getApplicant().getId();
+        NactvetGateway.Heading heading = new NactvetGateway.Heading(nactvetIntake(window), programmeId, applicationYear(window),
+                String.valueOf(programme.getAwardLevel()), payment == null ? "" : payment);
+        Candidate c = candidate(a, csee.get(applicantId), csee.get(applicantId) == null ? null : csee.get(applicantId).getIndexNumber(),
+                a.getVerificationRemarks(), quals.get(applicantId), programmeId);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("url", "https://www.nacte.go.tz/nacteapi/index.php/api-out-service/error-correction");
+        out.put("body", List.of(tz.co.msingi.cims.integration.nactvet.NactvetTemplate.batch(heading, List.of(c), "PASTE THE COLLEGE'S UPLOAD KEY")));
+        return out;
+    }
+
     /** b268: one applicant the office may send a correction for, with what still stops it. */
     public record CorrectionCandidate(Long applicationId, String referenceNo, String applicantName, String reason, String paymentReference,
                                       List<String> issues) {

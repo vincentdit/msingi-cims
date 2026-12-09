@@ -282,6 +282,12 @@ class VerificationIT {
         assertThat(draft.get("paymentReference").asString()).isEqualTo("991100223344");
         assertThat(draft.get("issues")).isEmpty();
         assertThat(draft.get("sent")).isEmpty();
+        // b273: the request it sends, for Postman: the college's key left out
+        JsonNode payload = s.body(s.call(get(correction + "/payload"), officer, null).andExpect(status().isOk()));
+        assertThat(payload.get("url").asString()).endsWith("/api-out-service/error-correction");
+        assertThat(payload.at("/body/0/heading/authorization").asString()).isEqualTo("PASTE THE COLLEGE'S UPLOAD KEY");
+        assertThat(payload.at("/body/0/heading/payment_reference_number").asString()).isEqualTo("991100223344");
+        assertThat(payload.at("/body/0/students/0/particulars/firstname").asString()).isNotBlank();
         s.call(post(correction), registrar, "{\"note\":\"x\"}").andExpect(status().isOk());   // the Registrar may correct too
         JsonNode sent = s.body(s.call(post(correction), officer, "{\"note\":\"Form Four results corrected to the NECTA certificate\"}")
                 .andExpect(status().isOk()));

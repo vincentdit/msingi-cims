@@ -39,6 +39,14 @@ export default function NactvetCorrectionDialog({ applicationId, onClose, onEdit
   });
   const d = q.data;
   const last = send.isSuccess ? d?.sent[0] : undefined;
+  // b273: the request this correction sends, to check it or try it in Postman (the college's key left out)
+  const [showPayload, setShowPayload] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const payload = useQuery({
+    queryKey: ['staff', 'nactvet-correction', applicationId, 'payload', payment], enabled: showPayload,
+    queryFn: () => api<{ url: string; body: unknown }>(`${path}/payload${payment.trim() ? `?paymentReference=${encodeURIComponent(payment.trim())}` : ''}`, staff),
+  });
+  const payloadText = payload.data ? JSON.stringify(payload.data.body, null, 2) : '';
   return (
     <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>Send a correction to NACTVET</DialogTitle>
@@ -68,6 +76,30 @@ export default function NactvetCorrectionDialog({ applicationId, onClose, onEdit
               slotProps={{ htmlInput: { maxLength: 40 } }} />
             <TextField size="small" label="What was corrected" value={note} onChange={(e) => setNote(e.target.value)} multiline minRows={2}
               placeholder="e.g. Form Four index number corrected to the NECTA certificate" slotProps={{ htmlInput: { maxLength: 500 } }} />
+            <Box>
+              <Button size="small" onClick={() => { setShowPayload(!showPayload); setCopied(false); }}>
+                {showPayload ? 'Hide the request' : 'Show the request'}
+              </Button>
+              {showPayload && (
+                <Box sx={{ mt: 1 }}>
+                  <ErrorAlert error={payload.error} />
+                  {payload.data && (
+                    <>
+                      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
+                        <Typography variant="caption" sx={{ flexGrow: 1, overflowWrap: 'anywhere' }}>POST {payload.data.url}</Typography>
+                        <Button size="small" onClick={() => { navigator.clipboard?.writeText(payloadText).then(() => setCopied(true)).catch(() => setCopied(false)); }}>
+                          {copied ? 'Copied' : 'Copy'}
+                        </Button>
+                      </Stack>
+                      <Box component="pre" sx={{ m: 0, p: 1.5, maxHeight: 280, overflow: 'auto', fontSize: 12, bgcolor: 'action.hover', borderRadius: 1 }}>{payloadText}</Box>
+                      <Typography variant="caption" color="text.secondary">
+                        The college&apos;s upload key is left out: CIMS puts it in &quot;authorization&quot; when it sends. Paste it there yourself to try this in Postman.
+                      </Typography>
+                    </>
+                  )}
+                </Box>
+              )}
+            </Box>
             {last && (
               <Alert severity={last.ok ? 'success' : 'error'}>
                 {last.ok ? 'NACTVET took the correction: ' : 'NACTVET did not take the correction: '}{last.answer}

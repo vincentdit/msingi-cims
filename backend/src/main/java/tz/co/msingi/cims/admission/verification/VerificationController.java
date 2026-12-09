@@ -260,6 +260,13 @@ public class VerificationController {
         return service.correctionDraft(applicationId);
     }
 
+    @Operation(summary = "b273: the request a correction of the applicant sends to NACTVET, with the upload key left out")
+    @GetMapping("/applications/{applicationId}/nactvet-correction/payload")
+    @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER','REGISTRAR')")
+    public Map<String, Object> correctionPayload(@PathVariable Long applicationId, @RequestParam(required = false) String paymentReference) {
+        return service.correctionPayload(applicationId, paymentReference);
+    }
+
     @Operation(summary = "b268: the applicants of a year and intake whose corrections can be sent to NACTVET at once")
     @GetMapping("/nactvet-corrections/candidates")
     @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER','REGISTRAR')")
