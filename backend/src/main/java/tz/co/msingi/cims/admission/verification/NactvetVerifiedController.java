@@ -66,6 +66,16 @@ public class NactvetVerifiedController {
         return service.start(req.years(), req.intakes());
     }
 
+    public record NightlyRequest(boolean on) {
+    }
+
+    @io.swagger.v3.oas.annotations.Operation(summary = "b274: switch the nightly refresh of the college's NACTVET lists on or off")
+    @PutMapping(BASE + "/nightly")
+    @PreAuthorize(OFFICE)
+    public Options nightly(@RequestBody NightlyRequest req) {
+        return service.setNightly(req.on());
+    }
+
     @PostMapping(BASE + "/pulls/{id}/resume")
     @PreAuthorize(OFFICE)
     public Pull resume(@PathVariable Long id) {

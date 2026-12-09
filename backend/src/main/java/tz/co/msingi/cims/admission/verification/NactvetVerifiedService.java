@@ -65,6 +65,8 @@ public class NactvetVerifiedService {
     private final Messaging messaging;
     private final TransactionTemplate write;
     private final TransactionTemplate read;
+    @org.springframework.beans.factory.annotation.Autowired
+    private tz.co.msingi.cims.admission.domain.AdmissionRepositories.AdmissionWindowRepository windows;   // b274
 
     public NactvetVerifiedService(JdbcTemplate jdbc, AuditService audit, NactvetVerifiedJobs jobs, Messaging messaging, PlatformTransactionManager txm) {
         this.jdbc = jdbc;
@@ -88,7 +90,7 @@ public class NactvetVerifiedService {
 
     // ------------------------------------------------------------------ views
 
-    public record Options(List<String> years, List<String> intakes, boolean linked, String jobs, String store, String cache) {
+    public record Options(List<String> years, List<String> intakes, boolean linked, String jobs, String store, String cache, boolean nightly) {
     }
 
     /**
@@ -152,7 +154,7 @@ public class NactvetVerifiedService {
         int now = Year.now().getValue();
         List<String> years = new ArrayList<>();
         for (int y = now; y >= now - YEARS_BACK; y--) years.add(String.valueOf(y));
-        return new Options(years, INTAKES, !jobs.refs().isEmpty(), jobs.busMode(), jobs.storeMode(), jobs.cacheMode());
+        return new Options(years, INTAKES, !jobs.refs().isEmpty(), jobs.busMode(), jobs.storeMode(), jobs.cacheMode(), nightlyOn());
     }
 
     public List<Pull> pulls(int limit) {
@@ -404,6 +406,77 @@ public class NactvetVerifiedService {
             return pull(rs);
         }, id));
     }
+
+    // ------------------------------------------------------------------ b274: refreshed every night
+
+    private boolean nightlyOn() {
+        List<Boolean> v = read.execute(x -> jdbc.queryForList("select nactvet_nightly_pull from integration_settings", Boolean.class));
+        return v == null || v.isEmpty() || Boolean.TRUE.equals(v.get(0));
+    }
+
+    /** b274: switches the nightly refresh of the college's NACTVET lists on or off. */
+    public Options setNightly(boolean on) {
+        write.execute(x -> {
+            int n = jdbc.update("update integration_settings set nactvet_nightly_pull = ?, updated_by_name = ?, updated_at = now()", on, CurrentUser.name());
+            if (n == 0) {
+                jdbc.update("insert into integration_settings (tenant_id, nactvet_nightly_pull, updated_by_name) values (cims_current_tenant(), ?, ?)",
+                        on, CurrentUser.name());
+            }
+            audit.record(on ? "NACTVET_NIGHTLY_ON" : "NACTVET_NIGHTLY_OFF", "Institution", TenantContext.requireTenantId(), Map.of());
+            return null;
+        });
+        return options();
+    }
+
+    /**
+     * b274: the nightly refresh, for the college in context: when it is linked to NACTVET, the refresh is on and nothing is running, it
+     * queues a pull of NACTVET's verification results for each year and intake CIMS is working on (a published admission window, or
+     * applicants still waiting for, queried or not verified by NACTVET), and a check of NACTVET's registrations where applicants were
+     * sent for registration and wait for their numbers. Nothing is recorded or sent from it: the offices see the fresh lists in the
+     * morning and decide (Record them, Send corrections). Returns how many jobs it queued.
+     */
+    public int nightly() {
+        if (jobs.refs().isEmpty() || !nightlyOn()) return 0;
+        TenantContext.TenantInfo tenant = TenantContext.current().orElseThrow();
+        jobs.failStale();
+        Integer made = write.execute(x -> {
+            if (Boolean.TRUE.equals(jdbc.queryForObject("select exists (select 1 from nactvet_verified_pulls where status in ('QUEUED', 'RUNNING'))", Boolean.class))) {
+                return 0;
+            }
+            Set<String> pairs = new LinkedHashSet<>();
+            List<Long> windowIds = jdbc.queryForList("""
+                    select w.id from admission_windows w where w.status = 'PUBLISHED'
+                       or exists (select 1 from applications a where a.window_id = w.id and a.status in ('PENDING_VERIFICATION', 'QUERIED', 'NACTVET_REJECTED'))
+                    order by w.id""", Long.class);
+            for (Long id : windowIds) {
+                windows.findById(id).ifPresent(w -> {
+                    try {
+                        pairs.add(VerificationService.applicationYear(w) + "|" + intake(VerificationService.nactvetIntake(w)));
+                    } catch (RuntimeException e) {
+                        log.debug("window {} left out of the nightly refresh: {}", id, e.getMessage());
+                    }
+                });
+            }
+            int n = 0;
+            for (String p : pairs) {
+                String[] k = p.split("\\|");
+                jobs.queue("FEEDBACK", k[0], k[1], NIGHTLY);
+                n++;
+            }
+            List<Map<String, Object>> sent = jdbc.queryForList("""
+                    select distinct academic_year, intake from nactvet_verified_applicants where reg_state = 'SENT' and nactvet_reg_no is null""");
+            for (Map<String, Object> r : sent) {
+                jobs.queue("ENROLMENT", String.valueOf(r.get("academic_year")), String.valueOf(r.get("intake")), NIGHTLY);
+                n++;
+            }
+            if (n > 0) audit.recordAs(null, NIGHTLY, "NACTVET_NIGHTLY_QUEUED", "Institution", TenantContext.requireTenantId(), Map.of("jobs", n));
+            return n;
+        });
+        if (made != null && made > 0) jobs.kick(tenant);
+        return made == null ? 0 : made;
+    }
+
+    static final String NIGHTLY = "CIMS (every night)";
 
     private void requireIdle() {
         if (Boolean.TRUE.equals(jdbc.queryForObject("select exists (select 1 from nactvet_verified_pulls where status in ('QUEUED', 'RUNNING'))", Boolean.class))) {

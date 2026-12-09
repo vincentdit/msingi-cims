@@ -232,6 +232,27 @@ class NactvetVerifiedIT {
     }
 
     @Test
+    void theCollegesNactvetListsAreRefreshedEveryNightUnlessSwitchedOff() throws Exception {
+        // b274: not linked to NACTVET: nothing to refresh
+        assertThat(TenantContext.callAs(inst.info(), service::nightly)).isZero();
+        jdbc.update("insert into nactvet_institutions (nactvet_key, nactvet_id, code, name, tenant_id) values (?, ?, ?, 'This college', ?)",
+                me, me, tenant, inst.tenant().getId());
+        assertThat(s.body(s.call(get("/api/admission/nactvet-verified/options"), office, null)).get("nightly").asBoolean()).isTrue();
+        // linked, with a published admission window: its year and intake are pulled, by CIMS, with nothing recorded or sent
+        int queued = TenantContext.callAs(inst.info(), service::nightly);
+        assertThat(queued).isPositive();
+        JsonNode pulls = settled();
+        assertThat(pulls.get(0).get("requestedByName").asString()).isEqualTo("CIMS (every night)");
+        assertThat(pulls.get(0).get("kind").asString()).isEqualTo("FEEDBACK");
+        // switched off by the office
+        s.call(put("/api/admission/nactvet-verified/nightly"), lecturer, "{\"on\":false}").andExpect(status().isForbidden());
+        JsonNode off = s.body(s.call(put("/api/admission/nactvet-verified/nightly"), office, "{\"on\":false}").andExpect(status().isOk()));
+        assertThat(off.get("nightly").asBoolean()).isFalse();
+        assertThat(TenantContext.callAs(inst.info(), service::nightly)).isZero();
+        s.call(put("/api/admission/nactvet-verified/nightly"), office, "{\"on\":true}").andExpect(status().isOk());
+    }
+
+    @Test
     void thePullAsksNactvetForTheCollegesOwnApplicantsByInstitutionId() throws Exception {
         // b137: institution_id in the request; the pull keeps it so a resumed pull reads the same pages
         String y = String.valueOf(Year.now().getValue());

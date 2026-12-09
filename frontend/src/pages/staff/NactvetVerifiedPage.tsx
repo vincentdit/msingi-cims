@@ -10,8 +10,8 @@ import SearchIcon from '@mui/icons-material/Search';
 import SmsIcon from '@mui/icons-material/SmsOutlined';
 import StopIcon from '@mui/icons-material/StopCircleOutlined';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, InputAdornment, LinearProgress, MenuItem, Stack, Table, TableCell,
-  TableContainer, TableHead, TablePagination, TableRow, TextField, Tooltip, Typography,
+  Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, InputAdornment, LinearProgress, MenuItem, Stack, Table, TableCell,
+  Switch, TableContainer, TableHead, TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
@@ -29,7 +29,7 @@ import NactvetCorrectionDialog, { BulkCorrectionDialog } from './NactvetCorrecti
 const staff = { realm: 'staff' as const };
 const BASE = '/api/admission/nactvet-verified';
 
-interface Options { years: string[]; intakes: string[]; linked: boolean; jobs: string; store: string; cache: string }
+interface Options { years: string[]; intakes: string[]; linked: boolean; jobs: string; store: string; cache: string; nightly: boolean }
 interface Pull {
   id: number; kind: 'FEEDBACK' | 'ENROLMENT' | 'REGISTER'; academicYear: string; intake: string; intakeSent?: string;
   status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | 'STOPPED'; nextPage: number; totalPages?: number; totalRecords?: number; read: number; ours: number;
@@ -108,6 +108,11 @@ export default function NactvetVerifiedPage() {
   const registry = roles.some((r) => r === ROLES.ADMIN || r === ROLES.REGISTRAR);
   const [toRegistry, setToRegistry] = useState<Summary | null>(null);
   const options = useQuery({ queryKey: ['staff', 'nactvet-verified', 'options'], queryFn: () => api<Options>(`${BASE}/options`, staff) });
+  // b274: the lists refreshed every night by CIMS
+  const nightly = useMutation({
+    mutationFn: (on: boolean) => api<Options>(`${BASE}/nightly`, { ...staff, method: 'PUT', body: { on } }),
+    onSuccess: (v) => qc.setQueryData(['staff', 'nactvet-verified', 'options'], v),
+  });
   const pulls = useQuery({
     queryKey: ['staff', 'nactvet-verified', 'pulls'], queryFn: () => api<Pull[]>(`${BASE}/pulls?limit=12`, staff),
     refetchInterval: (q) => (q.state.data?.some((p) => p.status === 'QUEUED' || p.status === 'RUNNING') ? 2000 : false),
@@ -236,6 +241,10 @@ export default function NactvetVerifiedPage() {
                     variant={intakes.includes(i) ? 'filled' : 'outlined'} onClick={() => setIntakes(toggle(intakes, i))} />
                 ))}
               </Stack>
+              <Tooltip title="Every night CIMS pulls the results of the years and intakes it is working on, and checks NACTVET's registrations of those sent. Nothing is recorded or sent to applicants: you find the lists fresh in the morning.">
+                <FormControlLabel sx={{ mr: 0, whiteSpace: 'nowrap' }} label={<Typography variant="body2">Refresh every night</Typography>}
+                  control={<Switch size="small" checked={o.nightly} disabled={nightly.isPending || !o.linked} onChange={(e) => nightly.mutate(e.target.checked)} />} />
+              </Tooltip>
               {busy ? (
                 <Button variant="outlined" color="warning" startIcon={<StopIcon />} disabled={stop.isPending} onClick={() => stop.mutate()}>Stop</Button>
               ) : (
