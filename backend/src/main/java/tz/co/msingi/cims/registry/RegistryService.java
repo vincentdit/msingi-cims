@@ -299,6 +299,14 @@ public class RegistryService {
     /** Students by programme, status, the academic year and intake they entered in (b101), and name, number or phone. */
     @Transactional(readOnly = true)
     public PageResponse<StudentSummary> search(Long programmeId, Student.Status status, Long yearId, Long intakeId, String q, int page, int size) {
+        return search(programmeId, status, yearId, intakeId, null, q, page, size);
+    }
+
+    /** As above; {@code nactvet} HAS: only students with a NACTVET registration number, NONE: only those without (b277). */
+    @Transactional(readOnly = true)
+    public PageResponse<StudentSummary> search(Long programmeId, Student.Status status, Long yearId, Long intakeId, String nactvet, String q,
+                                               int page, int size) {
+        String nv = "HAS".equalsIgnoreCase(nactvet) ? "HAS" : "NONE".equalsIgnoreCase(nactvet) ? "NONE" : null;
         var mine = scope.current();
         if (programmeId != null) scope.requireProgramme(programmeId);
         String text = q == null || q.isBlank() ? null : q.trim();
@@ -306,9 +314,9 @@ public class RegistryService {
         java.util.Collection<Long> progs = programmeId != null ? java.util.List.of(programmeId)
                 : mine.programmeIds().isEmpty() ? java.util.List.of(-1L) : mine.programmeIds();
         Page<Student> p = mine.campusLimited()
-                ? students.searchInCampus(progs, mine.campusIds(), mine.mainCampus(), status, yearId, intakeId, text, paging)
-                : mine.all() || programmeId != null ? students.search(programmeId, status, yearId, intakeId, text, paging)
-                : students.searchIn(progs, status, yearId, intakeId, text, paging);
+                ? students.searchInCampus(progs, mine.campusIds(), mine.mainCampus(), status, yearId, intakeId, nv, text, paging)
+                : mine.all() || programmeId != null ? students.search(programmeId, status, yearId, intakeId, nv, text, paging)
+                : students.searchIn(progs, status, yearId, intakeId, nv, text, paging);
         return PageResponse.of(p, StudentSummary::of);
     }
 

@@ -143,6 +143,13 @@ class StudentDetailsImportIT {
         JsonNode found = s.body(s.call(get("/api/registry/students?q=NS0387/0025"), registrar, null).andExpect(status().isOk()));
         assertThat(found.get("content")).hasSize(1);
         assertThat(found.at("/content/0/nactvetRegNo").asString()).isEqualTo("NS0387/0025/2021");
+        // b277: filter by having a NACTVET number or not
+        JsonNode has = s.body(s.call(get("/api/registry/students?nactvet=HAS&size=100"), registrar, null).andExpect(status().isOk()));
+        assertThat(has.get("content").findValuesAsString("registrationNo")).contains("OLD/21/0002", "OLD/21/0001");
+        JsonNode none = s.body(s.call(get("/api/registry/students?nactvet=NONE&size=100"), registrar, null).andExpect(status().isOk()));
+        assertThat(none.get("content").findValuesAsString("registrationNo")).doesNotContain("OLD/21/0001", "OLD/21/0002");
+        JsonNode all = s.body(s.call(get("/api/registry/students?size=100"), registrar, null).andExpect(status().isOk()));
+        assertThat(has.get("totalElements").asLong() + none.get("totalElements").asLong()).isEqualTo(all.get("totalElements").asLong());
         assertThat(d.get("nextOfKinName").asString()).isEqualTo("Mama Said");
         assertThat(d.at("/summary/phone").asString()).isEqualTo("255712000099");
         assertThat(db(() -> jdbc.queryForObject("select a.necta_exam_year from students s join applicants a on a.id = s.applicant_id where s.id = ?",

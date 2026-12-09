@@ -87,10 +87,11 @@ public class RegistryController {
                                                  @RequestParam(required = false) Student.Status status,
                                                  @RequestParam(required = false) Long academicYearId,
                                                  @RequestParam(required = false) Long intakeId,
+                                                 @RequestParam(required = false) String nactvet,
                                                  @RequestParam(required = false) String q,
                                                  @RequestParam(defaultValue = "0") int page,
                                                  @RequestParam(defaultValue = "25") int size) {
-        return service.search(programmeId, status, academicYearId, intakeId, q, page, size);
+        return service.search(programmeId, status, academicYearId, intakeId, nactvet, q, page, size);
     }
 
     @GetMapping("/students/stats")
