@@ -386,6 +386,54 @@ class VerificationIT {
         return 0;
     }
 
+    /** b269: inserts NACTVET's decision for an application in its lists, as Pull from NACTVET does, for the window's year and intake. */
+    private void listed(long applicationId, String indexKey, String outcome, String status, String svid, String remarks) {
+        Integer n = TenantContext.callAs(s.inst.info(), () -> tx.execute(x -> jdbc.update("""
+                insert into nactvet_verified_applicants (tenant_id, academic_year, intake, index_key, outcome, verification_status,
+                  verification_id, multiple_selection, remarks, applicant_id)
+                select cims_current_tenant(),
+                       to_char(y.start_date + case when i.start_month > 0 and i.start_month < extract(month from y.start_date)
+                               then interval '1 year' else interval '0 day' end, 'YYYY'),
+                       case when upper(coalesce(i.name, '') || coalesce(i.code, '')) like '%MAR%' then 'MARCH' else 'SEPT' end,
+                       ?, ?, ?, ?, 'No', ?, ap.applicant_id
+                from applications ap join admission_windows w on w.id = ap.window_id join academic_years y on y.id = w.academic_year_id
+                join intakes i on i.id = w.intake_id where ap.id = ?""", indexKey, outcome, status, svid, remarks, applicationId)));
+        assertThat(n).isEqualTo(1);
+    }
+
+    @Test
+    void theDecisionsInNactvetsListsAreRecordedForThoseSentAndStillWaiting() throws Exception {
+        Applicant a = s.apply("S0101/0001");
+        Applicant b = s.applyEligibleEndingIn(5, 200);
+        Applicant c = s.applyEligibleEndingIn(3, 100);
+        s.selectAndApprove(officer, chair);
+        s.body(submit("FILE").andExpect(status().isOk()));
+        assertThat(statusOf(a)).isEqualTo("PENDING_VERIFICATION");
+        String path = "/api/admission/windows/" + s.inst.windowId() + "/nactvet-list-outcomes";
+        s.call(post(path), officer, null).andExpect(jsonPath("$.code").value("NO_LIST_OUTCOMES"));
+        // b269: NACTVET's lists (as last pulled) decide A and B; C is still in progress there
+        listed(a.applicationId(), "S010100012025", "VERIFIED", "Verified and Approved", "SVID-901", null);
+        listed(b.applicationId(), "B1", "REJECTED", "Not Approved", null, "Required qualification not found");
+        listed(c.applicationId(), "C1", "PENDING", "In Progress", null, null);
+        JsonNode preview = s.body(s.call(get(path), officer, null).andExpect(status().isOk()));
+        assertThat(preview.get("verified").asInt()).isEqualTo(1);
+        assertThat(preview.get("rejected").asInt()).isEqualTo(1);
+        assertThat(preview.get("waiting").asInt()).isEqualTo(3);
+        assertThat(preview.get("stillWaiting").asInt()).isEqualTo(1);
+        s.call(post(path), s.staffToken("viewer"), null).andExpect(status().isForbidden());
+        JsonNode taken = s.body(s.call(post(path), officer, null).andExpect(status().isOk()));
+        assertThat(taken.get("verified").asInt()).isEqualTo(1);
+        assertThat(taken.get("rejected").asInt()).isEqualTo(1);
+        assertThat(taken.get("stillWaiting").asInt()).isEqualTo(1);
+        assertThat(statusOf(a)).isEqualTo("OFFERED");
+        assertThat(statusOf(b)).isEqualTo("NACTVET_REJECTED");
+        assertThat(statusOf(c)).isEqualTo("PENDING_VERIFICATION");
+        String why = TenantContext.callAs(s.inst.info(), () -> tx.execute(x -> jdbc.queryForObject(
+                "select verification_reason from applications where id = ?", String.class, b.applicationId())));
+        assertThat(why).contains("Required qualification not found");
+        s.call(post(path), officer, null).andExpect(jsonPath("$.code").value("NO_LIST_OUTCOMES"));
+    }
+
     @Test
     void anApplicantNactvetHasAlreadyVerifiedIsTakenNotSubmittedAgain() throws Exception {
         Applicant a = s.apply("S0101/0001");

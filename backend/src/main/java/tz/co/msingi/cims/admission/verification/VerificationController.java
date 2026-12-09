@@ -154,6 +154,20 @@ public class VerificationController {
         return Map.of("offered", service.takeNactvetVerification(windowId));
     }
 
+    @Operation(summary = "b269: what NACTVET's lists (as last pulled) decide for the applicants sent and still waiting")
+    @GetMapping("/windows/{windowId}/nactvet-list-outcomes")
+    @PreAuthorize(OFFICE)
+    public VerificationService.ListOutcomes listOutcomes(@PathVariable Long windowId) {
+        return service.listOutcomesPreview(windowId);
+    }
+
+    @Operation(summary = "b269: record NACTVET's decisions from its lists for the applicants sent and still waiting")
+    @PostMapping("/windows/{windowId}/nactvet-list-outcomes")
+    @PreAuthorize(OFFICE)
+    public VerificationService.ListOutcomes takeListOutcomes(@PathVariable Long windowId) {
+        return service.takeListOutcomes(windowId);
+    }
+
     @Operation(summary = "Withdraw a batch NACTVET has answered for none of its applicants; they go back to Ready to submit")
     @PostMapping("/nactvet-submissions/{id}/withdraw")
     @PreAuthorize(OFFICE)

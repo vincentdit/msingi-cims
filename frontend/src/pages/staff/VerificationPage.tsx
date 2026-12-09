@@ -109,6 +109,20 @@ export default function VerificationPage() {
     mutationFn: () => api<{ offered: number }>(`/api/admission/windows/${id}/nactvet-verification-taken`, { method: 'POST', ...staff }),
     onSuccess: (r) => { setNotice(`NACTVET's verification taken for ${r.offered} applicant(s): each is verified with its SVID and offered a place (SMS sent). See the Offers tab.`); refresh(); },
   });
+  // b269: NACTVET's decisions for those sent and still waiting, from its lists (NACTVET verification › Pull), without reading its feedback again
+  const listOutcomes = useQuery({
+    queryKey: ['staff', 'verification', id, 'list-outcomes'], enabled: office,
+    queryFn: () => api<{ verified: number; queried: number; rejected: number; stillWaiting: number; waiting: number }>(`/api/admission/windows/${id}/nactvet-list-outcomes`, staff),
+  });
+  const [confirmList, setConfirmList] = useState(false);
+  const takeList = useMutation({
+    mutationFn: () => api<{ verified: number; queried: number; rejected: number; stillWaiting: number }>(`/api/admission/windows/${id}/nactvet-list-outcomes`, { method: 'POST', ...staff }),
+    onSuccess: (r) => {
+      setConfirmList(false);
+      setNotice(`NACTVET's decisions recorded: ${r.verified} verified and offered a place, ${r.queried} queried, ${r.rejected} not verified. ${r.stillWaiting} still wait for NACTVET.`);
+      refresh(); listOutcomes.refetch();
+    },
+  });
   const issueLetters = useMutation({
     mutationFn: () => api<{ issued: number }>(`/api/admission/windows/${id}/admission-letters`, { method: 'POST', ...staff }),
     onSuccess: (r) => { setNotice(`${r.issued} admission letter(s) issued. Applicants were told by SMS that their letter is ready.`); refresh(); },
@@ -195,6 +209,34 @@ export default function VerificationPage() {
       {busy && <LinearProgress sx={{ mb: 2 }} />}
       <ErrorAlert error={submit.error ?? fetchOutcomes.error ?? resolve.error ?? issueLetters.error ?? taken.error ?? dlError ?? ov.error} />
       {notice && <Alert severity="success" onClose={() => setNotice(null)} sx={{ mb: 2 }}>{notice}</Alert>}
+      {(() => {
+        const l = listOutcomes.data;
+        const decided = l ? l.verified + l.queried + l.rejected : 0;
+        return office && l && decided > 0 && (
+          <Alert severity="info" sx={{ mb: 2 }}
+            action={<Button color="inherit" size="small" onClick={() => setConfirmList(true)}>Record them ({decided})</Button>}>
+            NACTVET&apos;s lists (as last pulled on the NACTVET verification page) already decide {decided} of the {l.waiting} applicants sent and still
+            waiting: {l.verified} verified, {l.queried} queried, {l.rejected} not verified.
+          </Alert>
+        );
+      })()}
+      <Dialog open={confirmList} onClose={() => setConfirmList(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>Record NACTVET&apos;s decisions</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" sx={{ mb: 1.5 }}>Each is recorded as if its outcome had come back from the upload:</Typography>
+          <Typography variant="body2">• <b>{listOutcomes.data?.verified ?? 0} verified</b>: offered a place, and told by SMS.</Typography>
+          <Typography variant="body2">• <b>{listOutcomes.data?.queried ?? 0} queried</b>: moved to Queries with NACTVET&apos;s reason.</Typography>
+          <Typography variant="body2">• <b>{listOutcomes.data?.rejected ?? 0} not verified</b>: moved to Not verified with NACTVET&apos;s reason, and told by SMS.</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+            {listOutcomes.data?.stillWaiting ?? 0} that NACTVET has not decided yet stay waiting. Messages cannot be called back once sent.
+          </Typography>
+          <ErrorAlert error={takeList.error} />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmList(false)}>Cancel</Button>
+          <Button variant="contained" disabled={takeList.isPending} onClick={() => takeList.mutate()}>Record them</Button>
+        </DialogActions>
+      </Dialog>
       {!d.institutionNactvetNo && <Alert severity="warning" sx={{ mb: 2 }}>The institution's NACTVET registration number is not set, so nothing can be submitted. Ask the system administrator to set it.</Alert>}
 
       <Grid container spacing={1} sx={{ mb: 2 }}>

@@ -894,6 +894,91 @@ public class VerificationService {
         return n;
     }
 
+    /** b269: what NACTVET's lists (Pull, verifiedresultsall) already decide for the applicants this window sent and still waits for. */
+    public record ListOutcomes(int verified, int queried, int rejected, int stillWaiting, int waiting) {
+    }
+
+    /** One waiting applicant and NACTVET's decision for them in the lists. */
+    private record ListOutcome(Long itemId, Long submissionId, NactvetGateway.Outcome outcome) {
+    }
+
+    private List<ListOutcome> listOutcomes(AdmissionWindow w) {
+        Map<Long, ListOutcome> out = new LinkedHashMap<>();
+        jdbc.query("""
+                select i.id, i.submission_id, a.reference_no, v.outcome, v.verification_id, v.multiple_selection,
+                       nullif(concat_ws(' · ', nullif(v.eligibility, ''), nullif(v.verification_status, ''), nullif(v.remarks, '')), '') as reason
+                from nactvet_submission_items i
+                join nactvet_submissions s on s.id = i.submission_id
+                join applications a on a.id = i.application_id
+                join nactvet_verified_applicants v on v.outcome <> 'PENDING' and v.academic_year = ? and upper(left(v.intake, 3)) = ?
+                     and (v.application_id = a.id or v.applicant_id = a.applicant_id)
+                where s.window_id = ? and s.status <> 'WITHDRAWN' and i.outcome = 'PENDING'
+                order by i.id, v.changed_at desc""", rs -> {
+            long item = rs.getLong(1);
+            if (out.containsKey(item)) return;
+            NactvetGateway.Result r = switch (rs.getString(4)) {
+                case "VERIFIED" -> NactvetGateway.Result.VERIFIED;
+                case "QUERIED" -> NactvetGateway.Result.QUERIED;
+                default -> NactvetGateway.Result.REJECTED;
+            };
+            String svid = blank(rs.getString(5)) ? null : rs.getString(5).trim();
+            if (r == NactvetGateway.Result.VERIFIED && svid == null) return;   // NACTVET gave no SVID yet: it stays waiting
+            String m = rs.getString(6);
+            String reason = rs.getString(7);
+            if (r != NactvetGateway.Result.VERIFIED && blank(reason)) reason = r == NactvetGateway.Result.QUERIED ? "Queried by NACTVET" : "Not approved by NACTVET";
+            out.put(item, new ListOutcome(item, rs.getLong(2), new NactvetGateway.Outcome(rs.getString(3), r, r == NactvetGateway.Result.VERIFIED ? null : reason, svid,
+                    r == NactvetGateway.Result.VERIFIED && m != null && m.trim().toLowerCase(Locale.ROOT).matches("yes|y|true|1|multiple.*"))));
+        }, applicationYear(w), nactvetIntake(w).substring(0, 3), w.getId());
+        return new ArrayList<>(out.values());
+    }
+
+    private int waitingInWindow(Long windowId) {
+        Integer n = jdbc.queryForObject("""
+                select count(*) from nactvet_submission_items i join nactvet_submissions s on s.id = i.submission_id
+                where s.window_id = ? and s.status <> 'WITHDRAWN' and i.outcome = 'PENDING'""", Integer.class, windowId);
+        return n == null ? 0 : n;
+    }
+
+    /** b269: how many of the applicants still waiting for NACTVET its lists already decide, before they are recorded. */
+    @Transactional(readOnly = true)
+    public ListOutcomes listOutcomesPreview(Long windowId) {
+        AdmissionWindow w = requireWindow(windowId);
+        List<ListOutcome> found = listOutcomes(w);
+        int waiting = waitingInWindow(windowId);
+        long v = found.stream().filter(x -> x.outcome().result() == NactvetGateway.Result.VERIFIED).count();
+        long q = found.stream().filter(x -> x.outcome().result() == NactvetGateway.Result.QUERIED).count();
+        long r = found.stream().filter(x -> x.outcome().result() == NactvetGateway.Result.REJECTED).count();
+        return new ListOutcomes((int) v, (int) q, (int) r, waiting - found.size(), waiting);
+    }
+
+    /**
+     * b269: records NACTVET's decisions for the applicants this window sent and still waits for, from NACTVET's lists as last pulled
+     * (NACTVET verification › Pull) instead of reading its whole feedback again. Each is handled as an outcome from a submission: the
+     * verified are offered a place (and told by SMS), the queried and the not verified are marked with NACTVET's reason (the not
+     * verified told by SMS). Those NACTVET has not decided stay waiting.
+     */
+    @Transactional
+    public ListOutcomes takeListOutcomes(Long windowId) {
+        AdmissionWindow w = requireWindow(windowId);
+        List<ListOutcome> found = listOutcomes(w);
+        if (found.isEmpty()) {
+            throw new BusinessRuleException("NO_LIST_OUTCOMES", "NACTVET's lists decide none of the applicants still waiting: pull the latest results first");
+        }
+        Map<Long, List<NactvetGateway.Outcome>> bySubmission = new LinkedHashMap<>();
+        found.forEach(x -> bySubmission.computeIfAbsent(x.submissionId(), k -> new ArrayList<>()).add(x.outcome()));
+        int v = 0, q = 0, r = 0;
+        for (var e : bySubmission.entrySet()) {
+            NactvetSubmission sub = requireSubmission(e.getKey());
+            List<NactvetSubmissionItem> pending = items.findBySubmissionIdAndOutcome(sub.getId(), NactvetSubmissionItem.Outcome.PENDING);
+            OutcomeResult res = apply(sub, pending, e.getValue(), "NACTVET_LIST");
+            v += res.verified();
+            q += res.queried();
+            r += res.rejected();
+        }
+        audit.record("NACTVET_LIST_OUTCOMES_TAKEN", "AdmissionWindow", windowId, Map.of("verified", v, "queried", q, "rejected", r));
+        return new ListOutcomes(v, q, r, waitingInWindow(windowId), v + q + r + waitingInWindow(windowId));
+    }
+
     /**
      * b151: NACTVET's upload answers 405 "Check mandatory field" unless the contacts and next of kin are filled in (tested with
      * Postman: the same applicant was accepted once the email, the next of kin's email and the relationship were filled). Every
