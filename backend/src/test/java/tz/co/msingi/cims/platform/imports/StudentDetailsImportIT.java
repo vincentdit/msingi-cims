@@ -185,6 +185,13 @@ class StudentDetailsImportIT {
                 .andExpect(jsonPath("$.nextOfKinName").value("Mama Asha"));
         s.call(put(cpath), registrar, "{\"phone\":\"0712000123\"}").andExpect(jsonPath("$.code").value("NO_CHANGES"));
         assertThat(db(() -> jdbc.queryForObject("select count(*) from audit_logs where action = 'STUDENT_DETAILS_EDITED'", Integer.class))).isEqualTo(1);
+        // b280: the list of students missing a detail
+        JsonNode noPhone = s.body(s.call(get("/api/registry/students?missing=PHONE&size=100"), registrar, null).andExpect(status().isOk()));
+        assertThat(noPhone.get("content").findValuesAsString("registrationNo")).doesNotContain("OLD/21/0001");
+        long dbNoPhone = db(() -> jdbc.queryForObject("select count(*) from students where trim(coalesce(phone, '')) = ''", Long.class));
+        assertThat(noPhone.get("totalElements").asLong()).isEqualTo(dbNoPhone);
+        long dbNoEmail = db(() -> jdbc.queryForObject("select count(*) from students where trim(coalesce(email, '')) = ''", Long.class));
+        assertThat(s.body(s.call(get("/api/registry/students?missing=EMAIL&size=1"), registrar, null)).get("totalElements").asLong()).isEqualTo(dbNoEmail);
 
         // the templates carry the new columns
         assertThat(s.text(s.call(get("/api/imports/templates/DETAILS"), registrar, null))).contains("registration_no,nactvet_reg_no,index_number");

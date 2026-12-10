@@ -280,6 +280,7 @@ export function StudentsPage() {
   const [yearId, setYearId] = useState('');
   const [intakeId, setIntakeId] = useState('');
   const [nactvet, setNactvet] = useState('');   // b277: HAS / NONE
+  const [missing, setMissing] = useState('');   // b280: PHONE / EMAIL / NEXT_OF_KIN
   const [page, setPage] = useState(0);
   const [numbering, setNumbering] = useState(false);
   const [cards, setCards] = useState(false);
@@ -302,6 +303,7 @@ export function StudentsPage() {
   if (yearId) params.set('academicYearId', yearId);
   if (intakeId) params.set('intakeId', intakeId);
   if (nactvet) params.set('nactvet', nactvet);
+  if (missing) params.set('missing', missing);
   const list = useQuery({ queryKey: ['staff', 'students', params.toString()], queryFn: () => api<Page<StudentSummary>>(`/api/registry/students?${params}`, staff) });
   const programmeName = programmes.data?.find((p) => String(p.id) === programmeId)?.name;
 
@@ -333,27 +335,27 @@ export function StudentsPage() {
               <TextField fullWidth size="small" placeholder="Search by name, registration number, NACTVET number or phone" value={q} onChange={(e) => setQ(e.target.value)}
                 slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
             </Grid>
-            <Grid size={{ xs: 12, md: 3.5 }}>
+            <Grid size={{ xs: 12, md: 4 }}>
               <TextField select fullWidth size="small" label="Programme" value={programmeId} onChange={(e) => { setProgrammeId(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">All programmes</MenuItem>
                 {programmes.data?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{p.name}</MenuItem>)}
               </TextField>
             </Grid>
-            <Grid size={{ xs: 6, md: 2.5 }}>
+            <Grid size={{ xs: 6, md: 3 }}>
               <YearSelect label="Joined in" value={yearId} onChange={(v) => { setYearId(v); setIntakeId(''); setPage(0); }} />
             </Grid>
-            <Grid size={{ xs: 6, md: 2 }}>
+            <Grid size={{ xs: 6, md: 2.5 }}>
               <IntakeSelect yearId={yearId} value={intakeId} onChange={(v) => { setIntakeId(v); setPage(0); }} />
             </Grid>
-            <Grid size={{ xs: 6, md: 2 }}>
+            <Grid size={{ xs: 6, md: 2.5 }}>
               <TextField select fullWidth size="small" label="Status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">Any status</MenuItem>
                 {STATUSES.map((s) => <MenuItem key={s} value={s}>{humanise(s)}</MenuItem>)}
               </TextField>
             </Grid>
-            <Grid size={{ xs: 6, md: 2 }}>
+            <Grid size={{ xs: 6, md: 3 }}>
               <TextField select fullWidth size="small" label="NACTVET number" value={nactvet} onChange={(e) => { setNactvet(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">Any</MenuItem>
@@ -361,7 +363,16 @@ export function StudentsPage() {
                 <MenuItem value="NONE">No number yet</MenuItem>
               </TextField>
             </Grid>
-            <Grid size={12} sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, flexWrap: 'wrap' }}>
+            <Grid size={{ xs: 6, md: 3 }}>
+              <TextField select fullWidth size="small" label="Missing details" value={missing} onChange={(e) => { setMissing(e.target.value); setPage(0); }}
+                slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
+                <MenuItem value="">Any</MenuItem>
+                <MenuItem value="PHONE">No phone</MenuItem>
+                <MenuItem value="EMAIL">No email</MenuItem>
+                <MenuItem value="NEXT_OF_KIN">No next of kin</MenuItem>
+              </TextField>
+            </Grid>
+            <Grid size={{ xs: 12, md: 6 }} sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
               {/* b278: the list as filtered, as Excel */}
               <Button size="small" startIcon={<DownloadIcon />} disabled={!list.data?.totalElements || xlsxBusy}
                 onClick={() => {

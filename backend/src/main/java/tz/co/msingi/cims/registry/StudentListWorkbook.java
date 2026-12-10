@@ -33,8 +33,8 @@ public class StudentListWorkbook {
     private final AuditService audit;
 
     @Transactional
-    public byte[] build(Long programmeId, Student.Status status, Long yearId, Long intakeId, String nactvet, String q) {
-        PageResponse<StudentSummary> first = registry.search(programmeId, status, yearId, intakeId, nactvet, q, 0, 100);
+    public byte[] build(Long programmeId, Student.Status status, Long yearId, Long intakeId, String nactvet, String missing, String q) {
+        PageResponse<StudentSummary> first = registry.search(programmeId, status, yearId, intakeId, nactvet, missing, q, 0, 100);
         if (first.totalElements() > MAX_ROWS) {
             throw new BusinessRuleException("LIST_TOO_LONG", "This list has " + first.totalElements() + " students; narrow it down (by programme or year) to "
                     + MAX_ROWS + " or fewer to download it.");
@@ -70,7 +70,7 @@ public class StudentListWorkbook {
                     text(r, 10, s.status() == null ? null : s.status().charAt(0) + s.status().substring(1).toLowerCase().replace('_', ' '));
                 }
                 if (++page >= p.totalPages()) break;
-                p = registry.search(programmeId, status, yearId, intakeId, nactvet, q, page, 100);
+                p = registry.search(programmeId, status, yearId, intakeId, nactvet, missing, q, page, 100);
             }
             int[] widths = {6, 24, 22, 34, 5, 50, 11, 12, 8, 15, 12};
             for (int i = 0; i < widths.length; i++) sh.setColumnWidth(i, widths[i] * 256);
@@ -83,6 +83,7 @@ public class StudentListWorkbook {
             if (yearId != null) d.put("academicYearId", yearId);
             if (intakeId != null) d.put("intakeId", intakeId);
             if (nactvet != null && !nactvet.isBlank()) d.put("nactvet", nactvet);
+            if (missing != null && !missing.isBlank()) d.put("missing", missing);
             if (q != null && !q.isBlank()) d.put("q", q.trim());
             audit.record("STUDENT_LIST_EXPORTED", "Student", null, d);
             return out.toByteArray();

@@ -89,10 +89,11 @@ public class RegistryController {
                                                  @RequestParam(required = false) Long academicYearId,
                                                  @RequestParam(required = false) Long intakeId,
                                                  @RequestParam(required = false) String nactvet,
+                                               @RequestParam(required = false) String missing,
                                                  @RequestParam(required = false) String q,
                                                  @RequestParam(defaultValue = "0") int page,
                                                  @RequestParam(defaultValue = "25") int size) {
-        return service.search(programmeId, status, academicYearId, intakeId, nactvet, q, page, size);
+        return service.search(programmeId, status, academicYearId, intakeId, nactvet, missing, q, page, size);
     }
 
     @Operation(summary = "The students list as filtered, as an Excel file (b278)")
@@ -103,11 +104,12 @@ public class RegistryController {
                                                @RequestParam(required = false) Long academicYearId,
                                                @RequestParam(required = false) Long intakeId,
                                                @RequestParam(required = false) String nactvet,
+                                               @RequestParam(required = false) String missing,
                                                @RequestParam(required = false) String q) {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename("students.xlsx").build().toString())
                 .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-                .body(studentList.build(programmeId, status, academicYearId, intakeId, nactvet, q));
+                .body(studentList.build(programmeId, status, academicYearId, intakeId, nactvet, missing, q));
     }
 
     @GetMapping("/students/stats")

@@ -42,12 +42,16 @@ public final class RegistryRepositories {
                   and (:intakeId is null or s.intake.id = :intakeId)
                   and (:nactvet is null or (:nactvet = 'HAS' and coalesce(s.nactvetRegNo, '') <> '')
                        or (:nactvet = 'NONE' and coalesce(s.nactvetRegNo, '') = ''))
+                  and (:missing is null
+                       or (:missing = 'PHONE' and trim(coalesce(s.phone, '')) = '')
+                       or (:missing = 'EMAIL' and trim(coalesce(s.email, '')) = '')
+                       or (:missing = 'NEXT_OF_KIN' and (trim(coalesce(s.nextOfKinName, '')) = '' or trim(coalesce(s.nextOfKinPhone, '')) = '')))
                   and (:q is null or lower(s.firstName) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.surname) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.registrationNo) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.nactvetRegNo) like lower(concat('%', cast(:q as string), '%'))
                        or s.phone like concat('%', cast(:q as string), '%'))""")
-        Page<Student> search(Long programmeId, Student.Status status, Long yearId, Long intakeId, String nactvet, String q, Pageable pageable);
+        Page<Student> search(Long programmeId, Student.Status status, Long yearId, Long intakeId, String nactvet, String missing, String q, Pageable pageable);
 
         @EntityGraph(attributePaths = {"programme", "entryAcademicYear", "intake"})
         List<Student> findByProgrammeIdAndStatusInOrderBySurnameAscFirstNameAsc(Long programmeId, Collection<Student.Status> statuses);
@@ -80,12 +84,16 @@ public final class RegistryRepositories {
                   and (:intakeId is null or s.intake.id = :intakeId)
                   and (:nactvet is null or (:nactvet = 'HAS' and coalesce(s.nactvetRegNo, '') <> '')
                        or (:nactvet = 'NONE' and coalesce(s.nactvetRegNo, '') = ''))
+                  and (:missing is null
+                       or (:missing = 'PHONE' and trim(coalesce(s.phone, '')) = '')
+                       or (:missing = 'EMAIL' and trim(coalesce(s.email, '')) = '')
+                       or (:missing = 'NEXT_OF_KIN' and (trim(coalesce(s.nextOfKinName, '')) = '' or trim(coalesce(s.nextOfKinPhone, '')) = '')))
                   and (:q is null or lower(s.firstName) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.surname) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.registrationNo) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.nactvetRegNo) like lower(concat('%', cast(:q as string), '%'))
                        or s.phone like concat('%', cast(:q as string), '%'))""")
-        Page<Student> searchIn(Collection<Long> programmeIds, Student.Status status, Long yearId, Long intakeId, String nactvet, String q, Pageable pageable);
+        Page<Student> searchIn(Collection<Long> programmeIds, Student.Status status, Long yearId, Long intakeId, String nactvet, String missing, String q, Pageable pageable);
 
         /** As {@link #searchIn} at the given campuses (b109); {@code withMain}: students with no campus are at the main campus. */
         @EntityGraph(attributePaths = {"programme", "entryAcademicYear", "intake"})
@@ -98,13 +106,17 @@ public final class RegistryRepositories {
                   and (:intakeId is null or s.intake.id = :intakeId)
                   and (:nactvet is null or (:nactvet = 'HAS' and coalesce(s.nactvetRegNo, '') <> '')
                        or (:nactvet = 'NONE' and coalesce(s.nactvetRegNo, '') = ''))
+                  and (:missing is null
+                       or (:missing = 'PHONE' and trim(coalesce(s.phone, '')) = '')
+                       or (:missing = 'EMAIL' and trim(coalesce(s.email, '')) = '')
+                       or (:missing = 'NEXT_OF_KIN' and (trim(coalesce(s.nextOfKinName, '')) = '' or trim(coalesce(s.nextOfKinPhone, '')) = '')))
                   and (:q is null or lower(s.firstName) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.surname) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.registrationNo) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.nactvetRegNo) like lower(concat('%', cast(:q as string), '%'))
                        or s.phone like concat('%', cast(:q as string), '%'))""")
         Page<Student> searchInCampus(Collection<Long> programmeIds, Collection<Long> campusIds, boolean withMain, Student.Status status, Long yearId,
-                                     Long intakeId, String nactvet, String q, Pageable pageable);   // b277: nactvet HAS / NONE / null
+                                     Long intakeId, String nactvet, String missing, String q, Pageable pageable);   // b277: nactvet HAS / NONE / null
 
         @Query("""
                 select s.status, count(s) from Student s where s.programme.id in :programmeIds
