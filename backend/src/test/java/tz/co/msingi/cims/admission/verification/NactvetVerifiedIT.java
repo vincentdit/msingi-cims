@@ -382,6 +382,12 @@ class NactvetVerifiedIT {
         enrolled.give(y + "/" + (Integer.parseInt(y) + 1), "SEPT", new NactvetEnrolmentClient.Enrolled("NS0387/0002/" + y, "S0101/0002/2025", "BARAKA", null,
                 "SAID", "M", LocalDate.of(2006, 1, 1), PROGRAMME, "Basic Technician Certificate", "NTA4", me, "Enrolled",
                 (Integer.parseInt(y) + 1) + "/" + (Integer.parseInt(y) + 2)));   // b286: NACTVET registered him under the next year
+        // b287: Baraka did not apply through CIMS but is a CIMS student already (brought in from the old system), with no NACTVET number yet
+        long baraka = db(() -> jdbc.queryForObject("""
+                insert into students (tenant_id, registration_no, first_name, surname, sex, date_of_birth, nationality, programme_id, entry_academic_year_id,
+                  intake_id, year_of_study, status, admitted_at, admitted_by_name)
+                values (cims_current_tenant(), 'OLD/25/0002', 'Baraka', 'Said', 'M', '2006-01-01', 'Tanzanian', ?, (select min(id) from academic_years),
+                  (select min(id) from intakes), 1, 'ACTIVE', now(), 'test') returning id""", Long.class, inst.programmeId()));
         s.call(post("/api/admission/nactvet-verified/checks"), office, sept).andExpect(status().isOk());
         JsonNode check = settled().get(0);
         assertThat(check.get("kind").asString()).isEqualTo("ENROLMENT");
@@ -391,6 +397,11 @@ class NactvetVerifiedIT {
         assertThat(sum.get("verified").asLong()).isEqualTo(2);
         assertThat(sum.get("registered").asLong()).isEqualTo(1);
         assertThat(sum.get("missing").asLong()).isEqualTo(1);
+        // b287: linked to the CIMS student, who now carries NACTVET's number
+        JsonNode linked = s.body(s.call(get("/api/admission/nactvet-verified?outcome=REGISTERED&year=" + y), office, null)).get("content").get(0);
+        assertThat(linked.get("studentId").asLong()).isEqualTo(baraka);
+        assertThat(linked.get("registrationNo").asString()).isEqualTo("OLD/25/0002");
+        assertThat(db(() -> jdbc.queryForObject("select nactvet_reg_no from students where id = ?", String.class, baraka))).isEqualTo("NS0387/0002/" + y);
         // b286: registered, but under another academic year than the list's: shown so, and found with its own filter
         JsonNode other = s.body(s.call(get("/api/admission/nactvet-verified?registration=OTHER_YEAR&year=" + y), office, null).andExpect(status().isOk()));
         assertThat(other.get("totalElements").asLong()).isEqualTo(1);

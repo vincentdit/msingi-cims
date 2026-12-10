@@ -430,6 +430,29 @@ public class NactvetVerifiedJobs implements JobHandler {
         return counts;
     }
 
+    /**
+     * b287: approved applicants NACTVET registered who did not come through CIMS's online application (imported from the old system,
+     * admitted before CIMS) are linked to the CIMS student who is the same person: the same NACTVET registration number, else, for a
+     * student with no NACTVET number yet, the same first name, surname and date of birth in the same programme, when exactly one
+     * student fits. A row already linked keeps its link. Returns how many were linked.
+     */
+    int linkStudents() {
+        int byNumber = jdbc.update("""
+                update nactvet_verified_applicants v set student_id = s.id from students s
+                where v.student_id is null and v.nactvet_reg_no is not null and s.nactvet_reg_no is not null
+                  and upper(s.nactvet_reg_no) = upper(v.nactvet_reg_no)""");
+        int byName = jdbc.update("""
+                update nactvet_verified_applicants v set student_id = s.id from students s
+                where v.student_id is null and v.nactvet_reg_no is not null and v.programme_id is not null and v.date_of_birth is not null
+                  and s.nactvet_reg_no is null and s.programme_id = v.programme_id and s.date_of_birth = v.date_of_birth
+                  and upper(btrim(s.first_name)) = upper(btrim(v.first_name)) and upper(btrim(s.surname)) = upper(btrim(v.surname))
+                  and not exists (select 1 from students o where o.id <> s.id and o.programme_id = s.programme_id and o.date_of_birth = s.date_of_birth
+                                  and upper(btrim(o.first_name)) = upper(btrim(s.first_name)) and upper(btrim(o.surname)) = upper(btrim(s.surname)))
+                  and not exists (select 1 from nactvet_verified_applicants w where w.id <> v.id and w.student_id = s.id
+                                  and upper(coalesce(w.nactvet_reg_no, '')) <> upper(v.nactvet_reg_no))""");
+        return byNumber + byName;
+    }
+
     /** Links rows to the college's applicants, programmes, applications and students; rows already linked keep their links. */
     private void match() {
         String applicantKey = " upper(regexp_replace(a.necta_index_number, '[^A-Za-z0-9]', '', 'g'))";
@@ -500,6 +523,7 @@ public class NactvetVerifiedJobs implements JobHandler {
             page++;
         }
         write.execute(x -> {
+            int linked = linkStudents();   // b287
             // the college's students NACTVET registered: CIMS records the number on the student (confirmed: it can no longer change)
             jdbc.update("""
                     update students s set nactvet_reg_no = v.nactvet_reg_no, nactvet_reg_no_confirmed_at = coalesce(s.nactvet_reg_no_confirmed_at, now()),
@@ -521,7 +545,7 @@ public class NactvetVerifiedJobs implements JobHandler {
                       message = case when ours_count = 0 then 'NACTVET''s enrolment list has none of this college''s students for ' || ? || ' ' || intake || '.' end
                     where id = ? and status = 'RUNNING'""", registered, nactvetYear, id);
             audit.recordAs(null, (String) p.get("requested_by_name"), "NACTVET_REGISTRATION_CHECKED", "NactvetVerifiedPull", id,
-                    Map.of("academicYear", year, "intake", intake, "registered", registered == null ? 0 : registered));
+                    Map.of("academicYear", year, "intake", intake, "registered", registered == null ? 0 : registered, "linkedToStudents", linked));
             return null;
         });
     }
