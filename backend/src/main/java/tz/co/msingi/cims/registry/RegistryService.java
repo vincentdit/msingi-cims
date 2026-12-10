@@ -326,6 +326,21 @@ public class RegistryService {
         return PageResponse.of(p, StudentSummary::of);
     }
 
+    /**
+     * b283: how many of the students the list shows (same filters, same scope) have no phone, email, next of kin, NIN or NACTVET
+     * registration number; "students" is the total.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Long> completeness(Long programmeId, Student.Status status, Long yearId, Long intakeId, String q) {
+        Map<String, Long> m = new java.util.LinkedHashMap<>();
+        m.put("students", search(programmeId, status, yearId, intakeId, null, null, q, 0, 1).totalElements());
+        for (String k : List.of("PHONE", "EMAIL", "NEXT_OF_KIN", "NIN")) {
+            m.put(k, search(programmeId, status, yearId, intakeId, null, k, q, 0, 1).totalElements());
+        }
+        m.put("NACTVET", search(programmeId, status, yearId, intakeId, "NONE", null, q, 0, 1).totalElements());
+        return m;
+    }
+
     @Transactional(readOnly = true)
     public Map<String, Long> stats() {
         Map<String, Long> out = new LinkedHashMap<>();

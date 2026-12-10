@@ -112,6 +112,17 @@ public class RegistryController {
                 .body(studentList.build(programmeId, status, academicYearId, intakeId, nactvet, missing, q));
     }
 
+    @Operation(summary = "How many of the listed students miss a phone, email, next of kin, NIN or NACTVET number (b283)")
+    @GetMapping("/students/completeness")
+    @PreAuthorize(READ)
+    public Map<String, Long> completeness(@RequestParam(required = false) Long programmeId,
+                                          @RequestParam(required = false) Student.Status status,
+                                          @RequestParam(required = false) Long academicYearId,
+                                          @RequestParam(required = false) Long intakeId,
+                                          @RequestParam(required = false) String q) {
+        return service.completeness(programmeId, status, academicYearId, intakeId, q);
+    }
+
     @GetMapping("/students/stats")
     @PreAuthorize(READ)
     public Map<String, Long> stats() {

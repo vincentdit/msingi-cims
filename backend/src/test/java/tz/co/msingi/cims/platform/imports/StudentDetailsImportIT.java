@@ -199,6 +199,13 @@ class StudentDetailsImportIT {
         JsonNode noNinAfter = s.body(s.call(get("/api/registry/students?missing=NIN&size=100"), registrar, null));
         assertThat(noNinAfter.get("totalElements").asLong()).isEqualTo(noNin - 1);
         assertThat(noNinAfter.get("content").findValuesAsString("registrationNo")).doesNotContain("OLD/21/0001");
+        // b283: the counts behind the list
+        JsonNode c = s.body(s.call(get("/api/registry/students/completeness"), registrar, null).andExpect(status().isOk()));
+        assertThat(c.get("students").asLong()).isEqualTo(all.get("totalElements").asLong());
+        assertThat(c.get("PHONE").asLong()).isEqualTo(dbNoPhone);
+        assertThat(c.get("NIN").asLong()).isEqualTo(noNin - 1);
+        assertThat(c.get("NACTVET").asLong()).isEqualTo(
+                db(() -> jdbc.queryForObject("select count(*) from students where coalesce(nactvet_reg_no, '') = ''", Long.class)));
 
         // the templates carry the new columns
         assertThat(s.text(s.call(get("/api/imports/templates/DETAILS"), registrar, null))).contains("registration_no,nactvet_reg_no,index_number");

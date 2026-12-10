@@ -306,6 +306,10 @@ export function StudentsPage() {
   if (intakeId) params.set('intakeId', intakeId);
   if (nactvet) params.set('nactvet', nactvet);
   if (missing) params.set('missing', missing);
+  // b283: how many of the listed students miss each detail (the list's filters, without the two "missing" ones)
+  const cparams = new URLSearchParams(params); ['page', 'size', 'nactvet', 'missing'].forEach((k) => cparams.delete(k));
+  const completeness = useQuery({ queryKey: ['staff', 'students', 'completeness', cparams.toString()],
+    queryFn: () => api<Record<string, number>>(`/api/registry/students/completeness?${cparams}`, staff) });
   const list = useQuery({ queryKey: ['staff', 'students', params.toString()], queryFn: () => api<Page<StudentSummary>>(`/api/registry/students?${params}`, staff) });
   const programmeName = programmes.data?.find((p) => String(p.id) === programmeId)?.name;
 
@@ -329,6 +333,35 @@ export function StudentsPage() {
               label={`${humanise(s)}: ${stats.data[s]}`} onClick={() => { setStatus(status === s ? '' : s); setPage(0); }} />
           ))}
         </Stack>
+      )}
+      {completeness.data && completeness.data.students > 0 && (
+        <Card variant="outlined" sx={{ mb: 2 }}>
+          <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
+            <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'center' }}>
+              <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+                Of these {completeness.data.students.toLocaleString()} students:
+              </Typography>
+              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                {([['PHONE', 'no phone', 'all have a phone', 'missing'], ['EMAIL', 'no email', 'all have an email', 'missing'],
+                   ['NEXT_OF_KIN', 'no next of kin', 'all have next of kin', 'missing'], ['NIN', 'no NIN', 'all have a NIN', 'missing'],
+                   ['NACTVET', 'no NACTVET number', 'all have a NACTVET number', 'nactvet']] as const).map(([k, label, allLabel, kind]) => {
+                  const n = completeness.data[k] ?? 0;
+                  const on = kind === 'missing' ? missing === k : nactvet === 'NONE';
+                  const pct = Math.round((100 * n) / completeness.data.students);
+                  return (
+                    <Chip key={k} size="small" clickable={!!n || on}
+                      color={on ? 'primary' : n ? 'warning' : 'success'} variant={on ? 'filled' : 'outlined'}
+                      label={n ? `${n.toLocaleString()} ${label} (${pct}%)` : allLabel}
+                      onClick={!n && !on ? undefined : () => {
+                        if (kind === 'missing') setMissing(on ? '' : k); else setNactvet(on ? '' : 'NONE');
+                        setPage(0);
+                      }} />
+                  );
+                })}
+              </Stack>
+            </Stack>
+          </CardContent>
+        </Card>
       )}
       <Card>
         <CardContent sx={{ pb: 1 }}>
