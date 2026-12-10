@@ -111,13 +111,22 @@ public class LiveNactvetEnrolmentClient implements NactvetEnrolmentClient {
                         text(r, "last_name", "surname", "lastname"), text(r, "gender", "sex"), date(text(r, "date_of_birth", "dob", "birth_date")),
                         text(r, "programme_id", "programmeid", "programmeId", "program_id"), text(r, "programme_name", "program_name"),
                         text(r, "level", "programme_level", "nta_level"), text(r, "institution_id", "institutionid", "institution_code"),
-                        text(r, "enrollment_status", "student_status", "status")));
+                        text(r, "enrollment_status", "student_status", "status"), year(text(r, "academic_year", "academicYear", "year"))));
             }
         }
         int page = root.get("page_number") == null ? asked : root.get("page_number").asInt(asked);
         int pages = root.get("total_pages") == null ? 1 : Math.max(1, root.get("total_pages").asInt(1));
         long total = root.get("total_records") == null ? students.size() : root.get("total_records").asLong(students.size());
         return new Page(page, pages, total, students, code >= 200 && code <= 202 ? null : message);
+    }
+
+    /** b286: "2026/2027", "2026-2027" or "2026" as 2026/2027; anything else is kept out. */
+    static String year(String v) {
+        if (v == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*(\\d{4})\\s*(?:[/-]\\s*(\\d{2,4}))?\\s*$").matcher(v);
+        if (!m.matches()) return null;
+        int y = Integer.parseInt(m.group(1));
+        return y + "/" + (y + 1);
     }
 
     private static String text(JsonNode node, String... names) {

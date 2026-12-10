@@ -380,7 +380,8 @@ class NactvetVerifiedIT {
         // registering waits for a check at NACTVET: the registration number comes only from NACTVET
         s.call(post("/api/admission/nactvet-verified/registrations"), office, sept).andExpect(jsonPath("$.code").value("CHECK_AT_NACTVET_FIRST"));
         enrolled.give(y + "/" + (Integer.parseInt(y) + 1), "SEPT", new NactvetEnrolmentClient.Enrolled("NS0387/0002/" + y, "S0101/0002/2025", "BARAKA", null,
-                "SAID", "M", LocalDate.of(2006, 1, 1), PROGRAMME, "Basic Technician Certificate", "NTA4", me, "Enrolled"));
+                "SAID", "M", LocalDate.of(2006, 1, 1), PROGRAMME, "Basic Technician Certificate", "NTA4", me, "Enrolled",
+                (Integer.parseInt(y) + 1) + "/" + (Integer.parseInt(y) + 2)));   // b286: NACTVET registered him under the next year
         s.call(post("/api/admission/nactvet-verified/checks"), office, sept).andExpect(status().isOk());
         JsonNode check = settled().get(0);
         assertThat(check.get("kind").asString()).isEqualTo("ENROLMENT");
@@ -390,6 +391,11 @@ class NactvetVerifiedIT {
         assertThat(sum.get("verified").asLong()).isEqualTo(2);
         assertThat(sum.get("registered").asLong()).isEqualTo(1);
         assertThat(sum.get("missing").asLong()).isEqualTo(1);
+        // b286: registered, but under another academic year than the list's: shown so, and found with its own filter
+        JsonNode other = s.body(s.call(get("/api/admission/nactvet-verified?registration=OTHER_YEAR&year=" + y), office, null).andExpect(status().isOk()));
+        assertThat(other.get("totalElements").asLong()).isEqualTo(1);
+        assertThat(other.get("content").get(0).get("nactvetRegYear").asString()).isEqualTo((Integer.parseInt(y) + 1) + "/" + (Integer.parseInt(y) + 2));
+        assertThat(other.get("content").get(0).get("registeredOtherYear").asBoolean()).isTrue();
 
         // the applicant's particulars lack what NACTVET needs: nothing is ready, so nothing is sent
         JsonNode waiting = s.body(s.call(get("/api/admission/nactvet-verified?outcome=MISSING&year=" + y), office, null)).get("content").get(0);

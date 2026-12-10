@@ -534,7 +534,7 @@ public class NactvetVerifiedJobs implements JobHandler {
     private int registeredFound(String year, String intake, List<NactvetEnrolmentClient.Enrolled> list) {
         if (list.isEmpty()) return 0;
         int n = list.size();
-        String[][] cols = new String[6][n];
+        String[][] cols = new String[7][n];
         for (int i = 0; i < n; i++) {
             NactvetEnrolmentClient.Enrolled e = list.get(i);
             cols[0][i] = cut(e.registrationNumber(), 40);
@@ -543,12 +543,14 @@ public class NactvetVerifiedJobs implements JobHandler {
             cols[3][i] = e.surname() == null ? "" : e.surname().trim().toUpperCase(Locale.ROOT);
             cols[4][i] = e.dateOfBirth() == null ? "" : e.dateOfBirth().toString();
             cols[5][i] = prog(e.programmeId());
+            cols[6][i] = e.academicYear() == null ? "" : e.academicYear();   // b286
         }
         AtomicInteger found = new AtomicInteger();
         jdbc.query(con -> {
             PreparedStatement ps = con.prepareStatement("""
-                    with e(reg, k, fn, sn, dob, prog) as (select * from unnest(?::text[], ?::text[], ?::text[], ?::text[], ?::text[], ?::text[]))
-                    update nactvet_verified_applicants v set nactvet_reg_no = e.reg, reg_state = 'REGISTERED', registered_at = coalesce(v.registered_at, now())
+                    with e(reg, k, fn, sn, dob, prog, yr) as (select * from unnest(?::text[], ?::text[], ?::text[], ?::text[], ?::text[], ?::text[], ?::text[]))
+                    update nactvet_verified_applicants v set nactvet_reg_no = e.reg, reg_state = 'REGISTERED', registered_at = coalesce(v.registered_at, now()),
+                      nactvet_reg_year = nullif(e.yr, '')
                     from e
                     where v.academic_year = ? and v.intake = ? and v.outcome = 'VERIFIED' and v.nactvet_reg_no is null and e.reg is not null
                       and (e.prog = '' or v.nactvet_programme_id = '' or v.nactvet_programme_id = e.prog)
@@ -556,12 +558,24 @@ public class NactvetVerifiedJobs implements JobHandler {
                            or (e.k = '' and e.dob <> '' and upper(v.first_name) = e.fn and upper(v.surname) = e.sn and v.date_of_birth = e.dob::date))
                       and not exists (select 1 from nactvet_verified_applicants o where upper(o.nactvet_reg_no) = upper(e.reg))
                     returning v.id""");
-            for (int c = 0; c < 6; c++) ps.setArray(1 + c, con.createArrayOf("text", cols[c]));
-            ps.setString(7, year);
-            ps.setString(8, intake);
+            for (int c = 0; c < 7; c++) ps.setArray(1 + c, con.createArrayOf("text", cols[c]));
+            ps.setString(8, year);
+            ps.setString(9, intake);
             return ps;
         }, rs -> {
             found.incrementAndGet();
+        });
+        // b286: applicants found on an earlier check get the year NACTVET registered them under, from whichever list they are on
+        jdbc.update(con -> {
+            PreparedStatement ps = con.prepareStatement("""
+                    with e(reg, yr) as (select * from unnest(?::text[], ?::text[]))
+                    update nactvet_verified_applicants v set nactvet_reg_year = e.yr
+                    from e
+                    where e.yr <> '' and v.nactvet_reg_no is not null and upper(v.nactvet_reg_no) = upper(e.reg)
+                      and v.nactvet_reg_year is distinct from e.yr""");
+            ps.setArray(1, con.createArrayOf("text", cols[0]));
+            ps.setArray(2, con.createArrayOf("text", cols[6]));
+            return ps;
         });
         return found.get();
     }

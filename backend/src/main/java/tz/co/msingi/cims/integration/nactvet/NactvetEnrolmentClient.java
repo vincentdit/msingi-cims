@@ -11,8 +11,15 @@ import java.util.List;
 public interface NactvetEnrolmentClient {
 
     /** One enrolled student as NACTVET lists them; fields NACTVET leaves out are empty. */
+    /** b286: {@code academicYear} is the year NACTVET registered the student under (e.g. 2026/2027), when its list gives it. */
     record Enrolled(String registrationNumber, String indexNumber, String firstName, String middleName, String surname, String sex,
-                    LocalDate dateOfBirth, String programmeId, String programmeName, String level, String institutionId, String status) {
+                    LocalDate dateOfBirth, String programmeId, String programmeName, String level, String institutionId, String status,
+                    String academicYear) {
+        public Enrolled(String registrationNumber, String indexNumber, String firstName, String middleName, String surname, String sex,
+                        LocalDate dateOfBirth, String programmeId, String programmeName, String level, String institutionId, String status) {
+            this(registrationNumber, indexNumber, firstName, middleName, surname, sex, dateOfBirth, programmeId, programmeName, level,
+                    institutionId, status, null);
+        }
     }
 
     record Page(int pageNumber, int totalPages, long totalRecords, List<Enrolled> students, String message) {

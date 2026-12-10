@@ -45,6 +45,7 @@ interface Row {
   programme?: string; verificationStatus?: string; eligibility?: string; multipleSelection?: string; remarks?: string;
   outcome: 'VERIFIED' | 'QUERIED' | 'REJECTED' | 'PENDING'; applicationId?: number; applicationRef?: string; registrationNo?: string; nactvetRegNo?: string;
   registeredAtNactvet: boolean; regState: 'NOT_SENT' | 'SENT' | 'REGISTERED' | 'FAILED'; regAnswer?: string; regSentAt?: string; missing: string[];
+  nactvetRegYear?: string | null; registeredOtherYear?: boolean;   // b286
 }
 interface RowPage { content: Row[]; totalElements: number; page: number; size: number }
 
@@ -63,6 +64,7 @@ const REGISTRATION: { value: string; label: string }[] = [
   { value: 'NEEDS_DETAILS', label: 'Needs particulars' },
   { value: 'SENT', label: 'Sent, waiting for NACTVET' },
   { value: 'FAILED', label: 'Not taken by NACTVET' },
+  { value: 'OTHER_YEAR', label: 'Registered under another year' },
 ];
 const OUTCOME_CHIP: Record<Row['outcome'], { label: string; color: 'success' | 'warning' | 'error' | 'default' }> = {
   VERIFIED: { label: 'Approved', color: 'success' }, QUERIED: { label: 'Queried', color: 'warning' },
@@ -545,7 +547,10 @@ function Registration({ r, onDetails, onTry }: { r: Row; onDetails: () => void; 
   if (r.registeredAtNactvet) {
     return (
       <Stack direction="row" spacing={0.5} alignItems="center" useFlexGap flexWrap="wrap">
-        <Chip size="small" color="success" label="Registered" />
+        {r.registeredOtherYear
+          ? <Tooltip title={`NACTVET registered this applicant under ${r.nactvetRegYear}, not under the year of this list (${r.academicYear} ${r.intake === 'MARCH' ? 'March' : 'September'}). If they started with this list's intake, ask NACTVET to move the registration.`}>
+              <Chip size="small" color="warning" label={`Registered · ${r.nactvetRegYear}`} /></Tooltip>
+          : <Chip size="small" color="success" label={r.nactvetRegYear ? `Registered · ${r.nactvetRegYear}` : 'Registered'} />}
         {r.nactvetRegNo && <Typography variant="body2" sx={{ fontFamily: 'monospace', overflowWrap: 'anywhere' }}>{r.nactvetRegNo}</Typography>}
       </Stack>
     );

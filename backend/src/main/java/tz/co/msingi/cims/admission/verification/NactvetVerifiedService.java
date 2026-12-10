@@ -111,7 +111,8 @@ public class NactvetVerifiedService {
                       LocalDate dateOfBirth, String programme, Long programmeId, String nactvetProgrammeId, String verificationStatus,
                       String eligibility, String multipleSelection, String remarks, String outcome, Long applicantId, Long applicationId,
                       String applicationRef, Long studentId, String registrationNo, String nactvetRegNo, boolean registeredAtNactvet,
-                      String regState, String regAnswer, OffsetDateTime regSentAt, List<String> missing, OffsetDateTime changedAt) {
+                      String regState, String regAnswer, OffsetDateTime regSentAt, List<String> missing, OffsetDateTime changedAt,
+                      String nactvetRegYear, boolean registeredOtherYear) {   // b286: the year NACTVET registered under, and whether it differs
     }
 
     public record RowPage(List<Row> content, long totalElements, int page, int size) {
@@ -226,7 +227,7 @@ public class NactvetVerifiedService {
         String where = where(f, args);
         StringBuilder out = new StringBuilder("academic_year,intake,index_number,svid,name,sex,date_of_birth,programme,nactvet_programme_id,"
                 + "verification_status,eligibility,multiple_selection,outcome,application,registration_no,nactvet_reg_no,registered_at_nactvet,"
-                + "registration,missing_particulars,remarks\n");
+                + "registration,missing_particulars,remarks,nactvet_registered_year\n");
         read.execute(x -> {
             jdbc.query(ROW_SELECT + where + " order by v.academic_year desc, v.intake, v.surname, v.first_name, v.id", rs -> {
                 Row r = row(rs);
@@ -235,7 +236,7 @@ public class NactvetVerifiedService {
                         Csv.cell(r.programme()), Csv.cell(r.nactvetProgrammeId()), Csv.cell(r.verificationStatus()), Csv.cell(r.eligibility()),
                         Csv.cell(r.multipleSelection()), Csv.cell(r.outcome()), Csv.cell(r.applicationRef()), Csv.cell(r.registrationNo()),
                         Csv.cell(r.nactvetRegNo()), r.registeredAtNactvet() ? "yes" : "no", Csv.cell(r.regState()),
-                        Csv.cell(String.join("; ", r.missing())), Csv.cell(r.remarks()))).append('\n');
+                        Csv.cell(String.join("; ", r.missing())), Csv.cell(r.remarks()), Csv.cell(r.nactvetRegYear()))).append('\n');
             }, args.toArray());
             return null;
         });
@@ -271,7 +272,8 @@ public class NactvetVerifiedService {
                 case "NEEDS_DETAILS" -> w.append(" and").append(WAITING).append(" and not").append(COMPLETE);
                 case "SENT" -> w.append(" and v.outcome = 'VERIFIED' and not").append(REGISTERED).append(" and v.reg_state = 'SENT'");
                 case "FAILED" -> w.append(" and v.outcome = 'VERIFIED' and not").append(REGISTERED).append(" and v.reg_state = 'FAILED'");
-                default -> throw new BusinessRuleException("REGISTRATION_INVALID", "Registration is READY, NEEDS_DETAILS, SENT or FAILED");
+                case "OTHER_YEAR" -> w.append(" and v.outcome = 'VERIFIED' and").append(OTHER_YEAR);
+                default -> throw new BusinessRuleException("REGISTRATION_INVALID", "Registration is READY, NEEDS_DETAILS, SENT, FAILED or OTHER_YEAR");
             }
         }
         if (notBlank(f.match())) {
@@ -703,8 +705,19 @@ public class NactvetVerifiedService {
                 (Long) rs.getObject("applicant_id", Long.class), (Long) rs.getObject("application_id", Long.class), rs.getString("reference_no"),
                 (Long) rs.getObject("student_id", Long.class), rs.getString("registration_no"), rs.getString("reg_no"), registered,
                 registered ? "REGISTERED" : rs.getString("reg_state"), rs.getString("reg_answer"), time(rs.getTimestamp("reg_sent_at")), missing,
-                time(rs.getTimestamp("changed_at")));
+                time(rs.getTimestamp("changed_at")), rs.getString("nactvet_reg_year"), registered && otherYear(rs.getString("academic_year"),
+                        rs.getString("intake"), rs.getString("nactvet_reg_year")));
     }
+
+    /** b286: registered at NACTVET under another academic year than the list's (September 2025 is 2025/2026, March 2026 is 2025/2026). */
+    static boolean otherYear(String listYear, String intake, String regYear) {
+        if (regYear == null || listYear == null || !listYear.matches("\\d{4}")) return false;
+        return !regYear.equals(NactvetVerifiedJobs.academicYear(listYear, intake));
+    }
+
+    /** The same in SQL, for the filter. */
+    static final String OTHER_YEAR = " (v.nactvet_reg_year is not null and v.academic_year ~ '^[0-9]{4}$' and v.nactvet_reg_year <> case when v.intake = 'MARCH'"
+            + " then (v.academic_year::int - 1) || '/' || v.academic_year else v.academic_year || '/' || (v.academic_year::int + 1) end)";
 
     static OffsetDateTime time(Timestamp t) {
         return t == null ? null : t.toInstant().atOffset(ZoneOffset.UTC);
