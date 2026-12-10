@@ -100,7 +100,7 @@ public class StudentPortalController {
     @Operation(summary = "DEVELOPMENT ONLY — pay an invoice through the simulated GePG")
     @PostMapping("/api/student/invoices/{id}/simulate-payment")
     @PreAuthorize(STUDENT)
-    public Statement simulatePayment(@PathVariable Long id, @RequestBody(required = false) SimulatedPayment req) {
+    public Statement simulatePayment(@PathVariable Long id, @jakarta.validation.Valid @RequestBody(required = false) SimulatedPayment req) {
         return simulator.payMine(id, req == null ? null : req.amount());
     }
 

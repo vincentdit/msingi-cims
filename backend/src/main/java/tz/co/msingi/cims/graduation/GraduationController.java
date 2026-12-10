@@ -201,7 +201,7 @@ public class GraduationController {
     @PostMapping(value = "/api/graduations/{id}/certificates/print", produces = MediaType.APPLICATION_PDF_VALUE)
     @PreAuthorize(REGISTRY)
     public ResponseEntity<byte[]> print(@PathVariable Long id, @RequestParam(required = false) Long graduandId,
-                                        @RequestBody(required = false) ReprintRequest req) {
+                                        @jakarta.validation.Valid @RequestBody(required = false) ReprintRequest req) {
         return file(graduation.print(id, graduandId, req == null ? null : req.reason()), MediaType.APPLICATION_PDF);
     }
 

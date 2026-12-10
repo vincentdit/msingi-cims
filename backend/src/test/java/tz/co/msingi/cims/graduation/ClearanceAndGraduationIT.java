@@ -261,7 +261,7 @@ class ClearanceAndGraduationIT {
         assertThat(rev.get("certificateStatus").asString()).isEqualTo("REVOKED");
         assertThat(s.body(s.call(get("/api/public/verify/" + newCode), null, null)).get("status").asString()).isEqualTo("REVOKED");
         s.call(post(base + "/replace"), registrar, "{\"reason\":\"again\"}").andExpect(jsonPath("$.code").value("CERTIFICATE_REVOKED"));
-        s.call(post("/api/graduations/" + gid + "/certificates/print"), registrar, "{\"reason\":\"x\"}").andExpect(jsonPath("$.code").value("NO_CERTIFICATES"));
+        s.call(post("/api/graduations/" + gid + "/certificates/print"), registrar, "{\"reason\":\"Printer jammed, reprint\"}").andExpect(jsonPath("$.code").value("NO_CERTIFICATES"));
 
         // NACTVET returns: the year's results with NACTVET and the checks before sending
         JsonNode ret = s.body(s.call(get("/api/nactvet-returns?academicYearId=" + yearId), registrar, null).andExpect(status().isOk()));

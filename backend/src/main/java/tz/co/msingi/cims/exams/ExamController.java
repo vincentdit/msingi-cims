@@ -266,7 +266,7 @@ public class ExamController {
 
     @PostMapping("/api/exams/offerings/{id}/approve-stage")
     @PreAuthorize(STAGE_ROLES)
-    public OfferingView approveStage(@PathVariable Long id, @RequestBody(required = false) OptionalNote req) {
+    public OfferingView approveStage(@PathVariable Long id, @Valid @RequestBody(required = false) OptionalNote req) {
         return offerings.approveStage(id, req == null ? null : req.note());
     }
 
@@ -392,7 +392,7 @@ public class ExamController {
 
     @PostMapping("/api/exams/sheets/{id}/approve-stage")
     @PreAuthorize(STAGE_ROLES)
-    public SheetView approveSheetStage(@PathVariable Long id, @RequestBody(required = false) OptionalNote req) {
+    public SheetView approveSheetStage(@PathVariable Long id, @Valid @RequestBody(required = false) OptionalNote req) {
         return sheets.approveStage(id, req == null ? null : req.note());
     }
 

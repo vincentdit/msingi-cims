@@ -83,7 +83,7 @@ public class PlatformBillingController {
     }
 
     @PostMapping("/service-orders/{id}/delivered")
-    public MsingiServicesService.OrderView delivered(@PathVariable Long id, @RequestBody(required = false) MsingiServicesService.Delivered d) {
+    public MsingiServicesService.OrderView delivered(@PathVariable Long id, @jakarta.validation.Valid @RequestBody(required = false) MsingiServicesService.Delivered d) {
         return services.markDelivered(id, d);
     }
 

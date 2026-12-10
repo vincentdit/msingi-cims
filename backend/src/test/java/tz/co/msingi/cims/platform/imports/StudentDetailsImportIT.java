@@ -199,6 +199,11 @@ class StudentDetailsImportIT {
         JsonNode noNinAfter = s.body(s.call(get("/api/registry/students?missing=NIN&size=100"), registrar, null));
         assertThat(noNinAfter.get("totalElements").asLong()).isEqualTo(noNin - 1);
         assertThat(noNinAfter.get("content").findValuesAsString("registrationNo")).doesNotContain("OLD/21/0001");
+        // b285: values of the wrong kind are the caller's error, naming the value
+        s.call(get("/api/registry/students?status=SOMETHING"), registrar, null).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED")).andExpect(jsonPath("$.detail").value("Invalid value for status."));
+        s.call(get("/api/registry/students?programmeId=abc"), registrar, null).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Invalid value for programme id."));
         // b283: the counts behind the list
         JsonNode c = s.body(s.call(get("/api/registry/students/completeness"), registrar, null).andExpect(status().isOk()));
         assertThat(c.get("students").asLong()).isEqualTo(all.get("totalElements").asLong());

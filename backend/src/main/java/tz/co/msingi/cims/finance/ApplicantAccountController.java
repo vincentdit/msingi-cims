@@ -47,7 +47,7 @@ public class ApplicantAccountController {
 
     @Operation(summary = "DEVELOPMENT ONLY — pay one of my invoices through the simulated GePG (whole balance, or the amount given)")
     @PostMapping("/invoices/{id}/simulate-payment")
-    public Statement simulatePayment(@PathVariable Long id, @RequestBody(required = false) SimulatedPayment req) {
+    public Statement simulatePayment(@PathVariable Long id, @jakarta.validation.Valid @RequestBody(required = false) SimulatedPayment req) {
         return simulator.payMine(id, req == null ? null : req.amount());
     }
 

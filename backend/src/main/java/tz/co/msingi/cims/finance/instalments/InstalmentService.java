@@ -62,7 +62,7 @@ public class InstalmentService {
     public record DueDate(@Min(1) @Max(12) int instalment, @NotNull LocalDate dueDate) {
     }
 
-    public record DueDatesRequest(@NotNull List<DueDate> dates) {
+    public record DueDatesRequest(@NotNull List<@jakarta.validation.Valid DueDate> dates) {   // b285: each date checked
     }
 
     /** The collection rules; the reminder fields left out of a request keep their current value. */

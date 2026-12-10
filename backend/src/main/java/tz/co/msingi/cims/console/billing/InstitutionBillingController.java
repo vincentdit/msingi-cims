@@ -90,7 +90,7 @@ public class InstitutionBillingController {
     /** Requests a service from Msingi: the invoice is issued at once; the service is delivered when it is paid. */
     @PostMapping("/service-orders")
     @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','BURSAR')")
-    public InvoiceView requestService(@RequestBody MsingiServicesService.OrderRequest req) {
+    public InvoiceView requestService(@jakarta.validation.Valid @RequestBody MsingiServicesService.OrderRequest req) {
         return services.request(req, tz.co.msingi.cims.platform.security.CurrentUser.name());
     }
 
