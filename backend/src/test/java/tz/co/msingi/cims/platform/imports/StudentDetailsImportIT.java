@@ -192,6 +192,13 @@ class StudentDetailsImportIT {
         assertThat(noPhone.get("totalElements").asLong()).isEqualTo(dbNoPhone);
         long dbNoEmail = db(() -> jdbc.queryForObject("select count(*) from students where trim(coalesce(email, '')) = ''", Long.class));
         assertThat(s.body(s.call(get("/api/registry/students?missing=EMAIL&size=1"), registrar, null)).get("totalElements").asLong()).isEqualTo(dbNoEmail);
+        // b282: students with no NIN; recording one takes the student off the list
+        long noNin = s.body(s.call(get("/api/registry/students?missing=NIN&size=1"), registrar, null)).get("totalElements").asLong();
+        assertThat(noNin).isEqualTo(db(() -> jdbc.queryForObject("select count(*) from students where nin_status is null", Long.class)));
+        s.call(put("/api/registry/students/" + ashaId + "/nin"), registrar, "{\"nin\":\"19990101123450000123\"}").andExpect(status().isOk());
+        JsonNode noNinAfter = s.body(s.call(get("/api/registry/students?missing=NIN&size=100"), registrar, null));
+        assertThat(noNinAfter.get("totalElements").asLong()).isEqualTo(noNin - 1);
+        assertThat(noNinAfter.get("content").findValuesAsString("registrationNo")).doesNotContain("OLD/21/0001");
 
         // the templates carry the new columns
         assertThat(s.text(s.call(get("/api/imports/templates/DETAILS"), registrar, null))).contains("registration_no,nactvet_reg_no,index_number");

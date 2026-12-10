@@ -911,7 +911,7 @@ export interface MessageTemplateView {
 export interface AudienceFilter {
   group: 'STUDENTS' | 'APPLICANTS' | 'PHONES'; studentStatuses?: string[]; programmeId?: number | null; yearOfStudy?: number | null;
   withFeeBalance?: boolean; windowId?: number | null; applicationStatuses?: string[]; phones?: string;
-  missingDetail?: string | null;   // b281: EMAIL / NEXT_OF_KIN
+  missingDetail?: string | null;   // b281: EMAIL / NEXT_OF_KIN; b282: NIN
 }
 
 export interface CampaignPreview {

@@ -103,6 +103,10 @@ public class Student extends BaseEntity {
     private String nactvetVerificationNo;
     /** The student's registration number at NACTVET (e.g. NS0387/0024/2021); used in every call to NACTVET when known. */
     private String nactvetRegNo;
+
+    /** b282: whether a NIN is recorded (UNVERIFIED, VALID, …); written only by NinService, read here for lists and filters. */
+    @Column(name = "nin_status", insertable = false, updatable = false)
+    private String ninStatus;
     /** NECTA's PREM number, from the applicant's CSEE results. */
     private String premNumber;
     private String admissionLetterNo;

@@ -308,9 +308,9 @@ public class RegistryService {
     public PageResponse<StudentSummary> search(Long programmeId, Student.Status status, Long yearId, Long intakeId, String nactvet, String missing,
                                                String q, int page, int size) {
         String nv = "HAS".equalsIgnoreCase(nactvet) ? "HAS" : "NONE".equalsIgnoreCase(nactvet) ? "NONE" : null;
-        // b280: only students missing a phone, an email or the next of kin
+        // b280: only students missing a phone, an email or the next of kin; b282: or the NIN
         String ms = missing == null ? null : switch (missing.trim().toUpperCase(Locale.ROOT)) {
-            case "PHONE", "EMAIL", "NEXT_OF_KIN" -> missing.trim().toUpperCase(Locale.ROOT);
+            case "PHONE", "EMAIL", "NEXT_OF_KIN", "NIN" -> missing.trim().toUpperCase(Locale.ROOT);
             default -> null;
         };
         var mine = scope.current();

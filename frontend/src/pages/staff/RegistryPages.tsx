@@ -281,7 +281,7 @@ export function StudentsPage() {
   const [yearId, setYearId] = useState('');
   const [intakeId, setIntakeId] = useState('');
   const [nactvet, setNactvet] = useState('');   // b277: HAS / NONE
-  const [missing, setMissing] = useState('');   // b280: PHONE / EMAIL / NEXT_OF_KIN
+  const [missing, setMissing] = useState('');   // b280: PHONE / EMAIL / NEXT_OF_KIN; b282: NIN
   const [page, setPage] = useState(0);
   const [numbering, setNumbering] = useState(false);
   const [cards, setCards] = useState(false);
@@ -372,6 +372,7 @@ export function StudentsPage() {
                 <MenuItem value="PHONE">No phone</MenuItem>
                 <MenuItem value="EMAIL">No email</MenuItem>
                 <MenuItem value="NEXT_OF_KIN">No next of kin</MenuItem>
+                <MenuItem value="NIN">No NIN</MenuItem>
               </TextField>
             </Grid>
             <Grid size={{ xs: 12, md: 6 }} sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
@@ -384,7 +385,7 @@ export function StudentsPage() {
                 }}>
                 {xlsxBusy ? 'Preparing…' : `Download this list (Excel${list.data ? `, ${list.data.totalElements}` : ''})`}
               </Button>
-              {(missing === 'EMAIL' || missing === 'NEXT_OF_KIN') && canSms && !!list.data?.totalElements && (
+              {(missing === 'EMAIL' || missing === 'NEXT_OF_KIN' || missing === 'NIN') && canSms && !!list.data?.totalElements && (
                 <Button size="small" startIcon={<SmsIcon />} onClick={() => {
                   const p = new URLSearchParams({ tab: 'send', missing });
                   if (programmeId) p.set('programmeId', programmeId);

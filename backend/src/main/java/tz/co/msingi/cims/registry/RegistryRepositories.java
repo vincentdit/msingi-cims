@@ -45,7 +45,8 @@ public final class RegistryRepositories {
                   and (:missing is null
                        or (:missing = 'PHONE' and trim(coalesce(s.phone, '')) = '')
                        or (:missing = 'EMAIL' and trim(coalesce(s.email, '')) = '')
-                       or (:missing = 'NEXT_OF_KIN' and (trim(coalesce(s.nextOfKinName, '')) = '' or trim(coalesce(s.nextOfKinPhone, '')) = '')))
+                       or (:missing = 'NEXT_OF_KIN' and (trim(coalesce(s.nextOfKinName, '')) = '' or trim(coalesce(s.nextOfKinPhone, '')) = ''))
+                       or (:missing = 'NIN' and s.ninStatus is null))
                   and (:q is null or lower(s.firstName) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.surname) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.registrationNo) like lower(concat('%', cast(:q as string), '%'))
@@ -87,7 +88,8 @@ public final class RegistryRepositories {
                   and (:missing is null
                        or (:missing = 'PHONE' and trim(coalesce(s.phone, '')) = '')
                        or (:missing = 'EMAIL' and trim(coalesce(s.email, '')) = '')
-                       or (:missing = 'NEXT_OF_KIN' and (trim(coalesce(s.nextOfKinName, '')) = '' or trim(coalesce(s.nextOfKinPhone, '')) = '')))
+                       or (:missing = 'NEXT_OF_KIN' and (trim(coalesce(s.nextOfKinName, '')) = '' or trim(coalesce(s.nextOfKinPhone, '')) = ''))
+                       or (:missing = 'NIN' and s.ninStatus is null))
                   and (:q is null or lower(s.firstName) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.surname) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.registrationNo) like lower(concat('%', cast(:q as string), '%'))
@@ -109,7 +111,8 @@ public final class RegistryRepositories {
                   and (:missing is null
                        or (:missing = 'PHONE' and trim(coalesce(s.phone, '')) = '')
                        or (:missing = 'EMAIL' and trim(coalesce(s.email, '')) = '')
-                       or (:missing = 'NEXT_OF_KIN' and (trim(coalesce(s.nextOfKinName, '')) = '' or trim(coalesce(s.nextOfKinPhone, '')) = '')))
+                       or (:missing = 'NEXT_OF_KIN' and (trim(coalesce(s.nextOfKinName, '')) = '' or trim(coalesce(s.nextOfKinPhone, '')) = ''))
+                       or (:missing = 'NIN' and s.ninStatus is null))
                   and (:q is null or lower(s.firstName) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.surname) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.registrationNo) like lower(concat('%', cast(:q as string), '%'))

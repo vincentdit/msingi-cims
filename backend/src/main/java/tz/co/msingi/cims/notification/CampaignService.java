@@ -180,6 +180,7 @@ public class CampaignService {
                     if (a.withFeeBalance() && balance.signum() <= 0) continue;
                     if ("EMAIL".equals(a.missingDetail()) && !blank(s.getEmail())) continue;
                     if ("NEXT_OF_KIN".equals(a.missingDetail()) && !blank(s.getNextOfKinName()) && !blank(s.getNextOfKinPhone())) continue;
+                    if ("NIN".equals(a.missingDetail()) && s.getNinStatus() != null) continue;   // b282
                     if (s.getPhone() == null || s.getPhone().isBlank()) { noPhone++; continue; }
                     Map<String, Object> v = new HashMap<>();
                     v.put("firstName", s.getFirstName());
@@ -194,7 +195,8 @@ public class CampaignService {
                         + (a.programmeId() == null ? "" : ", " + programmes.findById(a.programmeId()).map(p -> p.label()).orElse("?"))
                         + (a.yearOfStudy() == null ? "" : ", year " + a.yearOfStudy())
                         + (a.withFeeBalance() ? ", with a fee balance" : "")
-                        + ("EMAIL".equals(a.missingDetail()) ? ", with no email" : "NEXT_OF_KIN".equals(a.missingDetail()) ? ", with no next of kin" : "");
+                        + ("EMAIL".equals(a.missingDetail()) ? ", with no email" : "NEXT_OF_KIN".equals(a.missingDetail()) ? ", with no next of kin"
+                        : "NIN".equals(a.missingDetail()) ? ", with no NIN" : "");
             }
             case "APPLICANTS" -> {
                 if (a.windowId() == null) throw new BusinessRuleException("WINDOW_REQUIRED", "Choose the admission window");

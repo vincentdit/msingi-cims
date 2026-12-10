@@ -259,6 +259,7 @@ function SettingsDialog({ o, onClose }: { o: MessagingOverview; onClose: () => v
 
 const MISSING_TEXT: Record<string, { title: string; body: string }> = {
   EMAIL: { title: 'Add your email', body: 'Dear {firstName}, Registry has no email address for you. Please sign in to the student portal, open My profile and choose Request a correction to add it.' },
+  NIN: { title: 'Add your NIN', body: 'Dear {firstName}, Registry has no National ID (NIN) for you. Please sign in to the student portal, open My profile and enter the 20-digit NIN printed on your NIDA ID card.' },
   NEXT_OF_KIN: { title: 'Add your next of kin', body: 'Dear {firstName}, Registry has no next of kin for you. Please sign in to the student portal, open My profile and choose Request a correction to add their name and phone.' },
 };
 
@@ -328,6 +329,7 @@ function SendTab({ onSent }: { onSent: () => void }) {
                     <MenuItem value="">Any</MenuItem>
                     <MenuItem value="EMAIL">No email</MenuItem>
                     <MenuItem value="NEXT_OF_KIN">No next of kin</MenuItem>
+                    <MenuItem value="NIN">No NIN</MenuItem>
                   </TextField>
                 </Grid>
                 <Grid size={{ xs: 12, sm: 6 }}>
