@@ -29,7 +29,8 @@ import java.util.Map;
 @PreAuthorize("hasRole('PLATFORM_ADMIN')")
 public class PlatformEmailController {
 
-    public record Status(String mode, String from, String host, Integer port, boolean auth, boolean starttls, boolean ssl, String username) {
+    public record Status(String mode, String from, String host, Integer port, boolean auth, boolean starttls, boolean ssl, String username,
+                         String replyTo, long institutionsWithoutContactEmail, java.util.List<String> withoutContactEmail) {   // b284
     }
 
     public record TestEmail(@NotBlank @Email String to) {
@@ -41,6 +42,7 @@ public class PlatformEmailController {
     private final EmailGateway gateway;
     private final EmailProperties props;
     private final PlatformAuditService audit;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Value("${spring.mail.host:}")
     private String host;
@@ -58,8 +60,10 @@ public class PlatformEmailController {
     @GetMapping
     public Status status() {
         boolean smtp = "smtp".equalsIgnoreCase(props.mode());
+        java.util.List<String> none = jdbc.queryForList(
+                "select code from tenants where status = 'ACTIVE' and coalesce(btrim(contact_email), '') = '' order by code", String.class);
         return new Status(smtp ? "smtp" : "simulated", props.from(), smtp ? host : null, smtp ? port : null, auth, starttls, ssl,
-                smtp && username != null && !username.isBlank() ? username : null);
+                smtp && username != null && !username.isBlank() ? username : null, props.replyTo(), none.size(), none);
     }
 
     @Operation(summary = "Send a test email from CIMS's address (in simulated mode it is only written to the log)")
@@ -71,6 +75,7 @@ public class PlatformEmailController {
                     "This is a test email from CIMS (Msingi Technologies). If you received it, email sending works.\n\n"
                             + "Institutions' emails are sent from " + props.from() + " under the institution's name, with replies going to the "
                             + "institution's contact email.", null, null, null, "platform-test-" + System.currentTimeMillis(), null));
+            // b284: no Reply-To given here, so replies go to CIMS_EMAIL_REPLY_TO when it is set
         } catch (RuntimeException e) {
             r = new EmailGateway.Result(false, null, e.getMessage());
         }

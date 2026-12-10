@@ -296,6 +296,7 @@ cims:
   email:
     mode: ${CIMS_EMAIL_MODE:simulated}            # simulated = written to the log and the outbox; smtp = spring.mail.* (Mailpit in development)
     from: ${CIMS_EMAIL_FROM:no-reply@cims.msingi.co.tz}
+    reply-to: ${CIMS_EMAIL_REPLY_TO:}               # b284: replies for colleges with no contact email, and for Msingi's own mails (the from address takes none)
     async: true
     retry-cron: ${CIMS_EMAIL_RETRY_CRON:0 */5 * * * *}
   helpdesk:

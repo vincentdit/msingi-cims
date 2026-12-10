@@ -287,7 +287,10 @@ function SenderNamesCard() {
   );
 }
 
-interface EmailStatus { mode: 'smtp' | 'simulated'; from: string; host?: string | null; port?: number | null; auth: boolean; starttls: boolean; ssl?: boolean; username?: string | null }
+interface EmailStatus {
+  mode: 'smtp' | 'simulated'; from: string; host?: string | null; port?: number | null; auth: boolean; starttls: boolean; ssl?: boolean; username?: string | null;
+  replyTo?: string | null; institutionsWithoutContactEmail?: number; withoutContactEmail?: string[];   // b284
+}
 
 /** How the server sends email (set in deploy/.env, password never shown) and a test message to prove it. */
 function EmailCard() {
@@ -303,7 +306,7 @@ function EmailCard() {
       </Stack>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         Institutions' emails (receipts, invoices, verification codes, helpdesk replies) go out from one CIMS address under the institution's
-        name, with replies going to the institution's contact email. The mail server is set on the server (deploy/.env: CIMS_EMAIL_MODE=smtp
+        name, with replies going to the institution's contact email; the CIMS address itself takes no replies. The mail server is set on the server (deploy/.env: CIMS_EMAIL_MODE=smtp
         and the CIMS_SMTP_ settings); its password is never shown here.
       </Typography>
       <ErrorAlert error={q.error} />
@@ -312,9 +315,26 @@ function EmailCard() {
           <TableBody>
             <TableRow><TableCell>Sent from</TableCell><TableCell sx={{ fontFamily: 'monospace' }}>{e.from}</TableCell></TableRow>
             <TableRow><TableCell>Mail server</TableCell><TableCell sx={{ fontFamily: 'monospace' }}>{e.mode === 'smtp' ? `${e.host}:${e.port}` : 'none (written to the log)'}</TableCell></TableRow>
+            <TableRow>
+              <TableCell>Replies go to</TableCell>
+              <TableCell>
+                The institution's contact email; otherwise{' '}
+                {e.replyTo ? <Box component="span" sx={{ fontFamily: 'monospace' }}>{e.replyTo}</Box>
+                  : <>nowhere: the email asks not to reply (set CIMS_EMAIL_REPLY_TO in deploy/.env)</>}.
+                {' '}{e.from} itself takes no replies, and automatic answers (out of office) are suppressed.
+              </TableCell>
+            </TableRow>
             {e.mode === 'smtp' && <TableRow><TableCell>Sign-in</TableCell><TableCell>{e.auth ? `as ${e.username ?? '(no username)'}` : 'none'}{e.ssl ? ', encrypted (SSL)' : e.starttls ? ', encrypted (STARTTLS)' : ', not encrypted'}</TableCell></TableRow>}
           </TableBody>
         </Table>
+      )}
+      {!!e?.institutionsWithoutContactEmail && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {e.institutionsWithoutContactEmail} active {e.institutionsWithoutContactEmail === 1 ? 'institution has' : 'institutions have'} no contact
+          email ({(e.withoutContactEmail ?? []).slice(0, 12).join(', ')}{(e.withoutContactEmail?.length ?? 0) > 12 ? ', …' : ''}), so replies to
+          {e.institutionsWithoutContactEmail === 1 ? ' its' : ' their'} emails go {e.replyTo ? `to ${e.replyTo}` : 'nowhere'}. Add it under Institutions › the
+          institution › Edit details.
+        </Alert>
       )}
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
         <TextField fullWidth={false} size="small" label="Send a test email to" type="email" value={to} onChange={(x) => setTo(x.target.value)} sx={{ minWidth: 320 }} />
