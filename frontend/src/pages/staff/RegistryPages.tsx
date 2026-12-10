@@ -4,6 +4,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import BadgeIcon from '@mui/icons-material/Badge';
 import DownloadIcon from '@mui/icons-material/Download';
 import EditIcon from '@mui/icons-material/EditOutlined';
+import SmsIcon from '@mui/icons-material/SmsOutlined';
 import ContactDetailsDialog from './ContactDetailsDialog';
 import LockIcon from '@mui/icons-material/LockOutlined';
 import HowToRegIcon from '@mui/icons-material/HowToReg';
@@ -289,6 +290,7 @@ export function StudentsPage() {
   const [nactvetResults, setNactvetResults] = useState(false);
   const [dlError, setDlError] = useState<unknown>(null);
   const [xlsxBusy, setXlsxBusy] = useState(false);
+  const canSms = useRoles()(['INSTITUTION_ADMIN', 'REGISTRAR', 'ADMISSIONS_OFFICER', 'DEPUTY_PRINCIPAL_ACADEMIC']);   // b281
   const canRegister = useCanRegister();
   useEffect(() => { const t = setTimeout(() => { setSearch(q); setPage(0); }, 300); return () => clearTimeout(t); }, [q]);
   const programmes = useQuery({ queryKey: ['staff', 'programmes'], queryFn: () => api<Programme[]>('/api/academic/programmes', staff) });
@@ -382,6 +384,16 @@ export function StudentsPage() {
                 }}>
                 {xlsxBusy ? 'Preparing…' : `Download this list (Excel${list.data ? `, ${list.data.totalElements}` : ''})`}
               </Button>
+              {(missing === 'EMAIL' || missing === 'NEXT_OF_KIN') && canSms && !!list.data?.totalElements && (
+                <Button size="small" startIcon={<SmsIcon />} onClick={() => {
+                  const p = new URLSearchParams({ tab: 'send', missing });
+                  if (programmeId) p.set('programmeId', programmeId);
+                  if (status) p.set('status', status);
+                  navigate(`/staff/messages?${p}`);
+                }}>
+                  Ask them by SMS
+                </Button>
+              )}
               {programmeId && (
                 <Button size="small" startIcon={<DownloadIcon />}
                   onClick={() => download(`/api/registry/programmes/${programmeId}/class-list`, 'staff', `class-list-${programmeName}.csv`).catch(setDlError)}>

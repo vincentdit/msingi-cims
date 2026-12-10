@@ -178,6 +178,8 @@ public class CampaignService {
                     if (a.yearOfStudy() != null && s.getYearOfStudy() != a.yearOfStudy()) continue;
                     BigDecimal balance = balances.getOrDefault(s.getId(), BigDecimal.ZERO);
                     if (a.withFeeBalance() && balance.signum() <= 0) continue;
+                    if ("EMAIL".equals(a.missingDetail()) && !blank(s.getEmail())) continue;
+                    if ("NEXT_OF_KIN".equals(a.missingDetail()) && !blank(s.getNextOfKinName()) && !blank(s.getNextOfKinPhone())) continue;
                     if (s.getPhone() == null || s.getPhone().isBlank()) { noPhone++; continue; }
                     Map<String, Object> v = new HashMap<>();
                     v.put("firstName", s.getFirstName());
@@ -191,7 +193,8 @@ public class CampaignService {
                         .collect(Collectors.joining(", ")) + ")"
                         + (a.programmeId() == null ? "" : ", " + programmes.findById(a.programmeId()).map(p -> p.label()).orElse("?"))
                         + (a.yearOfStudy() == null ? "" : ", year " + a.yearOfStudy())
-                        + (a.withFeeBalance() ? ", with a fee balance" : "");
+                        + (a.withFeeBalance() ? ", with a fee balance" : "")
+                        + ("EMAIL".equals(a.missingDetail()) ? ", with no email" : "NEXT_OF_KIN".equals(a.missingDetail()) ? ", with no next of kin" : "");
             }
             case "APPLICANTS" -> {
                 if (a.windowId() == null) throw new BusinessRuleException("WINDOW_REQUIRED", "Choose the admission window");
@@ -231,6 +234,10 @@ public class CampaignService {
         return new Resolved(label, new ArrayList<>(unique.values()), noPhone, raw.size() - unique.size(), invalid);
     }
 
+    private static boolean blank(String s) {
+        return s == null || s.isBlank();
+    }
+
     private static <E extends Enum<E>> E enumValue(Class<E> type, String v) {
         try {
             return Enum.valueOf(type, v);
@@ -246,6 +253,7 @@ public class CampaignService {
         if (a.programmeId() != null) m.put("programmeId", a.programmeId());
         if (a.yearOfStudy() != null) m.put("yearOfStudy", a.yearOfStudy());
         if (a.withFeeBalance()) m.put("withFeeBalance", true);
+        if (a.missingDetail() != null) m.put("missingDetail", a.missingDetail());
         if (a.windowId() != null) m.put("windowId", a.windowId());
         if (a.applicationStatuses() != null) m.put("applicationStatuses", a.applicationStatuses());
         if (a.phones() != null) m.put("phoneCount", new LinkedHashSet<>(List.of(a.phones().split("[,;\\n\\r\\t]+"))).size());

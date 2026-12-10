@@ -164,6 +164,13 @@ class MessagingIT {
         JsonNode all = s.body(s.call(post("/api/messaging/campaigns/preview"), registrar,
                 campaign("Orientation", "Orientation is on Monday.", "{\"group\":\"STUDENTS\"}")));
         assertThat(all.get("recipients").asInt()).isEqualTo(2);
+        // b281: only the students with no email / no next of kin
+        JsonNode noEmail = s.body(s.call(post("/api/messaging/campaigns/preview"), registrar,
+                campaign("Email", "Please add your email.", "{\"group\":\"STUDENTS\",\"missingDetail\":\"EMAIL\"}")).andExpect(status().isOk()));
+        assertThat(noEmail.get("audienceLabel").asString()).endsWith(", with no email");
+        assertThat(noEmail.get("recipients").asInt()).isLessThanOrEqualTo(2);
+        s.call(post("/api/messaging/campaigns/preview"), registrar,
+                campaign("x", "x", "{\"group\":\"STUDENTS\",\"missingDetail\":\"PHONE\"}")).andExpect(status().isBadRequest());
         s.call(post("/api/messaging/campaigns/preview"), registrar, campaign("x", "Hi {registrationNo}", "{\"group\":\"PHONES\",\"phones\":\"0712000001\"}"))
                 .andExpect(jsonPath("$.code").value("UNKNOWN_PLACEHOLDER"));
     }

@@ -68,7 +68,8 @@ public final class MessagingDtos {
 
     public record Audience(@NotNull @Pattern(regexp = "STUDENTS|APPLICANTS|PHONES") String group,
                            List<String> studentStatuses, Long programmeId, @Min(1) @Max(8) Integer yearOfStudy, boolean withFeeBalance,
-                           Long windowId, List<String> applicationStatuses, @Size(max = 60_000) String phones) {
+                           Long windowId, List<String> applicationStatuses, @Size(max = 60_000) String phones,
+                           @Pattern(regexp = "EMAIL|NEXT_OF_KIN") String missingDetail) {   // b281: students without an email / next of kin
     }
 
     public record CampaignRequest(@NotBlank @Size(max = 150) String title, @NotBlank @Size(max = 700) String body, @NotNull @Valid Audience audience) {

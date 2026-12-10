@@ -12,6 +12,7 @@ import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api, formatDate, formatDateTime, formatTzs } from '../../api/client';
 import type {
   AdmissionWindow, AudienceFilter, CampaignPreview, CampaignView, DiscardResult, MessageTemplateView, MessageView, MessagingOverview, Page, Programme,
@@ -54,8 +55,9 @@ function smsParts(text: string) {
 
 /** Messaging (FR-COM-01 to 03): SMS bundle, bulk messages, delivery reports and event message templates. */
 export default function MessagingPage() {
-  const [tab, setTab] = useState<TabKey>('overview');
+  const [params] = useSearchParams();   // b281: ?tab=send&missing=EMAIL&programmeId=…&status=… from the students list
   const { canSend } = useRoles();
+  const [tab, setTab] = useState<TabKey>(params.get('tab') === 'send' && canSend ? 'send' : 'overview');
   return (
     <Container maxWidth="lg" disableGutters>
       <PageTitle title="Messages" subtitle="SMS and email to applicants and students: automatic event messages, bulk messages to groups, delivery and cost." />
@@ -255,11 +257,21 @@ function SettingsDialog({ o, onClose }: { o: MessagingOverview; onClose: () => v
 
 // ============================================================ send a bulk message (FR-COM-02)
 
+const MISSING_TEXT: Record<string, { title: string; body: string }> = {
+  EMAIL: { title: 'Add your email', body: 'Dear {firstName}, Registry has no email address for you. Please sign in to the student portal, open My profile and choose Request a correction to add it.' },
+  NEXT_OF_KIN: { title: 'Add your next of kin', body: 'Dear {firstName}, Registry has no next of kin for you. Please sign in to the student portal, open My profile and choose Request a correction to add their name and phone.' },
+};
+
 function SendTab({ onSent }: { onSent: () => void }) {
   const qc = useQueryClient();
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [aud, setAud] = useState<AudienceFilter>({ group: 'STUDENTS', studentStatuses: ['ADMITTED', 'ACTIVE'], withFeeBalance: false });
+  const [params] = useSearchParams();
+  const fromList = params.get('missing') ?? '';
+  const [title, setTitle] = useState(MISSING_TEXT[fromList]?.title ?? '');
+  const [body, setBody] = useState(MISSING_TEXT[fromList]?.body ?? '');
+  const [aud, setAud] = useState<AudienceFilter>({
+    group: 'STUDENTS', studentStatuses: params.get('status') ? [params.get('status')!] : ['ADMITTED', 'ACTIVE'], withFeeBalance: false,
+    programmeId: params.get('programmeId') ? Number(params.get('programmeId')) : null, missingDetail: MISSING_TEXT[fromList] ? fromList : null,
+  });
   const [preview, setPreview] = useState<CampaignPreview | null>(null);
   const [confirm, setConfirm] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -310,9 +322,26 @@ function SendTab({ onSent }: { onSent: () => void }) {
                     <MenuItem value="">All programmes</MenuItem>{programmes.data?.map((p) => <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>)}
                   </TextField>
                 </Grid>
-                <Grid size={12}>
+                <Grid size={{ xs: 12, sm: 6 }}>
+                  <TextField select size="small" label="Missing details" value={aud.missingDetail ?? ''}
+                    onChange={(e) => change({ missingDetail: e.target.value || null })}>
+                    <MenuItem value="">Any</MenuItem>
+                    <MenuItem value="EMAIL">No email</MenuItem>
+                    <MenuItem value="NEXT_OF_KIN">No next of kin</MenuItem>
+                  </TextField>
+                </Grid>
+                <Grid size={{ xs: 12, sm: 6 }}>
                   <FormControlLabel control={<Switch checked={!!aud.withFeeBalance} onChange={(e) => change({ withFeeBalance: e.target.checked })} />} label="Only students who owe fees" />
                 </Grid>
+                {aud.missingDetail && MISSING_TEXT[aud.missingDetail] && body !== MISSING_TEXT[aud.missingDetail].body && (
+                  <Grid size={12}>
+                    <Alert severity="info" action={<Button size="small" onClick={() => {
+                      setTitle(MISSING_TEXT[aud.missingDetail!].title); setBody(MISSING_TEXT[aud.missingDetail!].body); setPreview(null);
+                    }}>Use it</Button>}>
+                      Suggested message: “{MISSING_TEXT[aud.missingDetail].body}”
+                    </Alert>
+                  </Grid>
+                )}
               </Grid>
             )}
             {aud.group === 'APPLICANTS' && (
