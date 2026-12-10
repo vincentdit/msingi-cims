@@ -3,6 +3,8 @@ import EarlierResults from '../../components/EarlierResults';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import BadgeIcon from '@mui/icons-material/Badge';
 import DownloadIcon from '@mui/icons-material/Download';
+import EditIcon from '@mui/icons-material/EditOutlined';
+import ContactDetailsDialog from './ContactDetailsDialog';
 import LockIcon from '@mui/icons-material/LockOutlined';
 import HowToRegIcon from '@mui/icons-material/HowToReg';
 import NumbersIcon from '@mui/icons-material/Numbers';
@@ -439,6 +441,7 @@ export function StudentDetailPage() {
   const [docs, setDocs] = useState<{ item: string; verified: boolean }[]>([]);
   const [remarks, setRemarks] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  const [editContacts, setEditContacts] = useState(false);   // b279
   const [confirm, setConfirm] = useState(false);
   useEffect(() => {
     if (st.data?.firstRegistration) { setDocs(st.data.firstRegistration.documents); setRemarks(st.data.firstRegistration.remarks ?? ''); }
@@ -535,7 +538,8 @@ export function StudentDetailPage() {
           <StudentStatusCard studentId={s.id} />
           <StudentTransferCard student={d} />
           <EarlierResults path={`/api/registry/students/${s.id}/earlier-results`} realm="staff" />
-          <Section title="Personal details">
+          <Section title="Personal details" action={canEditNin && (
+            <Button size="small" startIcon={<EditIcon />} onClick={() => setEditContacts(true)}>Edit contacts</Button>)}>
             <Field label="Full name" value={[d.firstName, d.middleName, d.surname].filter(Boolean).join(' ')} />
             <Field label="Sex" value={s.sex === 'F' ? 'Female' : 'Male'} />
             <Field label="Date of birth" value={formatDate(d.dateOfBirth)} />
@@ -546,6 +550,7 @@ export function StudentDetailPage() {
             <Field label="Disability" value={d.disability} />
             <Field label="Next of kin" value={[d.nextOfKinName, d.nextOfKinRelation, d.nextOfKinPhone].filter(Boolean).join(' · ')} />
           </Section>
+          {editContacts && <ContactDetailsDialog detail={d} open onClose={() => setEditContacts(false)} />}
         </Grid>
         <Grid size={{ xs: 12, md: 5 }}>
           <StudentIdCard studentId={s.id} regNo={s.registrationNo} />
@@ -643,11 +648,14 @@ function Tile({ label, value, tone }: { label: string; value: number; tone?: 'su
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
   return (
     <Card sx={{ mb: 2.5 }}>
       <CardContent>
-        <Typography variant="h6" sx={{ mb: 1.5 }}>{title}</Typography>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1.5 }}>
+          <Typography variant="h6">{title}</Typography>
+          {action}
+        </Stack>
         <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '38% 62%' }, rowGap: 1 }}>{children}</Box>
       </CardContent>
     </Card>

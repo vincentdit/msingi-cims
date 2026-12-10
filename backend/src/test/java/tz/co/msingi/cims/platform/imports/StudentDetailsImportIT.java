@@ -176,6 +176,16 @@ class StudentDetailsImportIT {
         assertThat(db(() -> jdbc.queryForObject("select count(*) from audit_logs where action = 'STUDENT_NACTVET_NUMBER_SET'", Integer.class))).isEqualTo(1);
         s.call(put(path), registrar, "{\"nactvetRegNo\":\"\"}").andExpect(status().isOk()).andExpect(jsonPath("$.nactvetRegNo").doesNotExist());
 
+        // b279: Registry fills in contact details directly
+        String cpath = "/api/registry/students/" + ashaId + "/contacts";
+        s.call(put(cpath), lecturer, "{\"phone\":\"0712000123\"}").andExpect(status().isForbidden());
+        s.call(put(cpath), registrar, "{\"firstName\":\"Zawadi\"}").andExpect(jsonPath("$.code").value("FIELD_NOT_EDITABLE"));
+        s.call(put(cpath), registrar, "{\"phone\":\"0712000123\",\"nextOfKinName\":\"Mama Asha\",\"nextOfKinRelation\":\"Mother\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.summary.phone").value("255712000123"))
+                .andExpect(jsonPath("$.nextOfKinName").value("Mama Asha"));
+        s.call(put(cpath), registrar, "{\"phone\":\"0712000123\"}").andExpect(jsonPath("$.code").value("NO_CHANGES"));
+        assertThat(db(() -> jdbc.queryForObject("select count(*) from audit_logs where action = 'STUDENT_DETAILS_EDITED'", Integer.class))).isEqualTo(1);
+
         // the templates carry the new columns
         assertThat(s.text(s.call(get("/api/imports/templates/DETAILS"), registrar, null))).contains("registration_no,nactvet_reg_no,index_number");
     }

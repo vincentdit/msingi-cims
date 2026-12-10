@@ -129,6 +129,13 @@ public class RegistryController {
         return service.setCategory(id, req.studentCategoryId());
     }
 
+    @Operation(summary = "Fill in or correct a student's contact details (b279)")
+    @PutMapping("/students/{id}/contacts")
+    @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','REGISTRAR')")
+    public StudentDetail editContacts(@PathVariable Long id, @org.springframework.web.bind.annotation.RequestBody java.util.Map<String, String> values) {
+        return service.editContacts(id, values);
+    }
+
     @Operation(summary = "Record the student's NACTVET registration number (empty clears it)")
     @PutMapping("/students/{id}/nactvet-number")
     @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','REGISTRAR')")

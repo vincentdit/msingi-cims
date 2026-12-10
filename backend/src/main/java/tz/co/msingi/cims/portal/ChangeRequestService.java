@@ -30,6 +30,56 @@ public class ChangeRequestService {
     private final Messaging messaging;
     private final AuditService audit;
 
+    // ------------------------------------------------------------------ Registry edits directly (b279)
+
+    /**
+     * Registry (admin or registrar) corrects or fills in a student's contact details directly, e.g. a phone taken at the counter. Names and
+     * date of birth are left out: they change only through a request checked against documents. Phone and email also update the sign-in
+     * account. Returns the fields changed.
+     */
+    @Transactional
+    public java.util.List<String> staffEdit(Student s, Map<String, String> values) {
+        Map<String, Object> before = new LinkedHashMap<>();
+        Map<String, String> to = new LinkedHashMap<>();
+        for (Map.Entry<String, String> e : values.entrySet()) {
+            if (StudentFields.DOCUMENTED.contains(e.getKey())) {
+                throw new BusinessRuleException("FIELD_NOT_EDITABLE", StudentFields.label(e.getKey())
+                        + " changes only through the student's request, checked against documents");
+            }
+            StudentFields.Field f = StudentFields.FIELDS.get(e.getKey());
+            if (f == null) throw new BusinessRuleException("FIELD_NOT_EDITABLE", "'" + e.getKey() + "' cannot be changed here");
+            String from = blankToNull(f.get().apply(s));
+            boolean empty = e.getValue() == null || e.getValue().isBlank();
+            if (empty && from == null) continue;
+            String v = StudentFields.normalise(e.getKey(), e.getValue());
+            if (!Objects.equals(from, v)) {
+                before.put(e.getKey(), String.valueOf(from));
+                to.put(e.getKey(), v);
+            }
+        }
+        if (to.isEmpty()) throw new BusinessRuleException("NO_CHANGES", "Nothing differs from the student's current details");
+        if (s.getUserId() != null) {
+            var user = users.findById(s.getUserId()).orElse(null);
+            if (user != null) {
+                if (to.containsKey("phone")) {
+                    if (users.existsByPhoneAndIdNot(to.get("phone"), user.getId())) {
+                        throw new BusinessRuleException("PHONE_IN_USE", "Another account already uses " + to.get("phone"));
+                    }
+                    user.setPhone(to.get("phone"));
+                }
+                if (to.containsKey("email")) {
+                    if (to.get("email") != null && users.existsByEmailIgnoreCaseAndIdNot(to.get("email"), user.getId())) {
+                        throw new BusinessRuleException("EMAIL_IN_USE", "Another account already uses " + to.get("email"));
+                    }
+                    user.setEmail(to.get("email"));
+                }
+            }
+        }
+        to.forEach((k, v) -> StudentFields.FIELDS.get(k).set().accept(s, v));
+        audit.record("STUDENT_DETAILS_EDITED", "Student", s.getId(), Map.of("before", before, "fields", String.join(",", to.keySet())));
+        return java.util.List.copyOf(to.keySet());
+    }
+
     // ------------------------------------------------------------------ student side
 
     @Transactional

@@ -78,6 +78,7 @@ public class RegistryService {
     private final NumberSequenceService sequences;
     private final Messaging messaging;
     private final AuditService audit;
+    private final tz.co.msingi.cims.portal.ChangeRequestService changeRequests;   // b279
     private final AnnualBillingService annualBilling;
     private final AccountService accounts;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
@@ -360,6 +361,15 @@ public class RegistryService {
 
     /** Letters, digits and / - . only, as NACTVET writes its registration numbers (NS0387/0024/2021). */
     public static final java.util.regex.Pattern NACTVET_NUMBER = java.util.regex.Pattern.compile("^[A-Za-z0-9][A-Za-z0-9/.-]{3,39}$");
+
+    /** b279: Registry fills in or corrects a student's contact details (phone, email, address, disability, next of kin). */
+    @Transactional
+    public StudentDetail editContacts(Long studentId, Map<String, String> values) {
+        Student s = requireStudent(studentId);
+        scope.requireStudent(s.getProgramme().getId(), s.getCampusId());
+        changeRequests.staffEdit(s, values == null ? Map.of() : values);
+        return detail(s);
+    }
 
     /** The Registrar records the student's NACTVET registration number (FR-REG-07); it must not belong to another student. */
     @Transactional
