@@ -487,6 +487,7 @@ export function StudentsPage() {
 
 export function StudentDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();   // b289
   const qc = useQueryClient();
   const canRegister = useCanRegister();
   const canSeeFees = useRoles()(['INSTITUTION_ADMIN', 'BURSAR', 'ACCOUNTANT', 'MANAGEMENT_VIEWER', 'AUDITOR', 'REGISTRAR']);
@@ -537,9 +538,28 @@ export function StudentDetailPage() {
               <Box component="span" sx={{ color: 'text.secondary', mr: 0.75 }}>NACTVET</Box>
               {d.nactvetRegNo
                 ? <Box component="span" sx={{ fontFamily: 'monospace', fontWeight: 600, fontSize: 18 }}>{d.nactvetRegNo}</Box>
-                : <Box component="span" sx={{ color: 'text.secondary' }}>no number yet</Box>}
+                : d.earlierNactvetRegNo
+                  ? <Box component="span" sx={{ fontFamily: 'monospace', color: 'text.secondary' }}>{d.earlierNactvetRegNo} (now with the next-level record)</Box>
+                  : <Box component="span" sx={{ color: 'text.secondary' }}>no number yet</Box>}
             </Typography>
           </Stack>
+          {/* b289: the same student at the level before or after */}
+          {(d.continuesFrom || d.continuedAs) && (
+            <Stack direction="row" spacing={2} sx={{ mt: 0.5 }} flexWrap="wrap" useFlexGap>
+              {d.continuesFrom && (
+                <Typography variant="body2" color="text.secondary">
+                  Continues <Box component="span" role="link" tabIndex={0} sx={{ fontFamily: 'monospace', color: 'primary.main', cursor: 'pointer', fontWeight: 600 }}
+                    onClick={() => navigate(`/staff/students/${d.continuesFrom!.id}`)}>{d.continuesFrom.registrationNo}</Box> ({d.continuesFrom.programme})
+                </Typography>
+              )}
+              {d.continuedAs && (
+                <Typography variant="body2" color="text.secondary">
+                  Went on to <Box component="span" role="link" tabIndex={0} sx={{ fontFamily: 'monospace', color: 'primary.main', cursor: 'pointer', fontWeight: 600 }}
+                    onClick={() => navigate(`/staff/students/${d.continuedAs!.id}`)}>{d.continuedAs.registrationNo}</Box> ({d.continuedAs.programme})
+                </Typography>
+              )}
+            </Stack>
+          )}
           <Typography color="text.secondary">{s.programmeName} · {s.academicYear} {s.intake} · Year {s.yearOfStudy}</Typography>
         </Box>
         <Chip color={statusColour(s.status)} label={humanise(s.status)} />

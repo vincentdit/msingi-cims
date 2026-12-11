@@ -371,7 +371,18 @@ public class RegistryService {
                 campuses.campusName(s.getCampusId() != null ? s.getCampusId() : campuses.defaultCampusFor(s.getProgramme().getId())),
                 s.getStudentCategoryId(), campuses.categoryName(s.getStudentCategoryId()), s.getPremNumber(), s.getNactvetRegNo(),
                 s.getId() == null ? null : jdbc.queryForObject("select nactvet_reg_status from students where id = ?", String.class, s.getId()),
-                s.getNactvetRegNo() != null && s.getId() != null && nactvetNumberConfirmed(s.getId()));
+                s.getNactvetRegNo() != null && s.getId() != null && nactvetNumberConfirmed(s.getId()),
+                s.getId() == null ? null : levelLink("s.id = (select continued_from_student_id from students where id = ?)", s.getId()),
+                s.getId() == null ? null : levelLink("s.continued_from_student_id = ?", s.getId()),
+                s.getId() == null ? null : jdbc.queryForObject("select earlier_nactvet_reg_no from students where id = ?", String.class, s.getId()));
+    }
+
+    /** b289: the student's record at the level before or after this one. */
+    private RegistryDtos.LevelLink levelLink(String where, Long id) {
+        return jdbc.query("select s.id, s.registration_no, p.name, s.status from students s join programmes p on p.id = s.programme_id where " + where
+                        + " order by s.id limit 1",
+                (rs, i) -> new RegistryDtos.LevelLink(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4)), id)
+                .stream().findFirst().orElse(null);
     }
 
     /** NACTVET has confirmed the student's number (registered there, or the number came from NACTVET's list): it is fixed. */

@@ -26,7 +26,8 @@ class ImportValidator {
     static final Map<Kind, List<String>> COLUMNS = Map.of(
             Kind.STUDENTS, List.of("registration_no", "first_name", "middle_name", "surname", "sex", "date_of_birth", "phone", "email",
                     "nationality", "programme_code", "entry_year", "intake_code", "year_of_study", "status", "campus_code", "nactvet_reg_no", "index_number",
-                    "exam_year", "avn", "region", "district", "postal_address", "disability", "next_of_kin_name", "next_of_kin_phone", "next_of_kin_relation"),
+                    "exam_year", "avn", "region", "district", "postal_address", "disability", "next_of_kin_name", "next_of_kin_phone", "next_of_kin_relation",
+                    "continues_registration_no"),   // b289: the student's record at the level before
             Kind.DETAILS, List.of("registration_no", "nactvet_reg_no", "index_number", "exam_year", "avn", "phone", "email", "region", "district", "postal_address",
                     "disability", "next_of_kin_name", "next_of_kin_phone", "next_of_kin_relation"),
             Kind.RESULTS, List.of("registration_no", "academic_year", "semester", "year_of_study", "module_code", "module_title", "credits",
@@ -148,7 +149,21 @@ class ImportValidator {
         out.put("status", status);
         out.put("campusCode", r.get("campuscode") == null ? null
                 : lookup(c, line, r, "campuscode", "campus_code", "select count(*) from campuses where upper(code) = upper(?)", "No campus with this code"));
-        extras(c, line, r, out, null);
+        // b289: a student going on to the next NTA level: a new record that continues the earlier one, which hands it NACTVET's number
+        Long continues = null;
+        if (r.get("continuesregistrationno") != null && !r.get("continuesregistrationno").isBlank()) {
+            String before = lookup(c, line, r, "continuesregistrationno", "continues_registration_no",
+                    "select count(*) from students where upper(registration_no) = upper(?)", "No student with this registration number");
+            if (before != null) {
+                continues = jdbc.queryForList("select id from students where upper(registration_no) = upper(?)", Long.class, before).stream().findFirst().orElse(null);
+                if (!c.seen.add("continues:" + before.toUpperCase())) c.err(line, "continues_registration_no", "Appears twice in the file");
+                else if (count("select count(*) from students where continued_from_student_id = ?", continues) > 0) {
+                    c.err(line, "continues_registration_no", "Already continued by another record");
+                }
+            }
+            out.put("continuesRegistrationNo", before);
+        }
+        extras(c, line, r, out, continues);
     }
 
     // ---------------------------------------------------------------- details of students already in CIMS

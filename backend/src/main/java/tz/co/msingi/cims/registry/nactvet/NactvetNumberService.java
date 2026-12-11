@@ -95,7 +95,8 @@ public class NactvetNumberService {
         executor.shutdownNow();
     }
 
-    public enum Outcome { FILLED, SUGGESTED, DIFFERENT, TAKEN, NOT_IN_CIMS }
+    /** NEW_LEVEL (b289): a CIMS student NACTVET lists in a higher-level programme for the year: brought in as a new record at that level. */
+    public enum Outcome { FILLED, SUGGESTED, DIFFERENT, TAKEN, NOT_IN_CIMS, NEW_LEVEL }
 
     public record Scan(Long id, String academicYear, String intake, String status, String institutionRef, Boolean filteredByNactvet, int pageNumber,
                        Integer totalPages, Long totalRecords, int read, int ours, int filled, int same, String message, String startedByName,
@@ -114,7 +115,14 @@ public class NactvetNumberService {
     }
 
     private record Ours(long id, String regNo, String first, String middle, String surname, LocalDate dob, String index, Integer indexYear,
-                        String nactvetProgrammeId) {
+                        String nactvetProgrammeId, int awardLevel) {
+    }
+
+    /** b289: NACTVET lists the student in another programme of a higher NTA level than the CIMS record's programme leads to. */
+    static boolean newLevel(String ourNactvetProgrammeId, int ourAwardLevel, String theirProgrammeId, String theirLevel) {
+        if (theirProgrammeId == null || ourNactvetProgrammeId == null || theirProgrammeId.equalsIgnoreCase(ourNactvetProgrammeId)) return false;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)").matcher(theirLevel == null ? "" : theirLevel);
+        return m.find() && ourAwardLevel > 0 && Integer.parseInt(m.group(1)) > ourAwardLevel;
     }
 
     // ------------------------------------------------------------------ starting, following and stopping a scan
@@ -176,7 +184,7 @@ public class NactvetNumberService {
         return tx(read, x -> jdbc.query("""
                 select l.*, s.registration_no, concat_ws(' ', s.first_name, s.middle_name, s.surname) as name, s.nactvet_reg_no as now_reg_no
                 from nactvet_number_lines l left join students s on s.id = l.student_id where l.scan_id = ?
-                order by case l.outcome when 'SUGGESTED' then 0 when 'DIFFERENT' then 1 when 'TAKEN' then 2 when 'NOT_IN_CIMS' then 3 else 4 end, l.id""",
+                order by case l.outcome when 'SUGGESTED' then 0 when 'DIFFERENT' then 1 when 'TAKEN' then 2 when 'NEW_LEVEL' then 3 when 'NOT_IN_CIMS' then 4 else 5 end, l.id""",
                 (rs, i) -> {
                     String now = rs.getString("now_reg_no");
                     Outcome o = Outcome.valueOf(rs.getString("outcome"));
@@ -231,8 +239,13 @@ public class NactvetNumberService {
             List<Map<String, String>> out = new ArrayList<>();
             Map<String, Integer> missingProgrammes = new java.util.TreeMap<>();
             jdbc.query("""
-                    select l.* from nactvet_number_lines l where l.scan_id = ? and l.outcome = 'NOT_IN_CIMS' and l.student_id is null
-                      and not exists (select 1 from students s where upper(s.registration_no) = upper(l.nactvet_reg_no) or upper(s.nactvet_reg_no) = upper(l.nactvet_reg_no))
+                    select l.*, e.registration_no as continues from nactvet_number_lines l left join students e on e.id = l.student_id and l.outcome = 'NEW_LEVEL'
+                    where l.scan_id = ?
+                      and ((l.outcome = 'NOT_IN_CIMS' and l.student_id is null
+                            and not exists (select 1 from students s where upper(s.registration_no) = upper(l.nactvet_reg_no) or upper(s.nactvet_reg_no) = upper(l.nactvet_reg_no)))
+                        -- b289: continuing at a new level: the earlier record still holds the number and no record continues it yet
+                        or (l.outcome = 'NEW_LEVEL' and upper(coalesce(e.nactvet_reg_no, '')) = upper(l.nactvet_reg_no)
+                            and not exists (select 1 from students c where c.continued_from_student_id = e.id)))
                     order by l.nactvet_reg_no""", rs -> {
                 String pid = rs.getString("nactvet_programme_id");
                 tz.co.msingi.cims.academic.domain.Programme p = pid == null ? null : byNactvetId.get(pid.toLowerCase(Locale.ROOT));
@@ -256,6 +269,7 @@ public class NactvetNumberService {
                 r.put("year_of_study", String.valueOf(yos));
                 r.put("status", "ACTIVE");
                 r.put("nactvet_reg_no", rs.getString("nactvet_reg_no"));
+                r.put("continues_registration_no", rs.getString("continues"));   // b289
                 out.add(r);
             }, scanId);
             missingProgrammes.forEach((name, n) -> left.add(n + (n == 1 ? " student" : " students") + " of " + name + ": the programme is not in CIMS"
@@ -288,7 +302,7 @@ public class NactvetNumberService {
     }
 
     private static final List<String> COLUMNS = List.of("registration_no", "first_name", "middle_name", "surname", "sex", "date_of_birth", "programme_code",
-            "entry_year", "intake_code", "year_of_study", "status", "nactvet_reg_no");
+            "entry_year", "intake_code", "year_of_study", "status", "nactvet_reg_no", "continues_registration_no");
 
     private static String csv(List<Map<String, String>> rows) {
         StringBuilder csv = new StringBuilder(String.join(",", COLUMNS)).append('\n');
@@ -310,13 +324,17 @@ public class NactvetNumberService {
             List<Ours> everyone = new ArrayList<>();
             tx(read, x -> {
                 Map<Long, String> programmeIds = new HashMap<>();
-                programmes.findAll().forEach(p -> curricula.nactvetIdOf(p).ifPresent(id -> programmeIds.put(p.getId(), id.toLowerCase(Locale.ROOT))));
+                Map<Long, Integer> awardLevels = new HashMap<>();
+                programmes.findAll().forEach(p -> {
+                    curricula.nactvetIdOf(p).ifPresent(id -> programmeIds.put(p.getId(), id.toLowerCase(Locale.ROOT)));
+                    awardLevels.put(p.getId(), (int) p.getAwardLevel());
+                });
                 jdbc.query("""
                         select s.id, s.registration_no, s.first_name, s.middle_name, s.surname, s.date_of_birth, s.nactvet_reg_no,
                                a.necta_index_number, a.necta_exam_year, s.programme_id
                         from students s left join applicants a on a.id = s.applicant_id""", rs -> {
                     Ours o = new Ours(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getObject(6, LocalDate.class),
-                            rs.getString(8), (Integer) rs.getObject(9, Integer.class), programmeIds.get(rs.getLong(10)));
+                            rs.getString(8), (Integer) rs.getObject(9, Integer.class), programmeIds.get(rs.getLong(10)), awardLevels.getOrDefault(rs.getLong(10), 0));
                     if (o.index() != null) byIndex.computeIfAbsent(o.index().toUpperCase(Locale.ROOT), k -> new ArrayList<>()).add(o);
                     if (rs.getString(7) != null) byNumber.put(rs.getString(7).toUpperCase(Locale.ROOT), o.id());
                     everyone.add(o);
@@ -391,12 +409,23 @@ public class NactvetNumberService {
                 }
             }
             if (match == null) {           // the number is already a CIMS student's
+                Ours h = everyone.stream().filter(o -> o.id() == holder).findFirst().orElse(null);
+                if (h != null && newLevel(h.nactvetProgrammeId(), h.awardLevel(), e.programmeId(), e.level())) {
+                    line(scanId, Outcome.NEW_LEVEL, number, nName, e, h.id(), number, "Continuing at " + e.level() + " in " + e.programmeName()
+                            + "; CIMS has them as " + h.regNo() + " at the level before");
+                    continue;
+                }
                 same++;
                 jdbc.update("update students set nactvet_reg_no_confirmed_at = now() where upper(nactvet_reg_no) = ? and nactvet_reg_no_confirmed_at is null", number);
                 continue;
             }
             String current = jdbc.queryForObject("select nactvet_reg_no from students where id = ?", String.class, match.id());
             if (number.equalsIgnoreCase(current == null ? "" : current)) {
+                if (newLevel(match.nactvetProgrammeId(), match.awardLevel(), e.programmeId(), e.level())) {
+                    line(scanId, Outcome.NEW_LEVEL, number, nName, e, match.id(), number, "Continuing at " + e.level() + " in " + e.programmeName()
+                            + "; CIMS has them as " + match.regNo() + " at the level before");
+                    continue;
+                }
                 same++;
                 jdbc.update("update students set nactvet_reg_no_confirmed_at = now() where id = ? and nactvet_reg_no_confirmed_at is null", match.id());
             } else if (current != null && !sure) {

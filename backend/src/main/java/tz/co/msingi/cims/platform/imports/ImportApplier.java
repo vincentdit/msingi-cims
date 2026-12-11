@@ -62,7 +62,7 @@ class ImportApplier {
 
     private Map<String, Object> students(Long batchId, List<Map<String, String>> rows) {
         List<String> yearsAdded = new ArrayList<>();
-        int accounts = 0, withIndex = 0, nactvet = 0, generated = 0;
+        int accounts = 0, withIndex = 0, nactvet = 0, generated = 0, continued = 0;
         for (Map<String, String> row : rows) {
             Map<String, String> r = row;
             Long programme = id("select id from programmes where upper(code) = upper(?)", r.get("programmeCode"));
@@ -78,10 +78,20 @@ class ImportApplier {
                 r.put("registrationNo", registrationNumbers.next(programme, year, intake));
                 generated++;
             }
+            // b289: going on to the next NTA level: the earlier record hands over NACTVET's number (one per person) and the portal sign-in
+            Long before = r.get("continuesRegistrationNo") == null ? null
+                    : id("select id from students where upper(registration_no) = upper(?)", r.get("continuesRegistrationNo"));
+            Long user = null;
+            if (before != null) {
+                user = jdbc.queryForObject("select user_id from students where id = ?", Long.class, before);
+                jdbc.update("""
+                        update students set earlier_nactvet_reg_no = coalesce(nactvet_reg_no, earlier_nactvet_reg_no), nactvet_reg_no = null,
+                          nactvet_reg_no_confirmed_at = null, user_id = null, updated_at = now() where id = ?""", before);
+                continued++;
+            }
             // a sign-in for the student portal: by registration number, or the phone once they set a password with it
             boolean phoneFree = count("select count(*) from user_accounts where phone = ?", r.get("phone")) == 0;
-            Long user = null;
-            if (count("select count(*) from user_accounts where lower(username) = lower(?)", r.get("registrationNo")) == 0) {
+            if (user == null && count("select count(*) from user_accounts where lower(username) = lower(?)", r.get("registrationNo")) == 0) {
                 user = jdbc.queryForObject("""
                         insert into user_accounts (tenant_id, username, email, phone, full_name, password_hash, user_type, status)
                         values (cims_current_tenant(), ?, ?, ?, ?, ?, 'APPLICANT', 'ACTIVE') returning id""", Long.class,
@@ -100,11 +110,18 @@ class ImportApplier {
                     user, r.get("registrationNo"), r.get("firstName"), r.get("middleName"), r.get("surname"), r.get("sex"), r.get("dateOfBirth"),
                     r.get("nationality"), r.get("phone"), r.get("email"), programme, year, intake, Short.parseShort(r.get("yearOfStudy")),
                     r.get("status"), year, "Data migration (" + CurrentUser.name() + ")", campus, batchId);
+            if (before != null) {
+                jdbc.update("update students set continued_from_student_id = ? where id = ?", before, studentId);
+            }
             if (extras(studentId, r)) withIndex++;
+            if (before != null && r.get("nactvetRegNo") != null) {
+                jdbc.update("update students set nactvet_reg_no_confirmed_at = now(), nactvet_reg_status = 'REGISTERED' where id = ? and upper(nactvet_reg_no) = upper(?)",
+                        studentId, r.get("nactvetRegNo"));
+            }
             if (r.get("nactvetRegNo") != null) nactvet += confirmFromNactvet(studentId, r.get("nactvetRegNo"));
         }
         return Map.of("students", rows.size(), "accounts", accounts, "academicYearsAdded", yearsAdded, "withIndexNumber", withIndex,
-                "nactvetConfirmed", nactvet, "registrationNumbersGiven", generated);
+                "nactvetConfirmed", nactvet, "registrationNumbersGiven", generated, "continuedAtNewLevel", continued);
     }
 
     /**

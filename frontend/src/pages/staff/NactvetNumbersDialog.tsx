@@ -13,7 +13,7 @@ import type { AcademicYear } from '../../api/types';
 
 const staff = { realm: 'staff' as const };
 
-type Outcome = 'FILLED' | 'SUGGESTED' | 'DIFFERENT' | 'TAKEN' | 'NOT_IN_CIMS';
+type Outcome = 'FILLED' | 'SUGGESTED' | 'DIFFERENT' | 'TAKEN' | 'NOT_IN_CIMS' | 'NEW_LEVEL';
 interface Scan {
   id: number; academicYear: string; intake: string; status: 'RUNNING' | 'DONE' | 'FAILED' | 'STOPPED'; institutionRef?: string; filteredByNactvet?: boolean;
   pageNumber: number; totalPages?: number; totalRecords?: number; read: number; ours: number; filled: number; same: number; message?: string;
@@ -28,6 +28,8 @@ const LABEL: Record<Outcome, { text: string; color: 'success' | 'info' | 'warnin
   FILLED: { text: 'Filled in', color: 'success' }, SUGGESTED: { text: 'Check and accept', color: 'info' },
   DIFFERENT: { text: 'Different number in CIMS', color: 'warning' }, TAKEN: { text: 'Number used by another student', color: 'error' },
   NOT_IN_CIMS: { text: 'Not found in CIMS', color: 'default' },
+  // b289: a CIMS student NACTVET lists at a higher NTA level: brought in as a new record at that level, continuing the earlier one
+  NEW_LEVEL: { text: 'Continuing at a new level', color: 'info' },
 };
 
 /**
@@ -95,7 +97,8 @@ export default function NactvetNumbersDialog({ onClose }: { onClose: () => void 
 
   const pct = s?.totalPages ? Math.min(100, (s.pageNumber * 100) / s.totalPages) : 0;
   const toCheck = (lines.data ?? []).filter((l) => l.outcome === 'SUGGESTED' && !l.accepted).length;
-  const notInCims = (lines.data ?? []).filter((l) => l.outcome === 'NOT_IN_CIMS' && !l.studentId).length;
+  const notInCims = (lines.data ?? []).filter((l) => (l.outcome === 'NOT_IN_CIMS' && !l.studentId)
+    || (l.outcome === 'NEW_LEVEL' && (l.currentNactvetRegNo ?? '').toUpperCase() === l.nactvetRegNo.toUpperCase())).length;
   const waiting = s?.importBatchId && s.importStatus === 'VALIDATED' && !s.importErrorRows;
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="lg" fullScreen={phone}>

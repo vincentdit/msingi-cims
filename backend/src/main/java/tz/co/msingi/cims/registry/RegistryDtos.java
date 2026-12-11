@@ -60,7 +60,13 @@ public final class RegistryDtos {
                                 String awardName, String applicationRef, String nactvetVerificationNo, String admissionLetterNo,
                                 OffsetDateTime admittedAt, String admittedByName, FirstRegistrationView firstRegistration,
                                 Long campusId, String campus, Long studentCategoryId, String studentCategory, String premNumber,
-                                String nactvetRegNo, String nactvetRegStatus, boolean nactvetRegNoConfirmed) {
+                                String nactvetRegNo, String nactvetRegStatus, boolean nactvetRegNoConfirmed,
+                                // b289: the record at the level before / at the next level, and the NACTVET number this record handed over
+                                LevelLink continuesFrom, LevelLink continuedAs, String earlierNactvetRegNo) {
+    }
+
+    /** b289: the same student's record at another NTA level. */
+    public record LevelLink(Long id, String registrationNo, String programme, String status) {
     }
 
     /** NACTVET's registration number for the student; empty clears it. */

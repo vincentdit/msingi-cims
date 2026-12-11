@@ -230,4 +230,82 @@ class NactvetNumbersIT {
         s.call(put("/api/registry/students/" + differentId + "/nactvet-number"), registrar, "{\"nactvetRegNo\":\"NS0387/0026/2021\"}")
                 .andExpect(status().isOk()).andExpect(jsonPath("$.nactvetRegNoConfirmed").value(true));
     }
+
+    /** b289: a student NACTVET lists at the next NTA level gets a new record there, continuing the earlier one, which hands over the number. */
+    @Autowired tz.co.msingi.cims.academic.domain.AcademicRepositories.ProgrammeRepository programmes;
+
+    @Test
+    void aStudentWhoWentOnToTheNextLevelGetsANewRecordThatContinuesTheEarlierOne() throws Exception {
+        String nta4 = "4444444444444444444444444444444444444444", nta5 = "5555555555555555555555555555555555555555";
+        String file = """
+                registration_no,first_name,middle_name,surname,sex,date_of_birth,phone,programme_code,entry_year,intake_code,year_of_study,status,nactvet_reg_no
+                OLD/24/0002,Joyce,Matumika,Salimu,F,2004-02-02,0712000021,BTCIT,2024/25,SEPTEMBER,1,COMPLETED,NP0967/0036/2018
+                """;
+        var req = multipart("/api/imports/STUDENTS").file(new MockMultipartFile("file", "s.csv", "text/csv", file.getBytes(StandardCharsets.UTF_8)));
+        req.header("X-Tenant", tenant).header("Authorization", "Bearer " + registrar);
+        JsonNode batch = s.body(mvc.perform(req).andExpect(status().isCreated()));
+        assertThat(batch.get("errorRows").asInt()).as(batch.get("errors").toString()).isZero();
+        s.call(post("/api/imports/batches/" + batch.get("id").asLong() + "/apply"), admin, null).andExpect(status().isOk());
+        long joyce = db(() -> jdbc.queryForObject("select id from students where registration_no = 'OLD/24/0002'", Long.class));
+        Long account = db(() -> jdbc.queryForObject("select user_id from students where id = ?", Long.class, joyce));
+        // the college's NTA4 and NTA5 programmes, each with its NACTVET programme id
+        db(() -> {
+            var p4 = programmes.findById(inst.programmeId()).orElseThrow();
+            var p5 = new tz.co.msingi.cims.academic.domain.Programme();
+            p5.setDepartment(p4.getDepartment());
+            p5.setCode("TCIT");
+            p5.setName("Technician Certificate in IT");
+            p5.setAwardFamily(tz.co.msingi.cims.academic.domain.Programme.AwardFamily.NTA);
+            p5.setAwardLevel((short) 5);
+            p5.setAwardName(tz.co.msingi.cims.academic.domain.Programme.defaultAwardName(tz.co.msingi.cims.academic.domain.Programme.AwardFamily.NTA, 5));
+            p5.setDurationSemesters((short) 2);
+            p5.setAccreditedCapacity(100);
+            p5.setNactvetCode("NTA5-IT-" + tenant);
+            long id5 = programmes.save(p5).getId();
+            jdbc.update("update programmes set nactvet_programme_id = ? where id = ?", nta4, inst.programmeId());
+            jdbc.update("update programmes set nactvet_programme_id = ? where id = ?", nta5, id5);
+            return null;
+        });
+        String me = "003da16811883cf57051ff4a42f0f4af4bb97" + tenant.substring(0, 3).toLowerCase();
+        jdbc.update("insert into nactvet_institutions (nactvet_key, nactvet_id, code, name, tenant_id) values (?, ?, ?, 'This college', ?)",
+                me, me, tenant, inst.tenant().getId());
+        long yearId = db(() -> jdbc.queryForObject("select id from academic_years order by start_date desc limit 1", Long.class));
+        String year = db(() -> jdbc.queryForObject("select code from academic_years where id = ?", String.class, yearId));
+        nactvet.give(year, "SEPT", new Enrolled("NP0967/0036/2018", null, "JOYCE", "MATUMIKA", "SALIMU", "F", LocalDate.of(2004, 2, 2), nta5,
+                "Technician Certificate in IT", "NTA5", me, "Enrolled"));
+        s.call(post("/api/registry/nactvet-numbers/scans"), registrar, "{\"academicYearId\":" + yearId + ",\"intake\":\"SEPT\"}").andExpect(status().isOk());
+        JsonNode r = finished();
+        JsonNode line = s.body(s.call(get("/api/registry/nactvet-numbers/scans/" + r.get("id").asLong() + "/lines"), registrar, null)).get(0);
+        assertThat(line.get("outcome").asString()).isEqualTo("NEW_LEVEL");
+        assertThat(line.get("registrationNo").asString()).isEqualTo("OLD/24/0002");
+        assertThat(line.get("reason").asString()).contains("NTA5");
+
+        JsonNode brought = s.body(s.call(post("/api/registry/nactvet-numbers/scans/" + r.get("id").asLong() + "/bring-in"), registrar, null)
+                .andExpect(status().isOk()));
+        assertThat(brought.get("rows").asInt()).isEqualTo(1);
+        assertThat(brought.get("errorRows").asInt()).as(brought.toString()).isZero();
+        s.call(post("/api/imports/batches/" + brought.get("batchId").asLong() + "/apply"), admin, null).andExpect(jsonPath("$.status").value("APPLIED"));
+        Map<String, Object> now = db(() -> jdbc.queryForMap("""
+                select s.id, s.registration_no, s.nactvet_reg_no, s.nactvet_reg_no_confirmed_at is not null as confirmed, s.continued_from_student_id, s.user_id,
+                       p.code as programme, s.status
+                from students s join programmes p on p.id = s.programme_id where s.continued_from_student_id = ?""", joyce));
+        assertThat((String) now.get("registration_no")).matches(".+/NTA\\d/\\d{2}/\\d{4}").isNotEqualTo("OLD/24/0002");
+        assertThat(now.get("nactvet_reg_no")).isEqualTo("NP0967/0036/2018");
+        assertThat(now.get("confirmed")).isEqualTo(true);
+        assertThat(now.get("programme")).isEqualTo("TCIT");
+        assertThat(now.get("status")).isEqualTo("ACTIVE");
+        assertThat(((Number) now.get("user_id")).longValue()).isEqualTo(account);            // the same portal sign-in
+        Map<String, Object> before = db(() -> jdbc.queryForMap("select nactvet_reg_no, earlier_nactvet_reg_no, status from students where id = ?", joyce));
+        assertThat(before.get("nactvet_reg_no")).isNull();
+        assertThat(before.get("earlier_nactvet_reg_no")).isEqualTo("NP0967/0036/2018");
+        assertThat(before.get("status")).isEqualTo("COMPLETED");
+        // each record shows the other
+        long newId = ((Number) now.get("id")).longValue();
+        s.call(get("/api/registry/students/" + newId), registrar, null).andExpect(jsonPath("$.continuesFrom.registrationNo").value("OLD/24/0002"));
+        s.call(get("/api/registry/students/" + joyce), registrar, null).andExpect(jsonPath("$.continuedAs.id").value(newId))
+                .andExpect(jsonPath("$.earlierNactvetRegNo").value("NP0967/0036/2018"));
+        // asking NACTVET again finds her in CIMS at the new level
+        s.call(post("/api/registry/nactvet-numbers/scans"), registrar, "{\"academicYearId\":" + yearId + ",\"intake\":\"SEPT\"}").andExpect(status().isOk());
+        assertThat(finished().get("same").asInt()).isEqualTo(1);
+    }
 }

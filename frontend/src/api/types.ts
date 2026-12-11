@@ -616,6 +616,8 @@ export interface StudentDetail {
   nactvetRegNo?: string; nactvetRegStatus?: string;
   /** Confirmed by NACTVET (registered there, or from NACTVET's list of enrolled students): the number can no longer be changed. */
   nactvetRegNoConfirmed?: boolean;
+  // b289: the same student's record at the level before / after, and the NACTVET number this record handed over
+  continuesFrom?: LevelLink | null; continuedAs?: LevelLink | null; earlierNactvetRegNo?: string | null;
   campusId?: number; campus?: string; studentCategoryId?: number; studentCategory?: string;
   summary: StudentSummary;
   firstName: string;
@@ -2531,3 +2533,6 @@ export interface ProgrammeAdvert {
   /** The short public link, e.g. /p/DPH. */
   path: string;
 }
+
+/** b289: the same student's record at another NTA level. */
+export interface LevelLink { id: number; registrationNo: string; programme: string; status: string }
