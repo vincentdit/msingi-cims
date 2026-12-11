@@ -53,6 +53,7 @@ public class MessagingController {
     private final MessageDispatcher dispatcher;
     private final tz.co.msingi.cims.notification.sms.InstitutionSmsAccountService ownAccounts;
     private final tz.co.msingi.cims.notification.email.InstitutionMailAccountService ownMail;
+    private final tz.co.msingi.cims.notification.email.MailSettingsFinder mailFinder;   // b288
     private final TenantRepository tenants;
     private final ObjectMapper mapper;
     @Value("${cims.sms.callback-secret:change-me}")
@@ -150,6 +151,13 @@ public class MessagingController {
     public tz.co.msingi.cims.notification.email.InstitutionMailAccountService.View testMailAccount(
             @Valid @RequestBody tz.co.msingi.cims.notification.email.InstitutionMailAccountService.TestRequest req) {
         return ownMail.test(req);
+    }
+
+    @Operation(summary = "b288: the outgoing mail settings for an address, from its domain's mail servers, each tried from the CIMS server")
+    @GetMapping("/api/messaging/mail-account/find")
+    @PreAuthorize(ADMIN)
+    public tz.co.msingi.cims.notification.email.MailSettingsFinder.Found findMailSettings(@RequestParam String email) {
+        return mailFinder.find(email);
     }
 
     @Operation(summary = "b272: back to Msingi's mail server (the institution's settings are kept, switched off)")

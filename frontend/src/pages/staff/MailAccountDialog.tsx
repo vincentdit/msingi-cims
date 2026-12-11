@@ -5,6 +5,12 @@ import { api, formatDateTime } from '../../api/client';
 import { ErrorAlert } from '../../components/common';
 
 const staff = { realm: 'staff' as const };
+
+/** b288: what CIMS found for an address: the provider behind its mail servers and each outgoing server tried from the CIMS server. */
+interface Found {
+  domain: string; mailServers: string[]; provider?: string | null; advice: string;
+  candidates: { host: string; port: number; security: 'SSL' | 'STARTTLS'; reachable: boolean; why: string }[];
+}
 const PATH = '/api/messaging/mail-account';
 
 export interface MailAccount {
@@ -43,6 +49,9 @@ export function MailAccountDialog({ onClose }: { onClose: () => void }) {
     if (k === 'security') n.port = e.target.value === 'SSL' ? '465' : e.target.value === 'STARTTLS' ? '587' : '25';
     return n;
   });
+  const find = useMutation({ mutationFn: () => api<Found>(`${PATH}/find?email=${encodeURIComponent(f.fromAddress.trim())}`, staff) });
+  const use = (c: Found['candidates'][number]) => setF((x) => ({ ...x, host: c.host, port: String(c.port), security: c.security,
+    username: x.username || x.fromAddress.trim() }));
   const busy = save.isPending || test.isPending || off.isPending;
   const changed = !d?.set || f.host !== (d.host ?? '') || f.port !== String(d.port ?? '') || f.security !== d.security || f.username !== (d.username ?? '')
     || !!f.password || f.fromAddress !== (d.fromAddress ?? '') || f.fromName !== (d.fromName ?? '');
@@ -81,6 +90,34 @@ export function MailAccountDialog({ onClose }: { onClose: () => void }) {
               <TextField size="small" label="Send from (address)" placeholder="registry@college.ac.tz" value={f.fromAddress} onChange={set('fromAddress')} sx={{ flex: 1 }} />
               <TextField size="small" label="Sender name" placeholder="the college's name" value={f.fromName} onChange={set('fromName')} sx={{ flex: 1 }} />
             </Stack>
+            <Box>
+              <Button size="small" variant="outlined" disabled={!f.fromAddress.includes('@') || find.isPending} onClick={() => find.mutate()}>
+                {find.isPending ? 'Looking…' : 'Find the settings for this address'}
+              </Button>
+              <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+                From the address&apos;s mail servers; each outgoing server is tried from the CIMS server. Nothing is sent.
+              </Typography>
+            </Box>
+            <ErrorAlert error={find.error} />
+            {find.data && (
+              <Alert severity={find.data.candidates.some((c) => c.reachable) ? 'info' : 'warning'}>
+                <Typography variant="body2" sx={{ mb: 1 }}>
+                  {find.data.domain}: {find.data.mailServers.length ? `mail is received by ${find.data.mailServers.join(', ')}` : 'no mail servers found'}
+                  {find.data.provider ? ` (${find.data.provider})` : ''}. {find.data.advice}
+                </Typography>
+                <Stack spacing={0.5}>
+                  {find.data.candidates.map((c) => (
+                    <Stack key={`${c.host}:${c.port}`} direction="row" spacing={1} alignItems="center">
+                      <Chip size="small" color={c.reachable ? 'success' : 'default'} variant={c.reachable ? 'filled' : 'outlined'}
+                        label={c.reachable ? 'answers' : 'no answer'} />
+                      <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>{c.host}:{c.port}</Typography>
+                      <Typography variant="caption" color="text.secondary">{c.security === 'SSL' ? 'SSL/TLS' : 'STARTTLS'}</Typography>
+                      {c.reachable && <Button size="small" onClick={() => use(c)}>Use</Button>}
+                    </Stack>
+                  ))}
+                </Stack>
+              </Alert>
+            )}
             {f.security === 'NONE' && <Alert severity="warning">Without security the password and every e-mail cross the internet readable. Use STARTTLS or SSL/TLS if the server offers it.</Alert>}
             <ErrorAlert error={save.error ?? test.error ?? off.error} />
             {d.set && !changed && (
