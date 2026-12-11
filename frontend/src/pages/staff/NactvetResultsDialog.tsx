@@ -72,7 +72,7 @@ export default function NactvetResultsDialog({ onClose, programmes, yearId: y0, 
           For students CIMS has no results for (brought in from NACTVET or an older system): CIMS asks NACTVET, year by year since they joined,
           for each semester's coursework and examination marks and the GPA. They show as earlier results on the student's record and in the
           student's portal. A semester CIMS has its own results for, or results from a Data import, is left as it is.
-          A student registered at NACTVET before the year CIMS has them joining in is asked about from the year of their NACTVET number.
+          Each student is asked about from the year CIMS has them joining in (their Joined in year), year by year as far as they have gone.
           To see what was read, open a student (Registry › Students), under <strong>Earlier results</strong>, or click <strong>Kept</strong> on a reading below.
         </Typography>
         <Grid container spacing={2}>

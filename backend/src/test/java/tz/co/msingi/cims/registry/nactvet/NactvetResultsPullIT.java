@@ -186,12 +186,12 @@ class NactvetResultsPullIT {
     }
 
     @Test
-    void continuingStudentsBroughtInWithThisYearAsEntryAreAskedFromTheYearOfTheirNactvetNumber() {
+    void studentsAreAskedFromTheYearTheyJoinedNotTheYearAtTheEndOfTheirNactvetNumber() {
         int now = NactvetResultsPull.currentYearStart();
-        // joined (in CIMS) this year, in year 1, but registered at NACTVET two years ago: asked from then, up to now, within the programme's levels
-        assertThat(NactvetResultsPull.startAndYears(now, 1, "ACTIVE", 3, "NS0279/0011/" + (now - 2))).containsExactly(now - 2, 3);
-        assertThat(NactvetResultsPull.startAndYears(now, 1, "ACTIVE", 2, "NS0279/0011/" + (now - 5))).containsExactly(now - 5, 2);
-        // the number's year is the same as CIMS's, or later, or there is none: CIMS's year stands
+        // b290: the year at the end of the number is the Form Four examination year (NEQ2025002244/2024 joined in 2025/2026): not used
+        assertThat(NactvetResultsPull.startAndYears(now, 1, "ACTIVE", 3, "NS0279/0011/" + (now - 2))).containsExactly(now, 1);
+        assertThat(NactvetResultsPull.startAndYears(now - 1, 1, "ACTIVE", 1, "NEQ2025002244/" + (now - 2))).containsExactly(now - 1, 1);
+        // a student in the second year is asked about both years
         assertThat(NactvetResultsPull.startAndYears(now - 1, 2, "ACTIVE", 3, "NS0001/0000/" + (now - 1))).containsExactly(now - 1, 2);
         assertThat(NactvetResultsPull.startAndYears(now - 1, 2, "ACTIVE", 3, "OLD-17")).containsExactly(now - 1, 2);
         assertThat(NactvetResultsPull.startAndYears(now - 4, 1, "COMPLETED", 3, null)).containsExactly(now - 4, 3);

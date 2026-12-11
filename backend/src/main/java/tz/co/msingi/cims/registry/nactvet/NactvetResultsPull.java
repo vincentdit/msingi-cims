@@ -365,20 +365,16 @@ public class NactvetResultsPull implements JobHandler {
     }
 
     /**
-     * b175: the year the student started, for asking NACTVET: the year CIMS has, or the year in the NACTVET registration number
-     * (NS0123/0045/2022: registered at NACTVET in 2022) when that is earlier, as for continuing students brought in with this year as
-     * their entry year. With {@code years}, how many years of study to ask about: up to the year going on now.
+     * The year the student started, for asking NACTVET: the year CIMS has them joining in. With {@code years}, how many years of study
+     * to ask about: as far as the student has gone (all the programme's years once completed).
+     * <p>b290: no longer the year at the end of the NACTVET number. That year is the student's Form Four examination year, not the year
+     * NACTVET registered them (NEQ2025002244/2024 was registered in 2025/2026, NS0517/0004/2021 joined in 2025), so asking from it
+     * asked NACTVET about a year before the student was at the college and found nothing.
      */
     static int[] startAndYears(int entryStart, int yearOfStudy, String status, int levels, String regNo) {
-        int start = entryStart;
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("/(\\d{4})\\s*$").matcher(regNo == null ? "" : regNo);
-        if (m.find()) {
-            int y = Integer.parseInt(m.group(1));
-            if (y >= 1990 && y < entryStart) start = y;
-        }
         boolean done = "COMPLETED".equals(status) || "GRADUATED".equals(status);
-        int years = done ? Math.max(yearOfStudy, levels) : Math.max(yearOfStudy, start < entryStart ? currentYearStart() - start + 1 : yearOfStudy);
-        return new int[]{start, Math.max(1, Math.min(years, Math.max(levels, 1)))};
+        int years = done ? Math.max(yearOfStudy, levels) : yearOfStudy;
+        return new int[]{entryStart, Math.max(1, Math.min(years, Math.max(levels, 1)))};
     }
 
     private void run(Long id) {
