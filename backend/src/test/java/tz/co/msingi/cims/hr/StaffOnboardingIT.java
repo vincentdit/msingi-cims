@@ -97,26 +97,29 @@ class StaffOnboardingIT {
         // a second run finds nobody left
         s.call(post("/api/hr/staff/from-accounts"), hr, null).andExpect(jsonPath("$.added").value(0));
 
-        // the file with the staff: every active record, the empty required cells shaded
-        byte[] xlsx = s.call(get("/api/hr/staff/template.xlsx?withStaff=true"), hr, null).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        // b303: the missing-details file: only the staff with gaps, under a title, the empty required cells shaded red
+        byte[] xlsx = s.call(get("/api/hr/staff/missing-details.xlsx"), hr, null).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        int h = StaffMissingDetailsSheet.HEADING_ROW - 1;
         byte[] filled;
         try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new ByteArrayInputStream(xlsx))) {
             var sheet = wb.getSheetAt(0);
             Map<String, Integer> col = new HashMap<>();
-            for (var c : sheet.getRow(0)) col.put(c.getStringCellValue().replace(" *", ""), c.getColumnIndex());
-            assertThat(sheet.getLastRowNum()).isEqualTo(accounts);
-            var gender = sheet.getRow(1).getCell(col.get("Gender"));
+            assertThat(sheet.getRow(0).getCell(0).getStringCellValue()).endsWith("Staff details to complete");
+            for (var c : sheet.getRow(h)) col.put(c.getStringCellValue().replace(" *", ""), c.getColumnIndex());
+            assertThat(sheet.getLastRowNum()).isEqualTo(h + accounts);
+            var gender = sheet.getRow(h + 1).getCell(col.get("Gender"));
             assertThat(gender.getStringCellValue()).isEmpty();
-            assertThat(gender.getCellStyle().getFillForegroundColor()).isEqualTo(org.apache.poi.ss.usermodel.IndexedColors.ROSE.getIndex());
-            assertThat(sheet.getRow(1).getCell(col.get("Username (filled by CIMS)")).getStringCellValue()).isNotBlank();
-            for (int r = 1; r <= accounts; r++) {
+            assertThat(((org.apache.poi.xssf.usermodel.XSSFCellStyle) gender.getCellStyle()).getFillForegroundXSSFColor().getARGBHex()).endsWith("FDE2E1");
+            assertThat(sheet.getRow(h + 1).getCell(col.get("Staff no")).getStringCellValue()).startsWith(tenant + "/STF/");
+            assertThat(sheet.getDataValidations()).isNotEmpty();
+            for (int r = h + 1; r <= h + accounts; r++) {
                 var row = sheet.getRow(r);
                 row.getCell(col.get("Gender")).setCellValue("Female");
                 if (row.getCell(col.get("Category")).getStringCellValue().isEmpty()) row.getCell(col.get("Category")).setCellValue("Administrative");
                 row.getCell(col.get("Employment")).setCellValue("Permanent");
             }
             // and one new person with an account asked for: as the HR officer, no account is made
-            var row = sheet.createRow(accounts + 1);
+            var row = sheet.createRow(h + accounts + 1);
             String[][] v = {{"Staff no", "NEW-001"}, {"Full name", "Neema Kweka"}, {"Gender", "Female"}, {"Category", "Academic"},
                     {"Employment", "Permanent"}, {"Phone", "0713000111"}, {"Create sign-in account", "Yes"}};
             for (String[] x : v) row.createCell(col.get(x[0])).setCellValue(x[1]);

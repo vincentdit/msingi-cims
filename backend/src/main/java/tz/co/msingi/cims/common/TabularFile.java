@@ -41,13 +41,30 @@ public final class TabularFile {
     }
 
     public static List<Map<String, String>> read(byte[] data) {
+        return read(data, null);
+    }
+
+    /**
+     * b303: as {@link #read(byte[])}, the header being the first of the top rows with a cell whose {@link #key} is {@code headerKey}
+     * (a template may have a title and a legend above its headings); the first row when none has it.
+     */
+    public static List<Map<String, String>> read(byte[] data, String headerKey) {
         if (data == null || data.length == 0) throw new BusinessRuleException("EMPTY_FILE", "The file is empty.");
         boolean zip = data.length > 3 && data[0] == 'P' && data[1] == 'K';
-        List<List<String>> table = zip ? excel(data) : Csv.parse(new String(data, StandardCharsets.UTF_8).replace("﻿", ""));
+        List<List<String>> table = zip ? excel(data) : Csv.parse(new String(data, StandardCharsets.UTF_8).replace("\uFEFF", ""));
         if (table.isEmpty()) throw new BusinessRuleException("EMPTY_FILE", "The file has no rows.");
-        List<String> headers = table.get(0).stream().map(TabularFile::key).toList();
+        int header = 0;
+        if (headerKey != null) {
+            for (int r = 0; r < Math.min(15, table.size()); r++) {
+                if (table.get(r).stream().map(TabularFile::key).anyMatch(headerKey::equals)) {
+                    header = r;
+                    break;
+                }
+            }
+        }
+        List<String> headers = table.get(header).stream().map(TabularFile::key).toList();
         List<Map<String, String>> rows = new ArrayList<>();
-        for (int r = 1; r < table.size(); r++) {
+        for (int r = header + 1; r < table.size(); r++) {
             List<String> cells = table.get(r);
             if (cells.stream().allMatch(c -> c == null || c.isBlank())) continue;
             Map<String, String> row = new LinkedHashMap<>();

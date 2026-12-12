@@ -34,6 +34,7 @@ public class HrController {
 
     private final StaffService staff;
     private final StaffTemplate staffTemplate;
+    private final StaffMissingDetailsSheet missingDetailsSheet;
     private final LeaveService leave;
     private final StaffAttendanceService attendance;
 
@@ -129,6 +130,13 @@ public class HrController {
     public ResponseEntity<byte[]> staffTemplate(@RequestParam(defaultValue = "false") boolean withStaff) {
         return UploadedFile.download(withStaff ? "staff-missing-details.xlsx" : "staff-import-template.xlsx",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", staffTemplate.build(withStaff));
+    }
+
+    @Operation(summary = "b303: the staff whose records lack gender, category or employment, in a tidy Excel file to fill and import")
+    @GetMapping("/api/hr/staff/missing-details.xlsx")
+    @PreAuthorize(WRITE)
+    public ResponseEntity<byte[]> staffMissingDetails() {
+        return UploadedFile.download("staff-missing-details.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", missingDetailsSheet.build());
     }
 
     @Operation(summary = "Import staff from CSV or Excel")

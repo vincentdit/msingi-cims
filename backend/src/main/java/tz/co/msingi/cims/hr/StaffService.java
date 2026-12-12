@@ -279,7 +279,7 @@ public class StaffService {
 
     @Transactional
     public ImportResult importStaff(byte[] data, ImportOptions options) {
-        List<Map<String, String>> rows = TabularFile.read(data);
+        List<Map<String, String>> rows = TabularFile.read(data, "fullname");
         int added = 0, updated = 0, skipped = 0, accountsSent = 0;
         List<String> problems = new ArrayList<>();
         Map<String, Long> departments = new LinkedHashMap<>();

@@ -60,6 +60,7 @@ export function HrPage() {
   const canWrite = useRoles()(['INSTITUTION_ADMIN', 'HR_OFFICER']);
   const ov = useQuery({ queryKey: ['staff', 'hr', 'overview'], queryFn: () => api<Overview>('/api/hr/overview', staff) });
   const qcHr = useQueryClient();
+  const [uploadingMissing, setUploadingMissing] = useState(false);
   const bringIn = useMutation({ mutationFn: () => api<{ added: number }>('/api/hr/staff/from-accounts', { ...staff, method: 'POST' }),
     onSuccess: () => qcHr.invalidateQueries({ queryKey: ['staff', 'hr'] }) });
   return (
@@ -89,11 +90,17 @@ export function HrPage() {
       )}
       <ErrorAlert error={bringIn.error} />
       {canWrite && !!ov.data?.missingDetails && (
-        <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" size="small" startIcon={<DownloadIcon />}
-          onClick={() => download('/api/hr/staff/template.xlsx?withStaff=true', 'staff', 'staff-missing-details.xlsx')}>Fill missing details (Excel)</Button>}>
-          {`${ov.data.missingDetails} staff record(s) have details missing (gender, category or employment). Download the staff with their details, fill the red cells and import the file (Import, below). You can also write Yes under Create sign-in account for those who need one.`}
+        <Alert severity="warning" sx={{ mb: 2, '& .MuiAlert-action': { alignItems: 'center', pt: 0 } }} action={
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+            <Button color="inherit" size="small" variant="outlined" startIcon={<DownloadIcon />} sx={{ whiteSpace: 'nowrap' }}
+              onClick={() => download('/api/hr/staff/missing-details.xlsx', 'staff', 'staff-missing-details.xlsx')}>1. Download (Excel)</Button>
+            <Button color="inherit" size="small" variant="outlined" startIcon={<UploadIcon />} sx={{ whiteSpace: 'nowrap' }}
+              onClick={() => setUploadingMissing(true)}>2. Upload the filled file</Button>
+          </Stack>}>
+          {`${ov.data.missingDetails} staff record(s) have details missing (gender, category or employment). Download the file with just these staff, fill the red cells (each has a drop-down list), save it and upload it here. You can also write Yes under Create sign-in account for those who need one.`}
         </Alert>
       )}
+      {uploadingMissing && <ImportStaffDialog missing onClose={() => { setUploadingMissing(false); qcHr.invalidateQueries({ queryKey: ['staff', 'hr'] }); }} />}
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }} variant="scrollable">
         <Tab value="staff" label="Staff" />
         <Tab value="leave" label="Leave requests" />
@@ -216,13 +223,17 @@ function StaffDialog({ current, onClose, onSaved }: { current?: StaffDetail; onC
   );
 }
 
-function ImportStaffDialog({ onClose }: { onClose: () => void }) {
+function ImportStaffDialog({ onClose, missing }: { onClose: () => void; missing?: boolean }) {
   const [file, setFile] = useState<File | null>(null);
   const go = useMutation({ mutationFn: () => { const f = new FormData(); f.append('file', file!); return uploadForm<{ added: number; updated: number; skipped: number; accountsSent: number; problems: string[] }>('/api/hr/staff/import', 'staff', f, 'POST'); } });
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>Import staff</DialogTitle>
+      <DialogTitle>{missing ? 'Upload the filled missing details' : 'Import staff'}</DialogTitle>
       <DialogContent>
+        {missing ? <Typography variant="body2" sx={{ mb: 2 }}>
+          Choose the staff-missing-details file you filled and click Import. Each row updates the person with the same staff number: the cells you filled
+          are saved, empty cells change nothing. Rows CIMS could not take are listed below with the reason; correct them and upload again.
+        </Typography> : <>
         <Typography variant="body2" sx={{ mb: 1 }}>
           Download the template, fill one person per row and import it. Required for a new person: Full name, Gender, Category (Academic, Administrative, Technical,
           Support) and Employment (Permanent, Contract, Part-time, Volunteer; a contract also needs Contract ends). An empty Staff no takes the next number; a Staff no
@@ -231,9 +242,9 @@ function ImportStaffDialog({ onClose }: { onClose: () => void }) {
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           The template has drop-down lists and a How to fill sheet. Email and Phone are near the end, then Create sign-in account: Yes makes a CIMS account
           (username firstname.lastname) and sends the username and a temporary password, working for 30 minutes, by SMS and email (Institution Administrator only).
-        </Typography>
+        </Typography></>}
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-          <Button variant="outlined" startIcon={<DownloadIcon />} onClick={() => download('/api/hr/staff/template.xlsx', 'staff', 'staff-import-template.xlsx')}>Template (Excel)</Button>
+          {!missing && <Button variant="outlined" startIcon={<DownloadIcon />} onClick={() => download('/api/hr/staff/template.xlsx', 'staff', 'staff-import-template.xlsx')}>Template (Excel)</Button>}
           <Button component="label" variant="outlined" startIcon={<UploadIcon />}>{file ? file.name : 'Choose the file'}
             <input hidden type="file" accept=".csv,.xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Button>
         </Stack>
