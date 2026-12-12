@@ -94,12 +94,11 @@ public class AcademicController {
         return service.saveDepartment(id, req);
     }
 
-    @io.swagger.v3.oas.annotations.Operation(summary = "b305: delete a department that nothing uses (otherwise make it inactive)")
-    @org.springframework.web.bind.annotation.DeleteMapping("/departments/{id}")
-    @PreAuthorize(WRITE)
-    public org.springframework.http.ResponseEntity<Void> deleteDepartment(@PathVariable Long id,
-                                                                     @org.springframework.web.bind.annotation.RequestParam(required = false) Long moveTo) {
-        service.deleteDepartment(id, moveTo);
+    @io.swagger.v3.oas.annotations.Operation(summary = "b308: delete an inactive department (Institution Administrator; its code typed and a reason given)")
+    @PostMapping("/departments/{id}/delete")
+    @PreAuthorize("hasRole('INSTITUTION_ADMIN')")
+    public org.springframework.http.ResponseEntity<Void> deleteDepartment(@PathVariable Long id, @RequestBody tz.co.msingi.cims.academic.service.AcademicDtos.DeleteDepartmentRequest req) {
+        service.deleteDepartment(id, req);
         return org.springframework.http.ResponseEntity.noContent().build();
     }
 

@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { api } from '../../api/client';
 import type { Campus, Department, NamedItem, Programme } from '../../api/types';
 import { ErrorAlert, Loading } from '../../components/common';
+import { useSession } from '../../auth/session';
 
 const staff = { realm: 'staff' as const };
 
@@ -116,13 +117,21 @@ export function DepartmentsTab({ canEdit }: { canEdit: boolean }) {
   });
   // b305: a department nothing uses can be deleted; CIMS refuses, saying what uses it, when something still does
   // b307: one still holding programmes moves them (with their modules and staff) to another department first, in the same step
+  // b308: guarded: only the Institution Administrator, only an inactive department, its code typed again and a reason (kept in the audit trail)
+  const { user } = useSession();
+  const isAdmin = (user('staff')?.roles ?? []).includes('INSTITUTION_ADMIN');
   const [removing, setRemoving] = useState<Department | null>(null);
   const [moveTo, setMoveTo] = useState('');
+  const [confirmCode, setConfirmCode] = useState('');
+  const [reason, setReason] = useState('');
   const remove = useMutation({
-    mutationFn: (d: Department) => api(`/api/academic/departments/${d.id}${moveTo ? `?moveTo=${moveTo}` : ''}`, { method: 'DELETE', ...staff }),
+    mutationFn: (d: Department) => api(`/api/academic/departments/${d.id}/delete`, { method: 'POST', ...staff,
+      body: { moveTo: moveTo ? Number(moveTo) : null, confirmCode: confirmCode.trim(), reason: reason.trim() } }),
     onSuccess: () => { setRemoving(null); qc.invalidateQueries({ queryKey: ['staff', 'departments'] }); qc.invalidateQueries({ queryKey: ['staff', 'programmes'] }); },
   });
-  const askRemove = (d: Department) => { remove.reset(); setMoveTo(''); setRemoving(d); };
+  const askRemove = (d: Department) => { remove.reset(); setMoveTo(''); setConfirmCode(''); setReason(''); setRemoving(d); };
+  const codeOk = !!removing && confirmCode.trim().toUpperCase() === removing.code.toUpperCase();
+  const canDelete = !!removing && codeOk && reason.trim().length >= 10 && (!removing.programmes || !!moveTo) && !remove.isPending;
   const facultyName = (id?: number) => faculties.data?.find((f) => f.id === id)?.name;
   const deptName = (id: number) => q.data?.find((d) => d.id === id);
   const own = (q.data ?? []).filter((d) => !d.placeholder);
@@ -152,23 +161,33 @@ export function DepartmentsTab({ canEdit }: { canEdit: boolean }) {
         <DialogTitle>{`Delete ${removing?.name ?? ''}`}</DialogTitle>
         {removing && (
           <DialogContent>
-            {removing.programmes ? (
-              <>
-                <Typography variant="body2" sx={{ mb: 2 }}>
-                  {`${removing.name} still runs ${removing.programmes} programme(s). Choose the department they move to: their modules and the staff records of ${removing.name} go with them. Then the department is deleted.`}
-                </Typography>
-                <TextField select label="Move its programmes to" value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
-                  {own.filter((x) => x.id !== removing.id && x.active).map((x) => <MenuItem key={x.id} value={String(x.id)}>{`${x.name} (${x.code})`}</MenuItem>)}
-                </TextField>
-              </>
-            ) : <Typography variant="body2">{`Delete ${removing.name} (${removing.code})? This cannot be undone. CIMS checks first that nothing else uses it.`}</Typography>}
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {`Deleting ${removing.name} (${removing.code}) cannot be undone. CIMS checks first that nothing else uses it.`}
+            </Alert>
+            <Stack spacing={2}>
+              {!!removing.programmes && (
+                <>
+                  <Typography variant="body2">
+                    {`It still runs ${removing.programmes} programme(s). They move to the department you choose, with their modules and the staff records of ${removing.name}.`}
+                  </Typography>
+                  <TextField select label="Move its programmes to" value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
+                    {own.filter((x) => x.id !== removing.id && x.active).map((x) => <MenuItem key={x.id} value={String(x.id)}>{`${x.name} (${x.code})`}</MenuItem>)}
+                  </TextField>
+                </>
+              )}
+              <TextField label="Why is it deleted?" required value={reason} onChange={(e) => setReason(e.target.value)} multiline minRows={2}
+                helperText="At least 10 characters; kept in the audit trail" />
+              <TextField label={`Type the code ${removing.code} to confirm`} required value={confirmCode} autoComplete="off"
+                onChange={(e) => setConfirmCode(e.target.value)} error={!!confirmCode && !codeOk}
+                helperText={confirmCode && !codeOk ? 'Does not match the code' : ' '} slotProps={{ htmlInput: { style: { fontFamily: 'monospace', textTransform: 'uppercase' } } }} />
+            </Stack>
             <ErrorAlert error={remove.error} />
           </DialogContent>
         )}
         <DialogActions>
           <Button onClick={() => setRemoving(null)}>Cancel</Button>
-          <Button variant="contained" color="error" disabled={!removing || (!!removing.programmes && !moveTo) || remove.isPending}
-            onClick={() => removing && remove.mutate(removing)}>{removing?.programmes ? 'Move and delete' : 'Delete'}</Button>
+          <Button variant="contained" color="error" disabled={!canDelete}
+            onClick={() => removing && remove.mutate(removing)}>{removing?.programmes ? 'Move programmes and delete' : 'Delete permanently'}</Button>
         </DialogActions>
       </Dialog>
       <Stack direction="row" justifyContent="flex-end" sx={{ mb: 1.5 }}>
@@ -185,8 +204,8 @@ export function DepartmentsTab({ canEdit }: { canEdit: boolean }) {
               <TableCell align="right">
                 {!d.active && <Chip size="small" label="Inactive" sx={{ mr: 1 }} />}
                 {canEdit && <Button size="small" startIcon={<EditIcon />} onClick={(e) => { e.stopPropagation(); open(d); }}>Edit</Button>}
-                {canEdit && (
-                  <Tooltip title={d.programmes ? 'Move its programmes to another department and delete it' : 'Delete it if it is not needed (CIMS checks that nothing else uses it)'}>
+                {isAdmin && !d.active && (
+                  <Tooltip title="Delete this inactive department (its code and a reason are asked for)">
                     <Button size="small" color="error" startIcon={<DeleteIcon />} disabled={remove.isPending}
                       onClick={(e) => { e.stopPropagation(); askRemove(d); }}>Delete</Button>
                   </Tooltip>
@@ -212,6 +231,9 @@ export function DepartmentsTab({ canEdit }: { canEdit: boolean }) {
           ))}
         </TableBody>
       </Table></TableContainer></Card>
+      {isAdmin && <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
+        To delete a department, first make it inactive (Edit, switch Active off, Save); Delete then appears on its row.
+      </Typography>}
       <Dialog open={!!form} onClose={() => setForm(null)} fullWidth maxWidth="md">
         <DialogTitle>{form?.board ? 'Make it one of the college\'s departments' : form?.id ? form.name : 'New department'}</DialogTitle>
         {form && (

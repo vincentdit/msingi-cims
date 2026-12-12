@@ -225,22 +225,31 @@ class NactvetCatalogueIT {
             }
         }
 
-        // b305: a department nothing uses is deleted; one still in use is refused with what uses it
-        call(delete("/api/academic/departments/" + ict.get("id").asLong()), admin, code, null)
+        // b305-b308: deleting a department is guarded: only an inactive one, its code typed again and a reason; one still running programmes
+        // moves them (with their modules) to another department in the same step; the old DELETE is gone
+        long ictId = ict.get("id").asLong();
+        String why = "{\"confirmCode\":\"%s\",\"reason\":\"%s\"%s}";
+        call(delete("/api/academic/departments/" + ictId), admin, code, null).andExpect(status().is4xxClientError());
+        call(post("/api/academic/departments/" + ictId + "/delete"), admin, code, why.formatted("ICT", "Merged into another department", ""))
+                .andExpect(jsonPath("$.code").value("DEPARTMENT_ACTIVE"));
+        call(put("/api/academic/departments/" + ictId), admin, code, "{\"code\":\"ICT\",\"name\":\"Information and Communication Technology\",\"active\":false}")
+                .andExpect(status().isOk());
+        call(post("/api/academic/departments/" + ictId + "/delete"), admin, code, why.formatted("ICX", "Merged into another department", ""))
+                .andExpect(jsonPath("$.code").value("CONFIRM_CODE"));
+        call(post("/api/academic/departments/" + ictId + "/delete"), admin, code, why.formatted("ict", "oops", ""))
+                .andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        call(post("/api/academic/departments/" + ictId + "/delete"), admin, code, why.formatted("ict", "Merged into another department", ""))
                 .andExpect(jsonPath("$.code").value("DEPARTMENT_IN_USE")).andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("programme(s)")));
-        long spare = body(call(post("/api/academic/departments"), admin, code, "{\"code\":\"SPARE\",\"name\":\"Made by mistake\",\"active\":true}")
-                .andExpect(status().isCreated())).get("id").asLong();
-        call(delete("/api/academic/departments/" + spare), admin, code, null).andExpect(status().isNoContent());
-        assertThat(body(call(get("/api/academic/departments"), admin, code, null)).findValuesAsString("code")).doesNotContain("SPARE");
-        // b307: one still running programmes is deleted by moving them (with their modules) to another department in the same step
         long other = body(call(post("/api/academic/departments"), admin, code, "{\"code\":\"OTHER\",\"name\":\"Other department\",\"active\":true}")
                 .andExpect(status().isCreated())).get("id").asLong();
-        call(delete("/api/academic/departments/" + ict.get("id").asLong() + "?moveTo=" + ict.get("id").asLong()), admin, code, null)
+        call(post("/api/academic/departments/" + ictId + "/delete"), admin, code, why.formatted("ICT", "Merged into another department", ",\"moveTo\":" + ictId))
                 .andExpect(jsonPath("$.code").value("MOVE_TO_ITSELF"));
-        call(delete("/api/academic/departments/" + ict.get("id").asLong() + "?moveTo=" + other), admin, code, null).andExpect(status().isNoContent());
+        call(post("/api/academic/departments/" + ictId + "/delete"), admin, code, why.formatted("ICT", "Merged into another department", ",\"moveTo\":" + other))
+                .andExpect(status().isNoContent());
         JsonNode afterMove = body(call(get("/api/academic/departments"), admin, code, null));
         assertThat(afterMove.findValuesAsString("code")).doesNotContain("ICT");
         for (JsonNode d : afterMove) if (d.get("id").asLong() == other) assertThat(d.get("programmes").asInt()).isEqualTo(rest.size());
+        assertThat(body(call(get("/api/platform/audit?action=DELETE"), token, null, null)).toString()).isNotEmpty();
 
         // b229: a programme entered by mistake is deleted while nothing uses it; NACTVET's are not; one in use is made inactive instead
         long typo = body(call(post("/api/academic/programmes"), admin, code, """

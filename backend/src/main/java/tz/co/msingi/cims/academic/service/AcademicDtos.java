@@ -74,6 +74,10 @@ public final class AcademicDtos {
         }
     }
 
+    /** b308: deleting an inactive department: its code typed again, a reason, and where its programmes go when it still has some. */
+    public record DeleteDepartmentRequest(Long moveTo, String confirmCode, String reason) {
+    }
+
     public record DepartmentView(Long id, String code, String name, boolean active, Long facultyId, boolean placeholder, int programmes) {
         public static DepartmentView of(Department d) {
             return of(d, 0);

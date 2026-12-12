@@ -276,9 +276,22 @@ public class AcademicService {
      * b305: a department nothing uses (no programmes, modules, staff, regulations, roles ...) is deleted, for example one made by mistake
      * or a NACTVET board whose programmes have all been moved. One still in use is refused with what uses it.
      */
+    /**
+     * b308: the guarded deletion. Only an inactive department (switched off first under Edit), with its code typed again to confirm and a
+     * reason, which goes in the audit trail.
+     */
     @Transactional
-    public void deleteDepartment(Long id) {
-        deleteDepartment(id, null);
+    public void deleteDepartment(Long id, AcademicDtos.DeleteDepartmentRequest req) {
+        Department d = departments.findById(id).orElseThrow(() -> new NotFoundException("Department", id));
+        if (d.isActive()) {
+            throw new BusinessRuleException("DEPARTMENT_ACTIVE", d.getName() + " is active. Make it inactive first (Edit, switch Active off, Save), then delete it.");
+        }
+        if (req == null || req.confirmCode() == null || !req.confirmCode().trim().equalsIgnoreCase(d.getCode())) {
+            throw new BusinessRuleException("CONFIRM_CODE", "Type the department's code, " + d.getCode() + ", to confirm the deletion.");
+        }
+        String reason = req.reason() == null ? "" : req.reason().trim();
+        if (reason.length() < 10) throw new BusinessRuleException("REASON_REQUIRED", "Say why the department is deleted (at least 10 characters).");
+        deleteDepartment(id, req.moveTo(), reason);
     }
 
     /**
@@ -287,6 +300,11 @@ public class AcademicService {
      */
     @Transactional
     public void deleteDepartment(Long id, Long moveTo) {
+        deleteDepartment(id, moveTo, null);
+    }
+
+    @Transactional
+    public void deleteDepartment(Long id, Long moveTo, String reason) {
         Department d = departments.findById(id).orElseThrow(() -> new NotFoundException("Department", id));
         if (moveTo != null) {
             if (moveTo.equals(id)) throw new BusinessRuleException("MOVE_TO_ITSELF", "Choose another department to move the programmes to.");
@@ -316,7 +334,10 @@ public class AcademicService {
         String name = d.getName(), code = d.getCode();
         departments.delete(d);
         departments.flush();
-        audit.record("DELETE", "Department", id, Map.of("code", code, "name", name));
+        Map<String, Object> details = new java.util.LinkedHashMap<>(Map.of("code", code, "name", name));
+        if (reason != null) details.put("reason", reason);
+        if (moveTo != null) details.put("movedTo", moveTo);
+        audit.record("DELETE", "Department", id, details);
     }
 
     /** b295: a placeholder department (a NACTVET board) that holds no programme any more is switched off. */
