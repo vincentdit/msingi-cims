@@ -110,6 +110,14 @@ public class UserAccount extends BaseEntity {
     @Column(nullable = false)
     private boolean mustChangePassword;
 
+    /** b294: when a temporary password sent by SMS or email stops working; null when handed over in person or after the person's own. */
+    private OffsetDateTime temporaryPasswordExpiresAt;
+
+    /** b294: a temporary password that was sent and has run out. */
+    public boolean temporaryPasswordExpired() {
+        return mustChangePassword && temporaryPasswordExpiresAt != null && temporaryPasswordExpiresAt.isBefore(OffsetDateTime.now());
+    }
+
     /** en or sw, as the person chose (BR-40); null until they choose. */
     private String language;
 

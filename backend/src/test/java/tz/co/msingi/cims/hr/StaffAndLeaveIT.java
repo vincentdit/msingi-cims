@@ -203,7 +203,8 @@ class StaffAndLeaveIT {
             assertThat(wb.getSheet("How to fill")).isNotNull();
             var sheet = wb.getSheetAt(0);
             var head = sheet.getRow(0);
-            assertThat(head.getCell(0).getStringCellValue()).isEqualTo("Staff no *");
+            assertThat(head.getCell(0).getStringCellValue()).isEqualTo("Staff no");
+            assertThat(head.getCell(2).getStringCellValue()).isEqualTo("Full name *");
             // drop-downs: gender, category, employment, department, qualification (title too)
             assertThat(sheet.getDataValidations()).hasSizeGreaterThanOrEqualTo(6);
             assertThat(wb.getSheet("Departments").getRow(1).getCell(0).getStringCellValue()).isEqualTo(dept);

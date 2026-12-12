@@ -56,6 +56,21 @@ public class StaffUserController {
         return service.summary();
     }
 
+    @Operation(summary = "b294: the username of the rule (firstname.lastname) for a name, and whether a typed username follows it and is free")
+    @GetMapping("/api/admin/users/username")
+    @PreAuthorize(ADMIN)
+    public Usernames.Suggestion username(@org.springframework.web.bind.annotation.RequestParam(required = false) String fullName,
+                                         @org.springframework.web.bind.annotation.RequestParam(required = false) String username) {
+        return service.username(fullName, username);
+    }
+
+    @Operation(summary = "b294: sends new sign-in details (username and a temporary password for 30 minutes) by SMS and email")
+    @PostMapping("/api/admin/users/{id}/send-sign-in")
+    @PreAuthorize(ADMIN)
+    public StaffUserService.SentAccount sendSignIn(@PathVariable Long id) {
+        return service.sendSignInDetails(id);
+    }
+
     @GetMapping("/api/admin/users/{id}")
     @PreAuthorize(READ)
     public StaffUserView get(@PathVariable Long id) {

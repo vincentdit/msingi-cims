@@ -66,6 +66,11 @@ public class LoginService {
             }
             throw new BadCredentialsException(GENERIC_ERROR);
         }
+        if (user.temporaryPasswordExpired()) {
+            audit.recordAs(user.getId(), user.getFullName(), "LOGIN_FAILED", "UserAccount", user.getId(), Map.of("reason", "temporary password expired"));
+            throw new BusinessRuleException("TEMPORARY_PASSWORD_EXPIRED",
+                    "This temporary password has expired. Ask the HR office or the administrator to send you new sign-in details.");
+        }
         if (user.getStatus() == UserAccount.Status.PENDING_VERIFICATION) {
             throw new BusinessRuleException("ACCOUNT_NOT_VERIFIED", "Verify your phone number with the code sent by SMS before signing in.");
         }

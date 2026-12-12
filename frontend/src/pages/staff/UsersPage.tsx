@@ -8,7 +8,7 @@ import {
 import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api, formatDateTime } from '../../api/client';
 import type { Department, IssuedPassword, OrgStructure, OrgUnit, Programme, RoleGrant, RoleInfo, RoleScope, StaffUser, StaffUserSummary } from '../../api/types';
 import { useSession } from '../../auth/session';
@@ -134,6 +134,26 @@ function UserDialog({ user, roles, readOnly, onClose, onIssued }: {
     username: user?.username ?? '', fullName: user?.fullName ?? '', jobTitle: user?.jobTitle ?? '', email: user?.email ?? '',
     phone: user?.phone ? '0' + user.phone.replace(/^255/, '') : '',
   });
+  // b294: usernames follow the rule firstname.lastname; CIMS suggests the next free one when it is taken
+  const [typed, setTyped] = useState(false);
+  const [probe, setProbe] = useState({ fullName: '', username: '' });
+  useEffect(() => {
+    if (user) return;
+    const t = setTimeout(() => setProbe({ fullName: f.fullName.trim(), username: typed ? f.username.trim() : '' }), 350);
+    return () => clearTimeout(t);
+  }, [user, f.fullName, f.username, typed]);
+  const rule = useQuery({
+    queryKey: ['staff', 'username', probe.fullName, probe.username], enabled: !user && !!(probe.fullName || probe.username),
+    queryFn: () => api<{ username: string | null; followsRule: boolean; taken: boolean; suggested: string | null }>(
+      `/api/admin/users/username?fullName=${encodeURIComponent(probe.fullName)}&username=${encodeURIComponent(probe.username)}`, staff),
+  });
+  useEffect(() => {
+    if (!user && !typed && rule.data?.suggested && rule.data.suggested !== f.username) setF((x) => ({ ...x, username: rule.data!.suggested! }));
+  }, [user, typed, rule.data, f.username]);
+  const ruleProblem = !user && typed && rule.data && probe.username === f.username.trim()
+    ? rule.data.taken ? `${f.username.trim()} is already in use${rule.data.suggested ? ` - use ${rule.data.suggested}` : ''}.`
+      : !rule.data.followsRule ? `Use firstname.lastname in small letters${rule.data.suggested ? `, e.g. ${rule.data.suggested}` : ''}.` : null
+    : null;
   const [grants, setGrants] = useState<Record<string, RoleGrant>>(Object.fromEntries((user?.roles ?? []).map((r) => [r.role, r])));
   const [confirmDisable, setConfirmDisable] = useState(false);
   const [reason, setReason] = useState('');
@@ -146,6 +166,8 @@ function UserDialog({ user, roles, readOnly, onClose, onIssued }: {
       : api<IssuedPassword>('/api/admin/users', { ...staff, method: 'POST', body: body() }),
     onSuccess: (r) => { refresh(); if (r) onIssued(r); else onClose(); },
   });
+  const sendIn = useMutation({ mutationFn: () => api<{ username: string; bySms: boolean; byEmail: boolean }>(`/api/admin/users/${user!.id}/send-sign-in`, { ...staff, method: 'POST' }),
+    onSuccess: refresh });
   const reset = useMutation({ mutationFn: () => api<IssuedPassword>(`/api/admin/users/${user!.id}/reset-password`, { ...staff, method: 'POST' }),
     onSuccess: (r) => { refresh(); onIssued(r); } });
   const toggle = useMutation({
@@ -153,7 +175,7 @@ function UserDialog({ user, roles, readOnly, onClose, onIssued }: {
     onSuccess: () => { refresh(); onClose(); },
   });
   const mfaReset = useMutation({ mutationFn: () => api(`/api/admin/users/${user!.id}/mfa/reset`, { ...staff, method: 'POST' }), onSuccess: () => { refresh(); onClose(); } });
-  const error = save.error ?? reset.error ?? toggle.error ?? mfaReset.error;
+  const error = save.error ?? reset.error ?? toggle.error ?? mfaReset.error ?? sendIn.error;
   const tf = (k: keyof typeof f, label: string, extra: object = {}) => (
     <TextField fullWidth size="small" label={label} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} disabled={readOnly} {...extra} />
   );
@@ -169,7 +191,12 @@ function UserDialog({ user, roles, readOnly, onClose, onIssued }: {
       <DialogContent dividers>
         <Grid container spacing={2}>
           <Grid size={{ xs: 12, sm: 6 }}>{tf('fullName', 'Full name', { required: true })}</Grid>
-          <Grid size={{ xs: 12, sm: 6 }}>{tf('username', 'Username', { required: true, disabled: readOnly || !!user, helperText: user ? 'A username cannot be changed.' : 'Used to sign in, e.g. a.mrisho' })}</Grid>
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <TextField fullWidth size="small" label="Username" required value={f.username} disabled={readOnly || !!user} error={!!ruleProblem}
+              onChange={(e) => { setTyped(true); setF({ ...f, username: e.target.value.toLowerCase() }); }}
+              helperText={user ? 'A username cannot be changed.' : ruleProblem ?? (typed ? 'firstname.lastname, used to sign in.'
+                : 'Made from the full name: firstname.lastname. If it is taken, CIMS offers the next free one.')} />
+          </Grid>
           <Grid size={{ xs: 12, sm: 4 }}>
             <JobTitleField value={f.jobTitle} onChange={(v) => setF((x) => ({ ...x, jobTitle: v }))} roles={Object.keys(grants)} used={usedTitles} disabled={readOnly} />
           </Grid>
@@ -236,6 +263,12 @@ function UserDialog({ user, roles, readOnly, onClose, onIssued }: {
           {user && !readOnly && !user.self && (
             <>
               <Button disabled={reset.isPending} onClick={() => reset.mutate()}>Reset password</Button>
+              {(user.phone || user.email) && user.status !== 'DISABLED' && (
+                <Button disabled={sendIn.isPending || !!sendIn.data} onClick={() => sendIn.mutate()}
+                  title="A new temporary password, working for 30 minutes, sent with the username by SMS and email">
+                  {sendIn.data ? `Sent by ${sendIn.data.bySms && sendIn.data.byEmail ? 'SMS and email' : sendIn.data.bySms ? 'SMS' : 'email'}` : 'Send sign-in details'}
+                </Button>
+              )}
               {user.mfaEnabled && <Button disabled={mfaReset.isPending} onClick={() => mfaReset.mutate()} title="Lost phone: they set up two-step sign-in again at their next sign-in">Reset two-step sign-in</Button>}
               {user.status === 'ACTIVE'
                 ? <Button color="error" disabled={toggle.isPending} onClick={() => (confirmDisable ? toggle.mutate(false) : setConfirmDisable(true))}>{confirmDisable ? 'Disable now' : 'Disable'}</Button>
@@ -246,7 +279,7 @@ function UserDialog({ user, roles, readOnly, onClose, onIssued }: {
         <Stack direction="row" spacing={1}>
           <Button onClick={onClose}>{readOnly ? 'Close' : 'Cancel'}</Button>
           {!readOnly && (
-            <Button variant="contained" disabled={save.isPending || !f.fullName.trim() || !f.username.trim() || !Object.keys(grants).length} onClick={() => save.mutate()}>
+            <Button variant="contained" disabled={save.isPending || !f.fullName.trim() || !f.username.trim() || !!ruleProblem || !Object.keys(grants).length} onClick={() => save.mutate()}>
               {user ? 'Save changes' : 'Create account'}
             </Button>
           )}

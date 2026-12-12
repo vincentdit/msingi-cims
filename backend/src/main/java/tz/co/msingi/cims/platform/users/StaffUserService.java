@@ -62,6 +62,21 @@ public class StaffUserService {
     private final AuditService audit;
     private final SessionGuard guard;
     private final TokenService tokens;
+    private final Usernames usernames;
+    private final tz.co.msingi.cims.notification.Messaging messaging;
+    private final tz.co.msingi.cims.notification.email.EmailService email;
+    private final tz.co.msingi.cims.platform.links.PortalLinks links;
+    private final tz.co.msingi.cims.platform.tenancy.TenantRepository tenantRepo;
+
+    /** b294: how long a temporary password sent by SMS or email works. */
+    public static final int SENT_PASSWORD_MINUTES = 30;
+
+    /** b294: a staff account made and sent (or new sign-in details sent): its username and where the details went. */
+    public record SentAccount(Long userId, String username, boolean bySms, boolean byEmail) {
+        public String how() {
+            return bySms && byEmail ? "SMS and email" : bySms ? "SMS" : byEmail ? "email" : "nowhere";
+        }
+    }
 
     @Transactional(readOnly = true)
     public List<StaffUserView> list() {
@@ -97,6 +112,7 @@ public class StaffUserService {
         String temporary = temporaryPassword();
         u.setPasswordHash(encoder.encode(temporary));
         u.setMustChangePassword(true);
+        u.setTemporaryPasswordExpiresAt(null);   // handed over in person
         users.saveAndFlush(u);
         audit.record("CREATE", "StaffUser", u.getId(), Map.of("username", username, "roles", roleNames(u)));
         return new IssuedPassword(view(u, names()), temporary);
@@ -139,6 +155,7 @@ public class StaffUserService {
         String temporary = temporaryPassword();
         u.setPasswordHash(encoder.encode(temporary));
         u.setMustChangePassword(true);
+        u.setTemporaryPasswordExpiresAt(null);   // shown on screen and handed over in person
         u.setFailedLogins(0);
         u.setLockedUntil(null);
         if (u.getStatus() == Status.LOCKED) {
@@ -200,10 +217,103 @@ public class StaffUserService {
         }
         u.setPasswordHash(encoder.encode(next));
         u.setMustChangePassword(false);
+        u.setTemporaryPasswordExpiresAt(null);
         endSessions(u);
         users.saveAndFlush(u);
         audit.record("PASSWORD_CHANGED", "UserAccount", u.getId(), null);
         return tokens.issue(u);
+    }
+
+    // ------------------------------------------------------------------ b294: accounts made and sent from Human resources
+
+    /** The username rule (firstname.lastname) applied to a name, and whether a typed username follows it and is free. */
+    @Transactional(readOnly = true)
+    public Usernames.Suggestion username(String fullName, String username) {
+        return usernames.check(fullName, username);
+    }
+
+    /**
+     * Makes a staff account with the username of the rule and sends the username and a temporary password by SMS (and by email when
+     * an address is given). The password works for {@link #SENT_PASSWORD_MINUTES} minutes; the person chooses their own at sign-in.
+     * Only the Institution Administrator may do this (the caller checks), and never with the administrator or executive roles.
+     */
+    @Transactional(noRollbackFor = BusinessRuleException.class)   // a refused row of an import does not undo the import
+    public SentAccount createAndSend(String fullName, String jobTitle, String emailAddress, String phoneNumber, List<RoleGrant> roles) {
+        if (blank(phoneNumber) == null && blank(emailAddress) == null) {
+            throw new BusinessRuleException("CONTACT_REQUIRED", "Give a phone number or an email address to send the sign-in details to.");
+        }
+        for (RoleGrant g : roles) {
+            if (SENT_NOT_ALLOWED.contains(g.role())) {
+                throw new BusinessRuleException("ROLE_NOT_SENT", RoleCatalog.of(g.role()).label() + " is given by hand under Users & roles, not by import.");
+            }
+        }
+        String username = usernames.suggest(fullName);
+        if (username == null) throw new BusinessRuleException("NAME_REQUIRED", "Give the person's full name.");
+        UserAccount u = new UserAccount();
+        u.setUsername(username);
+        u.setUserType(UserAccount.UserType.STAFF);
+        u.setStatus(Status.ACTIVE);
+        u.setCreatedByName(CurrentUser.name());
+        details(u, new StaffUserRequest(username, fullName, jobTitle, emailAddress, phoneNumber, roles));
+        u.setRoles(grants(roles));
+        u.setPasswordHash(encoder.encode(temporaryPassword()));   // replaced by the one sent, below
+        u.setMustChangePassword(true);
+        users.saveAndFlush(u);
+        audit.record("CREATE", "StaffUser", u.getId(), Map.of("username", username, "roles", roleNames(u), "sent", true));
+        return send(u);
+    }
+
+    /** New sign-in details for an existing staff account, sent by SMS and email; the old password stops working. */
+    @Transactional
+    public SentAccount sendSignInDetails(Long id) {
+        UserAccount u = staff(id);
+        if (isSelf(u)) throw new BusinessRuleException("OWN_PASSWORD", "Change your own password from your account, not here.");
+        if (u.getStatus() == Status.DISABLED) throw new BusinessRuleException("ACCOUNT_DISABLED", "The account is disabled. Enable it first.");
+        if (blank(u.getPhone()) == null && blank(u.getEmail()) == null) {
+            throw new BusinessRuleException("CONTACT_REQUIRED", "The account has no phone number or email address to send the details to.");
+        }
+        u.setFailedLogins(0);
+        u.setLockedUntil(null);
+        if (u.getStatus() == Status.LOCKED) u.setStatus(Status.ACTIVE);
+        endSessions(u);
+        SentAccount sent = send(u);
+        audit.record("SIGN_IN_DETAILS_SENT", "StaffUser", u.getId(), Map.of("username", u.getUsername(), "by", sent.how()));
+        return sent;
+    }
+
+    /** Roles never given by import: the ones that run the institution or read everything. */
+    static final Set<tz.co.msingi.cims.platform.security.Role> SENT_NOT_ALLOWED = Set.of(Role.INSTITUTION_ADMIN, Role.PRINCIPAL, Role.GROUP_EXECUTIVE,
+            Role.AUDITOR, Role.SPONSOR_OFFICER);
+
+    /** Whether a role is kept out of accounts made by import. */
+    public static boolean notSent(Role role) {
+        return SENT_NOT_ALLOWED.contains(role);
+    }
+
+    private SentAccount send(UserAccount u) {
+        String temporary = temporaryPassword();
+        u.setPasswordHash(encoder.encode(temporary));
+        u.setMustChangePassword(true);
+        u.setTemporaryPasswordExpiresAt(OffsetDateTime.now().plusMinutes(SENT_PASSWORD_MINUTES));
+        users.saveAndFlush(u);
+        String link = links.url("/staff");
+        String institution = tenantRepo.findById(TenantContext.requireTenantId())
+                .map(t -> t.getShortName() == null || t.getShortName().isBlank() ? t.getName() : t.getShortName()).orElse("CIMS");
+        Map<String, Object> v = Map.of("username", u.getUsername(), "link", link, "minutes", String.valueOf(SENT_PASSWORD_MINUTES));
+        boolean sms = false, mail = false;
+        if (blank(u.getPhone()) != null) {
+            messaging.securityCode("STAFF_ACCOUNT", u.getPhone(), temporary, v);
+            sms = true;
+        }
+        if (blank(u.getEmail()) != null) {
+            String text = "Dear " + u.getFullName() + ",\n\nYour CIMS staff account at " + institution + " is ready.\n\nUsername: " + u.getUsername()
+                    + "\nTemporary password: @@PW@@\n\nSign in at " + link + " within " + SENT_PASSWORD_MINUTES + " minutes and choose your own password."
+                    + " After that this temporary password no longer works; ask the HR office or the administrator for new details if it runs out."
+                    + "\n\n— " + institution + " (sent by CIMS; please do not reply to this email)";
+            email.queueSecret(u.getEmail(), u.getFullName(), "Your CIMS staff account — " + institution, text.replace("@@PW@@", temporary), text.replace("@@PW@@", "********"));
+            mail = true;
+        }
+        return new SentAccount(u.getId(), u.getUsername(), sms, mail);
     }
 
     // ------------------------------------------------------------------ helpers

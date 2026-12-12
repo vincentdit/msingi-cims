@@ -45,12 +45,16 @@ public final class MessageTemplates {
                 Map.entry("when", "is due on 15 Jan 2028"), Map.entry("document", "Birth certificate"), Map.entry("link", "https://apply.college.ac.tz/s/AbC123"), Map.entry("student", "Asha Juma Mwinyi"),
                 Map.entry("cardNo", "SN104526781"), Map.entry("validTo", "30 June 2028"), Map.entry("month", "November 2026"),
                 Map.entry("reqNo", "DEMO/PR/2026/00012"), Map.entry("closes", "30 Nov 2026"), Map.entry("caseNo", "DEMO/DC/2026/0004"),
-                Map.entry("days", "14"), Map.entry("licence", "NACTVET/TR/0042"), Map.entry("name", "Neema Kweka"), Map.entry("batchNo", "IMP-2026-0017"), Map.entry("eligible", "258"), Map.entry("toFix", "90"));
+                Map.entry("days", "14"), Map.entry("licence", "NACTVET/TR/0042"), Map.entry("name", "Neema Kweka"), Map.entry("batchNo", "IMP-2026-0017"), Map.entry("username", "asha.mrisho"), Map.entry("eligible", "258"), Map.entry("toFix", "90"));
 
         add("OTP_CODE", "Verification code", "An applicant registers, signs in for the first time or resets a password", "Accounts",
                 List.of("code", "institution", "minutes"), Set.of("code"),
                 "{code} is your {institution} verification code. It expires in {minutes} minutes. Do not share it.",
                 "{code} ni namba yako ya uthibitisho ya {institution}. Itaisha baada ya dakika {minutes}. Usimpe mtu yeyote.", s);
+        add("STAFF_ACCOUNT", "Staff sign-in details", "A staff account is made, or new sign-in details are sent, from Human resources (b294)", "Accounts",
+                List.of("institution", "username", "code", "link", "minutes"), Set.of("username", "code"),
+                "{institution}: your CIMS staff account. Username: {username} Temporary password: {code} Sign in at {link} within {minutes} minutes and choose your own password.",
+                "{institution}: akaunti yako ya CIMS ya watumishi. Jina la mtumiaji: {username} Nenosiri la muda: {code} Ingia {link} ndani ya dakika {minutes} uchague nenosiri lako.", s);
         add("APPLICATION_RECEIVED", "Application received", "An applicant submits an application", "Admission",
                 List.of("referenceNo", "institution"), Set.of("referenceNo"),
                 "Your application {referenceNo} has been received. We will notify you of the outcome by SMS.",

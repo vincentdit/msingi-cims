@@ -22,17 +22,21 @@ import { RemarkField } from '../../components/RemarkField';
 const staff = { realm: 'staff' as const };
 
 interface StaffSummary {
-  id: number; staffNo: string; title?: string; fullName: string; gender: 'M' | 'F'; jobTitle?: string; category: string; employment: string; department?: string;
+  id: number; staffNo: string; title?: string; fullName: string; gender?: 'M' | 'F'; jobTitle?: string; category?: string; employment?: string; department?: string;
   departmentId?: number; campus?: string; highestQualification?: string; phone?: string; status: string; contractEndsOn?: string; hasAccount: boolean;
+  missing: string[];
 }
 interface Qualification { id: number; level: string; award: string; institution: string; year: number; fileName?: string; verifiedByName?: string; verifiedAt?: string }
 interface StaffDetail {
-  id: number; staffNo: string; title?: string; fullName: string; gender: 'M' | 'F'; dateOfBirth?: string; nationality: string; nin?: string; phone?: string;
-  email?: string; jobTitle?: string; category: string; employment: string; departmentId?: number; department?: string; campusId?: number; campus?: string;
+  id: number; staffNo: string; title?: string; fullName: string; gender?: 'M' | 'F'; dateOfBirth?: string; nationality: string; nin?: string; phone?: string;
+  email?: string; jobTitle?: string; category?: string; employment?: string; departmentId?: number; department?: string; campusId?: number; campus?: string;
   firstAppointedOn?: string; contractEndsOn?: string; highestQualification?: string; specialisation?: string; tutorRegNo?: string; status: string;
   leftOn?: string; leftReason?: string; userId?: number; username?: string; qualifications: Qualification[];
 }
-interface Overview { active: number; academic: number; female: number; contractsEnding: number; withoutQualification: number; endingSoon: StaffSummary[] }
+interface Overview {
+  active: number; academic: number; female: number; contractsEnding: number; withoutQualification: number; endingSoon: StaffSummary[];
+  missingDetails: number; accountsWithoutRecord: number;
+}
 interface Account { id: number; fullName: string; username: string; jobTitle?: string; linkedStaffId?: number }
 interface Option { id: number; name: string; code?: string }
 
@@ -55,6 +59,9 @@ export function HrPage() {
   const [tab, setTab] = useState('staff');
   const canWrite = useRoles()(['INSTITUTION_ADMIN', 'HR_OFFICER']);
   const ov = useQuery({ queryKey: ['staff', 'hr', 'overview'], queryFn: () => api<Overview>('/api/hr/overview', staff) });
+  const qcHr = useQueryClient();
+  const bringIn = useMutation({ mutationFn: () => api<{ added: number }>('/api/hr/staff/from-accounts', { ...staff, method: 'POST' }),
+    onSuccess: () => qcHr.invalidateQueries({ queryKey: ['staff', 'hr'] }) });
   return (
     <Container maxWidth="lg" disableGutters>
       <PageTitle title="Human resources" subtitle="Staff records and qualifications, leave, and the staffing figures for NACTVET."
@@ -73,6 +80,18 @@ export function HrPage() {
       {!!ov.data?.endingSoon.length && (
         <Alert severity="warning" sx={{ mb: 2 }}>
           {`Contracts ending soon: ${ov.data.endingSoon.map((s) => `${s.fullName} (${formatDate(s.contractEndsOn)})`).join(', ')}.`}
+        </Alert>
+      )}
+      {canWrite && !!ov.data?.accountsWithoutRecord && (
+        <Alert severity="info" sx={{ mb: 2 }} action={<Button color="inherit" size="small" disabled={bringIn.isPending} onClick={() => bringIn.mutate()}>Bring them in</Button>}>
+          {`${ov.data.accountsWithoutRecord} staff account(s) in CIMS have no staff record yet. Bring them in: each gets a staff record with the name, phone, email and job title of the account and the next staff number; you then fill in the missing details.`}
+        </Alert>
+      )}
+      <ErrorAlert error={bringIn.error} />
+      {canWrite && !!ov.data?.missingDetails && (
+        <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" size="small" startIcon={<DownloadIcon />}
+          onClick={() => download('/api/hr/staff/template.xlsx?withStaff=true', 'staff', 'staff-missing-details.xlsx')}>Fill missing details (Excel)</Button>}>
+          {`${ov.data.missingDetails} staff record(s) have details missing (gender, category or employment). Download the staff with their details, fill the red cells and import the file (Import, below). You can also write Yes under Create sign-in account for those who need one.`}
         </Alert>
       )}
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }} variant="scrollable">
@@ -121,10 +140,11 @@ function StaffList({ canWrite }: { canWrite: boolean }) {
               {list.data.map((s) => (
                 <TableRow key={s.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/staff/hr/${s.id}`)}>
                   <TableCell><Typography variant="body2" sx={{ fontWeight: 600 }}>{`${s.title ? `${s.title} ` : ''}${s.fullName}`}</Typography>
-                    <Typography variant="caption" color="text.secondary">{`${s.staffNo}${s.hasAccount ? '' : ' · no CIMS account'}`}</Typography></TableCell>
-                  <TableCell>{s.jobTitle ?? '—'}<Typography variant="caption" color="text.secondary" component="div">{CATEGORY[s.category]}</Typography></TableCell>
+                    <Typography variant="caption" color="text.secondary">{`${s.staffNo}${s.hasAccount ? '' : ' · no CIMS account'}`}</Typography>
+                    {!!s.missing?.length && <Typography variant="caption" color="warning.main" component="div">{`Missing: ${s.missing.join(', ')}`}</Typography>}</TableCell>
+                  <TableCell>{s.jobTitle ?? '—'}<Typography variant="caption" color="text.secondary" component="div">{s.category ? CATEGORY[s.category] : ''}</Typography></TableCell>
                   <TableCell>{s.department ?? '—'}</TableCell>
-                  <TableCell>{EMPLOYMENT[s.employment]}{s.contractEndsOn && <Typography variant="caption" color="text.secondary" component="div">{`to ${formatDate(s.contractEndsOn)}`}</Typography>}</TableCell>
+                  <TableCell>{s.employment ? EMPLOYMENT[s.employment] : '—'}{s.contractEndsOn && <Typography variant="caption" color="text.secondary" component="div">{`to ${formatDate(s.contractEndsOn)}`}</Typography>}</TableCell>
                   <TableCell>{s.highestQualification ? QUALIFICATION[s.highestQualification] : '—'}</TableCell>
                 </TableRow>
               ))}
@@ -156,7 +176,7 @@ function StaffDialog({ current, onClose, onSaved }: { current?: StaffDetail; onC
       <DialogTitle>{current ? 'Edit the staff record' : 'Add a member of staff'}</DialogTitle>
       <DialogContent>
         <Grid container spacing={2} sx={{ mt: 0.5 }}>
-          {t('staffNo', 'Staff number', 3)}
+          {t('staffNo', 'Staff number', 3, current ? {} : { helperText: 'Empty: the next number' })}
           {t('title', 'Title', 2)}
           {t('fullName', 'Full name', 7)}
           <Grid size={{ xs: 12, sm: 3 }}><TextField select fullWidth label="Sex" value={f.gender ?? ''} onChange={(e) => set('gender', e.target.value)}>
@@ -198,17 +218,19 @@ function StaffDialog({ current, onClose, onSaved }: { current?: StaffDetail; onC
 
 function ImportStaffDialog({ onClose }: { onClose: () => void }) {
   const [file, setFile] = useState<File | null>(null);
-  const go = useMutation({ mutationFn: () => { const f = new FormData(); f.append('file', file!); return uploadForm<{ added: number; skipped: number; problems: string[] }>('/api/hr/staff/import', 'staff', f, 'POST'); } });
+  const go = useMutation({ mutationFn: () => { const f = new FormData(); f.append('file', file!); return uploadForm<{ added: number; updated: number; skipped: number; accountsSent: number; problems: string[] }>('/api/hr/staff/import', 'staff', f, 'POST'); } });
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>Import staff</DialogTitle>
       <DialogContent>
         <Typography variant="body2" sx={{ mb: 1 }}>
-          Download the template, fill one person per row and import it. Required: Staff no, Full name, Gender, Category (Academic, Administrative, Technical,
-          Support) and Employment (Permanent, Contract, Part-time, Volunteer; a contract also needs Contract ends). Dates as yyyy-mm-dd.
+          Download the template, fill one person per row and import it. Required for a new person: Full name, Gender, Category (Academic, Administrative, Technical,
+          Support) and Employment (Permanent, Contract, Part-time, Volunteer; a contract also needs Contract ends). An empty Staff no takes the next number; a Staff no
+          already in CIMS updates that person. Dates as yyyy-mm-dd.
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          The template has drop-down lists for gender, category, employment, department and qualification, and a How to fill sheet with an example for every column.
+          The template has drop-down lists and a How to fill sheet. Email and Phone are near the end, then Create sign-in account: Yes makes a CIMS account
+          (username firstname.lastname) and sends the username and a temporary password, working for 30 minutes, by SMS and email (Institution Administrator only).
         </Typography>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
           <Button variant="outlined" startIcon={<DownloadIcon />} onClick={() => download('/api/hr/staff/template.xlsx', 'staff', 'staff-import-template.xlsx')}>Template (Excel)</Button>
@@ -218,8 +240,8 @@ function ImportStaffDialog({ onClose }: { onClose: () => void }) {
         <ErrorAlert error={go.error} />
         {go.data && (
           <Alert severity={go.data.problems.length ? 'warning' : 'success'} sx={{ mt: 2 }}>
-            {`${go.data.added} added, ${go.data.skipped} skipped.`}
-            {go.data.problems.slice(0, 12).map((p) => <div key={p}>{p}</div>)}
+            {`${go.data.added} added, ${go.data.updated} updated, ${go.data.skipped} skipped${go.data.accountsSent ? `; ${go.data.accountsSent} sign-in account(s) made and sent` : ''}.`}
+            <Box sx={{ maxHeight: 260, overflowY: 'auto' }}>{go.data.problems.map((p) => <div key={p}>{p}</div>)}</Box>
           </Alert>
         )}
       </DialogContent>
@@ -236,6 +258,7 @@ export function StaffMemberPage() {
   const id = Number(useParams().id);
   const qc = useQueryClient();
   const canWrite = useRoles()(['INSTITUTION_ADMIN', 'HR_OFFICER']);
+  const isAdmin = useRoles()(['INSTITUTION_ADMIN']);
   const q = useQuery({ queryKey: ['staff', 'hr', 'member', id], queryFn: () => api<StaffDetail>(`/api/hr/staff/${id}`, staff) });
   const year = new Date().getFullYear();
   const balances = useQuery({ queryKey: ['staff', 'hr', 'balances', id, year], queryFn: () => api<Balance[]>(`/api/hr/staff/${id}/leave-balances?year=${year}`, staff) });
@@ -250,6 +273,7 @@ export function StaffMemberPage() {
   const verify = useMutation({ mutationFn: (qid: number) => api(`/api/hr/qualifications/${qid}/verify`, { ...staff, method: 'POST' }), onSuccess: refresh });
   const removeQ = useMutation({ mutationFn: (qid: number) => api(`/api/hr/qualifications/${qid}`, { ...staff, method: 'DELETE' }), onSuccess: refresh });
   const back = useMutation({ mutationFn: () => api(`/api/hr/staff/${id}/left`, { ...staff, method: 'PUT', body: { reason: null } }), onSuccess: refresh });
+  const sendIn = useMutation({ mutationFn: () => api<{ username: string; bySms: boolean; byEmail: boolean }>(`/api/admin/users/${q.data!.userId}/send-sign-in`, { ...staff, method: 'POST' }) });
   const s = q.data;
   if (q.isLoading) return <Loading />;
   if (!s) return <ErrorAlert error={q.error} />;
@@ -258,7 +282,7 @@ export function StaffMemberPage() {
   );
   return (
     <Container maxWidth="lg" disableGutters>
-      <PageTitle title={`${s.title ? `${s.title} ` : ''}${s.fullName}`} subtitle={`${s.staffNo} · ${s.jobTitle ?? CATEGORY[s.category]}${s.department ? ` · ${s.department}` : ''}`}
+      <PageTitle title={`${s.title ? `${s.title} ` : ''}${s.fullName}`} subtitle={`${s.staffNo} · ${s.jobTitle ?? (s.category ? CATEGORY[s.category] : '')}${s.department ? ` · ${s.department}` : ''}`}
         action={<Button component={StaffLink} to="/staff/hr">All staff</Button>} />
       {s.status === 'LEFT' && <Alert severity="info" sx={{ mb: 2 }} action={canWrite && <Button color="inherit" size="small" onClick={() => back.mutate()}>Back at work</Button>}>
         {`Left on ${formatDate(s.leftOn)} (${LEFT[s.leftReason ?? 'OTHER']}).`}</Alert>}
@@ -270,13 +294,13 @@ export function StaffMemberPage() {
             {canWrite && s.status === 'ACTIVE' && <Button size="small" color="warning" onClick={() => setLeaving(true)}>Left the institution</Button>}
           </Stack>
           <Grid container spacing={1.5}>
-            {row('Sex', s.gender === 'F' ? 'Female' : 'Male')}
+            {row('Sex', s.gender ? (s.gender === 'F' ? 'Female' : 'Male') : 'Not recorded')}
             {row('Date of birth', s.dateOfBirth && formatDate(s.dateOfBirth))}
             {row('Nationality', s.nationality)}
             {row('Mobile', s.phone)}
             {row('Email', s.email)}
             {row('NIDA number', s.nin)}
-            {row('Employment', `${EMPLOYMENT[s.employment]}${s.contractEndsOn ? `, to ${formatDate(s.contractEndsOn)}` : ''}`)}
+            {row('Employment', `${s.employment ? EMPLOYMENT[s.employment] : 'Not recorded'}${s.contractEndsOn ? `, to ${formatDate(s.contractEndsOn)}` : ''}`)}
             {row('First appointed', s.firstAppointedOn && formatDate(s.firstAppointedOn))}
             {row('Campus', s.campus)}
             {row('Highest qualification', s.highestQualification && QUALIFICATION[s.highestQualification])}
@@ -284,6 +308,15 @@ export function StaffMemberPage() {
             {row('Tutor registration', s.tutorRegNo)}
             {row('CIMS account', s.username ?? 'None: leave is recorded by HR')}
           </Grid>
+          {isAdmin && s.userId && s.status === 'ACTIVE' && (s.phone || s.email) && (
+            <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1.5 }}>
+              <Button size="small" variant="outlined" disabled={sendIn.isPending || !!sendIn.data} onClick={() => sendIn.mutate()}>
+                {sendIn.data ? `Sign-in details sent by ${sendIn.data.bySms && sendIn.data.byEmail ? 'SMS and email' : sendIn.data.bySms ? 'SMS' : 'email'}` : 'Send sign-in details'}
+              </Button>
+              <Typography variant="caption" color="text.secondary">The username and a new temporary password, working for 30 minutes, by SMS and email.</Typography>
+            </Stack>
+          )}
+          <ErrorAlert error={sendIn.error} />
         </CardContent></Card>
 
         <Card><CardContent>

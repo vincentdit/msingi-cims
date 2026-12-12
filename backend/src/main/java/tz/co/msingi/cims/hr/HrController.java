@@ -126,16 +126,32 @@ public class HrController {
     @Operation(summary = "The Excel template for importing staff, with drop-down lists and a How to fill sheet")
     @GetMapping("/api/hr/staff/template.xlsx")
     @PreAuthorize(WRITE)
-    public ResponseEntity<byte[]> staffTemplate() {
-        return UploadedFile.download("staff-import-template.xlsx",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", staffTemplate.build());
+    public ResponseEntity<byte[]> staffTemplate(@RequestParam(defaultValue = "false") boolean withStaff) {
+        return UploadedFile.download(withStaff ? "staff-missing-details.xlsx" : "staff-import-template.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", staffTemplate.build(withStaff));
     }
 
     @Operation(summary = "Import staff from CSV or Excel")
     @PostMapping(value = "/api/hr/staff/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize(WRITE)
     public StaffService.ImportResult importStaff(@RequestPart MultipartFile file) throws IOException {
-        return staff.importStaff(file.getBytes());
+        boolean admin = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
+                .anyMatch(a -> "ROLE_INSTITUTION_ADMIN".equals(a.getAuthority()));
+        return staff.importStaff(file.getBytes(), new StaffService.ImportOptions(admin));
+    }
+
+    @Operation(summary = "b294: staff accounts that have no staff record yet")
+    @GetMapping("/api/hr/accounts-without-record")
+    @PreAuthorize(WRITE)
+    public List<StaffService.Account> accountsWithoutRecord() {
+        return staff.accountsWithoutRecord();
+    }
+
+    @Operation(summary = "b294: makes a staff record for every staff account that has none")
+    @PostMapping("/api/hr/staff/from-accounts")
+    @PreAuthorize(WRITE)
+    public java.util.Map<String, Integer> fromAccounts() {
+        return java.util.Map.of("added", staff.bringInAccounts());
     }
 
     @Operation(summary = "Staffing return for NACTVET and the Board (Excel)")

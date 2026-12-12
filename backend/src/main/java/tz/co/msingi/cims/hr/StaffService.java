@@ -45,6 +45,8 @@ public class StaffService {
 
     private final JdbcTemplate jdbc;
     private final AuditService audit;
+    private final tz.co.msingi.cims.platform.numbering.NumberSequenceService sequences;
+    private final tz.co.msingi.cims.platform.users.StaffUserService accounts;
 
     public record StaffRequest(String staffNo, String title, String fullName, String gender, LocalDate dateOfBirth, String nationality, String nin,
                                String phone, String email, String jobTitle, String category, String employment, Long departmentId, Long campusId,
@@ -54,7 +56,7 @@ public class StaffService {
 
     public record StaffSummary(Long id, String staffNo, String title, String fullName, String gender, String jobTitle, String category, String employment,
                                String department, Long departmentId, String campus, String highestQualification, String phone, String status,
-                               LocalDate contractEndsOn, boolean hasAccount) {
+                               LocalDate contractEndsOn, boolean hasAccount, List<String> missing) {
     }
 
     public record StaffDetail(Long id, String staffNo, String title, String fullName, String gender, LocalDate dateOfBirth, String nationality, String nin,
@@ -71,10 +73,11 @@ public class StaffService {
     public record Account(Long id, String fullName, String username, String jobTitle, Long linkedStaffId) {
     }
 
-    public record Overview(int active, int academic, int female, int contractsEnding, int withoutQualification, List<StaffSummary> endingSoon) {
+    public record Overview(int active, int academic, int female, int contractsEnding, int withoutQualification, List<StaffSummary> endingSoon,
+                           int missingDetails, int accountsWithoutRecord) {
     }
 
-    public record ImportResult(int added, int skipped, List<String> problems) {
+    public record ImportResult(int added, int skipped, List<String> problems, int updated, int accountsSent) {
     }
 
     public record FileContent(String fileName, String contentType, byte[] data) {
@@ -126,7 +129,8 @@ public class StaffService {
 
     @Transactional
     public StaffDetail save(Long id, StaffRequest r) {
-        String staffNo = required(r.staffNo(), 30, "the staff number");
+        String staffNo = r.staffNo() == null || r.staffNo().isBlank() ? (id == null ? nextStaffNo() : required(r.staffNo(), 30, "the staff number"))
+                : cut(r.staffNo(), 30);   // b294: left empty on a new record, CIMS gives the next number
         String name = required(r.fullName(), 200, "the full name");
         String gender = r.gender() == null ? "" : r.gender().toUpperCase(Locale.ROOT);
         if (!Set.of("M", "F").contains(gender)) throw new BusinessRuleException("GENDER_REQUIRED", "Choose male or female");
@@ -249,43 +253,197 @@ public class StaffService {
                 select count(*) filter (where status = 'ACTIVE') as active, count(*) filter (where status = 'ACTIVE' and category = 'ACADEMIC') as academic,
                        count(*) filter (where status = 'ACTIVE' and gender = 'F') as female,
                        count(*) filter (where status = 'ACTIVE' and contract_ends_on between ? and ?) as ending,
-                       count(*) filter (where status = 'ACTIVE' and category = 'ACADEMIC' and highest_qualification is null) as noqual
+                       count(*) filter (where status = 'ACTIVE' and category = 'ACADEMIC' and highest_qualification is null) as noqual,
+                       count(*) filter (where status = 'ACTIVE' and (gender is null or category is null or employment is null)) as missing
                 from staff_members""", today, today.plusDays(60));
         List<StaffSummary> ending = jdbc.query(SUMMARY + " where m.status = 'ACTIVE' and m.contract_ends_on <= ? order by m.contract_ends_on",
                 (rs, n) -> summary(rs), today.plusDays(60));
-        return new Overview(num(c.get("active")), num(c.get("academic")), num(c.get("female")), num(c.get("ending")), num(c.get("noqual")), ending);
+        return new Overview(num(c.get("active")), num(c.get("academic")), num(c.get("female")), num(c.get("ending")), num(c.get("noqual")), ending,
+                num(c.get("missing")), accountsWithoutRecord().size());
     }
 
-    /** Imports staff from CSV or Excel: Staff no, Full name, Gender, Category, Employment, Job title, Department, Phone, Email, ... */
+    public record ImportOptions(boolean canCreateAccounts) {
+    }
+
+    /**
+     * Imports staff from CSV or Excel (the template's columns). A row whose staff number is already in CIMS updates that record: the
+     * cells filled in replace what is there and empty cells leave it as it is, so the Fill missing details file only needs the gaps.
+     * A new row needs the full name, gender, category and employment; an empty staff number takes the next one (INST/STF/0001).
+     * b294: with Create sign-in account = Yes (Institution Administrator only) a person without an account gets one, with the username
+     * of the rule and a temporary password sent by SMS and email.
+     */
     @Transactional
     public ImportResult importStaff(byte[] data) {
+        return importStaff(data, new ImportOptions(false));
+    }
+
+    @Transactional
+    public ImportResult importStaff(byte[] data, ImportOptions options) {
         List<Map<String, String>> rows = TabularFile.read(data);
-        int added = 0, skipped = 0;
+        int added = 0, updated = 0, skipped = 0, accountsSent = 0;
         List<String> problems = new ArrayList<>();
         Map<String, Long> departments = new LinkedHashMap<>();
         jdbc.query("select id, code, name from departments", rs -> {
-            departments.put(rs.getString(2).toLowerCase(Locale.ROOT), rs.getLong(1));
+            if (rs.getString(2) != null) departments.put(rs.getString(2).toLowerCase(Locale.ROOT), rs.getLong(1));
             departments.put(rs.getString(3).toLowerCase(Locale.ROOT), rs.getLong(1));
         });
         for (Map<String, String> row : rows) {
             String line = "Row " + row.get("_row") + ": ";
             try {
-                String dept = row.get("department");
-                Long deptId = dept == null ? null : departments.get(dept.trim().toLowerCase(Locale.ROOT));
+                String dept = val(row, "department");
+                Long deptId = dept == null ? null : departments.get(dept.toLowerCase(Locale.ROOT));
                 if (dept != null && deptId == null) problems.add(line + "department " + dept + " not found, left empty");
-                String gender = row.get("gender") == null ? null : row.get("gender").trim().substring(0, 1);
-                save(null, new StaffRequest(row.get("staffno"), row.get("title"), row.get("fullname"), gender, date(row.get("dateofbirth")), row.get("nationality"),
-                        null, row.get("phone"), row.get("email"), row.get("jobtitle"), up(row.get("category")), up(row.get("employment")), deptId, null,
-                        date(row.get("firstappointed")), date(row.get("contractends")), up(row.get("highestqualification")), row.get("specialisation"),
-                        row.get("tutorregno"), null));
-                added++;
+                String gender = val(row, "gender") == null ? null : val(row, "gender").substring(0, 1);
+                String staffNo = val(row, "staffno");
+                Long existing = staffNo == null ? null : jdbc.query("select id from staff_members where lower(staff_no) = lower(?)", (rs, n) -> rs.getLong(1), staffNo)
+                        .stream().findFirst().orElse(null);
+                StaffRequest in = new StaffRequest(staffNo, val(row, "title"), val(row, "fullname"), gender, date(val(row, "dateofbirth")),
+                        val(row, "nationality"), null, val(row, "phone"), val(row, "email"), val(row, "jobtitle"), up(val(row, "category")),
+                        up(val(row, "employment")), deptId, null, date(val(row, "firstappointed")), date(val(row, "contractends")),
+                        up(val(row, "highestqualification")), val(row, "specialisation"), val(row, "tutorregno"), null);
+                Long id;
+                if (existing == null) {
+                    id = save(null, in).id();
+                    added++;
+                } else {
+                    id = merge(existing, in);
+                    updated++;
+                    List<String> still = jdbc.queryForObject("select gender, category, employment from staff_members where id = ?",
+                            (rs, n) -> missing(rs.getString(1), rs.getString(2), rs.getString(3)), id);
+                    if (!still.isEmpty()) problems.add(line + "updated; still missing " + String.join(", ", still));
+                }
+                String create = val(row, "createsigninaccount");
+                if (create != null && create.toLowerCase(Locale.ROOT).startsWith("y")) {
+                    String outcome = signInAccount(id, val(row, "cimsrole"), options);
+                    if (outcome.startsWith("sent")) accountsSent++;
+                    problems.add(line + outcome.replaceFirst("^sent ", ""));
+                }
             } catch (BusinessRuleException e) {
                 skipped++;
                 problems.add(line + e.getMessage());
             }
         }
-        audit.record("STAFF_IMPORTED", "StaffMember", null, Map.of("added", added, "skipped", skipped));
-        return new ImportResult(added, skipped, problems.size() > 200 ? problems.subList(0, 200) : problems);
+        audit.record("STAFF_IMPORTED", "StaffMember", null, Map.of("added", added, "updated", updated, "skipped", skipped, "accountsSent", accountsSent));
+        return new ImportResult(added, skipped, problems.size() > 200 ? problems.subList(0, 200) : problems, updated, accountsSent);
+    }
+
+    /** An imported row on an existing record: the cells given replace what is there; checks as for a saved record. */
+    private Long merge(Long id, StaffRequest in) {
+        StaffDetail d = get(id);
+        StaffRequest r = new StaffRequest(d.staffNo(), or(in.title(), d.title()), or(in.fullName(), d.fullName()), or(in.gender(), d.gender()),
+                in.dateOfBirth() != null ? in.dateOfBirth() : d.dateOfBirth(), or(in.nationality(), d.nationality()), d.nin(), or(in.phone(), d.phone()),
+                or(in.email(), d.email()), or(in.jobTitle(), d.jobTitle()), or(in.category(), d.category()), or(in.employment(), d.employment()),
+                in.departmentId() != null ? in.departmentId() : d.departmentId(), d.campusId(),
+                in.firstAppointedOn() != null ? in.firstAppointedOn() : d.firstAppointedOn(), in.contractEndsOn() != null ? in.contractEndsOn() : d.contractEndsOn(),
+                or(in.highestQualification(), d.highestQualification()), or(in.specialisation(), d.specialisation()), or(in.tutorRegNo(), d.tutorRegNo()), d.userId());
+        String gender = r.gender() == null ? null : r.gender().toUpperCase(Locale.ROOT);
+        if (gender != null && !Set.of("M", "F").contains(gender)) throw new BusinessRuleException("GENDER_REQUIRED", "Choose male or female");
+        String category = r.category() == null ? null : oneOf(r.category(), CATEGORIES, "the staff category");
+        String employment = r.employment() == null ? null : oneOf(r.employment(), EMPLOYMENT, "the terms of employment");
+        String qual = r.highestQualification() == null || r.highestQualification().isBlank() ? null : oneOf(r.highestQualification(), Set.copyOf(QUALIFICATIONS), "the highest qualification");
+        if ("CONTRACT".equals(employment) && r.contractEndsOn() == null) throw new BusinessRuleException("CONTRACT_END", "Give the date the contract ends");
+        if (r.email() != null && !r.email().isBlank() && !r.email().trim().matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) throw new BusinessRuleException("EMAIL_INVALID", "Check the email address");
+        String phone = r.phone() == null || r.phone().isBlank() ? null : PhoneNumbers.normalise(r.phone());
+        jdbc.update("""
+                update staff_members set title = ?, full_name = ?, gender = ?, date_of_birth = ?, nationality = ?, phone = ?, email = ?, job_title = ?,
+                  category = ?, employment = ?, department_id = ?, first_appointed_on = ?, contract_ends_on = ?, highest_qualification = ?,
+                  specialisation = ?, tutor_reg_no = ?, updated_at = now() where id = ?""",
+                cut(r.title(), 10), cut(r.fullName(), 200), gender, r.dateOfBirth(), r.nationality() == null ? "Tanzanian" : cut(r.nationality(), 60), phone,
+                cut(r.email(), 120), cut(r.jobTitle(), 120), category, employment, r.departmentId(), r.firstAppointedOn(), r.contractEndsOn(), qual,
+                cut(r.specialisation(), 150), cut(r.tutorRegNo(), 40), id);
+        audit.record("STAFF_RECORD_CHANGED", "StaffMember", id, Map.of("staffNo", d.staffNo(), "by", "import"));
+        return id;
+    }
+
+    /** b294: makes and sends a sign-in account for the record; returns what happened, for the import's report. */
+    private String signInAccount(Long id, String roleText, ImportOptions options) {
+        StaffDetail d = get(id);
+        if (d.userId() != null) return "already has the account " + d.username();
+        if (!options.canCreateAccounts()) return "no sign-in account made: only the Institution Administrator makes accounts by import";
+        tz.co.msingi.cims.platform.security.Role role = role(roleText, d.category());
+        if (role == null) return "no sign-in account made: choose the CIMS role";
+        var scope = tz.co.msingi.cims.platform.users.RoleCatalog.of(role).scopes();
+        tz.co.msingi.cims.platform.users.StaffUserDtos.RoleGrant grant;
+        if (scope.contains(tz.co.msingi.cims.platform.users.RoleCatalog.Scope.INSTITUTION) && role != tz.co.msingi.cims.platform.security.Role.HEAD_OF_DEPARTMENT) {
+            grant = new tz.co.msingi.cims.platform.users.StaffUserDtos.RoleGrant(role, tz.co.msingi.cims.platform.users.RoleCatalog.Scope.INSTITUTION, null);
+        } else if (scope.contains(tz.co.msingi.cims.platform.users.RoleCatalog.Scope.DEPARTMENT) && d.departmentId() != null) {
+            grant = new tz.co.msingi.cims.platform.users.StaffUserDtos.RoleGrant(role, tz.co.msingi.cims.platform.users.RoleCatalog.Scope.DEPARTMENT, d.departmentId());
+        } else {
+            return "no sign-in account made: " + tz.co.msingi.cims.platform.users.RoleCatalog.of(role).label() + " needs the department";
+        }
+        try {
+            var sent = accounts.createAndSend(d.fullName(), d.jobTitle(), d.email(), d.phone(), List.of(grant));
+            jdbc.update("update staff_members set user_id = ?, updated_at = now() where id = ?", sent.userId(), id);
+            return "sent sign-in account " + sent.username() + " made; details sent by " + sent.how();
+        } catch (BusinessRuleException e) {
+            return "no sign-in account made: " + e.getMessage();
+        }
+    }
+
+    /** The role written in the CIMS role column (its label or its code); Lecturer / Tutor for academic staff when left empty. */
+    static tz.co.msingi.cims.platform.security.Role role(String text, String category) {
+        if (text == null || text.isBlank()) return "ACADEMIC".equals(category) ? tz.co.msingi.cims.platform.security.Role.LECTURER : null;
+        String t = text.trim();
+        for (var info : tz.co.msingi.cims.platform.users.RoleCatalog.assignable()) {
+            if (info.label().equalsIgnoreCase(t) || info.role().name().equalsIgnoreCase(t.replace(' ', '_'))) return info.role();
+        }
+        return null;
+    }
+
+    /** b294: the staff accounts that have no staff record yet (active or locked, not disabled). */
+    @Transactional(readOnly = true)
+    public List<Account> accountsWithoutRecord() {
+        return jdbc.query("""
+                select u.id, u.full_name, u.username, u.job_title from user_accounts u
+                where u.user_type = 'STAFF' and u.status <> 'DISABLED' and not exists (select 1 from staff_members m where m.user_id = u.id)
+                order by u.full_name""", (rs, n) -> new Account(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), null));
+    }
+
+    /**
+     * b294: makes a staff record for every staff account that has none: name, phone, email and job title from the account, the next
+     * staff number, Academic for lecturers, heads of department, programme coordinators and assessors, and the department of a head of
+     * department. Gender, category (for the others) and employment are left for HR to fill in (Fill missing details).
+     */
+    @Transactional
+    public int bringInAccounts() {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                select u.id, u.full_name, u.phone, u.email, u.job_title,
+                       bool_or(r.role in ('LECTURER', 'HEAD_OF_DEPARTMENT', 'PROGRAMME_COORDINATOR', 'ASSESSOR')) as academic,
+                       min(case when r.role = 'HEAD_OF_DEPARTMENT' and r.scope_type = 'DEPARTMENT' then r.scope_id end) as department_id
+                from user_accounts u left join user_roles r on r.user_id = u.id
+                where u.user_type = 'STAFF' and u.status <> 'DISABLED' and not exists (select 1 from staff_members m where m.user_id = u.id)
+                group by u.id, u.full_name, u.phone, u.email, u.job_title order by u.full_name""");
+        int n = 0;
+        for (Map<String, Object> r : rows) {
+            String staffNo = nextStaffNo();
+            Long id = jdbc.queryForObject("""
+                    insert into staff_members (tenant_id, staff_no, full_name, phone, email, job_title, category, department_id, user_id)
+                    values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, ?) returning id""", Long.class, staffNo, r.get("full_name"),
+                    cut((String) r.get("phone"), 20), r.get("email"), r.get("job_title"), Boolean.TRUE.equals(r.get("academic")) ? "ACADEMIC" : null,
+                    r.get("department_id"), r.get("id"));
+            audit.record("STAFF_RECORD_ADDED", "StaffMember", id, Map.of("staffNo", staffNo, "fromAccount", r.get("id")));
+            n++;
+        }
+        return n;
+    }
+
+    /** b294: the next free staff number, INST/STF/0001 (the institution's short name or code). */
+    String nextStaffNo() {
+        String inst = jdbc.queryForObject("select code from tenants where id = cims_current_tenant()", String.class);
+        for (int i = 0; i < 1000; i++) {
+            String no = tz.co.msingi.cims.platform.numbering.NumberSequenceService.format(inst + "/STF/", sequences.next("STAFF_NO"), 4);
+            if (!taken("select count(*) from staff_members where lower(staff_no) = lower(?)", no)) return no;
+        }
+        throw new IllegalStateException("No free staff number");
+    }
+
+    private static String val(Map<String, String> row, String key) {
+        String v = row.get(key);
+        return v == null || v.isBlank() ? null : v.trim();
+    }
+
+    private static String or(String a, String b) {
+        return a != null && !a.isBlank() ? a : b;
     }
 
     /** The staffing figures and list for NACTVET returns and the Governing Board. */
@@ -327,7 +485,7 @@ public class StaffService {
             List<Object> r = new ArrayList<>();
             r.add(rs.getString(1));
             r.add(rs.getString(2));
-            r.add("M".equals(rs.getString(3)) ? "Male" : "Female");
+            r.add(rs.getString(3) == null ? "" : "M".equals(rs.getString(3)) ? "Male" : "Female");
             r.add(rs.getString(4));
             r.add(rs.getString(5));
             r.add(rs.getString(6));
@@ -346,7 +504,7 @@ public class StaffService {
             List<Object> r = new ArrayList<>();
             r.add(rs.getString(1));
             r.add(rs.getString(2));
-            r.add("M".equals(rs.getString(3)) ? "Male" : "Female");
+            r.add(rs.getString(3) == null ? "" : "M".equals(rs.getString(3)) ? "Male" : "Female");
             r.add(label(rs.getString(4)));
             r.add(rs.getString(5));
             r.add(rs.getString(6));
@@ -383,7 +541,17 @@ public class StaffService {
         return new StaffSummary(rs.getLong("id"), rs.getString("staff_no"), rs.getString("title"), rs.getString("full_name"), rs.getString("gender"),
                 rs.getString("job_title"), rs.getString("category"), rs.getString("employment"), rs.getString("department"), (Long) rs.getObject("department_id"),
                 rs.getString("campus"), rs.getString("highest_qualification"), rs.getString("phone"), rs.getString("status"),
-                rs.getObject("contract_ends_on", LocalDate.class), rs.getObject("user_id") != null);
+                rs.getObject("contract_ends_on", LocalDate.class), rs.getObject("user_id") != null, missing(rs.getString("gender"), rs.getString("category"),
+                rs.getString("employment")));
+    }
+
+    /** b294: the details a record made from an account (or partly imported) still lacks. */
+    static List<String> missing(String gender, String category, String employment) {
+        List<String> m = new ArrayList<>();
+        if (gender == null) m.add("gender");
+        if (category == null) m.add("category");
+        if (employment == null) m.add("employment");
+        return m;
     }
 
     private List<Qualification> qualifications(Long staffId) {
