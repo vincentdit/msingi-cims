@@ -1,24 +1,36 @@
-import CheckCircleIcon from '@mui/icons-material/CheckCircleOutline';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import DoneIcon from '@mui/icons-material/Check';
 import PlaceIcon from '@mui/icons-material/PlaceOutlined';
 import EventIcon from '@mui/icons-material/Event';
 import PaymentsIcon from '@mui/icons-material/Payments';
-import { Alert, Box, Button, Card, CardContent, Chip, Container, Stack, Typography, useTheme } from '@mui/material';
+import WhatsAppIcon from '@mui/icons-material/WhatsApp';
+import PhoneIcon from '@mui/icons-material/PhoneOutlined';
+import SmsIcon from '@mui/icons-material/SmsOutlined';
+import EmailIcon from '@mui/icons-material/EmailOutlined';
+import HelpIcon from '@mui/icons-material/HelpOutline';
+import BlockIcon from '@mui/icons-material/RemoveCircleOutline';
+import FactCheckIcon from '@mui/icons-material/FactCheckOutlined';
+import { Alert, Box, Button, Card, Chip, Container, MenuItem, Paper, Stack, TextField, Tooltip, Typography, useTheme } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import { alpha } from '@mui/material/styles';
 import { useQuery } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink } from 'react-router-dom';
 import { api, formatDate, formatDateTime, formatTzs } from '../../api/client';
-import type { AdmissionWindow, Application, Profile, Qualification } from '../../api/types';
+import type { AdmissionWindow, Application, Profile, Qualification, WindowProgramme } from '../../api/types';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading } from '../../components/common';
 import { CampusIllustration } from '../../components/CampusIllustration';
 import { useInstitution } from '../../components/InstitutionContext';
 import { usePublicImage } from '../../components/usePublicImage';
+import { quickVerdict, whatsappNumber, type QuickAnswers, type QuickVerdict } from './quickCheck';
 
 /** A woven-mat (mkeka) texture laid over the banner. */
 const MKEKA = `url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'><path d='M0 16L16 0L32 16L16 32Z' fill='none' stroke='white' stroke-opacity='0.07' stroke-width='1.5'/><path d='M8 16L16 8L24 16L16 24Z' fill='white' fill-opacity='0.025'/></svg>")}")`;
+
+const HIGHEST: QuickAnswers['highest'][] = ['CSEE', 'ACSEE', 'NVA3', 'NTA4', 'NTA5', 'NTA6'];
+const RANK: Record<QuickVerdict, number> = { YES: 0, MAYBE: 1, NO: 2 };
 
 export default function HomePage() {
   const inst = useInstitution();
@@ -33,7 +45,7 @@ export default function HomePage() {
   const theme = useTheme();
   const photo = usePublicImage(inst.campusPhoto?.url);
   const caption = inst.campusPhoto?.caption ?? inst.name;
-  const chip = { bgcolor: 'rgba(255,255,255,0.16)', backdropFilter: 'blur(4px)', color: 'inherit', '& .MuiChip-icon': { color: 'inherit' } };
+  const chip = { bgcolor: 'rgba(255,255,255,0.16)', backdropFilter: 'blur(4px)', color: 'inherit', fontWeight: 600, '& .MuiChip-icon': { color: 'inherit' } };
 
   // the applicant's own progress, when signed in
   const realm = { realm: 'applicant' as const };
@@ -51,10 +63,35 @@ export default function HomePage() {
     submitted,
   ] : [];
 
+  // the quick check: two questions, then the programmes they may qualify for come first
+  const [highest, setHighest] = useState<QuickAnswers['highest'] | ''>('');
+  const [passes, setPasses] = useState<number | ''>('');
+  const answers: QuickAnswers | null = highest !== '' && passes !== '' ? { highest, passes } : null;
+  const programmes = useMemo(() => {
+    const list = (window?.programmes ?? []).map((p) => ({ p, verdict: answers ? quickVerdict(p.entryRules, answers) : undefined }));
+    return answers ? [...list].sort((a, b) => RANK[a.verdict!] - RANK[b.verdict!]) : list;
+  }, [window, answers?.highest, answers?.passes]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fits = programmes.filter((x) => x.verdict === 'YES').length;
+  const maybe = programmes.filter((x) => x.verdict === 'MAYBE').length;
+
+  // contacts, as on the institution's own adverts: WhatsApp, call, SMS and email
+  const wa = whatsappNumber(inst.contactPhone);
+  const contacts = [
+    wa && { key: 'wa', icon: <WhatsAppIcon />, label: 'WhatsApp', href: `https://wa.me/${wa}?text=${encodeURIComponent(t('home.waText', { name: inst.shortName ?? inst.name }))}` },
+    inst.contactPhone && { key: 'call', icon: <PhoneIcon />, label: t('home.call'), href: `tel:${inst.contactPhone.replace(/\s/g, '')}` },
+    inst.contactPhone && { key: 'sms', icon: <SmsIcon />, label: 'SMS', href: `sms:${inst.contactPhone.replace(/\s/g, '')}` },
+    inst.contactEmail && { key: 'mail', icon: <EmailIcon />, label: t('home.email'), href: `mailto:${inst.contactEmail}` },
+  ].filter(Boolean) as { key: string; icon: JSX.Element; label: string; href: string }[];
+
+  const steps = window ? [t('home.how1s'), t('home.how2s'), t('home.how3s'), t('home.how4s', { fee: formatTzs(window.applicationFee) }), t('home.how5s'),
+    t('home.how6s', { n: window.maxChoices })] : [];
+  const stepsFull = window ? [t('home.how1'), t('home.how2'), t('home.how3'), t('home.how4', { fee: formatTzs(window.applicationFee) }), t('home.how5'),
+    t('home.how6', { n: window.maxChoices })] : [];
+
   return (
     <>
       <Box component="section" aria-label={caption} sx={{ bgcolor: 'primary.dark', color: 'primary.contrastText', position: 'relative', overflow: 'hidden',
-        minHeight: { xs: 520, md: 500 }, display: 'flex', alignItems: 'center' }}>
+        minHeight: { xs: 400, md: 310 }, display: 'flex', alignItems: 'center' }}>
         {/* the institution's picture fills the banner */}
         <Box aria-hidden sx={{ position: 'absolute', inset: 0 }}>
           {photo
@@ -66,93 +103,156 @@ export default function HomePage() {
         </Box>
         {/* shade it in the institution's colour so the words stay readable */}
         <Box aria-hidden sx={{ position: 'absolute', inset: 0, background: {
-          xs: `linear-gradient(180deg, ${alpha(theme.palette.primary.dark, 0.86)} 0%, ${alpha(theme.palette.primary.dark, 0.72)} 55%, ${alpha(theme.palette.primary.dark, 0.4)} 100%)`,
-          md: `linear-gradient(90deg, ${alpha(theme.palette.primary.dark, 0.94)} 0%, ${alpha(theme.palette.primary.dark, 0.82)} 38%, ${alpha(theme.palette.primary.dark, 0.35)} 68%, ${alpha(theme.palette.primary.dark, 0.05)} 100%)`,
+          xs: `linear-gradient(180deg, ${alpha(theme.palette.primary.dark, 0.88)} 0%, ${alpha(theme.palette.primary.dark, 0.76)} 60%, ${alpha(theme.palette.primary.dark, 0.5)} 100%)`,
+          md: `linear-gradient(90deg, ${alpha(theme.palette.primary.dark, 0.95)} 0%, ${alpha(theme.palette.primary.dark, 0.84)} 40%, ${alpha(theme.palette.primary.dark, 0.35)} 70%, ${alpha(theme.palette.primary.dark, 0.05)} 100%)`,
         } }} />
         <Box aria-hidden sx={{ position: 'absolute', inset: 0, backgroundImage: MKEKA, maskImage: { md: 'linear-gradient(90deg, #000 0%, #000 35%, transparent 65%)' } }} />
-        <Container maxWidth="lg" sx={{ position: 'relative', py: { xs: 6, md: 9 } }}>
-          <Box sx={{ maxWidth: 720, textShadow: '0 1px 12px rgba(0,0,0,0.25)' }}>
-            <Typography sx={{ opacity: 0.9, fontWeight: 600, fontSize: 15 }}>{inst.branding.tagline ?? inst.name}</Typography>
-            <Typography variant="h3" component="h1" sx={{ mt: 1, fontSize: { xs: 30, md: 46 } }}>
+        <Container maxWidth="lg" sx={{ position: 'relative', pt: { xs: 4, md: 4 }, pb: { xs: 7, md: 7 } }}>
+          <Box sx={{ maxWidth: 680, textShadow: '0 1px 12px rgba(0,0,0,0.25)' }}>
+            <Typography sx={{ opacity: 0.9, fontWeight: 600, fontSize: 14, letterSpacing: 0.3 }}>{inst.branding.tagline ?? inst.name}</Typography>
+            <Typography variant="h3" component="h1" sx={{ mt: 0.5, fontSize: { xs: 28, md: 38 }, lineHeight: 1.15 }}>
               {t('home.heroTitle', { year: window?.academicYear ?? '' })}
             </Typography>
-            <Typography sx={{ mt: 2, maxWidth: 560, opacity: 0.92, fontSize: 18 }}>{t('home.heroText')}</Typography>
+            <Typography sx={{ mt: 1, maxWidth: 560, opacity: 0.92, fontSize: 16 }}>{t('home.heroText')}</Typography>
             {window ? (
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mt: 4, textShadow: 'none' }} alignItems={{ sm: 'center' }}>
-                <Button size="large" variant="contained" color="warning" component={RouterLink} to={cta} sx={{ color: '#0F1B2D', py: 1.4, flexShrink: 0 }}>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mt: 2.5, textShadow: 'none' }} alignItems={{ sm: 'center' }}>
+                <Button size="large" variant="contained" color="warning" component={RouterLink} to={cta} sx={{ color: '#0F1B2D', flexShrink: 0, fontWeight: 700 }}>
                   {submitted ? t('home.viewApplication') : mine ? t('home.continueApplication') : t('home.startApplication')}
                 </Button>
-                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-                  <Chip icon={<EventIcon />} label={t('home.closes', { date: formatDate(window.closesAt) })} sx={chip} />
-                  <Chip icon={<PaymentsIcon />} label={`${t('home.fee')}: ${formatTzs(window.applicationFee)}`} sx={chip} />
-                </Stack>
+                {!signedIn && <Button variant="outlined" color="inherit" component={RouterLink} to="/login" sx={{ flexShrink: 0, borderColor: 'rgba(255,255,255,0.5)' }}>
+                  {t('home.resume')}
+                </Button>}
               </Stack>
             ) : (
-              q.isSuccess && <Alert severity="info" sx={{ mt: 4, maxWidth: 560, textShadow: 'none' }}>
+              q.isSuccess && <Alert severity="info" sx={{ mt: 3, maxWidth: 560, textShadow: 'none' }}>
                 {upcoming ? t('home.opensOn', { window: upcoming.name, date: formatDateTime(upcoming.opensAt) }) : t('home.noWindow')}
               </Alert>
             )}
+            {window && <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mt: 1.5, textShadow: 'none' }}>
+              <Chip size="small" icon={<EventIcon />} label={t('home.closes', { date: formatDate(window.closesAt) })} sx={chip} />
+              <Chip size="small" icon={<PaymentsIcon />} label={`${t('home.fee')}: ${formatTzs(window.applicationFee)}`} sx={chip} />
+            </Stack>}
+            {contacts.length > 0 && <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center" sx={{ mt: 2, textShadow: 'none' }}>
+              <Typography variant="body2" sx={{ opacity: 0.85, mr: 0.5 }}>{t('home.askUs')}</Typography>
+              {contacts.map((c) => (
+                <Button key={c.key} size="small" startIcon={c.icon} href={c.href} target={c.key === 'wa' ? '_blank' : undefined} rel="noopener noreferrer"
+                  sx={{ color: 'inherit', bgcolor: c.key === 'wa' ? 'rgba(37,211,102,0.85)' : 'rgba(255,255,255,0.14)', borderRadius: 5, px: 1.5,
+                    '&:hover': { bgcolor: c.key === 'wa' ? 'rgb(37,211,102)' : 'rgba(255,255,255,0.24)' } }}>
+                  {c.label}
+                </Button>
+              ))}
+            </Stack>}
           </Box>
         </Container>
-        <Box sx={{ position: 'absolute', right: { xs: 12, md: 24 }, bottom: { xs: 12, md: 20 }, display: 'flex', alignItems: 'center', gap: 0.75,
-          px: 1.5, py: 0.75, borderRadius: 5, bgcolor: 'rgba(10,20,35,0.55)', backdropFilter: 'blur(6px)', color: '#fff', fontSize: 13, fontWeight: 600 }}>
-          <PlaceIcon sx={{ fontSize: 17 }} />{caption}
+        <Box sx={{ position: 'absolute', right: { xs: 12, md: 24 }, bottom: { xs: 44, md: 48 }, display: { xs: 'none', sm: 'flex' }, alignItems: 'center', gap: 0.75,
+          px: 1.5, py: 0.5, borderRadius: 5, bgcolor: 'rgba(10,20,35,0.55)', backdropFilter: 'blur(6px)', color: '#fff', fontSize: 12, fontWeight: 600 }}>
+          <PlaceIcon sx={{ fontSize: 16 }} />{caption}
         </Box>
       </Box>
 
-      <Container maxWidth="lg" sx={{ py: 6 }}>
-        {q.isLoading && <Loading />}
+      <Container maxWidth="lg" sx={{ pb: 4 }}>
+        {q.isLoading && <Box sx={{ pt: 4 }}><Loading /></Box>}
         <ErrorAlert error={q.error} onRetry={() => q.refetch()} />
         {window && (
-          <Grid container spacing={4}>
-            <Grid size={{ xs: 12, md: 4 }}>
-              <Typography variant="h6" sx={{ mb: 2 }}>{signedIn ? t('home.progressTitle') : t('home.howTitle')}</Typography>
-              <Box component="ol" sx={{ listStyle: 'none', p: 0, m: 0, display: 'grid', gap: 2 }}>
-                {[t('home.how1'), t('home.how2'), t('home.how3'), t('home.how4', { fee: formatTzs(window.applicationFee) }), t('home.how5'),
-                  t('home.how6', { n: window.maxChoices })].map((step, i) => (
-                  <Stack component="li" key={i} direction="row" spacing={1.5} alignItems="flex-start">
-                    <Box sx={{ width: 28, height: 28, borderRadius: '50%', display: 'grid', placeItems: 'center', fontWeight: 700, flexShrink: 0, fontSize: 14,
-                      ...(done[i] ? { bgcolor: 'success.main', color: '#fff' } : { bgcolor: 'secondary.main', color: '#fff' }) }}>
-                      {done[i] ? <DoneIcon sx={{ fontSize: 18 }} aria-label={t('home.stepDone')} /> : i + 1}
-                    </Box>
-                    <Typography sx={{ pt: 0.3, color: done[i] ? 'text.secondary' : 'text.primary' }}>{step}</Typography>
-                  </Stack>
+          <>
+            {/* how to apply (or the applicant's progress), as one strip lifted onto the banner */}
+            <Paper elevation={3} sx={{ mt: -4.5, position: 'relative', borderRadius: 3, px: { xs: 2, md: 2.5 }, py: 1.75 }}>
+              <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1.6, fontWeight: 700 }}>
+                {signedIn ? t('home.progressTitle') : t('home.howTitle')}
+              </Typography>
+              <Box component="ol" sx={{ listStyle: 'none', p: 0, m: 0, mt: 0.5, display: 'grid', gap: 1.5,
+                gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3, 1fr)', md: 'repeat(6, 1fr)' } }}>
+                {steps.map((step, i) => (
+                  <Tooltip key={i} title={stepsFull[i]} placement="bottom" arrow>
+                    <Stack component="li" direction="row" spacing={1} alignItems="flex-start">
+                      <Box sx={{ width: 24, height: 24, borderRadius: '50%', display: 'grid', placeItems: 'center', fontWeight: 700, flexShrink: 0, fontSize: 12,
+                        color: '#fff', bgcolor: done[i] ? 'success.main' : 'secondary.main' }}>
+                        {done[i] ? <DoneIcon sx={{ fontSize: 16 }} aria-label={t('home.stepDone')} /> : i + 1}
+                      </Box>
+                      <Typography variant="body2" sx={{ fontSize: 13, lineHeight: 1.35, pt: 0.25, color: done[i] ? 'text.secondary' : 'text.primary' }}>{step}</Typography>
+                    </Stack>
+                  </Tooltip>
                 ))}
               </Box>
-              {submitted && mine && <Alert severity="success" sx={{ mt: 3 }}>{t('home.submittedNote', { ref: mine.referenceNo, date: formatDateTime(window.closesAt) })}</Alert>}
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 3 }}>{t('home.levelsNote')}</Typography>
-              {!submitted && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{t('home.changeNote', { date: formatDateTime(window.closesAt) })}</Typography>}
-              {window.instructions && <Alert severity="info" sx={{ mt: 3 }}>{window.instructions}</Alert>}
+            </Paper>
+
+            <Grid container spacing={3} sx={{ mt: 2.5 }}>
+              <Grid size={{ xs: 12, md: 4 }}>
+                <Card variant="outlined" sx={{ p: 2, borderRadius: 3, borderColor: alpha(theme.palette.secondary.main, 0.4), bgcolor: alpha(theme.palette.secondary.main, 0.04) }}>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <FactCheckIcon color="secondary" />
+                    <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{t('home.quickTitle')}</Typography>
+                  </Stack>
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{t('home.quickText')}</Typography>
+                  <Stack spacing={1.5} sx={{ mt: 1.5 }}>
+                    <TextField select size="small" label={t('home.quickHighest')} value={highest} onChange={(e) => setHighest(e.target.value as QuickAnswers['highest'])}>
+                      {HIGHEST.map((h) => <MenuItem key={h} value={h}>{t(`home.quickLevel_${h}`)}</MenuItem>)}
+                    </TextField>
+                    <TextField select size="small" label={t('home.quickPasses')} value={passes} onChange={(e) => setPasses(Number(e.target.value))}>
+                      {Array.from({ length: 11 }, (_, n) => <MenuItem key={n} value={n}>{n}</MenuItem>)}
+                    </TextField>
+                  </Stack>
+                  {answers && (
+                    <Alert severity={fits ? 'success' : maybe ? 'info' : 'warning'} sx={{ mt: 1.5, py: 0.25 }}
+                      action={<Button size="small" color="inherit" onClick={() => { setHighest(''); setPasses(''); }}>{t('home.quickClear')}</Button>}>
+                      {t(fits && maybe ? 'home.quickResult' : fits ? 'home.quickResultYes' : maybe ? 'home.quickResultMaybe' : 'home.quickNone', { yes: fits, maybe, total: programmes.length })}
+                    </Alert>
+                  )}
+                  <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>{t('home.quickNote')}</Typography>
+                </Card>
+                {submitted && mine && <Alert severity="success" sx={{ mt: 2 }}>{t('home.submittedNote', { ref: mine.referenceNo, date: formatDateTime(window.closesAt) })}</Alert>}
+                {window.instructions && <Alert severity="info" sx={{ mt: 2 }}>{window.instructions}</Alert>}
+                <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 2 }}>{t('home.levelsNote')}</Typography>
+                {!submitted && <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.75 }}>{t('home.changeNote', { date: formatDateTime(window.closesAt) })}</Typography>}
+              </Grid>
+              <Grid size={{ xs: 12, md: 8 }}>
+                <Stack direction="row" alignItems="baseline" justifyContent="space-between" sx={{ mb: 1.25 }}>
+                  <Typography variant="h6">{t('home.programmes')}</Typography>
+                  <Typography variant="body2" color="text.secondary">{t('home.programmeCount', { count: programmes.length })}</Typography>
+                </Stack>
+                <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
+                  {programmes.map(({ p, verdict }) => <ProgrammeTile key={p.id} p={p} verdict={verdict} />)}
+                </Box>
+              </Grid>
             </Grid>
-            <Grid size={{ xs: 12, md: 8 }}>
-              <Typography variant="h6" sx={{ mb: 2 }}>{t('home.programmes')}</Typography>
-              <Stack spacing={1.5}>
-                {window.programmes?.map((p) => (
-                  <Card key={p.id}>
-                    <CardContent>
-                      <Stack direction="row" justifyContent="space-between" spacing={2} alignItems="flex-start">
-                        <Box>
-                          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{p.programmeName}</Typography>
-                          <Typography variant="body2" color="text.secondary">{p.awardName} · {p.department}</Typography>
-                        </Box>
-                        <Chip size="small" color={p.awardFamily === 'NTA' ? 'primary' : 'secondary'} label={p.awardFamily === 'NTA' ? `NTA ${p.awardLevel}` : `NVA ${'I'.repeat(p.awardLevel)}`} />
-                      </Stack>
-                      <Stack direction="row" spacing={1} alignItems="flex-start" sx={{ mt: 1.5 }}>
-                        <CheckCircleIcon fontSize="small" color="secondary" sx={{ mt: '2px' }} />
-                        <Typography variant="body2"><strong>{t('home.requirements')}:</strong> {p.requirementSummary}</Typography>
-                      </Stack>
-                      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 0.5 }}>
-                        <Typography variant="caption" color="text.secondary">{t('home.places', { n: p.capacity })}</Typography>
-                        <Button size="small" component={RouterLink} to={`/programmes/${p.id}`}>{t('programme.details')}</Button>
-                      </Stack>
-                    </CardContent>
-                  </Card>
-                ))}
-              </Stack>
-            </Grid>
-          </Grid>
+          </>
         )}
       </Container>
     </>
+  );
+}
+
+function ProgrammeTile({ p, verdict }: { p: WindowProgramme; verdict?: QuickVerdict }) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const nta = p.awardFamily === 'NTA';
+  const accent = nta ? theme.palette.primary.main : theme.palette.secondary.main;
+  return (
+    <Card variant="outlined" sx={{ p: 1.5, borderRadius: 2.5, display: 'flex', flexDirection: 'column', gap: 0.75, borderLeft: `4px solid ${accent}`,
+      opacity: verdict === 'NO' ? 0.55 : 1, transition: 'box-shadow .15s, transform .15s',
+      '&:hover': { boxShadow: theme.shadows[3], transform: 'translateY(-1px)' } }}>
+      <Stack direction="row" justifyContent="space-between" spacing={1} alignItems="flex-start">
+        <Box sx={{ minWidth: 0 }}>
+          <Typography sx={{ fontWeight: 700, fontSize: 15, lineHeight: 1.3 }}>{p.programmeName}</Typography>
+          <Typography variant="caption" color="text.secondary" noWrap component="div">{p.department}</Typography>
+        </Box>
+        <Chip size="small" sx={{ bgcolor: alpha(accent, 0.12), color: accent, fontWeight: 700, flexShrink: 0 }}
+          label={nta ? `NTA ${p.awardLevel}` : `NVA ${'I'.repeat(p.awardLevel)}`} />
+      </Stack>
+      {p.requirementSummary && <Tooltip title={p.requirementSummary} arrow>
+        <Typography variant="body2" color="text.secondary" sx={{ fontSize: 12.5, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+          <strong>{t('home.requirements')}:</strong> {p.requirementSummary}
+        </Typography>
+      </Tooltip>}
+      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 'auto' }}>
+        <Stack direction="row" spacing={1} alignItems="center">
+          <Typography variant="caption" color="text.secondary">{t('home.places', { n: p.capacity })}</Typography>
+          {verdict === 'YES' && <Chip size="small" color="success" icon={<CheckCircleIcon />} label={t('home.verdictYes')} sx={{ height: 22 }} />}
+          {verdict === 'MAYBE' && <Chip size="small" color="info" variant="outlined" icon={<HelpIcon />} label={t('home.verdictMaybe')} sx={{ height: 22 }} />}
+          {verdict === 'NO' && <Chip size="small" variant="outlined" icon={<BlockIcon />} label={t('home.verdictNo')} sx={{ height: 22 }} />}
+        </Stack>
+        <Button size="small" component={RouterLink} to={`/programmes/${p.id}`}>{t('programme.details')}</Button>
+      </Stack>
+    </Card>
   );
 }
