@@ -97,8 +97,9 @@ public class AcademicController {
     @io.swagger.v3.oas.annotations.Operation(summary = "b305: delete a department that nothing uses (otherwise make it inactive)")
     @org.springframework.web.bind.annotation.DeleteMapping("/departments/{id}")
     @PreAuthorize(WRITE)
-    public org.springframework.http.ResponseEntity<Void> deleteDepartment(@PathVariable Long id) {
-        service.deleteDepartment(id);
+    public org.springframework.http.ResponseEntity<Void> deleteDepartment(@PathVariable Long id,
+                                                                     @org.springframework.web.bind.annotation.RequestParam(required = false) Long moveTo) {
+        service.deleteDepartment(id, moveTo);
         return org.springframework.http.ResponseEntity.noContent().build();
     }
 

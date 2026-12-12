@@ -232,6 +232,15 @@ class NactvetCatalogueIT {
                 .andExpect(status().isCreated())).get("id").asLong();
         call(delete("/api/academic/departments/" + spare), admin, code, null).andExpect(status().isNoContent());
         assertThat(body(call(get("/api/academic/departments"), admin, code, null)).findValuesAsString("code")).doesNotContain("SPARE");
+        // b307: one still running programmes is deleted by moving them (with their modules) to another department in the same step
+        long other = body(call(post("/api/academic/departments"), admin, code, "{\"code\":\"OTHER\",\"name\":\"Other department\",\"active\":true}")
+                .andExpect(status().isCreated())).get("id").asLong();
+        call(delete("/api/academic/departments/" + ict.get("id").asLong() + "?moveTo=" + ict.get("id").asLong()), admin, code, null)
+                .andExpect(jsonPath("$.code").value("MOVE_TO_ITSELF"));
+        call(delete("/api/academic/departments/" + ict.get("id").asLong() + "?moveTo=" + other), admin, code, null).andExpect(status().isNoContent());
+        JsonNode afterMove = body(call(get("/api/academic/departments"), admin, code, null));
+        assertThat(afterMove.findValuesAsString("code")).doesNotContain("ICT");
+        for (JsonNode d : afterMove) if (d.get("id").asLong() == other) assertThat(d.get("programmes").asInt()).isEqualTo(rest.size());
 
         // b229: a programme entered by mistake is deleted while nothing uses it; NACTVET's are not; one in use is made inactive instead
         long typo = body(call(post("/api/academic/programmes"), admin, code, """

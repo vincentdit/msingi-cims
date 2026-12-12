@@ -278,11 +278,40 @@ public class AcademicService {
      */
     @Transactional
     public void deleteDepartment(Long id) {
+        deleteDepartment(id, null);
+    }
+
+    /**
+     * b307: with {@code moveTo}, the department's programmes (with the modules only their curricula use), its other modules and its staff
+     * records first go to that department, so a department still holding programmes (an unwanted NACTVET board, say) can be removed in one go.
+     */
+    @Transactional
+    public void deleteDepartment(Long id, Long moveTo) {
         Department d = departments.findById(id).orElseThrow(() -> new NotFoundException("Department", id));
+        if (moveTo != null) {
+            if (moveTo.equals(id)) throw new BusinessRuleException("MOVE_TO_ITSELF", "Choose another department to move the programmes to.");
+            Department to = departments.findById(moveTo).orElseThrow(() -> new NotFoundException("Department", moveTo));
+            if (to.isPlaceholder() || !to.isActive()) {
+                throw new BusinessRuleException("MOVE_TO_INVALID", "Move the programmes to an active department of the college, not " + to.getName() + ".");
+            }
+            List<String> moved = new java.util.ArrayList<>();
+            for (Programme p : programmes.findAll()) {
+                if (p.getDepartment() != null && p.getDepartment().getId().equals(id)) {
+                    moveProgramme(p, to);
+                    moved.add(p.getName());
+                }
+            }
+            int mods = jdbc.update("update modules set department_id = ?, updated_at = now() where department_id = ?", moveTo, id);
+            int staffMoved = jdbc.update("update staff_members set department_id = ?, updated_at = now() where department_id = ?", moveTo, id);
+            if (!moved.isEmpty() || mods > 0 || staffMoved > 0) {
+                audit.record("PROGRAMMES_MOVED", "Department", moveTo, Map.of("from", d.getCode(), "programmes", moved, "modules", mods, "staff", staffMoved));
+            }
+        }
         List<String> uses = departmentUses(id);
         if (!uses.isEmpty()) {
             throw new BusinessRuleException("DEPARTMENT_IN_USE", d.getName() + " is still used by " + String.join(", ", uses)
-                    + ". Move them to another department first, or make it inactive instead.");
+                    + (moveTo == null && uses.stream().anyMatch(u -> u.contains("programme") || u.contains("module") || u.contains("staff record"))
+                    ? ". Choose a department to move its programmes, modules and staff to, then delete." : ". Move them to another department first, or keep it inactive."));
         }
         String name = d.getName(), code = d.getCode();
         departments.delete(d);
