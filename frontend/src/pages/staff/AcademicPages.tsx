@@ -934,10 +934,10 @@ export function CurriculumEditorPage() {
           const lock = lockOf(year, sem);
           const canChange = editable && !lock;
           return (
-            <Grid key={`${year}-${sem}`} size={{ xs: 12, md: 6 }}>
+            <Grid key={`${year}-${sem}`} size={{ xs: 12, lg: 6 }}>
               <Card sx={{ height: '100%', borderColor: !dirty && slotProblems.length && c.status === 'DRAFT' ? 'warning.main' : undefined }}>
                 <CardContent>
-                  <Stack direction="row" justifyContent="space-between" alignItems="baseline">
+                  <Stack direction="row" justifyContent="space-between" alignItems="baseline" useFlexGap flexWrap="wrap" columnGap={1}>
                     <Typography variant="h6">Year {year} · Semester {sem}{lock && <LockIcon fontSize="small" color="action" sx={{ ml: 0.75, verticalAlign: 'text-bottom' }} />}</Typography>
                     <Typography variant="body2" color="text.secondary">
                       {electives.length && rule ? (minTotal === maxTotal ? `${num(minTotal)} credits` : `${num(minTotal)}–${num(maxTotal)} credits`) : `${num(core)} credits`}
@@ -946,32 +946,38 @@ export function CurriculumEditorPage() {
                   {lock && <Alert severity="info" icon={<LockIcon fontSize="small" />} sx={{ mt: 1 }}>{lock.reason}.</Alert>}
                   <Stack divider={<Divider flexItem />} sx={{ my: 1 }}>
                     {inSlot.map((m) => (
-                      <Stack key={m.moduleId} direction="row" alignItems="center" spacing={1} sx={{ py: 0.5 }}>
-                        <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                      // b304: on a narrow card the module's name takes the whole line and its credits and category go under it, so nothing is cut
+                      <Stack key={m.moduleId} direction="row" alignItems="center" useFlexGap flexWrap="wrap" columnGap={1} rowGap={0.5} sx={{ py: 0.75 }}>
+                        <Box sx={{ flex: '1 1 200px', minWidth: 0 }}>
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>{m.code}</Typography>
-                          <Typography variant="body2" color="text.secondary" noWrap>{m.title}</Typography>
+                          <Typography variant="body2" color="text.secondary" title={m.title}
+                            sx={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: 1.35 }}>{m.title}</Typography>
                         </Box>
                         {canChange ? (
-                          <>
-                            <TextField fullWidth={false} size="small" type="number" value={m.credits} aria-label={`${m.code} credits`} sx={{ width: 84 }}
+                          <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0, ml: 'auto' }}>
+                            <TextField fullWidth={false} size="small" type="number" value={m.credits} aria-label={`${m.code} credits`} sx={{ width: 96, flexShrink: 0,
+                              '& input': { textAlign: 'right', MozAppearance: 'textfield' },
+                              '& input::-webkit-outer-spin-button, & input::-webkit-inner-spin-button': { WebkitAppearance: 'none', m: 0 } }}
                               title="Credits of the module: saved with the draft (every draft using the module follows)"
-                              slotProps={{ htmlInput: { min: 0.5, max: 60, step: 0.5 }, input: { endAdornment: <Typography variant="caption" color="text.secondary">cr</Typography> } }}
+                              slotProps={{ htmlInput: { min: 0.5, max: 60, step: 0.5, inputMode: 'decimal' },
+                                input: { endAdornment: <Typography variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>cr</Typography> } }}
                               onChange={(e) => change({ modules: draft.modules.map((x) => x === m ? { ...x, credits: e.target.value as unknown as number } : x) })} />
-                            <TextField fullWidth={false} select size="small" value={m.category} sx={{ width: 142 }} aria-label={`${m.code} category`}
+                            <TextField fullWidth={false} select size="small" value={m.category} sx={{ width: 142, flexShrink: 0 }} aria-label={`${m.code} category`}
                               onChange={(e) => change({ modules: draft.modules.map((x) => x === m ? { ...x, category: e.target.value as ModuleCategory } : x) })}>
                               {CATEGORIES.map((k) => <MenuItem key={k} value={k} title={CATEGORY_HELP[k]}>{CATEGORY_LABEL[k]}</MenuItem>)}
                             </TextField>
                             <IconButton size="small" aria-label={`Remove ${m.code}`} onClick={() => change({ modules: draft.modules.filter((x) => x !== m) })}><DeleteIcon fontSize="small" /></IconButton>
-                          </>
-                        ) : <><Typography variant="body2" sx={{ whiteSpace: 'nowrap' }}>{num(m.credits)} cr</Typography>
-                          <Chip size="small" variant="outlined" label={CATEGORY_LABEL[m.category]} /></>}
+                          </Stack>
+                        ) : <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0, ml: 'auto' }}>
+                          <Typography variant="body2" sx={{ whiteSpace: 'nowrap' }}>{num(m.credits)} cr</Typography>
+                          <Chip size="small" variant="outlined" label={CATEGORY_LABEL[m.category]} /></Stack>}
                       </Stack>
                     ))}
                     {!inSlot.length && <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>No modules yet.</Typography>}
                   </Stack>
                   {electives.length > 0 && (
                     canChange ? (
-                      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
+                      <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap" sx={{ mb: 1.5 }}>
                         <Typography variant="body2">Students choose</Typography>
                         <TextField fullWidth={false} size="small" type="number" label="at least" value={rule?.minElectives ?? ''} sx={{ width: 90 }}
                           onChange={(e) => setRule('minElectives', Number(e.target.value))} slotProps={{ htmlInput: { min: 0, max: electives.length } }} />

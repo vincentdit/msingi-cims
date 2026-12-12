@@ -20,6 +20,9 @@ function luminance(hex: string) {
 }
 
 /** Darkens a colour until white text on it (and it as text on white) reads at 4.5:1, so buttons never look faded. */
+/** b304: phones and narrow windows (below the sm breakpoint, 600px). */
+const PHONE = '@media (max-width: 599.95px)';
+
 export function readable(hex: string) {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
   if (!m) return hex;
@@ -75,7 +78,14 @@ export function buildTheme(primaryIn = '#1F4E8C', accentIn = '#12715B') {
         styleOverrides: { root: { borderColor: '#E3E8EF', borderRadius: 12, boxShadow: '0 1px 2px rgba(15, 27, 45, 0.04), 0 2px 8px rgba(15, 27, 45, 0.03)' } },
       },
       // b181: compact cards and tables on every page
-      MuiCardContent: { styleOverrides: { root: { padding: 16, '&:last-child': { paddingBottom: 16 } } } },
+      MuiCardContent: { styleOverrides: { root: { padding: 16, '&:last-child': { paddingBottom: 16 },
+        [PHONE]: { padding: 12, '&:last-child': { paddingBottom: 12 } } } } },
+      // b304: on a phone a dialog takes nearly the whole screen, so its fields keep their width
+      MuiDialog: { styleOverrides: { paper: { [PHONE]: { margin: 12, width: 'calc(100% - 24px)', maxWidth: 'calc(100% - 24px)', maxHeight: 'calc(100% - 24px)' } } } },
+      MuiDialogContent: { styleOverrides: { root: { [PHONE]: { paddingInline: 16 } } } },
+      MuiDialogActions: { styleOverrides: { root: { flexWrap: 'wrap', rowGap: 8 } } },
+      // b304: tabs that do not fit scroll sideways (with arrows) instead of being squeezed or cut
+      MuiTabs: { defaultProps: { variant: 'scrollable', scrollButtons: 'auto', allowScrollButtonsMobile: true } },
       // b233: every list (a table with a header row) is numbered S/N 1, 2, 3…; a paged list carries on from the page's first row
       // (--sn-start on the table); a row spanning columns (no records, details, totals) is not counted; class no-sn opts out
       MuiTable: {
@@ -114,7 +124,9 @@ export function buildTheme(primaryIn = '#1F4E8C', accentIn = '#12715B') {
       MuiTableRow: { styleOverrides: { root: { '&.MuiTableRow-hover:hover': { backgroundColor: '#F5F8FC' } } } },
       MuiTab: { styleOverrides: { root: { textTransform: 'none', fontWeight: 600, minHeight: 44 } } },
       MuiDialogTitle: { styleOverrides: { root: { fontFamily: '"Sora", "Inter", sans-serif', fontWeight: 600 } } },
-      MuiAlert: { styleOverrides: { root: { borderRadius: 10 } } },
+      // b304: on a phone an alert's buttons go under its message instead of squeezing it
+      MuiAlert: { styleOverrides: { root: { borderRadius: 10, [PHONE]: { flexWrap: 'wrap', '& .MuiAlert-message': { flex: '1 1 0', minWidth: 0 },
+        '& .MuiAlert-action': { flexBasis: '100%', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 1, marginLeft: 0, marginRight: 0, paddingLeft: 0, paddingTop: 0 } } } } },
       // a table wider than the screen scrolls; keyboard users must be able to reach it (WCAG 2.1.1)
       MuiTableContainer: { defaultProps: { tabIndex: 0 } },
       // every progress bar needs a name for screen readers; pages give a precise one, this is the fallback

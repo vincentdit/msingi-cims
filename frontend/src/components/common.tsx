@@ -48,7 +48,8 @@ export function PageTitle({ title, subtitle, action }: { title: string; subtitle
         <Typography variant="h5" component="h1">{title}</Typography>
         {subtitle && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>{subtitle}</Typography>}
       </Box>
-      {action}
+      {/* b304: on a narrow screen the page's buttons wrap onto a second line rather than run off the edge */}
+      {action && <Box sx={{ maxWidth: '100%', '& > .MuiStack-root': { flexWrap: 'wrap', rowGap: 1 } }}>{action}</Box>}
     </Stack>
   );
 }
