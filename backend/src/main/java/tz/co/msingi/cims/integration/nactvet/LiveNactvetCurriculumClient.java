@@ -136,10 +136,11 @@ public class LiveNactvetCurriculumClient implements NactvetCurriculumClient {
                 if (mcode == null) continue;
                 TreeSet<String> fields = new TreeSet<>();
                 r.properties().forEach(e -> fields.add(e.getKey()));
+                String type = text(r, "module_type", "type", "category", "module_category", "status", "nature");
                 modules.add(new ModuleRow(mcode.trim(), text(r, "module_name", "module_title", "modulename", "title", "name", "module"),
                         number(r, "credits", "credit", "module_credits", "module_credit", "credit_value", "credit_points", "credit_hours"),
-                        elective(text(r, "module_type", "type", "category", "module_category", "status", "nature")), String.join(",", fields),
-                        assessment(r)));
+                        elective(type), String.join(",", fields), assessment(r),
+                        type != null && type.toLowerCase(Locale.ROOT).contains("fundamental")));
             }
         }
         String curriculum = text(root, "curriculum_code", "curriculumcode");

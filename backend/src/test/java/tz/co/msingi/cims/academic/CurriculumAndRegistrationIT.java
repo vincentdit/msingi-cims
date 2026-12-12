@@ -260,7 +260,8 @@ class CurriculumAndRegistrationIT {
     void studentsRegisterForTheSemesterAndRegistryApproves() throws Exception {
         long m1 = module(hod, "ITU 04101", 12), m2 = module(hod, "ITU 04102", 10), e1 = module(hod, "ITU 04103", 8), e2 = module(hod, "ITU 04104", 8);
         long m3 = module(hod, "ITU 04201", 10);
-        long cid = s.body(s.call(post("/api/academic/curricula"), hod, curriculum(List.of(slot(m1, 1, 1, "CORE"), slot(m2, 1, 1, "CORE"),
+        // b302: a fundamental module is compulsory like a core one
+        long cid = s.body(s.call(post("/api/academic/curricula"), hod, curriculum(List.of(slot(m1, 1, 1, "CORE"), slot(m2, 1, 1, "FUNDAMENTAL"),
                 slot(e1, 1, 1, "ELECTIVE"), slot(e2, 1, 1, "ELECTIVE"), slot(m3, 1, 2, "CORE")),
                 "{\"yearOfStudy\":1,\"semesterNo\":1,\"minElectives\":1,\"maxElectives\":1}"))).get("id").asLong();
         s.call(post("/api/academic/curricula/" + cid + "/approve"), dpa, null).andExpect(status().isOk());
@@ -303,6 +304,7 @@ class CurriculumAndRegistrationIT {
         assertThat(mine.at("/registration/status").asString()).isEqualTo("SUBMITTED");
         assertThat(mine.at("/registration/totalCredits").decimalValue()).isEqualByComparingTo("30");
         assertThat(mine.at("/registration/modules").findValuesAsString("code")).containsExactly("ITU 04101", "ITU 04102", "ITU 04104");
+        assertThat(mine.at("/registration/modules").findValuesAsString("category")).containsExactly("CORE", "FUNDAMENTAL", "ELECTIVE");
         assertThat(mine.at("/registration/late").asBoolean()).isFalse();
         // a change of mind before approval replaces the elective
         mine = s.body(s.call(post(url), aTok, submit(semId, List.of(e1), true)));

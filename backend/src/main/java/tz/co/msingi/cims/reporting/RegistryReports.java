@@ -175,7 +175,7 @@ class RegistryReports extends ReportQueries implements ReportProvider {
             x.set(7, AdmissionReports.label(String.valueOf(x.get(7))));
         });
         return new Data(List.of(Column.text("regNo", "Registration no."), Column.text("surname", "Surname"), Column.text("names", "Other names"),
-                Column.text("sex", "Sex"), Column.text("programme", "Programme"), Column.number("year", "Year"), Column.text("category", "Core / elective"),
+                Column.text("sex", "Sex"), Column.text("programme", "Programme"), Column.number("year", "Year"), Column.text("category", "Core / fundamental / elective"),
                 Column.text("attempt", "Attempt")), r);
     }
 

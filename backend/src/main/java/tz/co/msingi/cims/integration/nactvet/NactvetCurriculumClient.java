@@ -10,9 +10,13 @@ import java.util.List;
 public interface NactvetCurriculumClient {
 
     /** One module as NACTVET lists it; {@code credits}, {@code elective} and {@code assessment} are empty when NACTVET does not say. */
-    record ModuleRow(String code, String title, BigDecimal credits, Boolean elective, String fields, Assessment assessment) {
+    record ModuleRow(String code, String title, BigDecimal credits, Boolean elective, String fields, Assessment assessment, boolean fundamental) {
         public ModuleRow(String code, String title, BigDecimal credits, Boolean elective, String fields) {
-            this(code, title, credits, elective, fields, null);
+            this(code, title, credits, elective, fields, null, false);
+        }
+
+        public ModuleRow(String code, String title, BigDecimal credits, Boolean elective, String fields, Assessment assessment) {
+            this(code, title, credits, elective, fields, assessment, false);
         }
     }
 

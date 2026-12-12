@@ -171,9 +171,9 @@ final class Clashes {
                         for (Cohort cb : ob.cohorts()) {
                             if (!ca.programmeId().equals(cb.programmeId()) || ca.yearOfStudy() != cb.yearOfStudy()) continue;
                             if ("ELECTIVE".equals(ca.category()) && "ELECTIVE".equals(cb.category())) continue;
-                            boolean core = "CORE".equals(ca.category()) && "CORE".equals(cb.category());
+                            boolean core = !"ELECTIVE".equals(ca.category()) && !"ELECTIVE".equals(cb.category());
                             out.add(new Warning("COHORT_CLASH", grouped ? "info" : "warning", oa.code() + " and " + ob.code() + " are "
-                                    + (core ? "both core" : "taken together") + " for " + ca.programmeCode() + " year " + ca.yearOfStudy() + ", and both are on "
+                                    + (core ? "both compulsory" : "taken together") + " for " + ca.programmeCode() + " year " + ca.yearOfStudy() + ", and both are on "
                                     + a.when() + (core ? "." : " (students taking the elective cannot attend both)."), ids));
                         }
                     }

@@ -16,6 +16,7 @@ import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
 import { pcode } from '../../components/programmeCodes';
+import { CATEGORY_LABEL } from '../../components/moduleCategories';
 
 const staff = { realm: 'staff' as const };
 const REGISTRY = ['INSTITUTION_ADMIN', 'REGISTRAR'];
@@ -181,7 +182,7 @@ function RegistrationDialog({ reg, canDecide, onClose, onDone }: { reg: Semester
             <Stack key={m.moduleId} direction="row" spacing={1} alignItems="center" sx={{ py: 0.5 }}>
               <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 86 }}>{m.code}</Typography>
               <Typography variant="body2" sx={{ flexGrow: 1 }}>{m.title}</Typography>
-              <Chip size="small" variant="outlined" label={m.category === 'CORE' ? 'Core' : 'Elective'} />
+              <Chip size="small" variant="outlined" label={CATEGORY_LABEL[m.category]} />
               <Typography variant="body2" sx={{ minWidth: 28, textAlign: 'right' }}>{num(m.credits)}</Typography>
             </Stack>
           ))}

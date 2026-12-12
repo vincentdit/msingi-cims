@@ -1108,7 +1108,7 @@ export interface CurriculumModuleSlot {
   assessmentType: string;
   yearOfStudy: number;
   semesterNo: number;
-  category: 'CORE' | 'ELECTIVE';
+  category: 'CORE' | 'FUNDAMENTAL' | 'ELECTIVE';
 }
 
 export interface ElectiveRule {
@@ -1204,7 +1204,7 @@ export interface ModuleOption {
   code: string;
   title: string;
   credits: number;
-  category: 'CORE' | 'ELECTIVE';
+  category: 'CORE' | 'FUNDAMENTAL' | 'ELECTIVE';
   assessmentType: string;
   selected: boolean;
 }
@@ -1214,7 +1214,7 @@ export interface RegisteredModule {
   code: string;
   title: string;
   credits: number;
-  category: 'CORE' | 'ELECTIVE';
+  category: 'CORE' | 'FUNDAMENTAL' | 'ELECTIVE';
   attempt: string;
 }
 
@@ -2472,7 +2472,7 @@ export interface SlotView {
   venueId: number; venueCode: string; venueName: string; lecturerId?: number | null; lecturerName?: string | null; groupLabel?: string | null;
   note?: string | null; students: number; changedSincePublished: boolean;
 }
-export interface TimetableCohort { programmeId: number; programmeCode: string; yearOfStudy: number; category: 'CORE' | 'ELECTIVE' }
+export interface TimetableCohort { programmeId: number; programmeCode: string; yearOfStudy: number; category: 'CORE' | 'FUNDAMENTAL' | 'ELECTIVE' }
 export interface TimetableOffering {
   id: number; code: string; title: string; departmentName?: string | null; lecturers: Person[]; students: number; cohorts: TimetableCohort[];
   minutesPerWeek: number; slots: number; canEdit: boolean;

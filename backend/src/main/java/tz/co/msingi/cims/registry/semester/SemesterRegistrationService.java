@@ -112,7 +112,7 @@ public class SemesterRegistrationService {
         ElectiveRule rule = electiveRules.findByCurriculumIdAndYearOfStudyAndSemesterNo(c.getId(), s.getYearOfStudy(), sem.getSemesterNo()).orElse(null);
         Set<Long> chosen = new HashSet<>();
         if (existing != null) existing.getModules().forEach(m -> chosen.add(m.getModule().getId()));
-        List<ModuleOption> core = slot.stream().filter(cm -> cm.getCategory() == CurriculumModule.Category.CORE).map(cm -> option(cm, true)).toList();
+        List<ModuleOption> core = slot.stream().filter(cm -> cm.getCategory().compulsory()).map(cm -> option(cm, true)).toList();
         List<ModuleOption> electives = slot.stream().filter(cm -> cm.getCategory() == CurriculumModule.Category.ELECTIVE)
                 .map(cm -> option(cm, chosen.contains(cm.getModule().getId()))).toList();
         Semester.Window w = sem.window(today);

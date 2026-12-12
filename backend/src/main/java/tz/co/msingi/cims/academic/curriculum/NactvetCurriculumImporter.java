@@ -346,7 +346,8 @@ public class NactvetCurriculumImporter {
                     continue;
                 }
                 placed.add(new CurriculumModuleRequest(m.getId(), pl.year(), pl.semester(),
-                        Boolean.TRUE.equals(r.elective()) ? CurriculumModule.Category.ELECTIVE : CurriculumModule.Category.CORE));
+                        Boolean.TRUE.equals(r.elective()) ? CurriculumModule.Category.ELECTIVE
+                                : r.fundamental() ? CurriculumModule.Category.FUNDAMENTAL : CurriculumModule.Category.CORE));
             }
         }
         modules.flush();

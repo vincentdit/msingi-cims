@@ -382,7 +382,7 @@ public class CurriculumService {
             for (int sem = 1; sem <= semsThisYear; sem++) {
                 int yy = y, ss = sem;
                 List<CurriculumModule> here = c.getModules().stream().filter(cm -> cm.getYearOfStudy() == yy && cm.getSemesterNo() == ss).toList();
-                BigDecimal core = here.stream().filter(cm -> cm.getCategory() == CurriculumModule.Category.CORE).map(cm -> cm.getModule().getCredits())
+                BigDecimal core = here.stream().filter(cm -> cm.getCategory().compulsory()).map(cm -> cm.getModule().getCredits())
                         .reduce(BigDecimal.ZERO, BigDecimal::add);
                 ElectiveRule rule = rules.get(y + "/" + sem);
                 List<BigDecimal> el = here.stream().filter(cm -> cm.getCategory() == CurriculumModule.Category.ELECTIVE).map(cm -> cm.getModule().getCredits())
@@ -420,7 +420,7 @@ public class CurriculumService {
         for (int i = 1; i <= semesters; i++) {
             short year = (short) ((i + 1) / 2), sem = (short) (i % 2 == 1 ? 1 : 2);
             List<CurriculumModule> here = c.getModules().stream().filter(cm -> cm.getYearOfStudy() == year && cm.getSemesterNo() == sem).toList();
-            List<CurriculumModule> core = here.stream().filter(cm -> cm.getCategory() == CurriculumModule.Category.CORE).toList();
+            List<CurriculumModule> core = here.stream().filter(cm -> cm.getCategory().compulsory()).toList();
             long electives = here.size() - core.size();
             ElectiveRule rule = rules.get(year + "/" + sem);
             List<String> problems = new ArrayList<>();

@@ -12,14 +12,25 @@ import lombok.Getter;
 import lombok.Setter;
 import tz.co.msingi.cims.common.TenantScopedEntity;
 
-/** A module's place in a curriculum: year of study, semester, core or elective. */
+/** A module's place in a curriculum: year of study, semester, and fundamental, core or elective. */
 @Getter
 @Setter
 @Entity
 @Table(name = "curriculum_modules")
 public class CurriculumModule extends TenantScopedEntity {
 
-    public enum Category { CORE, ELECTIVE }
+    /**
+     * b302: FUNDAMENTAL (NACTVET's cross-cutting modules such as communication skills or mathematics) is compulsory and assessed exactly
+     * like CORE: every student is registered for it, must pass it, and it counts in the credits, GPA and classification.
+     */
+    public enum Category {
+        CORE, FUNDAMENTAL, ELECTIVE;
+
+        /** Every student of the year and semester takes it. */
+        public boolean compulsory() {
+            return this != ELECTIVE;
+        }
+    }
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "curriculum_id")

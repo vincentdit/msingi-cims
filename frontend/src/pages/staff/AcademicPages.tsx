@@ -26,6 +26,7 @@ import { StaffLink } from '../../components/StaffLink';
 import NactvetCurriculumDialog from './NactvetCurriculumDialog';
 import { pcode } from '../../components/programmeCodes';
 import { RemarkField } from '../../components/RemarkField';
+import { CATEGORIES, CATEGORY_HELP, CATEGORY_LABEL, CATEGORY_ORDER, type ModuleCategory } from '../../components/moduleCategories';
 
 const staff = { realm: 'staff' as const };
 
@@ -838,7 +839,7 @@ export function CurriculumEditorPage() {
   // b234: the curriculum's total credits as it stands on screen (core, plus the fewest and the most electives the rules allow)
   const slotCredits = (year: number, sem: number) => {
     const here = draft.modules.filter((m) => m.yearOfStudy === year && m.semesterNo === sem);
-    const core = here.filter((m) => m.category === 'CORE').reduce((t, m) => t + Number(m.credits), 0);
+    const core = here.filter((m) => m.category !== 'ELECTIVE').reduce((t, m) => t + Number(m.credits), 0);
     const el = here.filter((m) => m.category === 'ELECTIVE').map((m) => Number(m.credits)).sort((a, b) => a - b);
     const rule = draft.electiveRules.find((r) => r.yearOfStudy === year && r.semesterNo === sem);
     return [core + el.slice(0, rule?.minElectives ?? 0).reduce((t, x) => t + x, 0),
@@ -918,10 +919,10 @@ export function CurriculumEditorPage() {
       <Grid container spacing={2}>
         {slots.map(({ year, sem }) => {
           const inSlot = draft.modules.filter((m) => m.yearOfStudy === year && m.semesterNo === sem)
-            .sort((a, b) => a.category.localeCompare(b.category) || a.code.localeCompare(b.code));
+            .sort((a, b) => CATEGORY_ORDER[a.category] - CATEGORY_ORDER[b.category] || a.code.localeCompare(b.code));
           const electives = inSlot.filter((m) => m.category === 'ELECTIVE');
           const rule = draft.electiveRules.find((r) => r.yearOfStudy === year && r.semesterNo === sem);
-          const core = inSlot.filter((m) => m.category === 'CORE').reduce((s, m) => s + Number(m.credits), 0);
+          const core = inSlot.filter((m) => m.category !== 'ELECTIVE').reduce((s, m) => s + Number(m.credits), 0);
           const elCredits = electives.map((m) => Number(m.credits)).sort((a, b) => a - b);
           const minTotal = core + elCredits.slice(0, rule?.minElectives ?? 0).reduce((s, x) => s + x, 0);
           const maxTotal = core + elCredits.slice(Math.max(0, elCredits.length - (rule?.maxElectives ?? 0))).reduce((s, x) => s + x, 0);
@@ -956,14 +957,14 @@ export function CurriculumEditorPage() {
                               title="Credits of the module: saved with the draft (every draft using the module follows)"
                               slotProps={{ htmlInput: { min: 0.5, max: 60, step: 0.5 }, input: { endAdornment: <Typography variant="caption" color="text.secondary">cr</Typography> } }}
                               onChange={(e) => change({ modules: draft.modules.map((x) => x === m ? { ...x, credits: e.target.value as unknown as number } : x) })} />
-                            <TextField fullWidth={false} select size="small" value={m.category} sx={{ width: 118 }} aria-label={`${m.code} category`}
-                              onChange={(e) => change({ modules: draft.modules.map((x) => x === m ? { ...x, category: e.target.value as 'CORE' | 'ELECTIVE' } : x) })}>
-                              <MenuItem value="CORE">Core</MenuItem><MenuItem value="ELECTIVE">Elective</MenuItem>
+                            <TextField fullWidth={false} select size="small" value={m.category} sx={{ width: 142 }} aria-label={`${m.code} category`}
+                              onChange={(e) => change({ modules: draft.modules.map((x) => x === m ? { ...x, category: e.target.value as ModuleCategory } : x) })}>
+                              {CATEGORIES.map((k) => <MenuItem key={k} value={k} title={CATEGORY_HELP[k]}>{CATEGORY_LABEL[k]}</MenuItem>)}
                             </TextField>
                             <IconButton size="small" aria-label={`Remove ${m.code}`} onClick={() => change({ modules: draft.modules.filter((x) => x !== m) })}><DeleteIcon fontSize="small" /></IconButton>
                           </>
                         ) : <><Typography variant="body2" sx={{ whiteSpace: 'nowrap' }}>{num(m.credits)} cr</Typography>
-                          <Chip size="small" variant="outlined" label={m.category === 'CORE' ? 'Core' : 'Elective'} /></>}
+                          <Chip size="small" variant="outlined" label={CATEGORY_LABEL[m.category]} /></>}
                       </Stack>
                     ))}
                     {!inSlot.length && <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>No modules yet.</Typography>}

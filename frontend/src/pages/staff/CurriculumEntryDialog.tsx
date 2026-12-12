@@ -14,11 +14,12 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/client';
 import { ErrorAlert, Loading } from '../../components/common';
+import { CATEGORIES, CATEGORY_LABEL } from '../../components/moduleCategories';
 
 const staff = { realm: 'staff' as const };
 
 interface EntryModule {
-  id: number; moduleId: number; year: number; semester: number; level?: string; code: string; title: string; credits: number; category: 'CORE' | 'ELECTIVE';
+  id: number; moduleId: number; year: number; semester: number; level?: string; code: string; title: string; credits: number; category: 'CORE' | 'FUNDAMENTAL' | 'ELECTIVE';
   caWeight?: number; seWeight?: number; caPassMark?: number; sePassMark?: number; active: boolean; fixed: boolean;
 }
 interface SlotTotal { year: number; semester: number; level?: string; core: number; electives: number; coreCredits: number }
@@ -52,7 +53,7 @@ export function checkModule(f: Form, e: Entry, editing?: string): Partial<Record
   const cr = num(f.credits);
   if (cr === null) err.credits = 'Required';
   else if (cr < 0.5 || cr > 60 || !Number.isInteger(cr * 2)) err.credits = '0.5 to 60, in steps of 0.5';
-  if (f.category !== 'CORE' && f.category !== 'ELECTIVE') err.category = 'Choose one';
+  if (!CATEGORIES.includes(f.category as never)) err.category = 'Choose one';
   const ca = num(f.caWeight), se = num(f.seWeight), caP = num(f.caPassMark), seP = num(f.sePassMark);
   if (ca === null) err.caWeight = 'Required';
   else if (ca < 0 || ca > 100 || !twoPlaces(ca)) err.caWeight = '0 to 100';
@@ -164,7 +165,7 @@ export default function CurriculumEntryDialog({ programmeId, effectiveYearId, on
                               <TableCell sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{m.code}</TableCell>
                               <TableCell>{m.title}{!m.active && <Chip size="small" label="Disabled" sx={{ ml: 1 }} />}{m.fixed && <Tooltip title="Taught under an approved curriculum: its details stay as they are"><Chip size="small" variant="outlined" label="In use" sx={{ ml: 1 }} /></Tooltip>}</TableCell>
                               <TableCell align="right">{m.credits}</TableCell>
-                              <TableCell>{m.category === 'CORE' ? 'Core' : 'Elective'}</TableCell>
+                              <TableCell>{CATEGORY_LABEL[m.category]}</TableCell>
                               <TableCell align="right">{m.caWeight ?? '—'} / {m.seWeight ?? '—'}</TableCell>
                               <TableCell align="right">{m.caPassMark ?? '—'} / {m.sePassMark ?? '—'}</TableCell>
                               <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
@@ -202,7 +203,7 @@ export default function CurriculumEntryDialog({ programmeId, effectiveYearId, on
               <Grid size={{ xs: 12, sm: 5 }}>{field('code', 'Module code', { placeholder: 'CDT 04101', inputProps: { maxLength: 20, style: { textTransform: 'uppercase', fontFamily: 'monospace' } } })}</Grid>
               <Grid size={{ xs: 12, sm: 7 }}>{field('title', 'Module title', { inputProps: { maxLength: 200 } })}</Grid>
               <Grid size={{ xs: 6 }}>{field('credits', 'Credits', { type: 'number', inputProps: { min: 0.5, max: 60, step: 0.5 } })}</Grid>
-              <Grid size={{ xs: 6 }}>{field('category', 'Core or elective', { select: true, children: [<MenuItem key="c" value="CORE">Core</MenuItem>, <MenuItem key="e" value="ELECTIVE">Elective</MenuItem>] })}</Grid>
+              <Grid size={{ xs: 6 }}>{field('category', 'Core, fundamental or elective', { select: true, children: CATEGORIES.map((k) => <MenuItem key={k} value={k}>{CATEGORY_LABEL[k]}</MenuItem>) })}</Grid>
               <Grid size={{ xs: 6, sm: 3 }}>{field('caWeight', 'CA weight %', { type: 'number', inputProps: { min: 0, max: 100 } })}</Grid>
               <Grid size={{ xs: 6, sm: 3 }}>{field('seWeight', 'SE weight %', { type: 'number', inputProps: { min: 0, max: 100 } })}</Grid>
               <Grid size={{ xs: 6, sm: 3 }}>{field('caPassMark', 'CA pass mark', { type: 'number', inputProps: { min: 0, max: 100 } })}</Grid>

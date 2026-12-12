@@ -90,7 +90,7 @@ public class CurriculumEntryService {
                         m.getCredits(), cm.category(), m.getCaWeight(), m.getSeWeight(), m.getCaPassMark(), m.getSePassMark(), m.isActive(), fixed(m.getId())));
                 SlotTotal t = slots.get(cm.yearOfStudy() + "/" + cm.semesterNo());
                 if (t != null) {
-                    boolean core = "CORE".equals(cm.category());
+                    boolean core = !"ELECTIVE".equals(cm.category());
                     slots.put(cm.yearOfStudy() + "/" + cm.semesterNo(), new SlotTotal(t.year(), t.semester(), t.level(), t.core() + (core ? 1 : 0),
                             t.electives() + (core ? 0 : 1), core ? t.coreCredits().add(m.getCredits()) : t.coreCredits()));
                 }
@@ -207,7 +207,7 @@ public class CurriculumEntryService {
         try {
             category = CurriculumModule.Category.valueOf(in.category() == null ? "" : in.category().trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw bad("CATEGORY_INVALID", "Core or elective: choose one");
+            throw bad("CATEGORY_INVALID", "Core, fundamental or elective: choose one");
         }
         BigDecimal ca = in.caWeight(), se = in.seWeight(), caP = in.caPassMark(), seP = in.sePassMark();
         if (ca == null || se == null) throw bad("WEIGHTS_REQUIRED", "CA and SE weights: both required (e.g. 40 and 60)");
