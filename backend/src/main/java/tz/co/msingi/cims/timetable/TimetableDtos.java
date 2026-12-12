@@ -84,7 +84,11 @@ public final class TimetableDtos {
 
     public record ExamTimetable(Long semesterId, String semesterName, LocalDate startDate, LocalDate endDate, OffsetDateTime publishedAt,
                                 String publishedBy, boolean canEdit, List<ExamOffering> offerings, List<SittingView> sittings, List<VenueView> venues,
-                                List<Person> staff, List<Warning> warnings) {
+                                List<Person> staff, List<Warning> warnings, List<ExamPeriodView> examPeriods, List<ExamPeriodView> holidays) {
+    }
+
+    /** b298: an examination period (or a holiday within one), from the Academic calendar's key dates. */
+    public record ExamPeriodView(Long id, String title, java.time.LocalDate startDate, java.time.LocalDate endDate) {
     }
 
     // ------------------------------------------------------------------ publishing

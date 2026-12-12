@@ -46,6 +46,7 @@ public class ExamTimetableService {
     private final TimetableService timetable;
     private final ExamAccess access;
     private final AuditService audit;
+    private final ExamPeriods periods;
 
     @Transactional(readOnly = true)
     public ExamTimetable semester(Long semesterId) {
@@ -60,9 +61,26 @@ public class ExamTimetableService {
         List<VenueView> vs = timetable.venues();
         Map<Long, String> codes = new HashMap<>();
         vs.forEach(v -> codes.put(v.id(), v.code()));
+        ExamPeriods.Periods p = periods.of(semesterId);
+        List<tz.co.msingi.cims.timetable.TimetableDtos.Warning> warnings = new ArrayList<>(Clashes.examWarnings(items(all), offs, codes));
+        // b298: papers on a holiday, or outside the examination periods of the Academic calendar
+        for (ExamSitting s : all) {
+            Offering o = offs.get(s.getOffering().getId());
+            String what = (o == null ? "A paper" : o.code()) + " " + s.getPaper();
+            ExamPeriods.Period h = p.holiday(s.getSittingDate());
+            if (h != null) {
+                warnings.add(new tz.co.msingi.cims.timetable.TimetableDtos.Warning("ON_HOLIDAY", "warning", what + " is on " + s.getSittingDate()
+                        + ", " + h.title() + " in the Academic calendar.", List.of(s.getId())));
+            } else if (!p.exams().isEmpty() && !p.allows(s.getSittingDate())) {
+                warnings.add(new tz.co.msingi.cims.timetable.TimetableDtos.Warning("OUTSIDE_EXAM_PERIOD", "warning", what + " is on " + s.getSittingDate()
+                        + ", outside the examination periods of the Academic calendar.", List.of(s.getId())));
+            }
+        }
         return new ExamTimetable(sem.id(), sem.label(), sem.startDate(), sem.endDate(), sem.examPublishedAt(), sem.examPublishedBy(),
                 access.has(TimetableService.EXAMS), rows, all.stream().map(s -> view(s, offs, names, sem.examPublishedAt())).toList(),
-                vs.stream().filter(VenueView::active).toList(), data.staff(), Clashes.examWarnings(items(all), offs, codes));
+                vs.stream().filter(VenueView::active).toList(), data.staff(), warnings,
+                p.exams().stream().map(x -> new tz.co.msingi.cims.timetable.TimetableDtos.ExamPeriodView(x.id(), x.title(), x.startDate(), x.endDate())).toList(),
+                p.holidays().stream().map(x -> new tz.co.msingi.cims.timetable.TimetableDtos.ExamPeriodView(x.id(), x.title(), x.startDate(), x.endDate())).toList());
     }
 
     @Transactional
@@ -115,9 +133,16 @@ public class ExamTimetableService {
     private void apply(ExamSitting s, SittingRequest req, String paper) {
         var sem = s.getOffering().getSemester();
         if (!req.endTime().isAfter(req.startTime())) throw new BusinessRuleException("INVALID_TIMES", "The paper must end after it starts.");
-        if (req.date().isBefore(sem.getStartDate()) || req.date().isAfter(sem.getEndDate())) {
-            throw new BusinessRuleException("SITTING_OUTSIDE_SEMESTER", "The date must fall within the semester (" + sem.getStartDate() + " to "
-                    + sem.getEndDate() + ").");
+        boolean inSemester = !req.date().isBefore(sem.getStartDate()) && !req.date().isAfter(sem.getEndDate());
+        if (!inSemester) {
+            // b298: or within one of the semester's examination periods of the Academic calendar (exams often run after teaching ends)
+            ExamPeriods.Periods p = periods.of(sem.getId());
+            if (!p.allows(req.date())) {
+                throw new BusinessRuleException("SITTING_OUTSIDE_SEMESTER", "The date must fall within the semester (" + sem.getStartDate() + " to "
+                        + sem.getEndDate() + ")" + (p.exams().isEmpty() ? "" : " or one of its examination periods ("
+                        + String.join("; ", p.exams().stream().map(x -> x.startDate() + " to " + x.endDate()).toList()) + ")")
+                        + ". Examination periods come from the Academic calendar: key dates of kind Examinations.");
+            }
         }
         Set<Long> venueIds = new LinkedHashSet<>(req.venueIds());
         List<TeachingVenue> vs = new ArrayList<>();

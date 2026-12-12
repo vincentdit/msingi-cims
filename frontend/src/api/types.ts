@@ -2495,7 +2495,10 @@ export interface ExamOffering { id: number; code: string; title: string; departm
 export interface ExamTimetable {
   semesterId: number; semesterName: string; startDate: string; endDate: string; publishedAt?: string | null; publishedBy?: string | null;
   canEdit: boolean; offerings: ExamOffering[]; sittings: SittingView[]; venues: VenueView[]; staff: Person[]; warnings: TimetableWarning[];
+  /** b298: the semester's examination periods and the holidays in them, from the Academic calendar's key dates */
+  examPeriods?: ExamPeriod[]; holidays?: ExamPeriod[];
 }
+export interface ExamPeriod { id: number; title: string; startDate: string; endDate: string }
 export interface SittingRequest {
   offeringId: number; paper?: string; date: string; startTime: string; endTime: string; venueIds: number[]; invigilatorIds: number[]; note?: string;
 }

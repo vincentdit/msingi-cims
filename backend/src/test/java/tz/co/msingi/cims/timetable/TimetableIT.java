@@ -273,6 +273,22 @@ class TimetableIT {
         s.call(post("/api/timetable/semesters/" + semId + "/publish"), exams, "{\"kind\":\"EXAM\",\"sendSms\":false}")
                 .andExpect(jsonPath("$.code").value("STUDENT_EXAM_CLASH"));
         assertThat(kinds(s.body(s.call(get(url), exams, null)))).contains("STUDENT_EXAM_CLASH");
+
+        // b298: examination periods come from the Academic calendar; Semester I papers may then be set after teaching ends (10 Feb)
+        s.call(post(url), exams, paper("ITU 04102", "Paper 2", "2028-02-15", "09:00", "12:00", List.of(cr1), List.of()))
+                .andExpect(jsonPath("$.code").value("SITTING_OUTSIDE_SEMESTER"));
+        String ev = "{\"academicYearId\":" + yearId + ",\"kind\":\"%s\",\"title\":\"%s\",\"startDate\":\"%s\",\"endDate\":\"%s\",\"audience\":\"ALL\"}";
+        s.call(post("/api/academic/calendar-events"), dpa, ev.formatted("EXAMINATIONS", "Semester I examinations", "2028-02-14", "2028-02-25")).andExpect(status().isCreated());
+        s.call(post("/api/academic/calendar-events"), dpa, ev.formatted("HOLIDAY", "Test Day", "2028-02-17", "2028-02-17")).andExpect(status().isCreated());
+        s.call(post("/api/academic/calendar-events"), dpa, ev.formatted("EXAMINATIONS", "Semester II written test", "2028-02-28", "2028-03-03")).andExpect(status().isCreated());
+        JsonNode withPeriods = s.body(s.call(get(url), exams, null));
+        assertThat(withPeriods.get("examPeriods").findValuesAsString("title")).containsExactly("Semester I examinations");
+        assertThat(withPeriods.get("holidays").findValuesAsString("title")).containsExactly("Test Day");
+        s.call(post(url), exams, paper("ITU 04102", "Paper 2", "2028-02-15", "09:00", "12:00", List.of(cr1), List.of())).andExpect(status().isCreated());
+        s.call(post(url), exams, paper("ITU 04102", "Paper 3", "2028-02-29", "09:00", "12:00", List.of(cr1), List.of()))
+                .andExpect(jsonPath("$.code").value("SITTING_OUTSIDE_SEMESTER"));
+        s.call(post(url), exams, paper("ITU 04101", "Paper 2", "2028-02-17", "09:00", "12:00", List.of(cr1), List.of())).andExpect(status().isCreated());
+        assertThat(kinds(s.body(s.call(get(url), exams, null)))).contains("ON_HOLIDAY");
         s.call(get("/api/timetable/semesters/" + semId + "/export?kind=EXAM"), exams, null).andExpect(status().isOk());
         s.call(delete("/api/timetable/exams/" + p1), exams, null).andExpect(status().isNoContent());
         s.call(post("/api/timetable/semesters/" + semId + "/withdraw"), exams, "{\"kind\":\"EXAM\"}").andExpect(status().isOk());

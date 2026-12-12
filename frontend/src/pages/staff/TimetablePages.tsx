@@ -26,6 +26,7 @@ import { useRoles, useSemesterChoice } from './MarksPages';
 import { tr } from '../../locale/ui';
 import { pcode } from '../../components/programmeCodes';
 import { RemarkField } from '../../components/RemarkField';
+import { StaffLink } from '../../components/StaffLink';
 
 const staff = { realm: 'staff' as const };
 const ACADEMIC = ['INSTITUTION_ADMIN', 'DEPUTY_PRINCIPAL_ACADEMIC'];
@@ -666,10 +667,11 @@ export function ExamTimetablePage() {
           <Box sx={{ flex: '0 0 auto' }}>{picker}</Box>
           {t && <PublishBar kind="EXAM" semesterId={t.semesterId} publishedAt={t.publishedAt} publishedBy={t.publishedBy} canPublish={t.canEdit} onDone={refresh} />}
           <Box sx={{ flexGrow: 1 }} />
-          {t?.canEdit && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing({ paper: 'Paper 1', startTime: '09:00', endTime: '12:00', venueIds: [], invigilatorIds: [] })}>Add paper</Button>}
+          {t?.canEdit && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing({ paper: 'Paper 1', date: t.examPeriods?.[0]?.startDate, startTime: '09:00', endTime: '12:00', venueIds: [], invigilatorIds: [] })}>Add paper</Button>}
           {t && <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/timetable/semesters/${t.semesterId}/export?kind=EXAM`, 'staff', 'exam-timetable.xlsx')}>Excel</Button>}
         </Stack>
         {q.error ? <ErrorAlert error={q.error} onRetry={() => q.refetch()} /> : null}
+        {t && <ExamPeriodsBar timetable={t} />}
         {t && (
           <Grid container spacing={2}>
             <Grid size={{ xs: 12, lg: 9 }}>
@@ -687,7 +689,7 @@ export function ExamTimetablePage() {
                     {unscheduled.map((o) => (
                       <Stack key={o.id} direction="row" justifyContent="space-between" alignItems="center">
                         <Typography variant="body2">{o.code} · {o.candidates}</Typography>
-                        <Button size="small" onClick={() => setEditing({ offeringId: o.id, paper: 'Paper 1', startTime: '09:00', endTime: '12:00', venueIds: [], invigilatorIds: [] })}>Add</Button>
+                        <Button size="small" onClick={() => setEditing({ offeringId: o.id, paper: 'Paper 1', date: t.examPeriods?.[0]?.startDate, startTime: '09:00', endTime: '12:00', venueIds: [], invigilatorIds: [] })}>Add</Button>
                       </Stack>
                     ))}
                   </CardContent>
@@ -719,6 +721,15 @@ function PaperDialog({ timetable, initial, onClose, onSaved }: {
   });
   const remove = useMutation({ mutationFn: () => api(`/api/timetable/exams/${f.id}`, { method: 'DELETE', ...staff }), onSuccess: onSaved });
   const ok = f.offeringId && f.date && f.startTime && f.endTime && (f.venueIds?.length ?? 0) > 0;
+  // b298: the dates allowed are the semester's and its examination periods from the Academic calendar
+  const periods = timetable.examPeriods ?? [];
+  const minDate = [timetable.startDate, ...periods.map((p) => p.startDate)].sort()[0];
+  const maxDate = [timetable.endDate, ...periods.map((p) => p.endDate)].sort().reverse()[0];
+  const inside = (d: string, p: { startDate: string; endDate: string }) => d >= p.startDate && d <= p.endDate;
+  const dateNote = !f.date ? (periods.length ? { bad: false, text: `Examination period: ${periods.map((p) => `${formatDate(p.startDate)} – ${formatDate(p.endDate)}`).join('; ')}` } : null)
+    : (timetable.holidays ?? []).find((h) => inside(f.date!, h)) ? { bad: true, text: `${(timetable.holidays ?? []).find((h) => inside(f.date!, h))!.title} (holiday in the Academic calendar)` }
+    : periods.length && !periods.some((p) => inside(f.date!, p)) ? { bad: true, text: 'Outside the examination periods of the Academic calendar' }
+    : periods.find((p) => inside(f.date!, p)) ? { bad: false, text: periods.find((p) => inside(f.date!, p))!.title } : null;
   return (
     <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>{f.id ? 'Change paper' : 'Add paper'}</DialogTitle>
@@ -731,7 +742,8 @@ function PaperDialog({ timetable, initial, onClose, onSaved }: {
           <TextField label="Paper" value={f.paper ?? ''} onChange={(e) => setF({ ...f, paper: e.target.value })} helperText="e.g. Paper 1, Practical" />
           <Stack direction="row" spacing={2}>
             <TextField label="Date" type="date" value={f.date ?? ''} onChange={(e) => setF({ ...f, date: e.target.value })} sx={{ flex: 1.4 }}
-              slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: timetable.startDate, max: timetable.endDate } }} />
+              error={!!dateNote && dateNote.bad} helperText={dateNote?.text}
+              slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: minDate, max: maxDate } }} />
             <TextField label="Starts" type="time" value={f.startTime ?? ''} onChange={(e) => setF({ ...f, startTime: e.target.value })} sx={{ flex: 1 }} slotProps={{ inputLabel: { shrink: true } }} />
             <TextField label="Ends" type="time" value={f.endTime ?? ''} onChange={(e) => setF({ ...f, endTime: e.target.value })} sx={{ flex: 1 }} slotProps={{ inputLabel: { shrink: true } }} />
           </Stack>
@@ -757,3 +769,26 @@ function PaperDialog({ timetable, initial, onClose, onSaved }: {
 }
 
 export { SHORT as DAY_SHORT };
+
+/** b298: the semester's examination periods and the holidays in them, drawn from the Academic calendar's key dates. */
+function ExamPeriodsBar({ timetable }: { timetable: ExamTimetable }) {
+  const periods = timetable.examPeriods ?? [];
+  const holidays = timetable.holidays ?? [];
+  if (!periods.length) {
+    return (
+      <Alert severity="info" action={<Button color="inherit" size="small" component={StaffLink} to="/staff/calendar">Academic calendar</Button>}>
+        {`No examination period for ${timetable.semesterName} in the Academic calendar. Add key dates of kind Examinations (or link them to this semester); papers can then be set within them, also after the semester's teaching ends.`}
+      </Alert>
+    );
+  }
+  return (
+    <Card variant="outlined"><CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
+      <Typography variant="subtitle2" sx={{ mb: 1 }}>Examination periods from the Academic calendar</Typography>
+      <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+        {periods.map((p) => <Chip key={p.id} size="small" color="primary" variant="outlined" label={`${formatDate(p.startDate)} – ${formatDate(p.endDate)} · ${p.title}`} />)}
+        {holidays.map((h) => <Chip key={`h${h.id}`} size="small" color="warning" variant="outlined"
+          label={`${formatDate(h.startDate)}${h.endDate !== h.startDate ? ` – ${formatDate(h.endDate)}` : ''} · ${h.title} (no papers)`} />)}
+      </Stack>
+    </CardContent></Card>
+  );
+}
