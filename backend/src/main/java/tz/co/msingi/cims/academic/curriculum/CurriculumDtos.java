@@ -125,7 +125,12 @@ public final class CurriculumDtos {
                                  String createdByName, OffsetDateTime approvedAt, String approvedByName, OffsetDateTime retiredAt,
                                  boolean canApprove, long studentsOnIt, List<CurriculumModuleView> modules, List<ElectiveRuleRequest> electiveRules,
                                  List<SlotView> slots, List<String> problems, List<String> warnings, List<YearCredits> years,
-                                 BigDecimal totalCredits, List<SlotLock> lockedSlots) {
+                                 BigDecimal totalCredits, List<SlotLock> lockedSlots,
+                                 /* b306: years with more credits than the standard, confirmed at approval */ List<String> creditsToVerify) {
+    }
+
+    /** b306: approval; {@code creditsVerified} confirms that credits above the standard were checked against the approved curriculum document. */
+    public record ApproveRequest(Boolean creditsVerified) {
     }
 
     /**

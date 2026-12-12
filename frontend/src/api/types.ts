@@ -1158,6 +1158,8 @@ export interface Curriculum {
   totalCredits?: number;
   /** b234: semesters students already take with results locked: their modules cannot change */
   lockedSlots?: { yearOfStudy: number; semesterNo: number; students: number; modules: string[]; reason: string }[];
+  /** b306: years with more credits than the standard: allowed once the approver confirms they were checked */
+  creditsToVerify?: string[];
 }
 
 export interface CurriculumSummary {

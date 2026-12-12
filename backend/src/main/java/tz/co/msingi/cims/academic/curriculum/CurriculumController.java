@@ -191,8 +191,8 @@ public class CurriculumController {
     @Operation(summary = "Approve a draft curriculum (not by the person who prepared it)")
     @PostMapping("/curricula/{id}/approve")
     @PreAuthorize(APPROVE)
-    public CurriculumView approve(@PathVariable Long id) {
-        return curricula.approve(id);
+    public CurriculumView approve(@PathVariable Long id, @RequestBody(required = false) CurriculumDtos.ApproveRequest req) {
+        return curricula.approve(id, req != null && Boolean.TRUE.equals(req.creditsVerified()));
     }
 
     @PostMapping("/curricula/{id}/revise")

@@ -184,13 +184,16 @@ class NactvetCurriculumImportIT {
             assertThat(cur.at("/years/0/meetsStandard").asBoolean()).isFalse();
             s.call(post("/api/academic/curricula/" + cid + "/approve"), dpa, null).andExpect(jsonPath("$.code").value("CURRICULUM_INCOMPLETE"));
             assertThat(s.body(s.call(get("/api/academic/curricula"), hod, null)).at("/0/flags").toString()).contains("119 credits");
-            // put right: 120, approved
             long row = 0;
             for (JsonNode m : e.get("modules")) if ("STD 04102".equals(m.get("code").asString())) row = m.get("id").asLong();
-            s.call(put(base + "/modules/" + row), hod, mod.apply("STD 04102", "")).andExpect(status().isOk());
+            // b306: more than 120 does not stop approval, but the approver confirms the credits were checked first
+            s.call(put(base + "/modules/" + row), hod, mod.apply("STD 04102", ",\"credits\":31")).andExpect(status().isOk());
             cur = s.body(s.call(get("/api/academic/curricula/" + cid), hod, null));
             assertThat(cur.get("problems").size()).isZero();
-            s.call(post("/api/academic/curricula/" + cid + "/approve"), dpa, null).andExpect(jsonPath("$.status").value("APPROVED"));
+            assertThat(cur.get("creditsToVerify").toString()).contains("Year 1: 121 credits, 1 more than the 120 NACTVET sets for a year of study");
+            s.call(post("/api/academic/curricula/" + cid + "/approve"), dpa, null).andExpect(jsonPath("$.code").value("CREDITS_TO_VERIFY"));
+            s.call(post("/api/academic/curricula/" + cid + "/approve"), dpa, "{\"creditsVerified\":false}").andExpect(jsonPath("$.code").value("CREDITS_TO_VERIFY"));
+            s.call(post("/api/academic/curricula/" + cid + "/approve"), dpa, "{\"creditsVerified\":true}").andExpect(jsonPath("$.status").value("APPROVED"));
         } finally {
             target.enforceStandard = false;
         }

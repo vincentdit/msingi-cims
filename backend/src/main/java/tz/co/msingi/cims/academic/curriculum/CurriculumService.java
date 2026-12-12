@@ -144,7 +144,14 @@ public class CurriculumService {
         return list.stream().filter(c -> mine.programme(c.getProgramme())).map(c -> new CurriculumSummary(c.getId(), c.getProgramme().getId(), c.getProgramme().getCode(), c.getProgramme().getName(),
                 c.getCurriculumVersion(), c.getEffectiveYear().getCode(), c.getStatus().name(), c.getModules().size(),
                 c.getModules().stream().map(cm -> cm.getModule().getCredits()).reduce(BigDecimal.ZERO, BigDecimal::add), c.getApprovedAt(),
-                c.getStatus() == Curriculum.Status.DRAFT ? problems(c) : enforceStandard ? standardProblems(c) : List.of())).toList();
+                flags(c))).toList();
+    }
+
+    /** The list's flags: what stops approval, then (b306) the years with more credits than the standard, to verify. */
+    private List<String> flags(Curriculum c) {
+        List<String> out = new ArrayList<>(c.getStatus() == Curriculum.Status.DRAFT ? problems(c) : enforceStandard ? standardProblems(c) : List.of());
+        if (c.getStatus() == Curriculum.Status.DRAFT) out.addAll(creditsToVerify(c));
+        return out;
     }
 
     @Transactional(readOnly = true)
@@ -189,6 +196,12 @@ public class CurriculumService {
     /** Approval by the Deputy Principal (Academic) or administrator who did not prepare the draft, once it has no problems. */
     @Transactional
     public CurriculumView approve(Long id) {
+        return approve(id, false);
+    }
+
+    /** b306: {@code creditsVerified} confirms a year with more credits than the standard was checked against the approved curriculum document. */
+    @Transactional
+    public CurriculumView approve(Long id, boolean creditsVerified) {
         Curriculum c = require(id);
         if (c.getStatus() != Curriculum.Status.DRAFT) throw new BusinessRuleException("NOT_A_DRAFT", "Only a draft curriculum can be approved");
         if (c.getCreatedBy() != null && c.getCreatedBy().equals(CurrentUser.id().orElse(null))) {
@@ -196,10 +209,17 @@ public class CurriculumService {
         }
         List<String> problems = problems(c);
         if (!problems.isEmpty()) throw new BusinessRuleException("CURRICULUM_INCOMPLETE", String.join("; ", problems));
+        List<String> toVerify = creditsToVerify(c);
+        if (!toVerify.isEmpty() && !creditsVerified) {
+            throw new BusinessRuleException("CREDITS_TO_VERIFY", String.join("; ", toVerify)
+                    + ". Check the credits against the NACTVET-approved curriculum document and confirm that you have, then approve.");
+        }
         c.setStatus(Curriculum.Status.APPROVED);
         c.setApprovedAt(OffsetDateTime.now());
         c.setApprovedByName(CurrentUser.name());
-        audit.record("CURRICULUM_APPROVED", "Curriculum", c.getId(), Map.of("programme", c.getProgramme().getCode(), "version", c.getCurriculumVersion()));
+        Map<String, Object> details = new java.util.LinkedHashMap<>(Map.of("programme", c.getProgramme().getCode(), "version", c.getCurriculumVersion()));
+        if (!toVerify.isEmpty()) details.put("creditsVerified", toVerify);
+        audit.record("CURRICULUM_APPROVED", "Curriculum", c.getId(), details);
         return view(c);
     }
 
@@ -325,11 +345,28 @@ public class CurriculumService {
     public static final BigDecimal CREDITS_PER_YEAR = BigDecimal.valueOf(120);
     static final BigDecimal CREDITS_PER_SEMESTER = BigDecimal.valueOf(60);
 
-    /** b193: the curriculum against the standard; these stop approval. */
+    /**
+     * b306: years with more credits than NACTVET's standard. They do not stop approval, but the approver confirms first that the credits were
+     * checked against the NACTVET-approved curriculum document. Fewer credits than the standard still stop approval.
+     */
+    List<String> creditsToVerify(Curriculum c) {
+        if (!enforceStandard) return List.of();
+        List<String> out = new ArrayList<>();
+        for (YearCredits y : yearCredits(c)) {
+            if (y.required() == null || y.meetsStandard() || y.most().compareTo(y.required()) < 0 || y.least().compareTo(y.required()) <= 0) continue;
+            String has = y.least().compareTo(y.most()) == 0 ? plain(y.least()) : plain(y.least()) + " to " + plain(y.most());
+            out.add("Year " + y.yearOfStudy() + ": " + has + " credits, " + plain(y.least().subtract(y.required())) + " more than the "
+                    + plain(y.required()) + " NACTVET sets for a year of study");
+        }
+        return out;
+    }
+
+    /** b193: the curriculum against the standard; these stop approval (b306: fewer credits than the standard, not more). */
     static List<String> standardProblems(Curriculum c) {
         List<String> out = new ArrayList<>();
         for (YearCredits y : yearCredits(c)) {
             if (y.required() == null || y.meetsStandard()) continue;
+            if (y.least().compareTo(y.required()) > 0) continue; // more than the standard: verified at approval (b306)
             String has = y.least().compareTo(y.most()) == 0 ? plain(y.least()) : plain(y.least()) + " to " + plain(y.most());
             boolean over = y.least().compareTo(y.required()) > 0;
             out.add("Year " + y.yearOfStudy() + ": " + has + " credits, " + (over ? "more" : "fewer") + " than the " + plain(y.required())
@@ -450,7 +487,7 @@ public class CurriculumService {
                 c.getElectiveRules().stream().map(r -> new ElectiveRuleRequest(r.getYearOfStudy(), r.getSemesterNo(), r.getMinElectives(),
                         r.getMaxElectives())).toList(), slots(c), c.getStatus() == Curriculum.Status.DRAFT ? problems(c) : enforceStandard ? standardProblems(c) : List.of(),
                 warnings(c), yearCredits(c), c.getModules().stream().map(cm -> cm.getModule().getCredits()).reduce(BigDecimal.ZERO, BigDecimal::add),
-                locks(c));
+                locks(c), creditsToVerify(c));
     }
 
     /**

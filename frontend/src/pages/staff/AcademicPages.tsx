@@ -7,7 +7,7 @@ import UploadIcon from '@mui/icons-material/UploadFile';
 import DownloadIcon from '@mui/icons-material/Download';
 import {
   Alert, Autocomplete, Box, Button, Card, CardActionArea, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle,
-  Divider, FormControlLabel, IconButton, MenuItem, Stack, Switch, Tab, Table, TableCell, TableContainer, TableHead, TableRow,
+  Checkbox, Divider, FormControlLabel, IconButton, MenuItem, Stack, Switch, Tab, Table, TableCell, TableContainer, TableHead, TableRow,
   Tabs, TextField, Tooltip, Typography,
 } from '@mui/material';
 import { TableBody } from '../../components/PagedTableBody';
@@ -825,9 +825,13 @@ export function CurriculumEditorPage() {
     onSuccess: done,
   });
   const act = useMutation({
-    mutationFn: (what: 'approve' | 'revise' | 'retire') => api<Curriculum>(`/api/academic/curricula/${id}/${what}`, { ...staff, method: 'POST' }),
-    onSuccess: (x) => { done(x); if (String(x.id) !== id) navigate(`/staff/curricula/${x.id}`); },
+    mutationFn: (what: 'approve' | 'revise' | 'retire') => api<Curriculum>(`/api/academic/curricula/${id}/${what}`, { ...staff, method: 'POST',
+      ...(what === 'approve' ? { body: { creditsVerified: verified } } : {}) }),
+    onSuccess: (x) => { setVerifying(false); done(x); if (String(x.id) !== id) navigate(`/staff/curricula/${x.id}`); },
   });
+  // b306: more credits than the standard may be approved once the approver confirms they were checked against the approved document
+  const [verifying, setVerifying] = useState(false);
+  const [verified, setVerified] = useState(false);
 
   if (q.isLoading || !draft) return q.error ? <ErrorAlert error={q.error} /> : <Loading />;
   if (!c) return null;
@@ -861,7 +865,10 @@ export function CurriculumEditorPage() {
             {c.status === 'DRAFT' && can(CALENDAR_EDITORS) && (
               <Tooltip title={!c.canApprove ? 'You prepared this draft: someone else must approve it' : dirty ? 'Save your changes first' : c.problems.length ? 'Fix the problems listed first' : ''}>
                 <span><Button variant="outlined" color="success" disabled={!c.canApprove || dirty || c.problems.length > 0 || act.isPending}
-                  onClick={() => { if (window.confirm(`Approve ${pcode(c.programmeCode)} v${c.curriculumVersion}? Students joining from ${c.effectiveYear} will follow it.`)) act.mutate('approve'); }}>Approve</Button></span>
+                  onClick={() => {
+                    if (c.creditsToVerify?.length) { setVerified(false); setVerifying(true); return; }
+                    if (window.confirm(`Approve ${pcode(c.programmeCode)} v${c.curriculumVersion}? Students joining from ${c.effectiveYear} will follow it.`)) act.mutate('approve');
+                  }}>Approve</Button></span>
               </Tooltip>
             )}
             {c.status === 'APPROVED' && can(PREPARERS) && <Button variant="outlined" onClick={() => act.mutate('revise')} disabled={act.isPending} sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}>Start a new version</Button>}
@@ -877,11 +884,33 @@ export function CurriculumEditorPage() {
           <Box component="ul" sx={{ m: 0, pl: 2 }}>{c.problems.map((p) => <li key={p}>{p}</li>)}</Box>
         </Alert>
       ) : <Alert severity="success" sx={{ mb: 2 }}>Complete{dirty ? ' as last saved' : ''}: ready for approval by the Deputy Principal (Academic){c.createdByName ? `, not ${c.createdByName}` : ''}.</Alert>)}
+      {!!c.creditsToVerify?.length && (
+        <Alert severity={c.status === 'DRAFT' ? 'warning' : 'info'} sx={{ mb: 2 }}>
+          <strong>{c.status === 'DRAFT' ? 'More credits than NACTVET\'s standard: allowed, once checked.' : 'Approved with more credits than NACTVET\'s standard (checked at approval):'}</strong>
+          <Box component="ul" sx={{ m: 0, pl: 2 }}>{c.creditsToVerify.map((p) => <li key={p}>{p}</li>)}</Box>
+          {c.status === 'DRAFT' && 'Whoever approves confirms that the credits match the NACTVET-approved curriculum document. Fewer credits than the standard cannot be approved.'}
+        </Alert>
+      )}
+      <Dialog open={verifying} onClose={() => setVerifying(false)} fullWidth maxWidth="sm">
+        <DialogTitle>{`Approve ${pcode(c.programmeCode)} v${c.curriculumVersion}`}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" sx={{ mb: 1 }}>This curriculum has more credits than NACTVET's standard:</Typography>
+          <Box component="ul" sx={{ mt: 0, pl: 2.5 }}>{c.creditsToVerify?.map((p) => <li key={p}><Typography variant="body2">{p}</Typography></li>)}</Box>
+          <FormControlLabel sx={{ alignItems: 'flex-start', mt: 1 }} control={<Checkbox checked={verified} onChange={(e) => setVerified(e.target.checked)} sx={{ pt: 0.25 }} />}
+            label={<Typography variant="body2">I have checked these credits against the NACTVET-approved curriculum document and they are correct.</Typography>} />
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>{`Students joining from ${c.effectiveYear} will follow this curriculum. Your confirmation is recorded with the approval.`}</Typography>
+          <ErrorAlert error={act.error} />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setVerifying(false)}>Cancel</Button>
+          <Button variant="contained" color="success" disabled={!verified || act.isPending} onClick={() => act.mutate('approve')}>Approve</Button>
+        </DialogActions>
+      </Dialog>
       {(
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
           <Chip color="primary" label={`Total: ${totals[0] === totals[1] ? num(totals[0]) : `${num(totals[0])}–${num(totals[1])}`} credits`} sx={{ fontWeight: 700 }} />
           {(c.years ?? []).filter((y) => y.required != null).map((y) => (
-            <Chip key={y.yearOfStudy} color={y.meetsStandard ? 'success' : 'error'} variant={y.meetsStandard ? 'outlined' : 'filled'}
+            <Chip key={y.yearOfStudy} color={y.meetsStandard ? 'success' : y.least > y.required! ? 'warning' : 'error'} variant={y.meetsStandard ? 'outlined' : 'filled'}
               label={`Year ${y.yearOfStudy}: ${y.least === y.most ? num(y.least) : `${num(y.least)}–${num(y.most)}`} of ${num(y.required!)} credits`} />
           ))}
         </Stack>
