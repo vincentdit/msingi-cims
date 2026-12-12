@@ -164,7 +164,10 @@ class NactvetCatalogueIT {
         assertThat(diploma.get("durationSemesters").asInt()).isEqualTo(6);
         assertThat(diploma.get("entryLevel").asInt()).isEqualTo(4);
         JsonNode depts = body(call(get("/api/academic/departments"), admin, code, null));
-        assertThat(depts.findValuesAsString("name")).containsExactly("Science and Allied Technologies");
+        // b295: NACTVET's board (SAT) is not made a department: the programmes wait in the placeholder until the college places them
+        assertThat(depts.findValuesAsString("name")).containsExactly("Not yet in a department");
+        assertThat(depts.get(0).get("placeholder").asBoolean()).isTrue();
+        assertThat(cert.get("departmentPlaceholder").asBoolean()).isTrue();
 
         // later, the rest are imported from the institution's page; importing again adds nothing
         JsonNode imported = body(call(post("/api/platform/institutions/" + tenantId + "/nactvet"), token, null, "{}").andExpect(status().isOk()));
@@ -187,10 +190,41 @@ class NactvetCatalogueIT {
         assertThat(fixed.get("awardFamily").asString()).isEqualTo("NVA");
         assertThat(fixed.path("nactvetProgrammeId").isMissingNode() || fixed.path("nactvetProgrammeId").isNull()).isTrue();
 
+        // b295: the college's own departments, with the programmes each runs
+        call(post("/api/academic/programmes"), admin, code, """
+                {"departmentId":%d,"code":"NEW1","name":"A new programme","awardFamily":"NVA","awardLevel":2,"durationSemesters":2,"active":true}"""
+                .formatted(dept)).andExpect(jsonPath("$.code").value("DEPARTMENT_PLACEHOLDER"));
+        call(put("/api/academic/departments/" + dept), admin, code, "{\"code\":\"SAT\",\"name\":\"Science\",\"active\":true}")
+                .andExpect(jsonPath("$.code").value("DEPARTMENT_PLACEHOLDER"));
+        JsonNode civilDept = body(call(post("/api/academic/departments"), admin, code,
+                "{\"code\":\"CE\",\"name\":\"Civil Engineering\",\"active\":true,\"programmeIds\":[" + certPk + "]}").andExpect(status().isCreated()));
+        assertThat(civilDept.get("programmes").asInt()).isEqualTo(1);
+        assertThat(civilDept.get("placeholder").asBoolean()).isFalse();
+        long ce = civilDept.get("id").asLong();
+        call(post("/api/academic/departments"), admin, code, "{\"code\":\"CE\",\"name\":\"Another\",\"active\":true}")
+                .andExpect(jsonPath("$.code").value("DEPARTMENT_CODE_TAKEN"));
+        JsonNode certNow = body(call(get("/api/academic/programmes/" + certPk), admin, code, null));
+        assertThat(certNow.get("departmentId").asLong()).isEqualTo(ce);
+        assertThat(certNow.get("departmentPlaceholder").asBoolean()).isFalse();
+        // the placeholder still holds the others; once the last is moved it is switched off
+        java.util.List<Long> rest = new java.util.ArrayList<>();
+        for (JsonNode p : body(call(get("/api/academic/programmes"), admin, code, null))) if (p.get("departmentPlaceholder").asBoolean()) rest.add(p.get("id").asLong());
+        assertThat(rest).isNotEmpty();
+        JsonNode ict = body(call(post("/api/academic/departments"), admin, code,
+                "{\"code\":\"ICT\",\"name\":\"ICT\",\"active\":true,\"programmeIds\":" + rest + "}").andExpect(status().isCreated()));
+        assertThat(ict.get("programmes").asInt()).isEqualTo(rest.size());
+        JsonNode after = body(call(get("/api/academic/departments"), admin, code, null));
+        for (JsonNode d : after) {
+            if (d.get("placeholder").asBoolean()) {
+                assertThat(d.get("active").asBoolean()).isFalse();
+                assertThat(d.get("programmes").asInt()).isZero();
+            }
+        }
+
         // b229: a programme entered by mistake is deleted while nothing uses it; NACTVET's are not; one in use is made inactive instead
         long typo = body(call(post("/api/academic/programmes"), admin, code, """
                 {"departmentId":%d,"code":"TYPO1","name":"Entered by mistake","awardFamily":"NVA","awardLevel":2,"durationSemesters":2,"active":true}"""
-                .formatted(dept)).andExpect(status().isCreated())).get("id").asLong();
+                .formatted(ce)).andExpect(status().isCreated())).get("id").asLong();
         call(delete("/api/academic/programmes/" + typo), admin, code, null).andExpect(status().isNoContent());
         assertThat(body(call(get("/api/academic/programmes"), admin, code, null)).findValues("id").stream().map(tools.jackson.databind.JsonNode::asLong))
                 .doesNotContain(typo);

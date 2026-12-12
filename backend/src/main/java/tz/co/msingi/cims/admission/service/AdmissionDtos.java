@@ -223,7 +223,7 @@ public final class AdmissionDtos {
         public static WindowProgrammeView of(WindowProgramme wp) {
             var p = wp.getProgramme();
             return new WindowProgrammeView(wp.getId(), p.getId(), p.getCode(), p.getName(), p.getAwardFamily().name(),
-                    p.getAwardLevel(), p.getAwardName(), p.getDepartment().getName(), wp.getCapacity(),
+                    p.getAwardLevel(), p.getAwardName(), p.getDepartment().isPlaceholder() ? null : p.getDepartment().getName(), wp.getCapacity(),
                     wp.getEntryRules() == null ? null : wp.getEntryRules().summary(), wp.getEntryRules(), wp.getHighlights());
         }
     }

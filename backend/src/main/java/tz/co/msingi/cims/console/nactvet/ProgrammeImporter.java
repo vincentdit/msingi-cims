@@ -118,19 +118,25 @@ public class ProgrammeImporter {
         return new ImportResult(created.size(), skipped, createdDepartments, created);
     }
 
+    /**
+     * b295: a programme from NACTVET's catalogue goes to the college's placeholder "Not yet in a department" (NACTVET's boards, SAT, BTP,
+     * HAS ..., are not the college's departments); the college then puts it in one of its own departments (Programmes and structure ›
+     * Departments).
+     */
     private Department department(Map<String, Object> r, Map<String, Department> byCode, List<String> createdNames) {
-        String board = str(r, "board_name");
-        String boardCode = str(r, "board_code");
-        String name = board != null ? CatalogueService.titleCase(board) : "General Studies";
-        String code = (boardCode != null ? boardCode : board != null ? CatalogueService.initials(board) : "GEN")
-                .toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
-        if (code.isBlank()) code = "GEN";
-        if (code.length() > 20) code = code.substring(0, 20);
+        String code = "UNASSIGNED";
         Department d = byCode.get(code);
-        if (d != null) return d;
+        if (d != null) {
+            if (!d.isActive()) {
+                d.setActive(true);
+                d = departments.save(d);
+            }
+            return d;
+        }
         d = new Department();
         d.setCode(code);
-        d.setName(CatalogueService.cut(name, 120));
+        d.setName("Not yet in a department");
+        d.setPlaceholder(true);
         d.setActive(true);
         d = departments.save(d);
         byCode.put(code, d);

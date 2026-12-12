@@ -193,7 +193,7 @@ public class ApplicationService {
             EligibilityResult r = engine.evaluate(wp.getProgramme().getAwardFamily().name(), wp.getProgramme().entryLevel(), wp.getEntryRules(), quals);
             var p = wp.getProgramme();
             return new ProgrammeEligibilityView(wp.getId(), p.getCode(), p.getName(), p.getAwardName(),
-                    p.getDepartment().getName(), wp.getCapacity(), r.eligible(), r, p.getAwardFamily().name(), p.entryLevel(),
+                    p.getDepartment().isPlaceholder() ? null : p.getDepartment().getName(), wp.getCapacity(), r.eligible(), r, p.getAwardFamily().name(), p.entryLevel(),
                     level.allows(p.getAwardFamily().name(), p.entryLevel(), wp.getEntryRules()));
         }).toList();
     }

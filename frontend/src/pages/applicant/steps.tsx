@@ -295,7 +295,7 @@ function ProgrammeOption({ e, checked, disabled, onToggle }: { e: ProgrammeEligi
           <Checkbox checked={checked} disabled={disabled} onChange={onToggle} slotProps={{ input: { 'aria-label': e.programmeName } }} />
           <Box sx={{ flexGrow: 1, minWidth: 0 }}>
             <Typography sx={{ fontWeight: 600 }}>{e.programmeName}</Typography>
-            <Typography variant="body2" color="text.secondary">{e.awardName} · {e.department}</Typography>
+            <Typography variant="body2" color="text.secondary">{e.awardName}{e.department ? ` · ${e.department}` : ''}</Typography>
           </Box>
           <Stack alignItems="flex-end" spacing={0.5}>
             <Chip size="small" color={e.eligible ? 'success' : 'default'} label={e.eligible ? t('app.eligible') : t('app.notEligible')} />

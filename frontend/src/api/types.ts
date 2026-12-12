@@ -395,6 +395,8 @@ export interface Programme {
   displayCode?: string;
   /** In NACTVET's catalogue: what NACTVET gives cannot be changed in CIMS (b97) */
   fromNactvet?: boolean;
+  /** b295: the department is a placeholder (a NACTVET board, or "Not yet in a department"), not one of the college's own */
+  departmentPlaceholder?: boolean;
 }
 
 export interface Department {
@@ -403,6 +405,9 @@ export interface Department {
   name: string;
   facultyId?: number;
   active: boolean;
+  /** b295: made by CIMS from a NACTVET board, not one of the college's departments */
+  placeholder?: boolean;
+  programmes?: number;
 }
 
 export interface WindowStats {

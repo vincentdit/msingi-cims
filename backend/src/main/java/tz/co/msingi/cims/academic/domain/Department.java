@@ -24,4 +24,8 @@ public class Department extends BaseEntity {
 
     /** Optional faculty or school the department belongs to (FR-ACA-01). */
     private Long facultyId;
+
+    /** b295: made by CIMS from a NACTVET board (or "Not yet in a department"), not one of the college's own departments. */
+    @Column(nullable = false)
+    private boolean placeholder;
 }

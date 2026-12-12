@@ -62,16 +62,25 @@ public final class AcademicDtos {
         }
     }
 
-    public record DepartmentRequest(@NotBlank @Pattern(regexp = "[A-Z0-9_]{2,20}") String code, @NotBlank String name, boolean active,
-                                    Long facultyId) {
+    /** b295: programmeIds, when given, are the programmes the department runs: they are moved into it from wherever they are. */
+    public record DepartmentRequest(@NotBlank @Pattern(regexp = "[A-Z0-9_]{2,20}") String code, @NotBlank @Size(max = 150) String name, boolean active,
+                                    Long facultyId, List<Long> programmeIds) {
         public DepartmentRequest(String code, String name, boolean active) {
-            this(code, name, active, null);
+            this(code, name, active, null, null);
+        }
+
+        public DepartmentRequest(String code, String name, boolean active, Long facultyId) {
+            this(code, name, active, facultyId, null);
         }
     }
 
-    public record DepartmentView(Long id, String code, String name, boolean active, Long facultyId) {
+    public record DepartmentView(Long id, String code, String name, boolean active, Long facultyId, boolean placeholder, int programmes) {
         public static DepartmentView of(Department d) {
-            return new DepartmentView(d.getId(), d.getCode(), d.getName(), d.isActive(), d.getFacultyId());
+            return of(d, 0);
+        }
+
+        public static DepartmentView of(Department d, int programmes) {
+            return new DepartmentView(d.getId(), d.getCode(), d.getName(), d.isActive(), d.getFacultyId(), d.isPlaceholder(), programmes);
         }
     }
 
@@ -95,7 +104,7 @@ public final class AcademicDtos {
                                 String awardName, short durationSemesters, Integer accreditedCapacity, String description,
                                 boolean active, Long departmentId, String departmentName, int entryLevel, boolean entryLevelSet,
                                 String nactvetProgrammeId, String nactvetCategory, String nactvetCategoryCode, String displayCode,
-                                boolean fromNactvet) {
+                                boolean fromNactvet, boolean departmentPlaceholder) {
         public static ProgrammeView of(Programme p) {
             return of(p, false);
         }
@@ -106,7 +115,7 @@ public final class AcademicDtos {
                     p.getAwardLevel(), p.getAwardName(), p.getDurationSemesters(), p.getAccreditedCapacity(),
                     p.getDescription(), p.isActive(), p.getDepartment().getId(), p.getDepartment().getName(), p.entryLevel(),
                     p.getEntryLevelSet() != null, p.getNactvetProgrammeId(), p.getNactvetCategoryName(), p.getNactvetCategoryCode(),
-                    p.displayCode(), fromNactvet);
+                    p.displayCode(), fromNactvet, p.getDepartment().isPlaceholder());
         }
     }
 }

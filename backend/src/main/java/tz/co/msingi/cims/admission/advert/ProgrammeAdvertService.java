@@ -92,7 +92,7 @@ public class ProgrammeAdvertService {
         boolean open = !w.getOpensAt().isAfter(now) && w.getClosesAt().isAfter(now);
         return new Advert(w.getId(), w.getName(), w.getAcademicYear().getCode(), w.getIntake().getName(), w.getOpensAt(), w.getClosesAt(), open,
                 w.getApplicationFee(), wp.getId(), p.getCode(), p.getName(), p.getAwardName(), p.getAwardFamily().name(), p.getAwardLevel(),
-                p.getDurationSemesters(), p.getDepartment().getName(), wp.getCapacity(), rules == null ? null : rules.summary(),
+                p.getDurationSemesters(), p.getDepartment().isPlaceholder() ? null : p.getDepartment().getName(), wp.getCapacity(), rules == null ? null : rules.summary(),
                 EntryRulesText.sentence(rules, false), EntryRulesText.sentence(rules, true), EntryRulesText.routes(rules, false),
                 EntryRulesText.routes(rules, true), highlights, fee(w.getAcademicYear().getId(), p.getId()), path(slug(p.getName())), slug(p.getName()));
     }

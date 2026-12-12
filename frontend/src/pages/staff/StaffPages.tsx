@@ -495,7 +495,7 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
                 </TableCell>
                 <TableCell>{p.awardName}</TableCell>
                 <TableCell>{p.awardFamily} Level {p.entryLevel}</TableCell>
-                <TableCell>{p.departmentName}</TableCell>{multiCampus && <TableCell>{campusNames(p.id)}</TableCell>}<TableCell align="right">{p.accreditedCapacity ?? '—'}</TableCell>
+                <TableCell>{p.departmentPlaceholder ? <Typography variant="body2" color="warning.main">Not yet in a department</Typography> : p.departmentName}</TableCell>{multiCampus && <TableCell>{campusNames(p.id)}</TableCell>}<TableCell align="right">{p.accreditedCapacity ?? '—'}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -507,7 +507,8 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
           <DialogContent>
             <Stack spacing={2} sx={{ mt: 1 }}>
               <TextField select label="Department" value={form.departmentId} onChange={(e) => setForm({ ...form, departmentId: e.target.value })}>
-                {depts.data?.map((d) => <MenuItem key={d.id} value={String(d.id)}>{d.name}</MenuItem>)}
+                {depts.data?.filter((d) => (!d.placeholder && d.active) || String(d.id) === form.departmentId).map((d) =>
+                  <MenuItem key={d.id} value={String(d.id)} disabled={d.placeholder}>{d.placeholder ? 'Not yet in a department' : d.name}</MenuItem>)}
               </TextField>
               {locked && (
                 <Alert severity="info"

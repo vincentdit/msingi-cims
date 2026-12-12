@@ -42,6 +42,7 @@ public class AcademicService {
     private final YearIntakes yearIntakes;
     private final ProgrammeNactvetLink nactvetLink;
     private final jakarta.persistence.EntityManager em;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     // ---- academic years
     @Transactional(readOnly = true)
@@ -175,19 +176,81 @@ public class AcademicService {
     // ---- departments
     @Transactional(readOnly = true)
     public List<DepartmentView> listDepartments() {
-        return departments.findAllByOrderByNameAsc().stream().map(DepartmentView::of).toList();
+        Map<Long, Integer> counts = new java.util.HashMap<>();
+        jdbc.query("select department_id, count(*) from programmes group by department_id", rs -> {
+            counts.put(rs.getLong(1), rs.getInt(2));
+        });
+        // the college's own departments first, then the placeholders that still hold programmes
+        return departments.findAllByOrderByNameAsc().stream()
+                .sorted(java.util.Comparator.comparing(Department::isPlaceholder))
+                .map(d -> DepartmentView.of(d, counts.getOrDefault(d.getId(), 0))).toList();
     }
 
+    /**
+     * The college's own department (b295): its code, name and faculty, and, when {@code programmeIds} is given, the programmes it runs,
+     * moved into it from wherever they were (a NACTVET board placeholder or another department). A placeholder is never edited and never
+     * takes programmes; once it holds none it is switched off.
+     */
     @Transactional
     public DepartmentView saveDepartment(Long id, DepartmentRequest req) {
         Department d = id == null ? new Department() : departments.findById(id).orElseThrow(() -> new NotFoundException("Department", id));
-        d.setCode(req.code());
-        d.setName(req.name());
+        if (d.isPlaceholder()) {
+            throw new BusinessRuleException("DEPARTMENT_PLACEHOLDER", d.getName() + " is not one of the college's departments: create the college's own "
+                    + "departments and move its programmes into them.");
+        }
+        String code = req.code().trim().toUpperCase(java.util.Locale.ROOT);
+        departments.findAll().stream().filter(o -> !o.getId().equals(d.getId()) && o.getCode().equalsIgnoreCase(code)).findFirst().ifPresent(o -> {
+            throw new BusinessRuleException("DEPARTMENT_CODE_TAKEN", "The code " + code + " is already used by " + o.getName() + ".");
+        });
+        String name = req.name().trim();
+        departments.findAll().stream().filter(o -> !o.getId().equals(d.getId()) && o.isActive() && o.getName().trim().equalsIgnoreCase(name)).findFirst().ifPresent(o -> {
+            throw new BusinessRuleException("DEPARTMENT_NAME_TAKEN", "The college already has a department named " + o.getName() + ".");
+        });
+        d.setCode(code);
+        d.setName(name);
         d.setActive(req.active());
         d.setFacultyId(req.facultyId());
-        d = departments.save(d);
-        audit.record(id == null ? "CREATE" : "UPDATE", "Department", d.getId(), Map.of("code", d.getCode()));
-        return DepartmentView.of(d);
+        Department saved = departments.saveAndFlush(d);
+        audit.record(id == null ? "CREATE" : "UPDATE", "Department", saved.getId(), Map.of("code", saved.getCode()));
+        if (req.programmeIds() != null) {
+            List<String> moved = new java.util.ArrayList<>();
+            for (Long pid : new java.util.LinkedHashSet<>(req.programmeIds())) {
+                Programme p = programmes.findById(pid).orElseThrow(() -> new NotFoundException("Programme", pid));
+                if (p.getDepartment().getId().equals(saved.getId())) continue;
+                moveProgramme(p, saved);
+                moved.add(p.getName());
+            }
+            // a programme unticked here stays where it is: every programme belongs to a department
+            if (!moved.isEmpty()) audit.record("PROGRAMMES_MOVED", "Department", saved.getId(), Map.of("programmes", moved));
+            retireEmptyPlaceholders();
+        }
+        int count = jdbc.queryForObject("select count(*) from programmes where department_id = ?", Integer.class, saved.getId());
+        return DepartmentView.of(saved, count);
+    }
+
+    /**
+     * b295: puts a programme in a department, with the modules that only its curricula use and that were filed under its old department
+     * (a module shared with a programme that stays behind keeps its department).
+     */
+    void moveProgramme(Programme p, Department to) {
+        Long from = p.getDepartment().getId();
+        if (from.equals(to.getId())) return;
+        p.setDepartment(to);
+        programmes.saveAndFlush(p);
+        jdbc.update("""
+                update modules m set department_id = ?, updated_at = now()
+                where m.department_id = ?
+                  and exists (select 1 from curriculum_modules cm join curricula c on c.id = cm.curriculum_id where cm.module_id = m.id and c.programme_id = ?)
+                  and not exists (select 1 from curriculum_modules cm join curricula c on c.id = cm.curriculum_id join programmes o on o.id = c.programme_id
+                                  where cm.module_id = m.id and o.department_id <> ?)""", to.getId(), from, p.getId(), to.getId());
+    }
+
+    /** b295: a placeholder department (a NACTVET board) that holds no programme any more is switched off. */
+    void retireEmptyPlaceholders() {
+        int n = jdbc.update("""
+                update departments d set active = false, updated_at = now()
+                where d.placeholder and d.active and not exists (select 1 from programmes p where p.department_id = d.id)""");
+        if (n > 0) audit.record("DEPARTMENT_PLACEHOLDERS_RETIRED", "Department", null, Map.of("count", n));
     }
 
     // ---- programmes
@@ -250,6 +313,11 @@ public class AcademicService {
                         + "the next reading of NACTVET's catalogue brings the correction.");
             }
         }
+        if (dept.isPlaceholder() && (p.getDepartment() == null || !p.getDepartment().getId().equals(dept.getId()))) {
+            throw new BusinessRuleException("DEPARTMENT_PLACEHOLDER", "Choose one of the college's own departments.");
+        }
+        boolean moving = id != null && p.getDepartment() != null && !p.getDepartment().getId().equals(dept.getId());
+        if (moving) moveProgramme(p, dept);
         p.setDepartment(dept);
         p.setCode(reqCode);
         if (req.nactvetCode() != null) {
@@ -282,6 +350,7 @@ public class AcademicService {
         em.refresh(p);
         tz.co.msingi.cims.common.ProgrammeCodes.forget();
         audit.record(id == null ? "CREATE" : "UPDATE", "Programme", p.getId(), Map.of("code", p.getCode()));
+        retireEmptyPlaceholders();
         return ProgrammeView.of(p, nactvetLink.fromNactvet().contains(p.getId()));
     }
 

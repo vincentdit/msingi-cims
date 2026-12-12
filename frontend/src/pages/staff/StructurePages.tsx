@@ -1,12 +1,12 @@
 import AddIcon from '@mui/icons-material/Add';
 import {
-  Box, Button, Card, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, Switch, Table, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
+  Alert, Box, Button, Card, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, Switch, Table, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
 } from '@mui/material';
 import { TableBody } from '../../components/PagedTableBody';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../../api/client';
-import type { Campus, Department, NamedItem } from '../../api/types';
+import type { Campus, Department, NamedItem, Programme } from '../../api/types';
 import { ErrorAlert, Loading } from '../../components/common';
 
 const staff = { realm: 'staff' as const };
@@ -88,52 +88,117 @@ export function CampusesTab({ canEdit }: { canEdit: boolean }) {
   );
 }
 
-/** Departments, each optionally under a faculty or school. */
+/** The initials of a department's name, as a code to start from: Community Development → CD (b295). */
+export function departmentCode(name: string) {
+  const words = name.toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter((w) => w && !['AND', 'OF', 'THE', 'FOR', 'IN'].includes(w));
+  const code = words.length === 1 ? words[0].slice(0, 6) : words.map((w) => w[0]).join('');
+  return code.slice(0, 20);
+}
+
+/**
+ * Departments, each optionally under a faculty or school, with the programmes each runs (b295). The college creates its own
+ * departments (Community Development, ICT, Agriculture ...); NACTVET's boards (SAT, BTP, HAS ...) are placeholders until their
+ * programmes are moved, and switch off when empty.
+ */
 export function DepartmentsTab({ canEdit }: { canEdit: boolean }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['staff', 'departments'], queryFn: () => api<Department[]>('/api/academic/departments', staff) });
+  const progs = useQuery({ queryKey: ['staff', 'programmes'], queryFn: () => api<Programme[]>('/api/academic/programmes', staff) });
   const faculties = useFaculties();
-  const empty = { id: 0, code: '', name: '', facultyId: '', active: true };
+  const empty = { id: 0, code: '', name: '', facultyId: '', active: true, programmeIds: [] as number[], codeTyped: false };
   const [form, setForm] = useState<typeof empty | null>(null);
   const save = useMutation({
     mutationFn: (f: typeof empty) => api(f.id ? `/api/academic/departments/${f.id}` : '/api/academic/departments', { method: f.id ? 'PUT' : 'POST', ...staff,
-      body: { code: f.code, name: f.name, active: f.active, facultyId: f.facultyId ? Number(f.facultyId) : null } }),
-    onSuccess: () => { setForm(null); qc.invalidateQueries({ queryKey: ['staff', 'departments'] }); },
+      body: { code: f.code, name: f.name.trim(), active: f.active, facultyId: f.facultyId ? Number(f.facultyId) : null, programmeIds: f.programmeIds } }),
+    onSuccess: () => { setForm(null); qc.invalidateQueries({ queryKey: ['staff', 'departments'] }); qc.invalidateQueries({ queryKey: ['staff', 'programmes'] }); },
   });
   const facultyName = (id?: number) => faculties.data?.find((f) => f.id === id)?.name;
+  const deptName = (id: number) => q.data?.find((d) => d.id === id);
+  const own = (q.data ?? []).filter((d) => !d.placeholder);
+  const waiting = (q.data ?? []).filter((d) => d.placeholder && (d.programmes ?? 0) > 0);
+  const unplaced = (progs.data ?? []).filter((p) => p.departmentPlaceholder).length;
   if (q.isLoading) return <Loading />;
+  const open = (d?: Department) => setForm(d
+    ? { id: d.id, code: d.code, name: d.name, facultyId: d.facultyId ? String(d.facultyId) : '', active: d.active, codeTyped: true,
+        programmeIds: (progs.data ?? []).filter((p) => p.departmentId === d.id).map((p) => p.id) }
+    : empty);
   return (
     <>
+      {!!unplaced && (
+        <Alert severity="warning" sx={{ mb: 1.5 }}>
+          {`${unplaced} programme(s) are not yet in one of the college's departments: they sit under NACTVET's boards (${waiting.map((d) => d.code).join(', ')}), which are not departments. `
+            + 'Create the college\'s departments (for example Community Development, ICT, Agriculture) and tick the programmes each one runs. A board with no programme left is switched off.'}
+        </Alert>
+      )}
       <Stack direction="row" justifyContent="flex-end" sx={{ mb: 1.5 }}>
-        {canEdit && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setForm(empty)}>New department</Button>}
+        {canEdit && <Button variant="contained" startIcon={<AddIcon />} onClick={() => open()}>New department</Button>}
       </Stack>
       <Card><TableContainer><Table size="small">
-        <TableHead><TableRow><TableCell>Code</TableCell><TableCell>Department</TableCell><TableCell>Faculty / school</TableCell><TableCell /></TableRow></TableHead>
+        <TableHead><TableRow><TableCell>Code</TableCell><TableCell>Department</TableCell><TableCell>Faculty / school</TableCell><TableCell align="right">Programmes</TableCell><TableCell /></TableRow></TableHead>
         <TableBody>
-          {q.data?.map((d) => (
-            <TableRow key={d.id} hover={canEdit} sx={{ cursor: canEdit ? 'pointer' : 'default' }}
-              onClick={() => canEdit && setForm({ id: d.id, code: d.code, name: d.name, facultyId: d.facultyId ? String(d.facultyId) : '', active: d.active })}>
+          {own.map((d) => (
+            <TableRow key={d.id} hover={canEdit} sx={{ cursor: canEdit ? 'pointer' : 'default' }} onClick={() => canEdit && open(d)}>
               <TableCell sx={{ fontFamily: 'monospace' }}>{d.code}</TableCell><TableCell>{d.name}</TableCell>
               <TableCell>{facultyName(d.facultyId) ?? '—'}</TableCell>
+              <TableCell align="right">{d.programmes ?? 0}</TableCell>
               <TableCell align="right">{!d.active && <Chip size="small" label="Inactive" />}</TableCell>
+            </TableRow>
+          ))}
+          {!own.length && <TableRow><TableCell colSpan={5}><Typography variant="body2" color="text.secondary">No departments of the college yet: click New department.</Typography></TableCell></TableRow>}
+          {waiting.map((d) => (
+            <TableRow key={d.id} sx={{ bgcolor: 'action.hover' }}>
+              <TableCell sx={{ fontFamily: 'monospace', color: 'text.secondary' }}>{d.code}</TableCell>
+              <TableCell sx={{ color: 'text.secondary' }}>{d.code === 'UNASSIGNED' ? 'Not yet in a department' : `${d.name} (NACTVET board)`}</TableCell>
+              <TableCell>—</TableCell>
+              <TableCell align="right">{d.programmes ?? 0}</TableCell>
+              <TableCell align="right"><Chip size="small" color="warning" variant="outlined" label="Move these programmes" /></TableCell>
             </TableRow>
           ))}
         </TableBody>
       </Table></TableContainer></Card>
-      <Dialog open={!!form} onClose={() => setForm(null)} fullWidth maxWidth="sm">
+      <Dialog open={!!form} onClose={() => setForm(null)} fullWidth maxWidth="md">
         <DialogTitle>{form?.id ? form.name : 'New department'}</DialogTitle>
         {form && (
           <DialogContent>
             <Stack spacing={2} sx={{ mt: 1 }}>
               <Stack direction="row" spacing={2}>
-                <TextField fullWidth={false} label="Code" required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} sx={{ width: 160 }} />
-                <TextField label="Name" required fullWidth value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                <TextField label="Name" required fullWidth value={form.name} placeholder="e.g. Community Development"
+                  onChange={(e) => setForm({ ...form, name: e.target.value, code: form.codeTyped ? form.code : departmentCode(e.target.value) })} />
+                <TextField fullWidth={false} label="Code" required value={form.code} helperText="Short, e.g. CD, ICT, AGRIC"
+                  onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ''), codeTyped: true })} sx={{ width: 180 }} />
               </Stack>
               <TextField select label="Faculty or school (optional)" value={form.facultyId} onChange={(e) => setForm({ ...form, facultyId: e.target.value })}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">None</MenuItem>
                 {faculties.data?.filter((f) => f.active).map((f) => <MenuItem key={f.id} value={String(f.id)}>{f.name}</MenuItem>)}
               </TextField>
+              <Box>
+                <Typography variant="subtitle2">Programmes this department runs</Typography>
+                <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1 }}>
+                  Tick each programme. A programme ticked here moves from where it is now, with the modules only its curricula use. To move a programme
+                  away, tick it in its new department.
+                </Typography>
+                <Box sx={{ maxHeight: 320, overflowY: 'auto', border: 1, borderColor: 'divider', borderRadius: 1, px: 1 }}>
+                  {(progs.data ?? []).map((p) => {
+                    const here = form.programmeIds.includes(p.id);
+                    const was = form.id && p.departmentId === form.id;
+                    const from = deptName(p.departmentId);
+                    return (
+                      <FormControlLabel key={p.id} sx={{ display: 'flex', my: 0.25 }}
+                        control={<Checkbox size="small" checked={here} disabled={!!was}
+                          onChange={(e) => setForm({ ...form, programmeIds: e.target.checked ? [...form.programmeIds, p.id] : form.programmeIds.filter((x) => x !== p.id) })} />}
+                        label={<Box>
+                          <Typography variant="body2">{`${p.name} (${p.awardFamily} ${p.awardLevel})`}</Typography>
+                          <Typography variant="caption" color={p.departmentPlaceholder ? 'warning.main' : 'text.secondary'}>
+                            {was ? 'In this department' : p.departmentPlaceholder ? `Not yet in a department${from && from.code !== 'UNASSIGNED' ? ` (NACTVET board ${from.code})` : ''}`
+                              : `Now in ${from?.name ?? '—'}`}
+                          </Typography>
+                        </Box>} />
+                    );
+                  })}
+                  {!progs.data?.length && <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>No programmes yet.</Typography>}
+                </Box>
+              </Box>
               <FormControlLabel control={<Switch checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />} label="Active" />
               <ErrorAlert error={save.error} />
             </Stack>
