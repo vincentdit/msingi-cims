@@ -85,6 +85,23 @@ public class CurriculumController {
         return calendar.updateEvent(id, req);
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "b297: the Excel template for importing a year's key dates")
+    @GetMapping("/calendar-events/template.xlsx")
+    @PreAuthorize(CALENDAR)
+    public org.springframework.http.ResponseEntity<byte[]> eventTemplate(@RequestParam Long academicYearId) {
+        return tz.co.msingi.cims.common.web.UploadedFile.download("key-dates-template.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", calendar.eventTemplate(academicYearId));
+    }
+
+    @io.swagger.v3.oas.annotations.Operation(summary = "b297: adds the key dates of a CSV or Excel file to the year")
+    @PostMapping(value = "/calendar-events/import", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize(CALENDAR)
+    public AcademicCalendarService.ImportResult importEvents(@RequestParam Long academicYearId,
+                                                              @org.springframework.web.bind.annotation.RequestPart org.springframework.web.multipart.MultipartFile file)
+            throws java.io.IOException {
+        return calendar.importEvents(academicYearId, file.getBytes());
+    }
+
     @DeleteMapping("/calendar-events/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize(CALENDAR)

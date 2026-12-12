@@ -36,6 +36,7 @@ class CurriculumAndRegistrationIT {
     static final LocalDate TODAY = LocalDate.now(ZoneId.of("Africa/Dar_es_Salaam"));
 
     @Autowired MockMvc mvc;
+    String tenant;
     @Autowired ObjectMapper json;
     @Autowired TestData data;
 
@@ -45,7 +46,7 @@ class CurriculumAndRegistrationIT {
 
     @BeforeEach
     void setUp() throws Exception {
-        String tenant = "C" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        tenant = "C" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
         TestData.Institution inst = data.institution(tenant, BigDecimal.ZERO);
         data.staff(inst.tenant(), "admin", Role.INSTITUTION_ADMIN);
         data.staff(inst.tenant(), "dpa", Role.DEPUTY_PRINCIPAL_ACADEMIC);
@@ -65,6 +66,59 @@ class CurriculumAndRegistrationIT {
         bursar = s.staffToken("bursar");
         s.call(put("/api/admission/windows/" + inst.windowId() + "/joining-instructions"), officer, INSTRUCTIONS).andExpect(status().isOk());
         yearId = s.body(s.call(get("/api/admission/windows/" + inst.windowId()), officer, null)).get("academicYearId").asLong();
+    }
+
+    @Test
+    void aYearsKeyDatesAreImportedFromTheTemplate() throws Exception {
+        // b297: STIMAT's almanac 2026/2027 (October to September) as a filled template, into a year that runs September to August
+        long y = s.body(s.call(post("/api/academic/years"), admin,
+                "{\"code\":\"2026/2027\",\"startDate\":\"2026-09-01\",\"endDate\":\"2027-08-31\",\"current\":false}").andExpect(status().isCreated())).get("id").asLong();
+        byte[] tpl = s.call(get("/api/academic/calendar-events/template.xlsx?academicYearId=" + y), dpa, null).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(tpl))) {
+            assertThat(wb.getSheetName(0)).isEqualTo("Key dates");
+            assertThat(wb.getSheetAt(0).getRow(0).getCell(2).getStringCellValue()).isEqualTo("What *");
+            assertThat(wb.getSheetAt(0).getDataValidations()).hasSizeGreaterThanOrEqualTo(2);
+        }
+        s.call(get("/api/academic/calendar-events/template.xlsx?academicYearId=" + y), viewer, null).andExpect(status().isForbidden());
+        byte[] file;
+        try (var in = getClass().getResourceAsStream("/calendar/key-dates-2026-27.xlsx")) {
+            file = in.readAllBytes();
+        }
+        org.springframework.mock.web.MockMultipartFile mf = new org.springframework.mock.web.MockMultipartFile("file", "key-dates.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", file);
+        JsonNode r = s.body(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/academic/calendar-events/import")
+                .file(mf).param("academicYearId", String.valueOf(y)).header("X-Tenant", tenant).header("Authorization", "Bearer " + dpa))
+                .andExpect(status().isOk()));
+        // the eight September 2027 rows fall outside a year that ends in August
+        assertThat(r.get("added").asInt()).isEqualTo(74);
+        assertThat(r.get("skipped").asInt()).isEqualTo(8);
+        assertThat(r.get("problems").toString()).contains("must fall within 2026/2027");
+        JsonNode cal = s.body(s.call(get("/api/academic/calendar?academicYearId=" + y), dpa, null));
+        assertThat(cal.get("events").size()).isEqualTo(74);
+        JsonNode xmas = null;
+        for (JsonNode e : cal.get("events")) if (e.get("title").asString().equals("Christmas Day")) xmas = e;
+        assertThat(xmas.get("kind").asString()).isEqualTo("HOLIDAY");
+        assertThat(xmas.get("startDate").asString()).isEqualTo("2026-12-25");
+        // importing again adds nothing twice; bad rows are named
+        r = s.body(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/academic/calendar-events/import")
+                .file(mf).param("academicYearId", String.valueOf(y)).header("X-Tenant", tenant).header("Authorization", "Bearer " + dpa)));
+        assertThat(r.get("added").asInt()).isZero();
+        assertThat(r.get("alreadyThere").asInt()).isEqualTo(74);
+        String csv = "Start date,End date,What,Kind,Who,For,Semester\n"
+                + "2026-11-10,,Staff meeting,Meeting,Management,Staff,\n"
+                + "10/11/2026,,Sports day,Party,,,\n"
+                + "2026-11-11,,,Holiday,,,\n"
+                + "2026-13-01,,Bad date,Holiday,,,\n"
+                + "2026-11-12,,Unknown semester,Teaching,,,Semester 9\n"
+                + "2026-11-13,2026-11-12,Backwards,Teaching,,,\n";
+        r = s.body(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/academic/calendar-events/import")
+                .file(new org.springframework.mock.web.MockMultipartFile("file", "d.csv", "text/csv", csv.getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+                .param("academicYearId", String.valueOf(y)).header("X-Tenant", tenant).header("Authorization", "Bearer " + dpa)));
+        assertThat(r.get("added").asInt()).isEqualTo(1);
+        assertThat(r.get("skipped").asInt()).isEqualTo(5);
+        assertThat(r.get("problems").toString()).contains("Row 3: Choose the Kind").contains("Row 4: Write what happens").contains("Row 5: Write the start date")
+                .contains("Row 6: No semester Semester 9").contains("Row 7: The event must end on or after its start");
     }
 
     @Test

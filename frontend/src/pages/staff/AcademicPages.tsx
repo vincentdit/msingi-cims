@@ -3,6 +3,8 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import LockIcon from '@mui/icons-material/LockOutlined';
 import EditIcon from '@mui/icons-material/EditOutlined';
+import UploadIcon from '@mui/icons-material/UploadFile';
+import DownloadIcon from '@mui/icons-material/Download';
 import {
   Alert, Autocomplete, Box, Button, Card, CardActionArea, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle,
   Divider, FormControlLabel, IconButton, MenuItem, Stack, Switch, Tab, Table, TableCell, TableContainer, TableHead, TableRow,
@@ -13,7 +15,7 @@ import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { api, formatDate, formatDateTime, formatTzs } from '../../api/client';
+import { api, download, formatDate, formatDateTime, formatTzs, uploadForm } from '../../api/client';
 import {
   ALMANAC_AUDIENCES, CALENDAR_EVENT_KINDS, type AcademicCalendar, type AcademicYear, type CalendarEvent, type CourseModule, type Curriculum,
   type CurriculumModuleSlot, type CurriculumSummary, type Department, type ElectiveRule, type Intake, type Programme, type Semester,
@@ -81,6 +83,7 @@ export function CalendarPage() {
   const canEdit = can(CALENDAR_EDITORS);
   const years = useYears();
   const [yearId, setYearId] = useState<number>();
+  const [importing, setImporting] = useState(false);
   useEffect(() => { if (!yearId) setYearId(defaultYear(years.data)); }, [years.data, yearId]);
   const cal = useQuery({
     queryKey: ['staff', 'calendar', yearId], enabled: !!yearId,
@@ -151,7 +154,14 @@ export function CalendarPage() {
           <Box>
             <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
               <Typography variant="h6">Key dates</Typography>
-              {canEdit && <Button startIcon={<AddIcon />} onClick={() => setEv(newEvent(year.id))}>Add date</Button>}
+              {canEdit && (
+                <Stack direction="row" spacing={1}>
+                  <Button startIcon={<UploadIcon />} onClick={() => setImporting(true)}>Import key dates</Button>
+                  <Button startIcon={<AddIcon />} onClick={() => setEv(newEvent(year.id))}>Add date</Button>
+                </Stack>
+              )}
+              {importing && <ImportKeyDatesDialog yearId={year.id} yearCode={year.code} startDate={year.startDate} endDate={year.endDate}
+                onClose={() => { setImporting(false); qc.invalidateQueries({ queryKey: ['staff', 'calendar'] }); }} />}
             </Stack>
             <TableContainer component={Card}>
               <Table size="small">
@@ -983,5 +993,46 @@ export function CurriculumEditorPage() {
         })}
       </Grid>
     </Container>
+  );
+}
+
+/** b297: a year's key dates from a file (an almanac put in the template): rows with a problem are listed and left out. */
+function ImportKeyDatesDialog({ yearId, yearCode, startDate, endDate, onClose }: {
+  yearId: number; yearCode: string; startDate: string; endDate: string; onClose: () => void;
+}) {
+  const [file, setFile] = useState<File | null>(null);
+  const go = useMutation({
+    mutationFn: () => { const f = new FormData(); f.append('file', file!);
+      return uploadForm<{ added: number; skipped: number; alreadyThere: number; problems: string[] }>(`/api/academic/calendar-events/import?academicYearId=${yearId}`, 'staff', f, 'POST'); },
+  });
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle>{`Import key dates for ${yearCode}`}</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" sx={{ mb: 1 }}>
+          Put the year's almanac in the template, one key date per row: start date, end date (empty for one day), what happens, the kind (registration, teaching,
+          examinations, results, holiday, meeting ...), who is responsible and who it is for. Dates as yyyy-mm-dd.
+        </Typography>
+        <Alert severity="info" sx={{ mb: 2 }}>
+          {`Every date must fall within ${yearCode} (${formatDate(startDate)} to ${formatDate(endDate)}). If the almanac runs longer, change the year's dates first. A row already in the calendar is not added twice.`}
+        </Alert>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+          <Button variant="outlined" startIcon={<DownloadIcon />} onClick={() => download(`/api/academic/calendar-events/template.xlsx?academicYearId=${yearId}`, 'staff', 'key-dates-template.xlsx')}>Template (Excel)</Button>
+          <Button component="label" variant="outlined" startIcon={<UploadIcon />}>{file ? file.name : 'Choose the file'}
+            <input hidden type="file" accept=".csv,.xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Button>
+        </Stack>
+        <ErrorAlert error={go.error} />
+        {go.data && (
+          <Alert severity={go.data.problems.length ? 'warning' : 'success'} sx={{ mt: 2 }}>
+            {`${go.data.added} added, ${go.data.skipped} left out${go.data.alreadyThere ? `, ${go.data.alreadyThere} already in the calendar` : ''}.`}
+            <Box sx={{ maxHeight: 240, overflowY: 'auto' }}>{go.data.problems.map((p) => <div key={p}>{p}</div>)}</Box>
+          </Alert>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Close</Button>
+        <Button variant="contained" disabled={!file || go.isPending || !!go.data} onClick={() => go.mutate()}>Import</Button>
+      </DialogActions>
+    </Dialog>
   );
 }

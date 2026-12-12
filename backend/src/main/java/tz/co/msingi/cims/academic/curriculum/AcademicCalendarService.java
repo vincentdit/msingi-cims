@@ -131,6 +131,92 @@ public class AcademicCalendarService {
         audit.record("CALENDAR_EVENT_DELETED", "CalendarEvent", id, Map.of("title", e.getTitle()));
     }
 
+    // ------------------------------------------------------------------ b297: key dates from a file
+
+    public record ImportResult(int added, int skipped, int alreadyThere, List<String> problems) {
+    }
+
+    /** The Excel template for the year's key dates, with the year's semesters in the Semester list. */
+    @Transactional(readOnly = true)
+    public byte[] eventTemplate(Long academicYearId) {
+        AcademicYear y = year(academicYearId);
+        return CalendarTemplate.build(y.getCode(), semesters.findByAcademicYearIdOrderBySemesterNoAsc(y.getId()).stream().map(Semester::getName).toList());
+    }
+
+    /**
+     * Adds the key dates of a CSV or Excel file (the template's columns) to the year. Each row is checked as if added by hand; a row with
+     * a problem is listed and left out; a row already in the calendar (same What, start and end) is not added again.
+     */
+    @Transactional
+    public ImportResult importEvents(Long academicYearId, byte[] data) {
+        AcademicYear y = year(academicYearId);
+        List<java.util.Map<String, String>> rows = tz.co.msingi.cims.common.TabularFile.read(data);
+        java.util.Map<String, Semester> sems = new java.util.HashMap<>();
+        for (Semester s : semesters.findByAcademicYearIdOrderBySemesterNoAsc(y.getId())) sems.put(s.getName().trim().toLowerCase(java.util.Locale.ROOT), s);
+        java.util.Set<String> existing = new java.util.HashSet<>();
+        for (CalendarEvent e : events.findByAcademicYearIdOrderByStartDateAscIdAsc(y.getId())) existing.add(key(e.getTitle(), e.getStartDate(), e.getEndDate()));
+        int added = 0, skipped = 0, there = 0;
+        List<String> problems = new java.util.ArrayList<>();
+        for (java.util.Map<String, String> row : rows) {
+            String line = "Row " + row.get("_row") + ": ";
+            try {
+                java.time.LocalDate start = date(row.get("startdate"), "the start date");
+                java.time.LocalDate end = row.get("enddate") == null ? start : date(row.get("enddate"), "the end date");
+                String what = row.get("what");
+                if (what == null) throw new BusinessRuleException("FIELD_REQUIRED", "Write what happens (What).");
+                if (what.length() > 150) throw new BusinessRuleException("FIELD_TOO_LONG", "What is longer than 150 characters.");
+                CalendarEvent.Kind kind = CalendarTemplate.kind(row.get("kind"));
+                if (kind == null) throw new BusinessRuleException("FIELD_INVALID", "Choose the Kind from the list (" + (row.get("kind") == null ? "empty" : row.get("kind")) + ").");
+                CalendarEvent.Audience audience = CalendarTemplate.audience(row.get("for"));
+                if (audience == null) throw new BusinessRuleException("FIELD_INVALID", "For is Everyone, Staff or Students (" + row.get("for") + ").");
+                Long semesterId = null;
+                if (row.get("semester") != null) {
+                    Semester s = sems.get(row.get("semester").trim().toLowerCase(java.util.Locale.ROOT));
+                    if (s == null) throw new BusinessRuleException("FIELD_INVALID", "No semester " + row.get("semester") + " in " + y.getCode() + ".");
+                    semesterId = s.getId();
+                }
+                if (existing.contains(key(what, start, end))) {
+                    there++;
+                    continue;
+                }
+                String notes = row.get("notes");
+                if (notes != null && notes.length() > 500) notes = notes.substring(0, 500);
+                String who = row.get("who");
+                if (who != null && who.length() > 150) who = who.substring(0, 150);
+                String venue = row.get("venue");
+                if (venue != null && venue.length() > 150) venue = venue.substring(0, 150);
+                CalendarEvent e = new CalendarEvent();
+                applyEvent(e, new EventRequest(y.getId(), semesterId, kind, what, start, end, audience, venue, who, notes));
+                events.save(e);
+                existing.add(key(what, start, end));
+                added++;
+            } catch (BusinessRuleException ex) {
+                skipped++;
+                problems.add(line + ex.getMessage());
+            }
+        }
+        audit.record("CALENDAR_EVENTS_IMPORTED", "AcademicYear", y.getId(), java.util.Map.of("added", added, "skipped", skipped, "alreadyThere", there));
+        return new ImportResult(added, skipped, there, problems.size() > 200 ? problems.subList(0, 200) : problems);
+    }
+
+    private static String key(String title, java.time.LocalDate start, java.time.LocalDate end) {
+        return title.trim().toLowerCase(java.util.Locale.ROOT) + "|" + start + "|" + end;
+    }
+
+    private static java.time.LocalDate date(String s, String what) {
+        if (s == null || s.isBlank()) throw new BusinessRuleException("FIELD_REQUIRED", "Give " + what + ".");
+        String t = s.trim();
+        try {
+            if (t.matches("\\d{1,2}/\\d{1,2}/\\d{4}")) {
+                String[] p = t.split("/");
+                return java.time.LocalDate.of(Integer.parseInt(p[2]), Integer.parseInt(p[1]), Integer.parseInt(p[0]));
+            }
+            return java.time.LocalDate.parse(t.length() > 10 ? t.substring(0, 10) : t);
+        } catch (RuntimeException e) {
+            throw new BusinessRuleException("DATE_INVALID", "Write " + what + " as yyyy-mm-dd (" + s + ").");
+        }
+    }
+
     private void applyEvent(CalendarEvent e, EventRequest req) {
         AcademicYear y = year(req.academicYearId());
         if (req.endDate().isBefore(req.startDate())) throw new BusinessRuleException("INVALID_DATES", "The event must end on or after its start");
