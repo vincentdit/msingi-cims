@@ -780,8 +780,74 @@ function NactvetNumberCard({ studentId, detail, canEdit }: { studentId: number; 
             </Stack>
           </Stack>
         )}
+        <NactvetStatusBlock studentId={studentId} />
       </CardContent>
     </Card>
+  );
+}
+
+/** b292: the student as NACTVET has them: enrolment from NACTVET's list, the last status sent, and each semester's results status. */
+interface NactvetStatusView {
+  nactvetRegNo?: string | null;
+  enrolment?: { academicYear: string; intake?: string | null; level?: string | null; programme?: string | null; seenAt?: string | null } | null;
+  lastStatus?: { code?: number | null; name?: string | null; state: string; answer?: string | null; by?: string | null; at?: string | null } | null;
+  results: { academicYear: string; semester: number; level?: string | null; status: 'CONFIRMED' | 'PENDING' | 'NOT_SUBMITTED'; modules: number; decision?: string | null }[];
+}
+
+const RESULT_STATUS: Record<string, { label: string; color: 'success' | 'warning' | 'default' }> = {
+  CONFIRMED: { label: 'Confirmed', color: 'success' },
+  PENDING: { label: 'Pending', color: 'warning' },
+  NOT_SUBMITTED: { label: 'Nothing at NACTVET', color: 'default' },
+};
+
+function NactvetStatusBlock({ studentId }: { studentId: number }) {
+  const q = useQuery({ queryKey: ['staff', 'student', String(studentId), 'nactvet-status'],
+    queryFn: () => api<NactvetStatusView>(`/api/registry/students/${studentId}/nactvet-status`, staff) });
+  const v = q.data;
+  if (!v) return null;
+  const e = v.enrolment;
+  return (
+    <Box sx={{ mt: 2, pt: 1.5, borderTop: 1, borderColor: 'divider' }}>
+      <Typography variant="caption" color="text.secondary">Enrolment at NACTVET</Typography>
+      {e ? (
+        <>
+          <Typography variant="body2">{e.academicYear}{e.intake ? ` · ${e.intake}` : ''}{e.level ? ` · ${e.level}` : ''}</Typography>
+          {e.programme && <Typography variant="body2">{e.programme}</Typography>}
+          <Typography variant="caption" color="text.secondary" display="block">
+            From NACTVET&apos;s enrolment list{e.seenAt ? `, read ${formatDate(e.seenAt)}` : ''}. NACTVET numbers or Check at NACTVET reads it again.
+          </Typography>
+        </>
+      ) : (
+        <Typography variant="body2" color="text.secondary">
+          Not read yet: NACTVET numbers (Students page) for the student&apos;s year reads it from NACTVET&apos;s enrolment list.
+        </Typography>
+      )}
+      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1.25 }}>Enrolment status sent to NACTVET</Typography>
+      {v.lastStatus ? (
+        <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+          <Typography variant="body2">{v.lastStatus.name ?? `Status ${v.lastStatus.code}`}{v.lastStatus.code != null ? ` (${v.lastStatus.code})` : ''}</Typography>
+          <Chip size="small" variant="outlined" label={v.lastStatus.state === 'SENT' ? 'taken by NACTVET' : v.lastStatus.state.toLowerCase()}
+            color={v.lastStatus.state === 'SENT' ? 'success' : v.lastStatus.state === 'FAILED' ? 'error' : 'default'} />
+          <Typography variant="caption" color="text.secondary">{v.lastStatus.at ? formatDate(v.lastStatus.at) : ''}{v.lastStatus.by ? ` · ${v.lastStatus.by}` : ''}</Typography>
+        </Stack>
+      ) : (
+        <Typography variant="body2" color="text.secondary">None sent from CIMS (NACTVET does not give the status back; NACTVET returns sends it).</Typography>
+      )}
+      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1.25 }}>Results at NACTVET</Typography>
+      {v.results.length ? (
+        <Stack spacing={0.5}>
+          {v.results.map((r) => (
+            <Stack key={`${r.academicYear}-${r.semester}`} direction="row" spacing={1} alignItems="center">
+              <Typography variant="body2" sx={{ minWidth: 150 }}>{r.academicYear} · Semester {r.semester}{r.level ? ` · ${r.level}` : ''}</Typography>
+              <Chip size="small" color={RESULT_STATUS[r.status].color} variant={r.status === 'NOT_SUBMITTED' ? 'outlined' : 'filled'} label={RESULT_STATUS[r.status].label} />
+            </Stack>
+          ))}
+          <Typography variant="caption" color="text.secondary">From Results from NACTVET; read again to bring in what NACTVET confirms later.</Typography>
+        </Stack>
+      ) : (
+        <Typography variant="body2" color="text.secondary">Not read yet: Results from NACTVET (Students page) for the student&apos;s Joined in year.</Typography>
+      )}
+    </Box>
   );
 }
 

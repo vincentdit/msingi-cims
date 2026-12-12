@@ -277,6 +277,10 @@ class NactvetNumbersIT {
         JsonNode r = finished();
         JsonNode line = s.body(s.call(get("/api/registry/nactvet-numbers/scans/" + r.get("id").asLong() + "/lines"), registrar, null)).get(0);
         assertThat(line.get("outcome").asString()).isEqualTo("NEW_LEVEL");
+        // b292: what NACTVET's list shows is recorded on the student (the earlier record holds the number until the new one is brought in)
+        s.call(get("/api/registry/students/" + joyce + "/nactvet-status"), registrar, null)
+                .andExpect(jsonPath("$.enrolment.academicYear").value(tz.co.msingi.cims.integration.nactvet.LiveNactvetEnrolmentClient.year(year)))
+                .andExpect(jsonPath("$.enrolment.level").value("NTA5")).andExpect(jsonPath("$.enrolment.intake").value("September"));
         assertThat(line.get("registrationNo").asString()).isEqualTo("OLD/24/0002");
         assertThat(line.get("reason").asString()).contains("NTA5");
 

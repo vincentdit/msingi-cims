@@ -350,6 +350,9 @@ public class NactvetNumberService {
                 boolean last = p.students().isEmpty() || page >= p.totalPages();
                 tx(write, x -> {
                     match(scanId, pageNo, p, inst, byIndex, byNumber, everyone, seen, year, intake, userId, by);
+                    // b292: what NACTVET's list shows for the college's students, after the numbers have been filled in
+                    NactvetEnrolmentRecorder.record(jdbc, p.students().stream()
+                            .filter(e -> e.institutionId() == null || inst.refs().contains(e.institutionId().trim().toUpperCase(Locale.ROOT))).toList(), year, intake);
                     return null;
                 });
                 if (last) break;

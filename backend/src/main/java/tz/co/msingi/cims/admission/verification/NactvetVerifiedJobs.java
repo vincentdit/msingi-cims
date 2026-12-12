@@ -513,6 +513,7 @@ public class NactvetVerifiedJobs implements JobHandler {
                 List<NactvetEnrolmentClient.Enrolled> ours = ep.students().stream()
                         .filter(e -> e.institutionId() == null || refs.contains(e.institutionId().trim().toUpperCase(Locale.ROOT))).toList();
                 int found = registeredFound(year, intake, ours);
+                tz.co.msingi.cims.registry.nactvet.NactvetEnrolmentRecorder.record(jdbc, ours, nactvetYear, intake);   // b292
                 jdbc.update("""
                         update nactvet_verified_pulls set next_page = ?, total_pages = ?, total_records = ?, heartbeat_at = now(),
                           read_count = read_count + ?, ours_count = ours_count + ?, changed_count = changed_count + ?

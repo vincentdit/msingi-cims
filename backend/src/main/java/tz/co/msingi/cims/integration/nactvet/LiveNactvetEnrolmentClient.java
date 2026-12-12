@@ -121,7 +121,7 @@ public class LiveNactvetEnrolmentClient implements NactvetEnrolmentClient {
     }
 
     /** b286: "2026/2027", "2026-2027" or "2026" as 2026/2027; anything else is kept out. */
-    static String year(String v) {
+    public static String year(String v) {
         if (v == null) return null;
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*(\\d{4})\\s*(?:[/-]\\s*(\\d{2,4}))?\\s*$").matcher(v);
         if (!m.matches()) return null;

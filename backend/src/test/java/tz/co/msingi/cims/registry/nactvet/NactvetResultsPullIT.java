@@ -159,6 +159,16 @@ class NactvetResultsPullIT {
         assertThat(two.at("/modules/0/grade").asString()).isEqualTo("D");    // 45: 40-49
         assertThat(two.at("/modules/0/seConfirmed").asBoolean()).isFalse();
 
+        // b292: each semester's results status at NACTVET, and the student with nothing at NACTVET
+        JsonNode st = s.body(s.call(get("/api/registry/students/" + asha + "/nactvet-status"), registrar, null).andExpect(status().isOk()));
+        assertThat(st.get("nactvetRegNo").asString()).isEqualTo("NS0001/0000/2024");
+        assertThat(st.at("/results/0/status").asString()).isEqualTo("CONFIRMED");
+        assertThat(st.at("/results/1/status").asString()).isEqualTo("PENDING");
+        long gapStudent = db(() -> jdbc.queryForObject("select id from students where nactvet_reg_no = 'NS0003/0000/2024'", Long.class));
+        JsonNode none = s.body(s.call(get("/api/registry/students/" + gapStudent + "/nactvet-status"), registrar, null));
+        assertThat(none.get("results").findValuesAsString("status")).containsExactly("NOT_SUBMITTED", "NOT_SUBMITTED");
+        s.call(get("/api/registry/students/" + asha + "/nactvet-status"), lecturer, null).andExpect(status().isForbidden());
+
         // b175: who got results in this reading, to open their records
         JsonNode kept = s.body(s.call(get("/api/registry/nactvet-results/pulls/" + done.get("id").asLong() + "/kept"), registrar, null).andExpect(status().isOk()));
         assertThat(kept.findValuesAsString("registrationNo")).containsExactlyInAnyOrder("NS0001/0000/2024", "NS0001/0002/2024");
