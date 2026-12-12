@@ -33,6 +33,7 @@ public class HrController {
     static final String READ = "hasAnyRole('INSTITUTION_ADMIN','HR_OFFICER','MANAGEMENT_VIEWER','AUDITOR')";
 
     private final StaffService staff;
+    private final StaffTemplate staffTemplate;
     private final LeaveService leave;
     private final StaffAttendanceService attendance;
 
@@ -120,6 +121,14 @@ public class HrController {
     public ResponseEntity<byte[]> qualificationFile(@PathVariable Long id) {
         StaffService.FileContent f = staff.qualificationFile(id);
         return UploadedFile.download(f.fileName(), f.contentType(), f.data());
+    }
+
+    @Operation(summary = "The Excel template for importing staff, with drop-down lists and a How to fill sheet")
+    @GetMapping("/api/hr/staff/template.xlsx")
+    @PreAuthorize(WRITE)
+    public ResponseEntity<byte[]> staffTemplate() {
+        return UploadedFile.download("staff-import-template.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", staffTemplate.build());
     }
 
     @Operation(summary = "Import staff from CSV or Excel")

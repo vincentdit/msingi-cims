@@ -7480,5 +7480,8 @@
 " Once deleted, the version it replaced (if any) is in use again.": " Ukishafutwa, toleo ulilochukua nafasi yake (kama lipo) linatumika tena.",
 "Approve to delete it, or return the request.": "Idhinisha kuufuta, au rudisha ombi.",
 "A Bursar other than the person who asked decides; it stays in use until then.": "Mhasibu Mkuu mwingine (si aliyeomba) anaamua; unaendelea kutumika hadi hapo.",
-"{0} invoice(s) were raised from it, so it cannot be deleted: revise it instead.": "Ankara {0} zimetolewa kutoka kwake, kwa hiyo hauwezi kufutwa: badala yake toa toleo jipya."
+"{0} invoice(s) were raised from it, so it cannot be deleted: revise it instead.": "Ankara {0} zimetolewa kutoka kwake, kwa hiyo hauwezi kufutwa: badala yake toa toleo jipya.",
+"Download the template, fill one person per row and import it. Required: Staff no, Full name, Gender, Category (Academic, Administrative, Technical, Support) and Employment (Permanent, Contract, Part-time, Volunteer; a contract also needs Contract ends). Dates as yyyy-mm-dd.": "Pakua kiolezo, jaza mtu mmoja kwa kila mstari kisha uingize. Vinavyohitajika: Namba ya mtumishi, Jina kamili, Jinsia, Kundi (Kitaaluma, Utawala, Ufundi, Huduma) na Ajira (Kudumu, Mkataba, Muda mfupi, Kujitolea; mkataba unahitaji pia tarehe ya kuisha). Tarehe kama yyyy-mm-dd.",
+"The template has drop-down lists for gender, category, employment, department and qualification, and a How to fill sheet with an example for every column.": "Kiolezo kina orodha za kuchagua za jinsia, kundi, ajira, idara na sifa, na karatasi ya Jinsi ya kujaza yenye mfano kwa kila safu.",
+"Template (Excel)": "Kiolezo (Excel)"
 }

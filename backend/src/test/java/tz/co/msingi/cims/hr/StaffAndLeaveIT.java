@@ -190,4 +190,52 @@ class StaffAndLeaveIT {
     private static String req(long type, LocalDate from, LocalDate to) {
         return "{\"leaveTypeId\":" + type + ",\"startOn\":\"" + from + "\",\"endOn\":\"" + to + "\",\"reason\":\"Family\"}";
     }
+
+    @Test
+    void theStaffTemplateHasTheListsAndImportsAsFilled() throws Exception {
+        // b293: Human resources › Import › Template (Excel)
+        s.call(get("/api/hr/staff/template.xlsx"), lecturer, null).andExpect(status().isForbidden());
+        byte[] xlsx = s.call(get("/api/hr/staff/template.xlsx"), hr, null).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        String dept = db(() -> jdbc.queryForObject("select name from departments where id = ?", String.class, departmentId));
+        byte[] filled;
+        try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new ByteArrayInputStream(xlsx))) {
+            assertThat(wb.getSheetName(0)).isEqualTo("Staff");
+            assertThat(wb.getSheet("How to fill")).isNotNull();
+            var sheet = wb.getSheetAt(0);
+            var head = sheet.getRow(0);
+            assertThat(head.getCell(0).getStringCellValue()).isEqualTo("Staff no *");
+            // drop-downs: gender, category, employment, department, qualification (title too)
+            assertThat(sheet.getDataValidations()).hasSizeGreaterThanOrEqualTo(6);
+            assertThat(wb.getSheet("Departments").getRow(1).getCell(0).getStringCellValue()).isEqualTo(dept);
+            java.util.Map<String, Integer> col = new java.util.HashMap<>();
+            for (var c : head) col.put(c.getStringCellValue().replace(" *", ""), c.getColumnIndex());
+            String[][] rows = {
+                    {"Staff no", "TPL-001", "Full name", "Neema Kweka", "Gender", "Female", "Category", "Academic", "Employment", "Contract",
+                            "Department", dept, "Highest qualification", "Postgraduate diploma", "Contract ends", "2027-06-30", "Phone", "0712000111", "Title", "Dr"},
+                    {"Staff no", "TPL-002", "Full name", "Omari Said", "Gender", "Male", "Category", "Support", "Employment", "Part-time",
+                            "Highest qualification", "PhD", "First appointed", "2020-01-15"}};
+            for (int r = 0; r < rows.length; r++) {
+                var row = sheet.createRow(r + 1);
+                for (int k = 0; k < rows[r].length; k += 2) row.createCell(col.get(rows[r][k])).setCellValue(rows[r][k + 1]);
+            }
+            var out = new java.io.ByteArrayOutputStream();
+            wb.write(out);
+            filled = out.toByteArray();
+        }
+        mvc.perform(multipart("/api/hr/staff/import").file(new MockMultipartFile("file", "staff.xlsx",
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", filled))
+                .header("X-Tenant", tenant).header("Authorization", "Bearer " + hr))
+                .andExpect(jsonPath("$.added").value(2)).andExpect(jsonPath("$.skipped").value(0));
+        var neema = db(() -> jdbc.queryForMap("select gender, category, employment, department_id, highest_qualification, contract_ends_on, phone, title from staff_members where staff_no = 'TPL-001'"));
+        assertThat(neema.get("gender")).isEqualTo("F");
+        assertThat(neema.get("employment")).isEqualTo("CONTRACT");
+        assertThat(((Number) neema.get("department_id")).longValue()).isEqualTo(departmentId);
+        assertThat(neema.get("highest_qualification")).isEqualTo("POSTGRADUATE_DIPLOMA");
+        assertThat(neema.get("contract_ends_on").toString()).isEqualTo("2027-06-30");
+        assertThat(neema.get("phone").toString()).endsWith("712000111");
+        var omari = db(() -> jdbc.queryForMap("select employment, highest_qualification, first_appointed_on from staff_members where staff_no = 'TPL-002'"));
+        assertThat(omari.get("employment")).isEqualTo("PART_TIME");
+        assertThat(omari.get("highest_qualification")).isEqualTo("PHD");
+        assertThat(omari.get("first_appointed_on").toString()).isEqualTo("2020-01-15");
+    }
 }

@@ -203,12 +203,18 @@ function ImportStaffDialog({ onClose }: { onClose: () => void }) {
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>Import staff</DialogTitle>
       <DialogContent>
-        <Typography variant="body2" sx={{ mb: 2 }}>
-          A CSV or Excel file with the columns Staff no, Full name, Gender, Category (Academic, Administrative, Technical, Support), Employment (Permanent, Contract,
-          Part-time, Volunteer), Job title, Department, Phone, Email, Highest qualification, Specialisation, First appointed, Contract ends (dates as yyyy-mm-dd).
+        <Typography variant="body2" sx={{ mb: 1 }}>
+          Download the template, fill one person per row and import it. Required: Staff no, Full name, Gender, Category (Academic, Administrative, Technical,
+          Support) and Employment (Permanent, Contract, Part-time, Volunteer; a contract also needs Contract ends). Dates as yyyy-mm-dd.
         </Typography>
-        <Button component="label" variant="outlined" startIcon={<UploadIcon />}>{file ? file.name : 'Choose the file'}
-          <input hidden type="file" accept=".csv,.xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Button>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          The template has drop-down lists for gender, category, employment, department and qualification, and a How to fill sheet with an example for every column.
+        </Typography>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+          <Button variant="outlined" startIcon={<DownloadIcon />} onClick={() => download('/api/hr/staff/template.xlsx', 'staff', 'staff-import-template.xlsx')}>Template (Excel)</Button>
+          <Button component="label" variant="outlined" startIcon={<UploadIcon />}>{file ? file.name : 'Choose the file'}
+            <input hidden type="file" accept=".csv,.xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Button>
+        </Stack>
         <ErrorAlert error={go.error} />
         {go.data && (
           <Alert severity={go.data.problems.length ? 'warning' : 'success'} sx={{ mt: 2 }}>
