@@ -225,6 +225,14 @@ class NactvetCatalogueIT {
             }
         }
 
+        // b305: a department nothing uses is deleted; one still in use is refused with what uses it
+        call(delete("/api/academic/departments/" + ict.get("id").asLong()), admin, code, null)
+                .andExpect(jsonPath("$.code").value("DEPARTMENT_IN_USE")).andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("programme(s)")));
+        long spare = body(call(post("/api/academic/departments"), admin, code, "{\"code\":\"SPARE\",\"name\":\"Made by mistake\",\"active\":true}")
+                .andExpect(status().isCreated())).get("id").asLong();
+        call(delete("/api/academic/departments/" + spare), admin, code, null).andExpect(status().isNoContent());
+        assertThat(body(call(get("/api/academic/departments"), admin, code, null)).findValuesAsString("code")).doesNotContain("SPARE");
+
         // b229: a programme entered by mistake is deleted while nothing uses it; NACTVET's are not; one in use is made inactive instead
         long typo = body(call(post("/api/academic/programmes"), admin, code, """
                 {"departmentId":%d,"code":"TYPO1","name":"Entered by mistake","awardFamily":"NVA","awardLevel":2,"durationSemesters":2,"active":true}"""

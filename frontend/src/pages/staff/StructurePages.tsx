@@ -1,7 +1,8 @@
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/EditOutlined';
+import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import {
-  Alert, Box, Button, Card, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, Switch, Table, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
+  Alert, Box, Button, Card, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, Switch, Table, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import { TableBody } from '../../components/PagedTableBody';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -113,6 +114,14 @@ export function DepartmentsTab({ canEdit }: { canEdit: boolean }) {
       body: { code: f.code, name: f.name.trim(), active: f.active, facultyId: f.facultyId ? Number(f.facultyId) : null, programmeIds: f.programmeIds } }),
     onSuccess: () => { setForm(null); qc.invalidateQueries({ queryKey: ['staff', 'departments'] }); qc.invalidateQueries({ queryKey: ['staff', 'programmes'] }); },
   });
+  // b305: a department nothing uses can be deleted; CIMS refuses, saying what uses it, when something still does
+  const remove = useMutation({
+    mutationFn: (d: Department) => api(`/api/academic/departments/${d.id}`, { method: 'DELETE', ...staff }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['staff', 'departments'] }),
+  });
+  const askRemove = (d: Department) => {
+    if (window.confirm(`Delete the department ${d.name} (${d.code})? This cannot be undone.`)) remove.mutate(d);
+  };
   const facultyName = (id?: number) => faculties.data?.find((f) => f.id === id)?.name;
   const deptName = (id: number) => q.data?.find((d) => d.id === id);
   const own = (q.data ?? []).filter((d) => !d.placeholder);
@@ -138,6 +147,7 @@ export function DepartmentsTab({ canEdit }: { canEdit: boolean }) {
             + 'Agriculture) and tick the programmes each one runs. A board with no programme left is switched off.'}
         </Alert>
       )}
+      <ErrorAlert error={remove.error} />
       <Stack direction="row" justifyContent="flex-end" sx={{ mb: 1.5 }}>
         {canEdit && <Button variant="contained" startIcon={<AddIcon />} onClick={() => open()}>New department</Button>}
       </Stack>
@@ -152,6 +162,12 @@ export function DepartmentsTab({ canEdit }: { canEdit: boolean }) {
               <TableCell align="right">
                 {!d.active && <Chip size="small" label="Inactive" sx={{ mr: 1 }} />}
                 {canEdit && <Button size="small" startIcon={<EditIcon />} onClick={(e) => { e.stopPropagation(); open(d); }}>Edit</Button>}
+                {canEdit && !d.programmes && (
+                  <Tooltip title="No programmes: delete it if it is not needed (CIMS checks that nothing else uses it)">
+                    <Button size="small" color="error" startIcon={<DeleteIcon />} disabled={remove.isPending}
+                      onClick={(e) => { e.stopPropagation(); askRemove(d); }}>Delete</Button>
+                  </Tooltip>
+                )}
               </TableCell>
             </TableRow>
           ))}

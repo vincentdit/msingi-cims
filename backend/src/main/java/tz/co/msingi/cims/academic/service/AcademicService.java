@@ -254,6 +254,42 @@ public class AcademicService {
                                   where cm.module_id = m.id and o.department_id <> ?)""", to.getId(), from, p.getId(), to.getId());
     }
 
+    /** b305: what still uses a department, as "3 programmes", "12 modules" ...; empty when nothing does. */
+    List<String> departmentUses(Long id) {
+        String[][] uses = {
+                {"programmes", "programme(s)"}, {"modules", "module(s)"}, {"staff_members", "staff record(s)"},
+                {"regulation_sets", "examination regulation set(s)"}, {"org_units", "organisation chart unit(s)"},
+                {"external_examiners", "external examiner(s)"}, {"exam_eligibility_rules", "examination eligibility rule(s)"},
+                {"assessment_plan_templates", "assessment plan template(s)"}, {"assets", "asset(s)"},
+                {"store_transactions", "store transaction(s)"}, {"purchase_requisitions", "purchase requisition(s)"}};
+        List<String> out = new java.util.ArrayList<>();
+        for (String[] u : uses) {
+            Integer n = jdbc.queryForObject("select count(*) from " + u[0] + " where department_id = ?", Integer.class, id);
+            if (n != null && n > 0) out.add(n + " " + u[1]);
+        }
+        Integer heads = jdbc.queryForObject("select count(*) from user_roles where scope_type = 'DEPARTMENT' and scope_id = ?", Integer.class, id);
+        if (heads != null && heads > 0) out.add(heads + " user role(s) for this department (e.g. Head of Department)");
+        return out;
+    }
+
+    /**
+     * b305: a department nothing uses (no programmes, modules, staff, regulations, roles ...) is deleted, for example one made by mistake
+     * or a NACTVET board whose programmes have all been moved. One still in use is refused with what uses it.
+     */
+    @Transactional
+    public void deleteDepartment(Long id) {
+        Department d = departments.findById(id).orElseThrow(() -> new NotFoundException("Department", id));
+        List<String> uses = departmentUses(id);
+        if (!uses.isEmpty()) {
+            throw new BusinessRuleException("DEPARTMENT_IN_USE", d.getName() + " is still used by " + String.join(", ", uses)
+                    + ". Move them to another department first, or make it inactive instead.");
+        }
+        String name = d.getName(), code = d.getCode();
+        departments.delete(d);
+        departments.flush();
+        audit.record("DELETE", "Department", id, Map.of("code", code, "name", name));
+    }
+
     /** b295: a placeholder department (a NACTVET board) that holds no programme any more is switched off. */
     void retireEmptyPlaceholders() {
         int n = jdbc.update("""

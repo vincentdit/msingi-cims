@@ -94,6 +94,14 @@ public class AcademicController {
         return service.saveDepartment(id, req);
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "b305: delete a department that nothing uses (otherwise make it inactive)")
+    @org.springframework.web.bind.annotation.DeleteMapping("/departments/{id}")
+    @PreAuthorize(WRITE)
+    public org.springframework.http.ResponseEntity<Void> deleteDepartment(@PathVariable Long id) {
+        service.deleteDepartment(id);
+        return org.springframework.http.ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/programmes")
     @PreAuthorize(READ)
     public List<ProgrammeView> programmes() {
