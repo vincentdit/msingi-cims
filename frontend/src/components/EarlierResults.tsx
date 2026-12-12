@@ -29,19 +29,25 @@ export default function EarlierResults({ path, realm }: { path: string; realm: R
               {s.ntaLevel ? ` · ${s.ntaLevel}` : ''}
               {s.gpa != null ? ` · GPA ${s.gpa}` : ''}{s.cgpa != null ? ` · CGPA ${s.cgpa}` : ''}{s.decision ? ` · ${once(s.decision)}` : ''}
             </Typography>
+            {/* b291: the SE's parts (written and practical papers) in their own columns when the semester has any */}
             {s.source === 'NACTVET' && (
               <Typography variant="caption" color="text.secondary">{t('earlier.fromNactvet', { date: s.fetchedAt ? formatDate(s.fetchedAt) : '' })}
-                {s.modules.some((m) => m.se != null && m.seConfirmed === false) ? ` ${t('earlier.unconfirmed')}` : ''}</Typography>
+                {s.modules.some((m) => m.se != null && m.seConfirmed === false) ? ` ${t('earlier.unconfirmed')}` : ''}
+                {seParts(s) ? ` ${t('earlier.seParts')}` : ''}</Typography>
             )}
             <Table size="small">
               <TableHead><TableRow><TableCell>{t('earlier.module')}</TableCell><TableCell align="right">{t('earlier.credits')}</TableCell>
-                {fromNactvet && <><TableCell align="right">CA</TableCell><TableCell align="right">SE</TableCell></>}
+                {fromNactvet && <><TableCell align="right">CA</TableCell>
+                  {seParts(s) && <><TableCell align="right">{t('earlier.written')}</TableCell><TableCell align="right">{t('earlier.practical')}</TableCell></>}
+                  <TableCell align="right">SE</TableCell></>}
                 <TableCell align="right">{t('earlier.marks')}</TableCell><TableCell>{t('earlier.grade')}</TableCell></TableRow></TableHead>
               <TableBody>
                 {s.modules.map((m) => (
                   <TableRow key={m.code}><TableCell>{m.code} {m.title}
                     {parts(m) && <Typography variant="caption" color="text.secondary" display="block">{parts(m)}</Typography>}</TableCell><TableCell align="right">{m.credits ?? '—'}</TableCell>
-                    {fromNactvet && <><TableCell align="right">{m.ca ?? '—'}</TableCell><TableCell align="right">{m.se ?? '—'}{m.se != null && m.seConfirmed === false ? ' *' : ''}</TableCell></>}
+                    {fromNactvet && <><TableCell align="right">{m.ca ?? '—'}</TableCell>
+                      {seParts(s) && <><TableCell align="right">{m.written ?? '—'}</TableCell><TableCell align="right">{m.practical ?? '—'}</TableCell></>}
+                      <TableCell align="right">{m.se ?? '—'}{m.se != null && m.seConfirmed === false ? ' *' : ''}</TableCell></>}
                     <TableCell align="right">{m.marks ?? '—'}</TableCell><TableCell>{m.grade ?? '—'}</TableCell></TableRow>
                 ))}
               </TableBody>
@@ -60,10 +66,12 @@ function once(decision: string) {
   return seen.join(' · ');
 }
 
-/** The parts of a module's marks NACTVET gives: coursework items, then the written and practical papers in per cent (b115). */
-function parts(m: { caItems?: Record<string, number>; written?: number; practical?: number }) {
-  const items = Object.entries(m.caItems ?? {}).map(([k, v]) => `${k} ${v}`);
-  if (m.written != null) items.push(`Written ${m.written}%`);
-  if (m.practical != null) items.push(`Practical ${m.practical}%`);
-  return items.join(' · ');
+/** The coursework items of a module's CA, as NACTVET gives them (b115); the SE's papers have their own columns (b291). */
+function parts(m: { caItems?: Record<string, number> }) {
+  return Object.entries(m.caItems ?? {}).map(([k, v]) => `${k} ${v}`).join(' · ');
+}
+
+/** b291: whether any module of the semester has its SE in written and practical papers. */
+function seParts(s: Semester) {
+  return s.modules.some((m) => m.written != null || m.practical != null);
 }
