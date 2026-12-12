@@ -194,8 +194,8 @@ class NactvetCatalogueIT {
         call(post("/api/academic/programmes"), admin, code, """
                 {"departmentId":%d,"code":"NEW1","name":"A new programme","awardFamily":"NVA","awardLevel":2,"durationSemesters":2,"active":true}"""
                 .formatted(dept)).andExpect(jsonPath("$.code").value("DEPARTMENT_PLACEHOLDER"));
-        call(put("/api/academic/departments/" + dept), admin, code, "{\"code\":\"SAT\",\"name\":\"Science\",\"active\":true}")
-                .andExpect(jsonPath("$.code").value("DEPARTMENT_PLACEHOLDER"));
+        call(put("/api/academic/departments/" + dept), admin, code, "{\"code\":\"UNASSIGNED\",\"name\":\"Science\",\"active\":true}")
+                .andExpect(jsonPath("$.code").value("DEPARTMENT_CODE_RESERVED"));
         JsonNode civilDept = body(call(post("/api/academic/departments"), admin, code,
                 "{\"code\":\"CE\",\"name\":\"Civil Engineering\",\"active\":true,\"programmeIds\":[" + certPk + "]}").andExpect(status().isCreated()));
         assertThat(civilDept.get("programmes").asInt()).isEqualTo(1);
@@ -210,9 +210,13 @@ class NactvetCatalogueIT {
         java.util.List<Long> rest = new java.util.ArrayList<>();
         for (JsonNode p : body(call(get("/api/academic/programmes"), admin, code, null))) if (p.get("departmentPlaceholder").asBoolean()) rest.add(p.get("id").asLong());
         assertThat(rest).isNotEmpty();
-        JsonNode ict = body(call(post("/api/academic/departments"), admin, code,
-                "{\"code\":\"ICT\",\"name\":\"ICT\",\"active\":true,\"programmeIds\":" + rest + "}").andExpect(status().isCreated()));
+        // b301: the placeholder renamed with the college's own name and code becomes its department, keeping the programmes it holds
+        JsonNode ict = body(call(put("/api/academic/departments/" + dept), admin, code,
+                "{\"code\":\"ICT\",\"name\":\"Information and Communication Technology\",\"active\":true}").andExpect(status().isOk()));
         assertThat(ict.get("programmes").asInt()).isEqualTo(rest.size());
+        assertThat(ict.get("placeholder").asBoolean()).isFalse();
+        assertThat(ict.get("active").asBoolean()).isTrue();
+        assertThat(body(call(get("/api/academic/programmes/" + rest.get(0)), admin, code, null)).get("departmentPlaceholder").asBoolean()).isFalse();
         JsonNode after = body(call(get("/api/academic/departments"), admin, code, null));
         for (JsonNode d : after) {
             if (d.get("placeholder").asBoolean()) {
