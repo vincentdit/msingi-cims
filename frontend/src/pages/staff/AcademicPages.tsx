@@ -816,7 +816,8 @@ export function CurriculumEditorPage() {
     mutationFn: () => api<Curriculum>(`/api/academic/curricula/${id}`, {
       ...staff, method: 'PUT', body: {
         programmeId: c!.programmeId, effectiveYearId: draft!.effectiveYearId, notes: draft!.notes || null,
-        modules: draft!.modules.map((m) => ({ moduleId: m.moduleId, yearOfStudy: m.yearOfStudy, semesterNo: m.semesterNo, category: m.category })),
+        modules: draft!.modules.map((m) => ({ moduleId: m.moduleId, yearOfStudy: m.yearOfStudy, semesterNo: m.semesterNo, category: m.category,
+          credits: Number(m.credits) > 0 ? Number(m.credits) : null })),
         electiveRules: draft!.electiveRules.filter((r) => draft!.modules.some((m) => m.category === 'ELECTIVE' && m.yearOfStudy === r.yearOfStudy && m.semesterNo === r.semesterNo)),
       },
     }),
@@ -949,16 +950,20 @@ export function CurriculumEditorPage() {
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>{m.code}</Typography>
                           <Typography variant="body2" color="text.secondary" noWrap>{m.title}</Typography>
                         </Box>
-                        <Typography variant="body2" sx={{ whiteSpace: 'nowrap' }}>{num(m.credits)} cr</Typography>
                         {canChange ? (
                           <>
+                            <TextField fullWidth={false} size="small" type="number" value={m.credits} aria-label={`${m.code} credits`} sx={{ width: 84 }}
+                              title="Credits of the module: saved with the draft (every draft using the module follows)"
+                              slotProps={{ htmlInput: { min: 0.5, max: 60, step: 0.5 }, input: { endAdornment: <Typography variant="caption" color="text.secondary">cr</Typography> } }}
+                              onChange={(e) => change({ modules: draft.modules.map((x) => x === m ? { ...x, credits: e.target.value as unknown as number } : x) })} />
                             <TextField fullWidth={false} select size="small" value={m.category} sx={{ width: 118 }} aria-label={`${m.code} category`}
                               onChange={(e) => change({ modules: draft.modules.map((x) => x === m ? { ...x, category: e.target.value as 'CORE' | 'ELECTIVE' } : x) })}>
                               <MenuItem value="CORE">Core</MenuItem><MenuItem value="ELECTIVE">Elective</MenuItem>
                             </TextField>
                             <IconButton size="small" aria-label={`Remove ${m.code}`} onClick={() => change({ modules: draft.modules.filter((x) => x !== m) })}><DeleteIcon fontSize="small" /></IconButton>
                           </>
-                        ) : <Chip size="small" variant="outlined" label={m.category === 'CORE' ? 'Core' : 'Elective'} />}
+                        ) : <><Typography variant="body2" sx={{ whiteSpace: 'nowrap' }}>{num(m.credits)} cr</Typography>
+                          <Chip size="small" variant="outlined" label={m.category === 'CORE' ? 'Core' : 'Elective'} /></>}
                       </Stack>
                     ))}
                     {!inSlot.length && <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>No modules yet.</Typography>}

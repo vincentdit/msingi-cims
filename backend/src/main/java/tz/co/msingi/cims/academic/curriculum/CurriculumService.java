@@ -180,6 +180,7 @@ public class CurriculumService {
         if (c.getStatus() != Curriculum.Status.DRAFT) throw new BusinessRuleException("NOT_A_DRAFT", "Only a draft curriculum can be changed: revise it instead");
         if (!c.getProgramme().getId().equals(req.programmeId())) throw new BusinessRuleException("WRONG_PROGRAMME", "A curriculum cannot move to another programme");
         requireLockedSlotsUnchanged(c, req);
+        changeCredits(c, req);
         apply(c, req);
         audit.record("CURRICULUM_UPDATED", "Curriculum", c.getId(), Map.of("modules", c.getModules().size()));
         return view(c);
@@ -482,6 +483,36 @@ public class CurriculumService {
     }
 
     /** b234: a draft may not change the modules of a locked semester. */
+    /**
+     * b299: a draft curriculum is corrected with the credits of its modules (e.g. a NACTVET curriculum that comes short of 120 a year).
+     * The module's own credits change, so every draft using it follows; a module in an approved or retired curriculum keeps its
+     * credits (create a new module for the revision), and nothing changes in a semester that is locked.
+     */
+    private void changeCredits(Curriculum c, CurriculumRequest req) {
+        List<CurriculumDtos.SlotLock> locks = locks(c);
+        for (CurriculumModuleRequest r : req.modules()) {
+            if (r.credits() == null) continue;
+            Module m = modules.findById(r.moduleId()).orElseThrow(() -> new NotFoundException("Module", r.moduleId()));
+            if (m.getCredits().compareTo(r.credits()) == 0) continue;
+            for (CurriculumDtos.SlotLock l : locks) {
+                if (l.yearOfStudy() == r.yearOfStudy() && l.semesterNo() == r.semesterNo()) {
+                    throw new BusinessRuleException("SEMESTER_LOCKED", m.getCode() + ": year " + l.yearOfStudy() + " semester " + l.semesterNo() + ": " + l.reason());
+                }
+            }
+            boolean inApproved = curricula.findAll().stream().filter(o -> o.getStatus() != Curriculum.Status.DRAFT)
+                    .anyMatch(o -> o.getModules().stream().anyMatch(cm -> cm.getModule().getId().equals(m.getId())));
+            if (inApproved) {
+                throw new BusinessRuleException("MODULE_IN_USE", m.getCode() + " is in an approved curriculum, so its credits stay " + m.getCredits().stripTrailingZeros().toPlainString()
+                        + ". Create a new module with the right credits for this curriculum.");
+            }
+            requireOwnDepartment(m.getDepartment() == null ? null : m.getDepartment().getId());
+            java.math.BigDecimal before = m.getCredits();
+            m.setCredits(r.credits());
+            audit.record("MODULE_CREDITS_CHANGED", "Module", m.getId(), Map.of("code", m.getCode(), "from", before.stripTrailingZeros().toPlainString(),
+                    "to", r.credits().stripTrailingZeros().toPlainString(), "curriculum", c.getId()));
+        }
+    }
+
     private void requireLockedSlotsUnchanged(Curriculum c, CurriculumRequest req) {
         List<CurriculumDtos.SlotLock> locks = locks(c);
         if (locks.isEmpty()) return;

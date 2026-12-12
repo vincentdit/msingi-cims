@@ -197,6 +197,13 @@ class CurriculumAndRegistrationIT {
 
         s.call(put("/api/academic/curricula/" + id), dpa, curriculum(List.of(slot(m1, 1, 1, "CORE"), slot(e1, 1, 1, "ELECTIVE"), slot(e2, 1, 1, "ELECTIVE"),
                 slot(m2, 1, 2, "CORE")), "{\"yearOfStudy\":1,\"semesterNo\":1,\"minElectives\":1,\"maxElectives\":1}")).andExpect(status().isOk());
+        // b299: a draft is corrected with its modules' credits (the module's own credits change)
+        String withCredits = slot(m2, 1, 2, "CORE").replace("}", ",\"credits\":11}");
+        JsonNode corrected = s.body(s.call(put("/api/academic/curricula/" + id), dpa, curriculum(List.of(slot(m1, 1, 1, "CORE"), slot(e1, 1, 1, "ELECTIVE"),
+                slot(e2, 1, 1, "ELECTIVE"), withCredits), "{\"yearOfStudy\":1,\"semesterNo\":1,\"minElectives\":1,\"maxElectives\":1}")).andExpect(status().isOk()));
+        for (JsonNode m : corrected.get("modules")) if (m.get("moduleId").asLong() == m2) assertThat(m.get("credits").asDouble()).isEqualTo(11.0);
+        s.call(put("/api/academic/curricula/" + id), dpa, curriculum(List.of(slot(m1, 1, 1, "CORE"), slot(m2, 1, 2, "CORE").replace("}", ",\"credits\":0}")), ""))
+                .andExpect(status().isBadRequest());
         s.call(post("/api/academic/curricula/" + id + "/approve"), hod, null).andExpect(status().isForbidden());
         // the HOD prepared it: the Deputy Principal approves (the admin could too, but not whoever created it)
         JsonNode approved = s.body(s.call(post("/api/academic/curricula/" + id + "/approve"), dpa, null).andExpect(status().isOk()));
@@ -210,6 +217,10 @@ class CurriculumAndRegistrationIT {
         JsonNode v2 = s.body(s.call(post("/api/academic/curricula/" + id + "/revise"), hod, null).andExpect(status().isOk()));
         assertThat(v2.get("curriculumVersion").asInt()).isEqualTo(2);
         assertThat(v2.get("modules").size()).isEqualTo(4);
+        // b299: a module in an approved curriculum keeps its credits, also from a draft
+        s.call(put("/api/academic/curricula/" + v2.get("id").asLong()), hod, curriculum(List.of(slot(m1, 1, 1, "CORE").replace("}", ",\"credits\":13}"),
+                slot(e1, 1, 1, "ELECTIVE"), slot(e2, 1, 1, "ELECTIVE"), slot(m2, 1, 2, "CORE")), "{\"yearOfStudy\":1,\"semesterNo\":1,\"minElectives\":1,\"maxElectives\":1}"))
+                .andExpect(jsonPath("$.code").value("MODULE_IN_USE"));
         s.call(post("/api/academic/curricula/" + v2.get("id").asLong() + "/approve"), dpa, null).andExpect(status().isOk()); // HOD prepared v2
         JsonNode list = s.body(s.call(get("/api/academic/curricula?programmeId=" + s.inst.programmeId()), viewer, null));
         assertThat(list.findValuesAsString("status")).containsExactly("APPROVED", "APPROVED");

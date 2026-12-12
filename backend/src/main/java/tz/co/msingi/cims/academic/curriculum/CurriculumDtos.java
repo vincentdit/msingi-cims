@@ -95,8 +95,13 @@ public final class CurriculumDtos {
                                    BigDecimal practicalWeight) {
     }
 
+    /** b299: credits, when given and different from the module's, change the module's credits (a draft curriculum being corrected). */
     public record CurriculumModuleRequest(@NotNull Long moduleId, @Min(1) @Max(8) short yearOfStudy, @Min(1) @Max(3) short semesterNo,
-                                          @NotNull CurriculumModule.Category category) {
+                                          @NotNull CurriculumModule.Category category,
+                                          @DecimalMin(value = "0.5", message = "Credits are at least 0.5") @DecimalMax(value = "60", message = "Credits are at most 60") BigDecimal credits) {
+        public CurriculumModuleRequest(Long moduleId, short yearOfStudy, short semesterNo, CurriculumModule.Category category) {
+            this(moduleId, yearOfStudy, semesterNo, category, null);
+        }
     }
 
     public record ElectiveRuleRequest(@Min(1) @Max(8) short yearOfStudy, @Min(1) @Max(3) short semesterNo, @Min(0) short minElectives,
