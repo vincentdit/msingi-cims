@@ -104,18 +104,25 @@ public class QualificationCheckService {
         q.getSubjects().clear();
         for (AdmissionDtos.AwardModule m : req.modules()) {
             String grade = m.grade().trim().toUpperCase(java.util.Locale.ROOT);
-            q.addSubject(m.code() == null ? "" : m.code().trim().toUpperCase(java.util.Locale.ROOT), m.name().trim(), grade, m.credits());
+            if (m.points() == null && !POINTS.containsKey(grade)) {
+                throw new BusinessRuleException("GRADE", "The grade of " + m.name().trim() + " is one of A, B+, B, C, D, E, F");
+            }
+            // b342: a module without credits counts as 1 credit
+            q.addSubject(m.code() == null ? "" : m.code().trim().toUpperCase(java.util.Locale.ROOT), m.name().trim(), grade,
+                    m.credits() == null || m.credits() < 1 ? (short) 1 : m.credits());
             q.getSubjects().get(q.getSubjects().size() - 1).setPoints(m.points() != null ? m.points() : points(grade, req.equivalentLevel(), nta));
         }
         q.setGpa(req.gpa() != null ? req.gpa() : gpa(q));
     }
 
-    /** NACTVET's grade points: A 4 to F 0 at NTA Levels 4–5; A 5, B+ 4 to F 0 from NTA Level 6. Null for a grade not on the scale. */
+    /**
+     * b342: the grade points of another award's modules, one scale whatever the level: A 5, B+ 4, B 3, C 3, D 2, E 1, F 0 (as the
+     * college gives them). Null for a grade not on the scale.
+     */
+    static final Map<String, Integer> POINTS = Map.of("A", 5, "B+", 4, "B", 3, "C", 3, "D", 2, "E", 1, "F", 0);
+
     static java.math.BigDecimal points(String grade, int level, boolean nta) {
-        if (!nta) return null;
-        Map<String, Integer> scale = level <= 5 ? Map.of("A", 4, "B", 3, "C", 2, "D", 1, "F", 0)
-                : Map.of("A", 5, "B+", 4, "B", 3, "C", 2, "D", 1, "F", 0);
-        Integer p = scale.get(grade);
+        Integer p = POINTS.get(grade);
         return p == null ? null : java.math.BigDecimal.valueOf(p);
     }
 

@@ -136,6 +136,8 @@ class QualificationChecksIT {
         // the office opens the scans and records the award: a level, modules, grades; the GPA is worked out (credits weigh)
         mvc.perform(get("/api/admission/qualifications/" + other + "/files/transcript").header("X-Tenant", s.tenant)
                 .header("Authorization", "Bearer " + officer)).andExpect(status().isOk());
+        // b342: NACTVET's award codes for the office (from its catalogue; none in this test database)
+        s.call(get("/api/admission/nactvet-award-codes?q=tc&level=5"), officer, null).andExpect(status().isOk());
         s.call(post("/api/admission/qualifications/" + other + "/check"), officer, "{\"verified\":true}")
                 .andExpect(jsonPath("$.code").value("EQUIVALENCE_REQUIRED"));
         s.call(post("/api/admission/qualifications/" + other + "/check"), officer, "{\"verified\":true,\"equivalentFamily\":\"NTA\",\"equivalentLevel\":5}")
@@ -144,12 +146,15 @@ class QualificationChecksIT {
                 {"verified":true,"equivalentFamily":"NTA","equivalentLevel":5,"awardCode":"tc0012","modules":[
                   {"code":"ACC101","name":"Financial Accounting","credits":10,"grade":"A"},
                   {"code":"ACC102","name":"Business Mathematics","credits":10,"grade":"B"},
-                  {"name":"Communication Skills","credits":5,"grade":"C"}]}""").andExpect(status().isOk()));
+                  {"name":"Communication Skills","credits":5,"grade":"C"},
+                  {"name":"Entrepreneurship","grade":"E"}]}""").andExpect(status().isOk()));
         assertThat(checked.at("/qualification/checkStatus").asString()).isEqualTo("VERIFIED");
-        assertThat(checked.at("/qualification/gpa").decimalValue()).isEqualByComparingTo("3.2");
+        // b342: A 5, B 3, C 3, E 1; a module without credits counts as 1: (50 + 30 + 15 + 1) / 26
+        assertThat(checked.at("/qualification/gpa").decimalValue()).isEqualByComparingTo("3.7");
         assertThat(checked.at("/qualification/awardCode").asString()).isEqualTo("TC0012");
-        assertThat(checked.at("/qualification/subjects").size()).isEqualTo(3);
-        assertThat(checked.at("/qualification/subjects/0/points").decimalValue()).isEqualByComparingTo("4");
+        assertThat(checked.at("/qualification/subjects").size()).isEqualTo(4);
+        assertThat(checked.at("/qualification/subjects/3/credits").asInt()).isEqualTo(1);
+        assertThat(checked.at("/qualification/subjects/0/points").decimalValue()).isEqualByComparingTo("5");
 
         // as an NTA Level 5 award the applicant now applies at NTA Level 6: the NTA 4 choice no longer fits, and they are told
         JsonNode app = s.body(s.call(get("/api/applicant/applications/" + appId), token, null));

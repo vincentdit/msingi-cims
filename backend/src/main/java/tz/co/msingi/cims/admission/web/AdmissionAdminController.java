@@ -46,6 +46,7 @@ public class AdmissionAdminController {
 
     private final AdmissionWindowService windows;
     private final tz.co.msingi.cims.admission.service.QualificationCheckService qualificationChecks;
+    private final tz.co.msingi.cims.admission.service.NactvetAwardCodes awardCodes;
     private final ApplicationService applications;
     private final tz.co.msingi.cims.admission.service.ApplicantFileService files;
     private final tz.co.msingi.cims.admission.service.EntryTestService entryTests;
@@ -155,6 +156,14 @@ public class AdmissionAdminController {
     public List<tz.co.msingi.cims.admission.service.AdmissionDtos.QualificationCheckView> qualificationChecks(@PathVariable Long id,
             @RequestParam(defaultValue = "PENDING") tz.co.msingi.cims.admission.domain.ApplicantQualification.CheckStatus status) {
         return qualificationChecks.list(id, status);
+    }
+
+    @Operation(summary = "b342: NACTVET's award codes and the programmes they stand for (from its catalogue), for recording another award")
+    @GetMapping("/nactvet-award-codes")
+    @PreAuthorize(READ)
+    public List<tz.co.msingi.cims.admission.service.NactvetAwardCodes.AwardCode> nactvetAwardCodes(@RequestParam(defaultValue = "") String q,
+            @RequestParam(required = false) Integer level) {
+        return awardCodes.search(q, level);
     }
 
     @Operation(summary = "Verify a declared qualification, or record that it is not accepted (with the reason)")
