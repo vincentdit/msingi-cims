@@ -51,7 +51,7 @@ class QualificationChecksIT {
         long nva = s.body(s.call(post("/api/applicant/qualifications/prior-award"), token,
                 "{\"type\":\"NVA\",\"number\":\"VETA/2021/123\",\"level\":3,\"year\":2021}").andExpect(status().isCreated())).get("id").asLong();
         long other = s.body(s.call(post("/api/applicant/qualifications/other"), token, """
-                {"awardName":"Certificate in Computer Applications","institution":"VETA Dodoma","year":2021,"reference":"CCA/2021/9","level":"CERTIFICATE"}""")
+                {"country":"Tanzania","awardName":"Certificate in Computer Applications","institution":"VETA Dodoma","year":2021,"reference":"CCA/2021/9","level":"CERTIFICATE"}""")
                 .andExpect(status().isCreated())).get("id").asLong();
         long csee = s.body(s.call(get("/api/applicant/qualifications"), token, null)).get(0).get("id").asLong();
 
@@ -118,7 +118,7 @@ class QualificationChecksIT {
         s.call(put("/api/applicant/applications/" + appId + "/choices"), token, choose).andExpect(jsonPath("$.code").value("NOT_ELIGIBLE"));
 
         long other = s.body(s.call(post("/api/applicant/qualifications/other"), token, """
-                {"awardName":"Certificate in Accounting","institution":"Kenya College","year":2022,"reference":"KC/22/118","level":"CERTIFICATE"}""")
+                {"country":"Tanzania","awardName":"Certificate in Accounting","institution":"Kenya College","year":2022,"reference":"KC/22/118","level":"CERTIFICATE"}""")
                 .andExpect(status().isCreated())).get("id").asLong();
         // without both scans nothing changes, and the application asks for them
         scan(token, other, "certificate").andExpect(status().isOk()).andExpect(jsonPath("$.hasCertificate").value(true))

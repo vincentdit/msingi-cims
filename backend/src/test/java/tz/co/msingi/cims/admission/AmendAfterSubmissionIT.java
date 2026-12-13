@@ -72,7 +72,7 @@ class AmendAfterSubmissionIT {
 
         // other qualifications can be added and removed, except one a chosen programme needs
         long other = s.body(s.call(post("/api/applicant/qualifications/other"), a.token(), """
-                {"awardName":"Certificate in Computer Applications","institution":"VETA Dodoma","year":2021,"reference":"CCA/2021/9","level":"CERTIFICATE"}""")
+                {"country":"Tanzania","awardName":"Certificate in Computer Applications","institution":"VETA Dodoma","year":2021,"reference":"CCA/2021/9","level":"CERTIFICATE"}""")
                 .andExpect(status().isCreated())).get("id").asLong();
         s.call(delete("/api/applicant/qualifications/" + other), a.token(), null).andExpect(status().isNoContent());
         long sitting = s.body(s.call(post("/api/applicant/qualifications/necta"), a.token(),
@@ -124,7 +124,7 @@ class AmendAfterSubmissionIT {
         })));
         s.call(get(app), a.token(), null).andExpect(jsonPath("$.amendable").value(false));
         s.call(post("/api/applicant/qualifications/other"), a.token(), """
-                {"awardName":"X","institution":"Y","year":2021,"reference":"XY/2021/1","level":"OTHER"}""").andExpect(jsonPath("$.code").value("APPLICATION_SUBMITTED"));
+                {"country":"Tanzania","awardName":"X","institution":"Y","year":2021,"reference":"XY/2021/1","level":"OTHER"}""").andExpect(jsonPath("$.code").value("APPLICATION_SUBMITTED"));
         s.call(put("/api/applicant/profile"), a.token(), profile("Mwanza")).andExpect(jsonPath("$.code").value("APPLICATION_SUBMITTED"));
         s.call(put(app + "/choices"), a.token(), "{\"windowProgrammeIds\":[" + s.inst.windowProgrammeId() + "]}")
                 .andExpect(jsonPath("$.code").value("APPLICATION_LOCKED"));

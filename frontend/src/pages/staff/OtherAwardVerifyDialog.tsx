@@ -86,7 +86,7 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone }: { q: Qualificatio
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: 2 }}>
           <Button size="small" variant="outlined" startIcon={<OpenInNewIcon />} disabled={!q.hasCertificate} onClick={() => open('certificate')}>Certificate</Button>
           <Button size="small" variant="outlined" startIcon={<OpenInNewIcon />} disabled={!q.hasTranscript} onClick={() => open('transcript')}>Transcript</Button>
-          <Chip size="small" label={`Declared: ${humanise(q.otherLevel ?? 'OTHER')} · ${q.institution ?? ''} · ${q.examYear ?? ''} · No. ${q.indexNumber}`} />
+          <Chip size="small" label={`Declared: ${humanise(q.otherLevel ?? 'OTHER')} · ${q.institution ?? ''}${q.country ? `, ${q.country}` : ''} · ${q.examYear ?? ''} · No. ${q.indexNumber}`} />
         </Stack>
         {(!q.hasCertificate || !q.hasTranscript) && <Alert severity="warning" sx={{ mb: 2 }}>The applicant has not uploaded both scans yet.</Alert>}
         <Grid container spacing={2}>

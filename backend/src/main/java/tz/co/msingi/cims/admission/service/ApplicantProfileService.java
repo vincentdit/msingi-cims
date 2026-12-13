@@ -260,6 +260,8 @@ public class ApplicantProfileService {
         q.setInstitution(req.institution().trim());
         q.setCentreName(req.institution().trim());
         q.setOtherLevel(req.level());
+        q.setCountry(tz.co.msingi.cims.reference.Countries.match(req.country())
+                .orElseThrow(() -> new BusinessRuleException("INVALID_COUNTRY", "Choose the country from the list")));
         q.setSource(ApplicantQualification.Source.MANUAL);
         q.setVerified(false);
         qualifications.save(q);

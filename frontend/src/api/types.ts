@@ -217,6 +217,8 @@ export interface Qualification {
   hasTranscript?: boolean;
   /** waiting for the office with both scans: programmes are chosen provisionally */
   provisional?: boolean;
+  /** b336: the country that awarded another award */
+  country?: string;
 }
 
 export interface Choice {

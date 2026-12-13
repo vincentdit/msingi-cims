@@ -30,7 +30,7 @@ export function describe(q: Qualification) {
   const head = q.type === 'OTHER' ? `${q.awardName} (${humanise(q.otherLevel ?? 'OTHER')})`
     : q.type === 'NTA' || q.type === 'NVA' ? `${q.type} Level ${q.awardLevel}${q.awardName ? ` · ${q.awardName}` : ''}` : `${q.type} · ${q.indexNumber}`;
   const rest = [q.indexNumber.startsWith('OTH-') || q.type === 'CSEE' || q.type === 'ACSEE' ? null : q.indexNumber, q.institution ?? q.centreName,
-    q.examYear].filter(Boolean).join(' · ');
+    q.country, q.examYear].filter(Boolean).join(' · ');
   return { head, rest };
 }
 

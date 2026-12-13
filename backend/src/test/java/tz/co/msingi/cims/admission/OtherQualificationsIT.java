@@ -81,8 +81,13 @@ class OtherQualificationsIT {
 
     @Test
     void otherAwardsAreDeclaredForTheOfficeToCheck() throws Exception {
+        // b336: the country of an institution: from the list, or from its name
+        assertThat(s.body(s.call(get("/api/public/award-institutions?q=makerere"), null, null)).at("/0/country").asString()).isEqualTo("Uganda");
+        assertThat(s.body(s.call(get("/api/public/award-institutions/country?name={n}", "Nairobi Institute of Business Studies"), null, null)).get("country").asString())
+                .isEqualTo("Kenya");
+        assertThat(s.body(s.call(get("/api/public/countries"), null, null)).get(0).asString()).isEqualTo("Tanzania");
         JsonNode other = s.body(s.call(post("/api/applicant/qualifications/other"), token, """
-                {"awardName":"Certificate in Computer Applications","institution":"VETA Dodoma","year":2021,"reference":"cca/2021/77","level":"CERTIFICATE"}""")
+                {"country":"Tanzania","awardName":"Certificate in Computer Applications","institution":"VETA Dodoma","year":2021,"reference":"cca/2021/77","level":"CERTIFICATE"}""")
                 .andExpect(status().isCreated()));
         assertThat(other.get("type").asString()).isEqualTo("OTHER");
         assertThat(other.get("indexNumber").asString()).isEqualTo("CCA/2021/77");
@@ -91,16 +96,22 @@ class OtherQualificationsIT {
         assertThat(other.get("source").asString()).isEqualTo("MANUAL");
 
         // without a reference one is made up; the same reference cannot be added twice
-        // b335: the certificate number is required
+        // b336: the country comes from the list; b335: the certificate number is required
         s.call(post("/api/applicant/qualifications/other"), token, """
-                {"awardName":"Short course in First Aid","institution":"Red Cross","year":2020,"level":"OTHER"}""").andExpect(status().isBadRequest());
+                {"country":"Atlantis","awardName":"Diploma in Banking","institution":"Somewhere","year":2020,"reference":"DB/20/1","level":"DIPLOMA"}""")
+                .andExpect(jsonPath("$.code").value("INVALID_COUNTRY"));
         s.call(post("/api/applicant/qualifications/other"), token, """
-                {"awardName":"Again","institution":"VETA Dodoma","year":2021,"reference":"CCA/2021/77","level":"CERTIFICATE"}""")
+                {"awardName":"Diploma in Banking","institution":"Somewhere","year":2020,"reference":"DB/20/1","level":"DIPLOMA"}""")
+                .andExpect(status().isBadRequest());
+        s.call(post("/api/applicant/qualifications/other"), token, """
+                {"country":"Tanzania","awardName":"Short course in First Aid","institution":"Red Cross","year":2020,"level":"OTHER"}""").andExpect(status().isBadRequest());
+        s.call(post("/api/applicant/qualifications/other"), token, """
+                {"country":"Tanzania","awardName":"Again","institution":"VETA Dodoma","year":2021,"reference":"CCA/2021/77","level":"CERTIFICATE"}""")
                 .andExpect(jsonPath("$.code").value("QUALIFICATION_EXISTS"));
         s.call(post("/api/applicant/qualifications/other"), token, """
-                {"awardName":"","institution":"X","year":2021,"level":"CERTIFICATE"}""").andExpect(status().isBadRequest());
+                {"country":"Tanzania","awardName":"","institution":"X","year":2021,"level":"CERTIFICATE"}""").andExpect(status().isBadRequest());
         s.call(post("/api/applicant/qualifications/other"), token, """
-                {"awardName":"X","institution":"X","year":2021,"level":"PHD"}""").andExpect(status().isBadRequest());
+                {"country":"Tanzania","awardName":"X","institution":"X","year":2021,"level":"PHD"}""").andExpect(status().isBadRequest());
         assertThat(s.body(s.call(get("/api/applicant/qualifications"), token, null)).findValuesAsString("type")).containsExactly("CSEE", "OTHER");
     }
 }

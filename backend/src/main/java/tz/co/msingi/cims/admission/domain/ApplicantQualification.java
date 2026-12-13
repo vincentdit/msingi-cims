@@ -97,6 +97,8 @@ public class ApplicantQualification extends BaseEntity {
      * and NACTVET's award code (e.g. TC0017). Once verified it counts for eligibility as that award.
      */
     private String equivalentFamily;
+    /** b336: the country that awarded another award. */
+    private String country;
     private Short equivalentLevel;
     private String awardCode;
 

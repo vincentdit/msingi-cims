@@ -46,7 +46,7 @@ class ApplicantSearchIT {
         a = s.apply("S0101/0001");
         b = s.applyEligibleEndingIn(5, 300);
         s.call(post("/api/applicant/qualifications/other"), b.token(), """
-                {"awardName":"Certificate in Computer Applications","institution":"VETA Dodoma","year":2021,"reference":"cca/2021/77","level":"CERTIFICATE"}""")
+                {"country":"Tanzania","awardName":"Certificate in Computer Applications","institution":"VETA Dodoma","year":2021,"reference":"cca/2021/77","level":"CERTIFICATE"}""")
                 .andExpect(status().isCreated());
     }
 

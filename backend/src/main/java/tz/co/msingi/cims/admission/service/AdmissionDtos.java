@@ -195,7 +195,8 @@ public final class AdmissionDtos {
     /** Another (non-NTA) award declared by the applicant, checked by the Admissions Office. */
     public record OtherAwardRequest(@NotBlank @Size(max = 200) String awardName, @NotBlank @Size(max = 200) String institution,
                                     @NotNull @Min(1960) @Max(2100) Integer year, @NotBlank(message = "Give the certificate number") @Size(max = 40) String reference,
-                                    @NotNull ApplicantQualification.OtherLevel level) {
+                                    @NotNull ApplicantQualification.OtherLevel level,
+                                    @NotBlank(message = "Choose the country that awarded it") @Size(max = 80) String country) {
     }
 
     public record QualificationView(Long id, String type, String indexNumber, Short examYear, Short awardLevel,
@@ -204,7 +205,7 @@ public final class AdmissionDtos {
                                     String institution, java.math.BigDecimal gpa, String classAward, String otherLevel,
                                     String checkStatus, String checkNote, String checkedByName, OffsetDateTime checkedAt, String premNumber,
                                     String equivalentFamily, Short equivalentLevel, String awardCode, boolean hasCertificate, boolean hasTranscript,
-                                    boolean provisional) {
+                                    boolean provisional, String country) {
         public static QualificationView of(ApplicantQualification q) {
             Applicant a = q.getApplicant();
             boolean registration = q.getType() == ApplicantQualification.Type.CSEE && a != null && q.getIndexNumber().equals(a.getNectaIndexNumber())
@@ -215,7 +216,7 @@ public final class AdmissionDtos {
                     q.getCandidateName(), registration, q.getAwardName(), q.getInstitution(), q.getGpa(), q.getClassAward(),
                     q.getOtherLevel() == null ? null : q.getOtherLevel().name(), q.getCheckStatus().name(), q.getCheckNote(),
                     q.getCheckedByName(), q.getVerifiedAt(), q.getPremNumber(), q.getEquivalentFamily(), q.getEquivalentLevel(), q.getAwardCode(),
-                    q.isHasCertificate(), q.isHasTranscript(), q.provisional());
+                    q.isHasCertificate(), q.isHasTranscript(), q.provisional(), q.getCountry());
         }
     }
 

@@ -1,12 +1,12 @@
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import {
-  Alert, Box, Button, ButtonBase, Card, CardContent, Chip, IconButton, MenuItem, Stack, TextField, Typography,
+  Alert, Autocomplete, Box, Button, ButtonBase, Card, CardContent, Chip, IconButton, MenuItem, Stack, TextField, Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import { alpha } from '@mui/material/styles';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, uploadForm } from '../../api/client';
 import type { Application, Qualification } from '../../api/types';
@@ -84,7 +84,7 @@ export function OtherQualificationsStep({ app, onNext }: { app: Application; onN
                       {q.type === 'OTHER' ? q.awardName : q.type === 'NTA' ? `NTA Level ${q.awardLevel} · ${q.awardName ?? ''}` : q.type === 'NVA' ? `NVA Level ${q.awardLevel}` : isTeacher(q.type) ? teacherLabel(q.type) : `${q.type} · ${q.indexNumber}`}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
-                      {isTeacher(q.type) ? teacherDetails(q) : [q.type === 'CSEE' || q.type === 'ACSEE' || q.indexNumber.startsWith('OTH-') ? null : q.indexNumber, q.institution ?? q.centreName, q.examYear,
+                      {isTeacher(q.type) ? teacherDetails(q) : [q.type === 'CSEE' || q.type === 'ACSEE' || q.indexNumber.startsWith('OTH-') ? null : q.indexNumber, q.institution ?? q.centreName, q.country, q.examYear,
                         q.division ? `Division ${q.division}` : null, q.gpa != null ? `GPA ${q.gpa}` : null, q.classAward,
                         q.otherLevel ? t(`other.level_${q.otherLevel}`) : null].filter(Boolean).join(' · ')}
                     </Typography>
@@ -249,26 +249,37 @@ function NvaAward({ onAdded }: { onAdded: () => void }) {
 
 function OtherAward({ onAdded }: { onAdded: () => void }) {
   const { t } = useTranslation();
-  const empty = { awardName: '', institution: '', year: String(thisYear - 1), reference: '', level: 'CERTIFICATE' };
+  const empty = { awardName: '', institution: '', country: '', year: String(thisYear - 1), reference: '', level: 'CERTIFICATE' };
   const [f, setF] = useState(empty);
+  // b336: the country follows the institution (from the list, or from its name) until the applicant chooses it
+  const [countryTouched, setCountryTouched] = useState(false);
+  const [suggested, setSuggested] = useState(false);
+  const predict = async (institution: string, fromList?: string) => {
+    if (countryTouched) return;
+    let country = fromList ?? '';
+    if (!country && institution.trim().length >= 3) {
+      try { country = (await api<{ country: string }>(`/api/public/award-institutions/country?name=${encodeURIComponent(institution.trim())}`)).country; } catch { /* typed */ }
+    }
+    if (country) { setF((x) => ({ ...x, country })); setSuggested(true); }
+  };
   const [certificate, setCertificate] = useState<File | null>(null);
   const [transcript, setTranscript] = useState<File | null>(null);
   const c = useChecks({
     awardName: nameError(f.awardName, t('other.awardName').toLowerCase()), institution: nameError(f.institution, t('other.institution').toLowerCase()),
-    year: yearError(f.year, 1960), reference: certificateError(f.reference, true),
+    year: yearError(f.year, 1960), reference: certificateError(f.reference, true), country: f.country ? null : t('other.country'),
   });
   // b335: the award, then the scans of its certificate and transcript (an award left without them asks for them on its card)
   const m = useMutation({
     mutationFn: async () => {
       const q = await api<Qualification>('/api/applicant/qualifications/other', { ...applicant, method: 'POST',
-        body: { ...f, awardName: f.awardName.trim(), institution: f.institution.trim(), year: Number(f.year), reference: f.reference.trim() } });
+        body: { ...f, awardName: f.awardName.trim(), institution: f.institution.trim(), country: f.country, year: Number(f.year), reference: f.reference.trim() } });
       for (const [kind, file] of [['certificate', certificate], ['transcript', transcript]] as const) {
         const form = new FormData();
         form.append('file', file as File);
         await uploadForm(`/api/applicant/qualifications/${q.id}/files/${kind}`, 'applicant', form);
       }
     },
-    onSuccess: () => { setF(empty); setCertificate(null); setTranscript(null); c.reset(); onAdded(); },
+    onSuccess: () => { setF(empty); setCertificate(null); setTranscript(null); setCountryTouched(false); setSuggested(false); c.reset(); onAdded(); },
     onError: () => onAdded(),
   });
   const ready = !!certificate && !!transcript;
@@ -285,11 +296,17 @@ function OtherAward({ onAdded }: { onAdded: () => void }) {
               {OTHER_LEVELS.map((l) => <MenuItem key={l} value={l}>{t(`other.level_${l}`)}</MenuItem>)}
             </TextField>
           </Grid>
-          <Grid size={{ xs: 12, md: 8 }}>
-            <TextField {...field} label={t('other.institution')} value={f.institution} onChange={(e) => setF({ ...f, institution: maskName(e.target.value) })} required
-              {...c.props('institution')} />
+          <Grid size={{ xs: 12, md: 6 }}>
+            <InstitutionField value={f.institution} checks={c.props('institution')}
+              onType={(v) => setF((x) => ({ ...x, institution: maskName(v) }))}
+              onPick={(name, country) => { setF((x) => ({ ...x, institution: name })); predict(name, country); }}
+              onDone={(v) => predict(v)} />
           </Grid>
-          <Grid size={{ xs: 12, md: 4 }}>
+          <Grid size={{ xs: 12, sm: 7, md: 3 }}>
+            <CountryField value={f.country} hint={suggested && !countryTouched ? t('other.countrySuggested') : undefined}
+              onChange={(v) => { setCountryTouched(true); setSuggested(false); setF((x) => ({ ...x, country: v })); }} />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 5, md: 3 }}>
             <TextField {...field} label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: maskYear(e.target.value) })} required
               slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 4 } }} {...c.props('year')} />
           </Grid>
@@ -373,5 +390,49 @@ function AwardScans({ q, onChange }: { q: Qualification; onChange: () => void })
       </Stack>
       <ErrorAlert error={up.error} />
     </Box>
+  );
+}
+
+type AwardInstitution = { name: string; country: string };
+
+/** b336: the awarding institution, searched in the list (name and country); one not listed is typed in full. */
+function InstitutionField({ value, onType, onPick, onDone, checks }: {
+  value: string; onType: (v: string) => void; onPick: (name: string, country: string) => void; onDone: (v: string) => void;
+  checks: Record<string, unknown>;
+}) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState('');
+  useEffect(() => { const h = setTimeout(() => setQuery(value.trim()), 300); return () => clearTimeout(h); }, [value]);
+  const search = useQuery({ queryKey: ['award-institutions', query], enabled: query.length >= 2, staleTime: 3600_000,
+    queryFn: () => api<AwardInstitution[]>(`/api/public/award-institutions?q=${encodeURIComponent(query)}`) });
+  return (
+    <Autocomplete<AwardInstitution | string, false, false, true>
+      freeSolo options={search.data ?? []} inputValue={value} filterOptions={(x) => x} loading={search.isFetching}
+      getOptionLabel={(o) => (typeof o === 'string' ? o : o.name)}
+      onInputChange={(_, v, reason) => { if (reason === 'input' || reason === 'clear') onType(v); }}
+      onChange={(_, v) => { if (v && typeof v !== 'string') onPick(v.name, v.country); }}
+      renderOption={(props, o) => {
+        const { key, ...rest } = props as typeof props & { key: string };
+        return typeof o === 'string' ? <li key={key} {...rest}>{o}</li> : (
+          <Box component="li" key={key} {...rest} sx={{ flexDirection: 'column', alignItems: 'flex-start !important' }}>
+            <Typography variant="body2">{o.name}</Typography>
+            <Typography variant="caption" color="text.secondary">{o.country}</Typography>
+          </Box>
+        );
+      }}
+      renderInput={(p) => <TextField {...p} {...field} label={t('other.institution')} required helperText={t('other.institutionHint')} {...checks}
+        onBlur={(e) => { (checks.onBlur as ((e: unknown) => void) | undefined)?.(e); onDone(value); }} />}
+    />
+  );
+}
+
+/** b336: the awarding country, from the list (Tanzania and its region first). */
+function CountryField({ value, onChange, hint }: { value: string; onChange: (v: string) => void; hint?: string }) {
+  const { t } = useTranslation();
+  const countries = useQuery({ queryKey: ['countries'], staleTime: Infinity, queryFn: () => api<string[]>('/api/public/countries') });
+  return (
+    <Autocomplete options={countries.data ?? []} value={value || null} onChange={(_, v) => onChange(v ?? '')} autoHighlight
+      renderInput={(p) => <TextField {...p} {...field} label={t('other.country')} required helperText={hint}
+        FormHelperTextProps={{ sx: { color: 'primary.main' } }} />} />
   );
 }
