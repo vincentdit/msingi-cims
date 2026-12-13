@@ -61,6 +61,14 @@ export function useBalanceCheck(reference: string) {
 
 /** b163-b165: NACTVET's answer about a payment reference: the balance, and what to do when nothing is left. */
 export function BalanceResult({ b, sending }: { b: Balance; sending?: number }) {
+  // b334: a 5xx code is a failure inside NACTVET's system, not an unknown reference
+  const failed = /NACTVET code 5\d\d/.test(b.message ?? '');
+  if (!b.found && failed) return (
+    <Alert severity="error" sx={{ mt: 1 }}>
+      <Typography variant="body2" fontWeight={600}>{`NACTVET's system failed while checking payment reference ${b.reference}${b.message ? ` (${b.message})` : ''}.`}</Typography>
+      <Typography variant="body2">The fault is at NACTVET, not in the reference or in CIMS, and an upload with this reference is likely to fail the same way. Ask NACTVET to check this payment reference against the college&apos;s upload key, or prepare a file and upload it on the NACTVET portal instead.</Typography>
+    </Alert>
+  );
   if (!b.found) return <Alert severity="warning" sx={{ mt: 1 }}>{`NACTVET does not know payment reference ${b.reference}${b.message ? `: ${b.message}` : ''}. Check the payment reference.`}</Alert>;
   const empty = b.balance != null && Number(b.balance) <= 0;
   return (
