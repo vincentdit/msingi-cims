@@ -17,6 +17,7 @@ import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
 import { pcode } from '../../components/programmeCodes';
 import { CATEGORY_LABEL } from '../../components/moduleCategories';
+import { ProgressionDialog } from './ProgressionDialog';
 
 const staff = { realm: 'staff' as const };
 const REGISTRY = ['INSTITUTION_ADMIN', 'REGISTRAR'];
@@ -35,6 +36,7 @@ export default function SemesterRegistrationsPage() {
   const qc = useQueryClient();
   const { user } = useSession();
   const canDecide = (user('staff')?.roles ?? []).some((r) => REGISTRY.includes(r));
+  const [progressing, setProgressing] = useState(false);
   const semesters = useQuery({ queryKey: ['staff', 'semesters'], queryFn: () => api<Semester[]>('/api/academic/semesters', staff) });
   const [semesterId, setSemesterId] = useState<number>();
   const [status, setStatus] = useState('SUBMITTED');
@@ -63,11 +65,18 @@ export default function SemesterRegistrationsPage() {
   return (
     <Container maxWidth="lg" disableGutters>
       <PageTitle title="Semester registration" subtitle="Students choose their electives and submit in the portal; Registry checks and approves."
-        action={!!semesters.data?.length && (
-          <TextField fullWidth={false} select size="small" label="Semester" value={semesterId ?? ''} onChange={(e) => { setSemesterId(Number(e.target.value)); setResult(null); }} sx={{ minWidth: 240 }}>
-            {semesters.data.map((x) => <MenuItem key={x.id} value={x.id}>{x.name} · {x.academicYear}</MenuItem>)}
-          </TextField>
-        )} />
+        action={
+          <Stack direction="row" spacing={1} alignItems="center">
+            {/* b322: moving students to the next year of study from their confirmed results */}
+            <Button variant="outlined" onClick={() => setProgressing(true)}>Year-end progression</Button>
+            {!!semesters.data?.length && (
+              <TextField fullWidth={false} select size="small" label="Semester" value={semesterId ?? ''} onChange={(e) => { setSemesterId(Number(e.target.value)); setResult(null); }} sx={{ minWidth: 240 }}>
+                {semesters.data.map((x) => <MenuItem key={x.id} value={x.id}>{x.name} · {x.academicYear}</MenuItem>)}
+              </TextField>
+            )}
+          </Stack>
+        } />
+      {progressing && <ProgressionDialog canApply={canDecide} onClose={() => { setProgressing(false); refresh(); }} />}
       <RegistrationsWaiting />
       {bulkOpen && semesterId && <RegisterStudentsDialog semesterId={semesterId} semesterName={semester ? `${semester.name} · ${semester.academicYear}` : ''}
         onClose={() => { setBulkOpen(false); refresh(); }} />}
@@ -182,6 +191,7 @@ function RegistrationDialog({ reg, canDecide, onClose, onDone }: { reg: Semester
             <Stack key={m.moduleId} direction="row" spacing={1} alignItems="center" sx={{ py: 0.5 }}>
               <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 86 }}>{m.code}</Typography>
               <Typography variant="body2" sx={{ flexGrow: 1 }}>{m.title}</Typography>
+              {m.attempt === 'CARRY_OVER' && <Chip size="small" color="warning" variant="outlined" label="Carried over" />}
               <Chip size="small" variant="outlined" label={CATEGORY_LABEL[m.category]} />
               <Typography variant="body2" sx={{ minWidth: 28, textAlign: 'right' }}>{num(m.credits)}</Typography>
             </Stack>

@@ -229,7 +229,8 @@ Status: **Done** means refined and tested. **Working** means usable, with known 
   - **Approvals:** paid requests needing an examiner, and outcomes to forward, appear in the Examinations Officer's Approvals.
   - **Record:** every step is in the audit trail.
 - **Results file layout (b321):** the columns of each result sheet's NACTVET results file are set by the Examinations Office (Examinations office › NACTVET file layouts, or File columns on the sheet), with per-module grade or mark columns.
-- **Next:** examination analytics across years (FR-EXM-14) and registering carried-over modules; NACTVET's official results template, if it publishes one (saved as a layout).
+- **Year-end progression and carried-over modules (b322):** from confirmed results, PASS or CARRY OVER moves a student to the next year (Registry runs it, or it happens when the student registers for the new year); the modules still failed are registered again in the same semester of the next year until passed.
+- **Next:** examination analytics across years (FR-EXM-14); NACTVET's official results template, if it publishes one (saved as a layout).
 
 ### 13. Bursar / Finance Manager: Done
 

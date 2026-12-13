@@ -1261,7 +1261,7 @@ export interface SemesterRegistration {
   lateFee?: LateFee;
 }
 
-export type StudentRegistrationState = 'NO_SEMESTER' | 'NOT_ACTIVE' | 'NO_CURRICULUM' | 'NOT_OPEN' | 'OPEN' | 'LATE' | 'CLOSED' | 'NOTHING_TO_REGISTER';
+export type StudentRegistrationState = 'NO_SEMESTER' | 'NOT_ACTIVE' | 'NO_CURRICULUM' | 'NOT_OPEN' | 'OPEN' | 'LATE' | 'CLOSED' | 'NOTHING_TO_REGISTER' | 'PROGRESSION_HELD';
 
 export interface StudentSemesterRegistration {
   semester?: SemesterInfo;
@@ -1278,6 +1278,8 @@ export interface StudentSemesterRegistration {
   history: SemesterRegistration[];
   /** The institution requires health insurance (NHIF) and the student is not covered yet */
   healthCoverMissing?: boolean;
+  /** b322: modules carried over from an earlier year, registered again this semester */
+  carried?: ModuleOption[];
 }
 
 export interface SemesterRegistrationSummary {

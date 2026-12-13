@@ -54,17 +54,23 @@ public final class SemesterRegistrationDtos {
     /** @param healthCoverMissing the institution requires health insurance (NHIF) and the student is not covered for the semester's year */
     public record StudentRegistration(SemesterInfo semester, String state, String message, short yearOfStudy, String curriculum,
                                       List<ModuleOption> core, List<ModuleOption> electives, int minElectives, int maxElectives,
-                                      Clearance clearance, RegistrationView registration, List<RegistrationView> history, boolean healthCoverMissing) {
+                                      Clearance clearance, RegistrationView registration, List<RegistrationView> history, boolean healthCoverMissing,
+                                      /* b322: modules carried over from an earlier year, registered again this semester */ List<ModuleOption> carried) {
 
         public StudentRegistration(SemesterInfo semester, String state, String message, short yearOfStudy, String curriculum,
                                    List<ModuleOption> core, List<ModuleOption> electives, int minElectives, int maxElectives,
                                    Clearance clearance, RegistrationView registration, List<RegistrationView> history) {
-            this(semester, state, message, yearOfStudy, curriculum, core, electives, minElectives, maxElectives, clearance, registration, history, false);
+            this(semester, state, message, yearOfStudy, curriculum, core, electives, minElectives, maxElectives, clearance, registration, history, false, List.of());
+        }
+
+        StudentRegistration withCarried(List<ModuleOption> c) {
+            return new StudentRegistration(semester, state, message, yearOfStudy, curriculum, core, electives, minElectives, maxElectives, clearance,
+                    registration, history, healthCoverMissing, c);
         }
 
         StudentRegistration withHealthCoverMissing(boolean missing) {
             return new StudentRegistration(semester, state, message, yearOfStudy, curriculum, core, electives, minElectives, maxElectives, clearance,
-                    registration, history, missing);
+                    registration, history, missing, carried);
         }
     }
 

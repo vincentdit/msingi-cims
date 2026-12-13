@@ -44,7 +44,7 @@ export default function SemesterRegistrationPage() {
 
   const total = useMemo(() => {
     if (!d) return 0;
-    return d.core.reduce((s, m) => s + Number(m.credits), 0)
+    return d.core.reduce((s, m) => s + Number(m.credits), 0) + (d.carried ?? []).reduce((s, m) => s + Number(m.credits), 0)
       + d.electives.filter((e) => picked.includes(e.moduleId)).reduce((s, m) => s + Number(m.credits), 0);
   }, [d, picked]);
 
@@ -121,6 +121,18 @@ export default function SemesterRegistrationPage() {
               </Stack>
             </CardContent>
           </Card>
+          {/* b322: modules failed in an earlier year (carry over), taken again in this semester */}
+          {(d.carried ?? []).length > 0 && (
+            <Card sx={{ borderRadius: 3 }}>
+              <CardContent>
+                <Typography variant="h6">{t('semReg.carried')}</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{t('semReg.carriedHint')}</Typography>
+                <Stack divider={<Divider flexItem />}>
+                  {d.carried!.map((m) => <ModuleLine key={m.moduleId} m={m} control={<CheckCircleIcon color="warning" sx={{ mx: 1.1 }} />} />)}
+                </Stack>
+              </CardContent>
+            </Card>
+          )}
 
           {d.electives.length > 0 && (
             <Card sx={{ borderRadius: 3 }}>
@@ -244,6 +256,7 @@ function RegistrationCard({ reg, canCancel, onCancel, busy }: { reg: SemesterReg
                   <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 82 }}>{m.code}</Typography>
                   <Typography variant="body2" color="text.secondary">{m.title}</Typography>
                 </Box>
+                {m.attempt === 'CARRY_OVER' && <Chip size="small" color="warning" variant="outlined" label={t('semReg.attemptCARRY_OVER')} />}
                 <Chip size="small" variant="outlined" label={t(`semReg.category${m.category}`)} />
                 <Typography variant="body2" sx={{ whiteSpace: 'nowrap', minWidth: 28, textAlign: 'right' }}>{credits(m.credits)}</Typography>
               </Stack>

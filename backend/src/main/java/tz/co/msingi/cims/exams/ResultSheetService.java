@@ -313,6 +313,41 @@ public class ResultSheetService {
         return out;
     }
 
+    /** b322: a module a student failed in a confirmed result (after resits where there were any). */
+    public record FailedModule(Long moduleId, String code, String category, BigDecimal credits) {
+    }
+
+    /**
+     * b322: a student's confirmed result for a semester (the RESIT sheet's where confirmed, else the MAIN sheet's): the class it was on,
+     * the decision, the modules failed and the modules passed, for year-end progression and carried-over modules.
+     */
+    public record FinalSemester(Long semesterId, Long academicYearId, java.time.LocalDate academicYearStart, String academicYear, short semesterNo,
+                                Long programmeId, short yearOfStudy, String decision, List<FailedModule> failed, java.util.Set<Long> passed) {
+    }
+
+    @Transactional(readOnly = true)
+    public List<FinalSemester> finalSemesters(Long studentId) {
+        List<FinalSemester> out = new ArrayList<>();
+        for (SemesterResult r : finalResults(studentId).values()) {
+            ResultSheet sh = r.getSheet();
+            List<FailedModule> failed = new ArrayList<>();
+            java.util.Set<Long> passed = new java.util.HashSet<>();
+            for (Line l : studentLines(sh, studentId)) {
+                if (l.outcome() == null) continue;
+                var m = l.registration();
+                if (l.outcome().remark() == ModuleResult.Remark.PASS) passed.add(m.getModule().getId());
+                else if (l.outcome().remark() == ModuleResult.Remark.FAIL) {
+                    failed.add(new FailedModule(m.getModule().getId(), m.getModule().getCode(), m.getCategory().name(), m.getCredits()));
+                }
+            }
+            var y = sh.getSemester().getAcademicYear();
+            out.add(new FinalSemester(sh.getSemester().getId(), y.getId(), y.getStartDate(), y.getCode(), sh.getSemester().getSemesterNo(),
+                    sh.getProgramme().getId(), sh.getYearOfStudy(), r.getDecision().name(), failed, passed));
+        }
+        out.sort(Comparator.comparing(FinalSemester::academicYearStart).thenComparing(FinalSemester::semesterNo));
+        return out;
+    }
+
     /** Registered resits of the session of a semester that belong to the students of a class. */
     private List<Resit> classResits(Long semesterId, List<SemesterRegistration> regs) {
         ResitSession session = sessions.findBySemesterId(semesterId).orElse(null);

@@ -51,6 +51,7 @@ class ResitsAndTranscriptsIT {
     @Autowired TestData data;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired org.springframework.transaction.support.TransactionTemplate tx;
+    @Autowired tz.co.msingi.cims.registry.progression.ProgressionService progression;
 
     AdmissionScenario s;
     TestData.Institution inst;
@@ -184,6 +185,32 @@ class ResitsAndTranscriptsIT {
         assertThat(v.get("status").asString()).isEqualTo("VALID");
         assertThat(v.get("registrationNo").asString()).isEqualTo(reg[1]);
         assertThat(v.get("cgpa").decimalValue()).isEqualByComparingTo("2.3");
+
+        // b322: year-end progression. Semester 2 has no confirmed results yet: everyone is held
+        String prog = "/api/registry/progression?academicYearId=" + yearId + "&programmeId=" + inst.programmeId();
+        JsonNode pv = s.body(s.call(get(prog), registrar, null).andExpect(status().isOk()));
+        assertThat(pv.get("lines")).hasSize(3);
+        assertThat(pv.findValuesAsString("kind")).containsOnly("HELD");
+        assertThat(pv.at("/lines/0/outcome/reason").asString()).isEqualTo("Semester 2 of year 1 has no confirmed result yet");
+        String apply = "{\"academicYearId\":" + yearId + ",\"programmeId\":" + inst.programmeId() + "}";
+        s.call(post("/api/registry/progression/apply"), exams, apply).andExpect(status().isForbidden());
+        assertThat(s.body(s.call(post("/api/registry/progression/apply"), registrar, apply)).get("held").asInt()).isEqualTo(3);
+        // the student who carries a module over carries ITU 04103 (failed after the supplementary), the others carry none
+        var carried = tz.co.msingi.cims.platform.tenancy.TenantContext.callAs(inst.info(), () -> progression.carried(studentId[2]));
+        assertThat(carried).extracting(x -> x.module().code()).containsExactly("ITU 04103");
+        assertThat(tz.co.msingi.cims.platform.tenancy.TenantContext.callAs(inst.info(), () -> progression.carried(studentId[1]))).isEmpty();
+        // a one-semester programme: that semester was the whole programme, so all three have finished (one still carrying a module)
+        tz.co.msingi.cims.platform.tenancy.TenantContext.callAs(inst.info(), () -> tx.execute(x -> jdbc.update(
+                "update programmes set duration_semesters = 1 where id = ?", inst.programmeId())));
+        pv = s.body(s.call(get(prog), registrar, null));
+        assertThat(pv.findValuesAsString("kind")).containsOnly("COMPLETED");
+        assertThat(pv.toString()).contains("Finished the final year, still carrying 1 module(s)");
+        JsonNode done = s.body(s.call(post("/api/registry/progression/apply"), registrar, apply).andExpect(status().isOk()));
+        assertThat(done.get("completed").asInt()).isEqualTo(3);
+        assertThat(s.body(s.call(post("/api/registry/progression/apply"), registrar, apply)).get("alreadyDone").asInt()).isEqualTo(3);
+        assertThat(s.body(s.call(get(prog), registrar, null)).at("/counts/DONE").asInt()).isEqualTo(3);
+        tz.co.msingi.cims.platform.tenancy.TenantContext.callAs(inst.info(), () -> tx.execute(x -> jdbc.update(
+                "update programmes set duration_semesters = 2 where id = ?", inst.programmeId())));
     }
 
     @Test

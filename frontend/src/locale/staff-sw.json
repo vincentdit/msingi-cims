@@ -7635,5 +7635,22 @@
 "Remark (the semester decision)": "Maoni (uamuzi wa muhula)",
 "An empty column (with a heading)": "Safu tupu (yenye kichwa)",
 "Eligible for the award (Yes, No)": "Anastahili tuzo (Yes, No)",
-"Units still outstanding": "Vipengele ambavyo bado"
+"Units still outstanding": "Vipengele ambavyo bado",
+"Year-end progression": "Kupanda mwaka wa masomo",
+"Carried over": "Inarudiwa",
+"Moves up": "Anapanda mwaka",
+"Repeats the year": "Anarudia mwaka",
+"Finished": "Amemaliza",
+"Results of the academic year": "Matokeo ya mwaka wa masomo",
+"Every programme": "Kila programu",
+"Nothing to apply": "Hakuna cha kutekeleza",
+"Apply to {0} student(s)": "Tekeleza kwa wanafunzi {0}",
+"From each student's confirmed results of the year (after supplementary and special examinations): passed or carrying modules over moves to the next year, with the modules still failed registered again in the same semester; repeat stays; the final year finishes. Students held have examinations to sit or results not yet confirmed. Students not moved here are moved when they register for the new year.": "Kutokana na matokeo yaliyothibitishwa ya mwaka ya kila mwanafunzi (baada ya mitihani ya marudio na maalum): aliyefaulu au anayerudia moduli (carry over) anapanda mwaka unaofuata, na moduli ambazo bado hajafaulu zinasajiliwa tena katika muhula uleule; anayerudia mwaka anabaki; mwaka wa mwisho unamaliza. Waliosimamishwa kwa muda wana mitihani ya kufanya au matokeo ambayo bado hayajathibitishwa. Wasiopandishwa hapa wanapandishwa wanapojisajili kwa mwaka mpya.",
+"Moves to year {0}": "Anapanda mwaka wa {0}",
+"Moves to year {0}, carrying {1} module(s)": "Anapanda mwaka wa {0}, akirudia moduli {1}",
+"Repeats year {0}": "Anarudia mwaka wa {0}",
+"Finished the programme": "Amemaliza programu",
+"Finished the final year, still carrying {0} module(s)": "Amemaliza mwaka wa mwisho, bado anarudia moduli {0}",
+"Semester {0} of year {1} has no confirmed result yet": "Muhula wa {0} wa mwaka wa {1} bado hauna matokeo yaliyothibitishwa",
+"Already done": "Imeshafanyika"
 }

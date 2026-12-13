@@ -68,6 +68,8 @@ public class SemesterRegistrationService {
     private final tz.co.msingi.cims.health.HealthCoverService health;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final org.springframework.transaction.PlatformTransactionManager transactions;
+    private final tz.co.msingi.cims.registry.progression.ProgressionService progression;
+    private final tz.co.msingi.cims.academic.curriculum.CurriculumRepositories.ModuleRepository modules;
 
     /** Invoice purpose of the late-registration fee (BP-05). */
     public static final String LATE_FEE_PURPOSE = "LATE_REGISTRATION";
@@ -108,8 +110,16 @@ public class SemesterRegistrationService {
             return new StudentRegistration(info, "NO_CURRICULUM", "Your programme's curriculum has not been approved yet. Registry will tell you when you can register.",
                     s.getYearOfStudy(), null, List.of(), List.of(), 0, 0, clearance, reg, history);
         }
-        List<CurriculumModule> slot = curriculumModules.findByCurriculumIdAndYearOfStudyAndSemesterNo(c.getId(), s.getYearOfStudy(), sem.getSemesterNo());
-        ElectiveRule rule = electiveRules.findByCurriculumIdAndYearOfStudyAndSemesterNo(c.getId(), s.getYearOfStudy(), sem.getSemesterNo()).orElse(null);
+        // b322: a new academic year: the year of study the student moves to with their confirmed results (applied when they submit)
+        var due = existing == null ? progression.due(s, sem) : null;
+        if (due != null && due.kind().equals("HELD")) {
+            return new StudentRegistration(info, "PROGRESSION_HELD", "Your move to the next year of study is waiting: " + due.reason()
+                    + ". Ask the Examinations Office or Registry.", s.getYearOfStudy(), label(c), List.of(), List.of(), 0, 0, clearance, reg, history);
+        }
+        short year = due != null && due.applies() ? due.toYear() : s.getYearOfStudy();
+        List<CurriculumModule> slot = curriculumModules.findByCurriculumIdAndYearOfStudyAndSemesterNo(c.getId(), year, sem.getSemesterNo());
+        ElectiveRule rule = electiveRules.findByCurriculumIdAndYearOfStudyAndSemesterNo(c.getId(), year, sem.getSemesterNo()).orElse(null);
+        List<ModuleOption> carried = carriedOptions(s, sem, slot);
         Set<Long> chosen = new HashSet<>();
         if (existing != null) existing.getModules().forEach(m -> chosen.add(m.getModule().getId()));
         List<ModuleOption> core = slot.stream().filter(cm -> cm.getCategory().compulsory()).map(cm -> option(cm, true)).toList();
@@ -119,7 +129,7 @@ public class SemesterRegistrationService {
         String state = switch (w) {
             case NOT_OPEN -> "NOT_OPEN";
             case CLOSED -> "CLOSED";
-            default -> slot.isEmpty() ? "NOTHING_TO_REGISTER" : w.name();
+            default -> slot.isEmpty() && carried.isEmpty() ? "NOTHING_TO_REGISTER" : w.name();
         };
         String message = switch (state) {
             case "NOT_OPEN" -> "Registration for " + sem.getName() + " opens on " + sem.getRegistrationOpens() + ".";
@@ -127,11 +137,13 @@ public class SemesterRegistrationService {
             case "LATE" -> "The registration deadline has passed: you can still register until " + sem.getLateRegistrationCloses()
                     + ", and the registration will be marked late" + (sem.getLateRegistrationFee().signum() > 0
                     ? ". A late registration fee of TZS " + tzs(sem.getLateRegistrationFee()) + " will be billed when you submit." : ".");
-            case "NOTHING_TO_REGISTER" -> "Your curriculum has no modules for year " + s.getYearOfStudy() + " semester " + sem.getSemesterNo() + ".";
-            default -> "Registration is open until " + sem.getRegistrationCloses() + ".";
+            case "NOTHING_TO_REGISTER" -> "Your curriculum has no modules for year " + year + " semester " + sem.getSemesterNo() + ".";
+            default -> "Registration is open until " + sem.getRegistrationCloses() + "."
+                    + (due != null && due.kind().equals("MOVES") ? " You move to year " + due.toYear() + " with this registration." : "")
+                    + (due != null && due.kind().equals("REPEATS") ? " You repeat year " + year + "." : "");
         };
-        return new StudentRegistration(info, state, message, s.getYearOfStudy(), label(c), core, electives, rule == null ? 0 : rule.getMinElectives(),
-                rule == null ? 0 : rule.getMaxElectives(), clearance, reg, history);
+        return new StudentRegistration(info, state, message, year, label(c), core, electives, rule == null ? 0 : rule.getMinElectives(),
+                rule == null ? 0 : rule.getMaxElectives(), clearance, reg, history).withCarried(carried);
     }
 
     @Transactional
@@ -154,8 +166,14 @@ public class SemesterRegistrationService {
     private SemesterRegistration register(Student s, Semester sem, Semester.Window w, List<Long> electiveIds, boolean byStudent) {
         Curriculum c = curricula.curriculumFor(s).orElseThrow(() -> new BusinessRuleException("NO_CURRICULUM",
                 byStudent ? "Your programme's curriculum has not been approved yet" : "The programme's curriculum has not been approved yet"));
+        // b322: in a new academic year the student first moves on with their confirmed results (unless Registry already did it)
+        if (registrations.findByStudentIdAndSemesterId(s.getId(), sem.getId()).isEmpty()) {
+            var o = progression.applyIfDue(s, sem);
+            if (o.kind().equals("HELD")) throw new BusinessRuleException("PROGRESSION_HELD", "The move to the next year of study is waiting: " + o.reason());
+        }
         List<CurriculumModule> slot = curriculumModules.findByCurriculumIdAndYearOfStudyAndSemesterNo(c.getId(), s.getYearOfStudy(), sem.getSemesterNo());
-        if (slot.isEmpty()) throw new BusinessRuleException("NOTHING_TO_REGISTER", "Your curriculum has no modules for this semester");
+        List<ModuleOption> carriedNow = carriedOptions(s, sem, slot);
+        if (slot.isEmpty() && carriedNow.isEmpty()) throw new BusinessRuleException("NOTHING_TO_REGISTER", "Your curriculum has no modules for this semester");
         ElectiveRule rule = electiveRules.findByCurriculumIdAndYearOfStudyAndSemesterNo(c.getId(), s.getYearOfStudy(), sem.getSemesterNo()).orElse(null);
         List<CurriculumModule> electives = slot.stream().filter(cm -> cm.getCategory() == CurriculumModule.Category.ELECTIVE).toList();
         if (electiveIds == null) {
@@ -213,6 +231,18 @@ public class SemesterRegistrationService {
             m.setModule(cm.getModule());
             m.setCategory(cm.getCategory());
             m.setCredits(cm.effectiveCredits());
+            r.getModules().add(m);
+            total = total.add(m.getCredits());
+        }
+        // b322: modules carried over from an earlier year, taken again in this semester
+        for (ModuleOption co : carriedNow) {
+            ModuleRegistration m = new ModuleRegistration();
+            m.setRegistration(r);
+            m.setStudentId(s.getId());
+            m.setModule(modules.findById(co.moduleId()).orElseThrow());
+            m.setCategory(CurriculumModule.Category.valueOf(co.category()));
+            m.setAttempt(ModuleRegistration.Attempt.CARRY_OVER);
+            m.setCredits(co.credits());
             r.getModules().add(m);
             total = total.add(m.getCredits());
         }
@@ -468,6 +498,18 @@ public class SemesterRegistrationService {
 
     private static String semesterLabel(Semester s) {
         return s.getName() + " " + s.getAcademicYear().getCode();
+    }
+
+    /** b322: the modules the student carries over that are taken in this semester (same semester number), not already in its curriculum slot. */
+    private List<ModuleOption> carriedOptions(Student s, Semester sem, List<CurriculumModule> slot) {
+        Set<Long> inSlot = new HashSet<>();
+        slot.forEach(cm -> inSlot.add(cm.getModule().getId()));
+        return progression.carried(s.getId()).stream()
+                .filter(c -> c.semesterNo() == sem.getSemesterNo() && !inSlot.contains(c.module().moduleId()))
+                .map(c -> {
+                    var m = modules.findById(c.module().moduleId()).orElseThrow();
+                    return new ModuleOption(m.getId(), m.getCode(), m.getTitle(), c.module().credits(), c.module().category(), m.getAssessmentType().name(), true);
+                }).toList();
     }
 
     private static ModuleOption option(CurriculumModule cm, boolean selected) {
