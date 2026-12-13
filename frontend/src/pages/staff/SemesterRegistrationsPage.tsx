@@ -18,6 +18,7 @@ import { StaffLink } from '../../components/StaffLink';
 import { pcode } from '../../components/programmeCodes';
 import { CATEGORY_LABEL } from '../../components/moduleCategories';
 import { ProgressionDialog } from './ProgressionDialog';
+import ProgrammeFilter from '../../components/ProgrammeFilter';
 
 const staff = { realm: 'staff' as const };
 const REGISTRY = ['INSTITUTION_ADMIN', 'REGISTRAR'];
@@ -284,11 +285,7 @@ function RegisterStudentsDialog({ semesterId, semesterName, onClose }: { semeste
               choose electives are listed so they register in the portal. Students already approved are left as they are.
             </Typography>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-              <TextField select size="small" label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)} sx={{ flex: 2 }}
-                slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
-                <MenuItem value="">All programmes</MenuItem>
-                {programmes.data?.filter((p) => p.active !== false).map((p) => <MenuItem key={p.id} value={String(p.id)}>{p.displayCode ? `${p.displayCode} · ` : ''}{p.name}</MenuItem>)}
-              </TextField>
+              <ProgrammeFilter programmes={programmes.data} onlyActive value={programmeId} onChange={setProgrammeId} sx={{ flex: 2 }} />
               <TextField select size="small" label="Year of study" value={year} onChange={(e) => setYear(e.target.value)} sx={{ flex: 1 }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">All years</MenuItem>

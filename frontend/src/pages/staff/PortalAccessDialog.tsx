@@ -11,7 +11,7 @@ import { api, download, formatDateTime } from '../../api/client';
 import { Clamp, ErrorAlert, Loading } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
 import type { Programme } from '../../api/types';
-import { pcode } from '../../components/programmeCodes';
+import ProgrammeFilter from '../../components/ProgrammeFilter';
 
 const staff = { realm: 'staff' as const };
 
@@ -65,10 +65,7 @@ export default function PortalAccessDialog({ onClose }: { onClose: () => void })
         </Typography>
         <Grid container spacing={1.5} sx={{ mb: 2 }}>
           <Grid size={{ xs: 12, sm: 6 }}>
-            <TextField select fullWidth size="small" label="Programme" value={programmeId} disabled={running} onChange={(e) => setProgrammeId(e.target.value)}>
-              <MenuItem value="">All programmes</MenuItem>
-              {(programmes.data ?? []).map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)}</MenuItem>)}
-            </TextField>
+            <ProgrammeFilter programmes={programmes.data} value={programmeId} disabled={running} onChange={setProgrammeId} />
           </Grid>
           <Grid size={{ xs: 6, sm: 3 }}>
             <TextField select fullWidth size="small" label="Year of study" value={year} disabled={running} onChange={(e) => setYear(e.target.value)}>

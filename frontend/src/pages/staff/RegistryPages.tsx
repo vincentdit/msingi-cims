@@ -45,6 +45,7 @@ import { pcode } from '../../components/programmeCodes';
 import { IntakeSelect, YearSelect } from '../../components/YearIntakeFilter';
 import { maskRegistration, registrationError } from '../../components/qualificationRules';
 import { RemarkField } from '../../components/RemarkField';
+import ProgrammeFilter from '../../components/ProgrammeFilter';
 const staff = { realm: 'staff' as const };
 const REGISTRY_ROLES = ['INSTITUTION_ADMIN', 'REGISTRAR'];
 
@@ -371,11 +372,7 @@ export function StudentsPage() {
                 slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
             </Grid>
             <Grid size={{ xs: 12, md: 4 }}>
-              <TextField select fullWidth size="small" label="Programme" value={programmeId} onChange={(e) => { setProgrammeId(e.target.value); setPage(0); }}
-                slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
-                <MenuItem value="">All programmes</MenuItem>
-                {programmes.data?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{p.name}</MenuItem>)}
-              </TextField>
+              <ProgrammeFilter programmes={programmes.data} value={programmeId} onChange={(v) => { setProgrammeId(v); setPage(0); }} />
             </Grid>
             <Grid size={{ xs: 6, md: 3 }}>
               <YearSelect label="Joined in" value={yearId} onChange={(v) => { setYearId(v); setIntakeId(''); setPage(0); }} />

@@ -1,7 +1,7 @@
 import CloudDownloadIcon from '@mui/icons-material/CloudDownload';
 import {
-  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, LinearProgress, MenuItem, Stack, Table, TableCell, TableHead,
-  TableRow, TextField, Typography,
+  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, LinearProgress, Stack, Table, TableCell, TableHead,
+  TableRow, Typography,
 } from '@mui/material';
 import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
@@ -10,9 +10,9 @@ import { useState } from 'react';
 import { api, formatDateTime } from '../../api/client';
 import type { Programme } from '../../api/types';
 import { ErrorAlert } from '../../components/common';
-import { pcode } from '../../components/programmeCodes';
 import { StaffLink } from '../../components/StaffLink';
 import { IntakeSelect, YearSelect } from '../../components/YearIntakeFilter';
+import ProgrammeFilter from '../../components/ProgrammeFilter';
 
 const staff = { realm: 'staff' as const };
 const BASE = '/api/registry/nactvet-results';
@@ -76,14 +76,10 @@ export default function NactvetResultsDialog({ onClose, programmes, yearId: y0, 
           To see what was read, open a student (Registry › Students), under <strong>Earlier results</strong>, or click <strong>Kept</strong> on a reading below.
         </Typography>
         <Grid container spacing={2}>
-          <Grid size={{ xs: 12, sm: 4 }}><YearSelect value={yearId} onChange={setYearId} label="Joined in" required /></Grid>
-          <Grid size={{ xs: 12, sm: 4 }}><IntakeSelect yearId={yearId} value={intakeId} onChange={setIntakeId} /></Grid>
-          <Grid size={{ xs: 12, sm: 4 }}>
-            <TextField select fullWidth size="small" label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)}
-              slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
-              <MenuItem value="">All programmes</MenuItem>
-              {programmes.map((p) => <MenuItem key={p.id} value={String(p.id)}>{pcode(p.code)}</MenuItem>)}
-            </TextField>
+          <Grid size={{ xs: 12, sm: 6 }}><YearSelect value={yearId} onChange={setYearId} label="Joined in" required /></Grid>
+          <Grid size={{ xs: 12, sm: 6 }}><IntakeSelect yearId={yearId} value={intakeId} onChange={setIntakeId} /></Grid>
+          <Grid size={12}>
+            <ProgrammeFilter programmes={programmes} value={programmeId} onChange={setProgrammeId} />
           </Grid>
         </Grid>
         {!ready && <Alert severity="info" sx={{ mt: 2 }}>Choose the year the students joined (Joined in). Intake and programme are optional: leave them on all.</Alert>}
