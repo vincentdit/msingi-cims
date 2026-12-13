@@ -387,3 +387,7 @@ Status: **Done** means refined and tested. **Working** means usable, with known 
 ## Suggested order for the next slices
 
 Every role is now Done. Next: a review across roles (permissions matrix, mobile layouts, Swahili wording), then the integrations waiting on NACTVET (results template and API, NVA award template).
+
+- **Permissions matrix (b317, done):** `docs/PERMISSIONS_MATRIX.md` lists the pages each role opens; `python3 tools/permissions-check.py` checks the menu against the API's roles and fails on any page offered to a role the API refuses. Run it after changing roles on either side.
+- **Mobile layouts:** next.
+- **Swahili wording:** after that.

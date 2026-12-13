@@ -224,7 +224,8 @@ export function RequisitionPage() {
           {r.endorsedByName && <Typography variant="caption" color="text.secondary">Endorsed: {r.endorsedByName}{r.endorsedAt ? `, ${formatDateTime(r.endorsedAt)}` : ''}</Typography>}
           {r.approvedByName && <Typography variant="caption" color="text.secondary">{r.status === 'REJECTED' ? 'Turned down' : 'Approved'}: {r.approvedByName}{r.approvedAt ? `, ${formatDateTime(r.approvedAt)}` : ''}</Typography>}
           {r.decisionNote && <Alert severity={r.status === 'REJECTED' || r.status === 'CANCELLED' ? 'warning' : 'info'}>{r.decisionNote}</Alert>}
-          {r.lpoNo && <Button size="small" sx={{ alignSelf: 'flex-start' }} onClick={() => navigate(`/staff/procurement/orders/${r.orderId}`)}>Purchase order {r.lpoNo} ›</Button>}
+          {r.lpoNo && !can(READ_ALL) && <Typography variant="body2">Ordered on purchase order {r.lpoNo}.</Typography>}
+          {r.lpoNo && can(READ_ALL) && <Button size="small" sx={{ alignSelf: 'flex-start' }} onClick={() => navigate(`/staff/procurement/orders/${r.orderId}`)}>Purchase order {r.lpoNo} ›</Button>}
         </Stack>
       </CardContent></Card>
       <Stack direction="row" spacing={1} sx={{ mb: 2 }} flexWrap="wrap" useFlexGap>

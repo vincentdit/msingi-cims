@@ -61,7 +61,8 @@ export const PAGE_ROLES: Record<PageKey, readonly string[]> = {
   graduations: [R.ADMIN, R.REGISTRAR, R.ACADEMIC, R.MANAGEMENT],
   nactvetReturns: [R.ADMIN, R.REGISTRAR, R.EXAMS, R.ACADEMIC, R.MANAGEMENT],
   verifications: [R.ADMIN, R.REGISTRAR, R.EXAMS, R.MANAGEMENT],
-  calendar: [R.ADMIN, R.ACADEMIC, R.HOD, R.COORDINATOR, R.REGISTRAR, R.ADMISSIONS, R.EXAMS, R.MANAGEMENT, R.AUDITOR],
+  // b317: lecturers, assessors, the bursary, IPT and QA read the semesters and events too (the API always let them)
+  calendar: [R.ADMIN, R.ACADEMIC, R.HOD, R.COORDINATOR, R.REGISTRAR, R.ADMISSIONS, R.EXAMS, R.MANAGEMENT, R.AUDITOR, R.LECTURER, R.ASSESSOR, R.BURSAR, R.ACCOUNTANT, R.IPT, R.QA],
   curricula: [R.ADMIN, R.ACADEMIC, R.HOD, R.COORDINATOR, R.REGISTRAR, R.EXAMS, R.MANAGEMENT, R.AUDITOR],
   myTeaching: [R.LECTURER, R.ASSESSOR, R.HOD, R.COORDINATOR, R.EXAMS],
   timetable: [...TEACHING, R.REGISTRAR],
@@ -75,7 +76,8 @@ export const PAGE_ROLES: Record<PageKey, readonly string[]> = {
   eligibility: EXAMS_READERS,
   results: EXAMS_READERS,
   amendments: [R.ADMIN, R.EXAMS, R.ACADEMIC],
-  regulations: EXAMS_READERS,
+  // b317: the people who mark read the assessment rules they mark by
+  regulations: TEACHING,
   clearance: [R.ADMIN, R.REGISTRAR, R.ACADEMIC, R.MANAGEMENT, R.HOD, R.CLEARANCE, R.WARDEN],
   hostels: [R.ADMIN, R.WARDEN, R.REGISTRAR, R.BURSAR, R.ACCOUNTANT, R.MANAGEMENT],
   ipt: [R.ADMIN, R.IPT, R.REGISTRAR, R.ACADEMIC, R.HOD, R.EXAMS, R.MANAGEMENT, R.COORDINATOR, R.LECTURER, R.ASSESSOR],
@@ -152,6 +154,10 @@ export function pageOf(pathname: string): PageKey | undefined {
  */
 const SUBPAGE_ROLES: { re: RegExp; roles: readonly string[] }[] = [
   { re: /^\/staff\/windows\/[^/]+\/(selection|verification|handover)$/, roles: [R.ADMIN, R.ADMISSIONS, R.ACADEMIC, R.REGISTRAR, R.MANAGEMENT] },
+  // b317: anyone may ask to buy, but purchase orders are for procurement, finance, stores and those who oversee them
+  { re: /^\/staff\/procurement\/orders\/[^/]+$/, roles: [R.ADMIN, R.PROCUREMENT, R.BURSAR, R.ACCOUNTANT, R.STORES, R.MANAGEMENT, R.AUDITOR] },
+  // b317: a lecturer reads the evaluation of their own modules (My modules), not a whole round
+  { re: /^\/staff\/quality\/rounds\/[^/]+$/, roles: [R.ADMIN, R.QA, R.ACADEMIC, R.MANAGEMENT, R.AUDITOR, R.HOD] },
 ];
 
 /** Whether the signed-in person may open a back-office address (a path, with or without ?query). Other portals' addresses are always allowed. */

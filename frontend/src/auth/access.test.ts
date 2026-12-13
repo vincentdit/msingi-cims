@@ -15,6 +15,18 @@ describe('canOpen', () => {
     expect(canOpen(['ADMISSIONS_OFFICER'], '/staff/windows/3/selection')).toBe(true);
   });
 
+  it('b317: keeps the menu in step with what the API lets each role read', () => {
+    expect(canOpen(['LECTURER'], '/staff/calendar')).toBe(true);
+    expect(canOpen(['BURSAR'], '/staff/calendar')).toBe(true);
+    expect(canOpen(['LECTURER'], '/staff/regulations')).toBe(true);
+    expect(canOpen(['LECTURER'], '/staff/procurement')).toBe(true);
+    expect(canOpen(['LECTURER'], '/staff/procurement/orders/4')).toBe(false);
+    expect(canOpen(['STORES_OFFICER'], '/staff/procurement/orders/4')).toBe(true);
+    expect(canOpen(['LECTURER'], '/staff/quality')).toBe(true);
+    expect(canOpen(['LECTURER'], '/staff/quality/rounds/2')).toBe(false);
+    expect(canOpen(['PRINCIPAL', 'MANAGEMENT_VIEWER'], '/staff/quality/rounds/2')).toBe(true);
+  });
+
   it('leaves other portals and the account pages alone', () => {
     expect(canOpen(['LECTURER'], '/student/fees')).toBe(true);
     expect(canOpen([], '/staff/password')).toBe(true);
