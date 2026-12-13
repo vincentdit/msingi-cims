@@ -40,7 +40,9 @@ public class ReferenceController {
     @Operation(summary = "b336: the country an awarding institution is in (from the list, or from its name); empty when not known")
     @GetMapping("/award-institutions/country")
     public java.util.Map<String, String> awardInstitutionCountry(@RequestParam(defaultValue = "") String name) {
-        return java.util.Map.of("country", awardInstitutions.countryOf(name).orElse(""));
+        // b340: with the list's spelling of a listed institution typed in any case
+        var listed = awardInstitutions.find(name);
+        return java.util.Map.of("country", awardInstitutions.countryOf(name).orElse(""), "name", listed.map(AwardInstitutionDirectory.Institution::name).orElse(""));
     }
 
     @Operation(summary = "b336: countries, Tanzania and its region first")

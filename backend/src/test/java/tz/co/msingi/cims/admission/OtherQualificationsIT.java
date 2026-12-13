@@ -86,6 +86,11 @@ class OtherQualificationsIT {
         assertThat(s.body(s.call(get("/api/public/award-institutions/country?name={n}", "Nairobi Institute of Business Studies"), null, null)).get("country").asString())
                 .isEqualTo("Kenya");
         assertThat(s.body(s.call(get("/api/public/countries"), null, null)).get(0).asString()).isEqualTo("Tanzania");
+        // b340: a listed institution typed in any case: its country and the list's spelling
+        JsonNode typed = s.body(s.call(get("/api/public/award-institutions/country?name={n}", "SOKOINE university of AGRICULTURE"), null, null));
+        assertThat(typed.get("country").asString()).isEqualTo("Tanzania");
+        assertThat(typed.get("name").asString()).isEqualTo("Sokoine University Of Agriculture");
+        assertThat(s.body(s.call(get("/api/public/award-institutions?q=SOKOINE"), null, null)).at("/0/country").asString()).isEqualTo("Tanzania");
         // b337: the worldwide directory, with the place; Tanzania's institutions first
         JsonNode a3 = s.body(s.call(get("/api/public/award-institutions?q=institute of professional"), null, null));
         assertThat(a3.at("/0/country").asString()).isEqualTo("Tanzania");

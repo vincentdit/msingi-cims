@@ -78,6 +78,13 @@ public class AwardInstitutionDirectory {
         return hits.stream().limit(MAX_RESULTS).map(Hit::institution).toList();
     }
 
+    /** b340: the listed institution of this name, whatever its upper and lower case. */
+    public Optional<Institution> find(String name) {
+        if (name == null || name.isBlank()) return Optional.empty();
+        String lower = name.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+        return list.stream().filter(e -> e.lower().equals(lower)).map(Entry::institution).findFirst();
+    }
+
     /** The country of an institution: from the list by its name, else from words in the name. */
     public Optional<String> countryOf(String name) {
         if (name == null || name.isBlank()) return Optional.empty();

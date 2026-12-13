@@ -1,5 +1,11 @@
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
+import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlined';
+import AddIcon from '@mui/icons-material/Add';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import WorkspacePremiumOutlinedIcon from '@mui/icons-material/WorkspacePremiumOutlined';
 import {
   Alert, Autocomplete, Box, Button, ButtonBase, Card, CardContent, Chip, IconButton, MenuItem, Stack, TextField, Typography,
 } from '@mui/material';
@@ -131,6 +137,18 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
+/** b340: a part of a form: a small heading with its icon, then the fields; a line under it except for the last part. */
+function Section({ icon, title, children, last }: { icon: React.ReactNode; title: string; children: React.ReactNode; last?: boolean }) {
+  return (
+    <Box sx={{ pb: last ? 0 : 2, mb: last ? 0 : 2, borderBottom: last ? 0 : 1, borderColor: 'divider' }}>
+      <Typography variant="overline" color="primary" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, lineHeight: 1.6, mb: 1.25, fontWeight: 700, letterSpacing: 0.8 }}>
+        {icon}{title}
+      </Typography>
+      {children}
+    </Box>
+  );
+}
+
 /** The button under a form, on its own row at the right. */
 function Action({ children }: { children: React.ReactNode }) {
   return <Grid size={12} sx={{ display: 'flex', justifyContent: 'flex-end' }}>{children}</Grid>;
@@ -255,10 +273,20 @@ function OtherAward({ onAdded }: { onAdded: () => void }) {
   const [countryTouched, setCountryTouched] = useState(false);
   const [suggested, setSuggested] = useState(false);
   const predict = async (institution: string, fromList?: string) => {
+    if (countryTouched && fromList === undefined) {
+      // the country was chosen by hand: only the institution's spelling is taken from the list
+      try { const r = await api<{ name?: string }>(`/api/public/award-institutions/country?name=${encodeURIComponent(institution.trim())}`); if (r.name) setF((x) => ({ ...x, institution: r.name as string })); } catch { /* typed */ }
+      return;
+    }
     if (countryTouched) return;
     let country = fromList ?? '';
     if (!country && institution.trim().length >= 3) {
-      try { country = (await api<{ country: string }>(`/api/public/award-institutions/country?name=${encodeURIComponent(institution.trim())}`)).country; } catch { /* typed */ }
+      try {
+        // b340: a listed institution typed in any case takes the list's spelling
+        const r = await api<{ country: string; name?: string }>(`/api/public/award-institutions/country?name=${encodeURIComponent(institution.trim())}`);
+        country = r.country;
+        if (r.name) setF((x) => ({ ...x, institution: r.name as string }));
+      } catch { /* typed */ }
     }
     if (country) { setF((x) => ({ ...x, country })); setSuggested(true); }
   };
@@ -286,42 +314,57 @@ function OtherAward({ onAdded }: { onAdded: () => void }) {
   return (
     <Panel title={t('other.otherText')}>
       <form noValidate onSubmit={c.submit(() => m.mutate())}>
-        <Grid container spacing={2}>
-          {/* b336: the award, its level, certificate number and year on one row; the institution and its country each on a row of their own */}
-          <Grid size={{ xs: 12, md: 4 }}>
-            <TextField {...field} label={t('other.awardName')} placeholder={t('other.awardNameHint')} value={f.awardName} onChange={(e) => setF({ ...f, awardName: maskName(e.target.value) })} required
-              {...c.props('awardName')} />
+        {/* b340: three parts: the award, who awarded it, and its scans */}
+        <Section icon={<WorkspacePremiumOutlinedIcon fontSize="small" />} title={t('other.partAward')}>
+          <Grid container spacing={2}>
+            <Grid size={{ xs: 12, md: 4 }}>
+              <TextField {...field} label={t('other.awardName')} placeholder={t('other.awardNameHint')} value={f.awardName} onChange={(e) => setF({ ...f, awardName: maskName(e.target.value) })} required
+                {...c.props('awardName')} />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 4, md: 3 }}>
+              <TextField {...field} select label={t('app.level')} value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })}>
+                {OTHER_LEVELS.map((l) => <MenuItem key={l} value={l}>{t(`other.level_${l}`)}</MenuItem>)}
+              </TextField>
+            </Grid>
+            <Grid size={{ xs: 7, sm: 5, md: 3 }}>
+              <TextField {...field} label={t('other.reference')} value={f.reference} onChange={(e) => setF({ ...f, reference: maskCertificate(e.target.value) })} required
+                slotProps={{ htmlInput: { maxLength: 40, spellCheck: false } }} {...c.props('reference')} />
+            </Grid>
+            <Grid size={{ xs: 5, sm: 3, md: 2 }}>
+              <TextField {...field} label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: maskYear(e.target.value) })} required
+                slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 4 } }} {...c.props('year')} />
+            </Grid>
           </Grid>
-          <Grid size={{ xs: 12, sm: 4, md: 3 }}>
-            <TextField {...field} select label={t('app.level')} value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })}>
-              {OTHER_LEVELS.map((l) => <MenuItem key={l} value={l}>{t(`other.level_${l}`)}</MenuItem>)}
-            </TextField>
+        </Section>
+        <Section icon={<AccountBalanceOutlinedIcon fontSize="small" />} title={t('other.partBody')}>
+          <Grid container spacing={2}>
+            <Grid size={{ xs: 12, md: 8 }}>
+              <InstitutionField value={f.institution} checks={c.props('institution')}
+                onType={(v) => setF((x) => ({ ...x, institution: maskName(v) }))}
+                onPick={(name, country) => { setF((x) => ({ ...x, institution: name })); predict(name, country); }}
+                onDone={(v) => predict(v)} />
+            </Grid>
+            <Grid size={{ xs: 12, md: 4 }}>
+              <CountryField value={f.country} hint={suggested && !countryTouched ? t('other.countrySuggested') : undefined}
+                onChange={(v) => { setCountryTouched(true); setSuggested(false); setF((x) => ({ ...x, country: v })); }} />
+            </Grid>
           </Grid>
-          <Grid size={{ xs: 7, sm: 5, md: 3 }}>
-            <TextField {...field} label={t('other.reference')} value={f.reference} onChange={(e) => setF({ ...f, reference: maskCertificate(e.target.value) })} required
-              slotProps={{ htmlInput: { maxLength: 40, spellCheck: false } }} {...c.props('reference')} />
+        </Section>
+        <Section icon={<UploadFileIcon fontSize="small" />} title={t('other.partScans')} last>
+          <Grid container spacing={2}>
+            <Grid size={{ xs: 12, md: 6 }}><ScanPicker label={t('other.certificateScan')} file={certificate} onPick={setCertificate} /></Grid>
+            <Grid size={{ xs: 12, md: 6 }}><ScanPicker label={t('other.transcriptScan')} file={transcript} onPick={setTranscript} /></Grid>
           </Grid>
-          <Grid size={{ xs: 5, sm: 3, md: 2 }}>
-            <TextField {...field} label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: maskYear(e.target.value) })} required
-              slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 4 } }} {...c.props('year')} />
-          </Grid>
-          <Grid size={12}>
-            <InstitutionField value={f.institution} checks={c.props('institution')}
-              onType={(v) => setF((x) => ({ ...x, institution: maskName(v) }))}
-              onPick={(name, country) => { setF((x) => ({ ...x, institution: name })); predict(name, country); }}
-              onDone={(v) => predict(v)} />
-          </Grid>
-          <Grid size={12}>
-            <CountryField value={f.country} hint={suggested && !countryTouched ? t('other.countrySuggested') : undefined}
-              onChange={(v) => { setCountryTouched(true); setSuggested(false); setF((x) => ({ ...x, country: v })); }} />
-          </Grid>
-          <Grid size={{ xs: 12, md: 6 }}><ScanPicker label={t('other.certificateScan')} file={certificate} onPick={setCertificate} /></Grid>
-          <Grid size={{ xs: 12, md: 6 }}><ScanPicker label={t('other.transcriptScan')} file={transcript} onPick={setTranscript} /></Grid>
-          <Grid size={12}><Typography variant="caption" color={ready ? 'text.secondary' : 'warning.main'}>{ready ? t('other.scanHint') : t('other.scansNeeded')} {ready ? '' : t('other.scanHint')}</Typography></Grid>
-          <Action>
-            <Button type="submit" variant="contained" disabled={m.isPending || !c.ok || !ready}>{m.isPending ? t('other.uploading') : t('app.add')}</Button>
-          </Action>
-        </Grid>
+        </Section>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }} justifyContent="space-between" sx={{ mt: 2 }}>
+          <Typography variant="caption" color={ready ? 'success.main' : 'warning.main'} sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+            {ready ? <CheckCircleOutlineIcon fontSize="small" /> : <InfoOutlinedIcon fontSize="small" />}
+            {ready ? t('other.scansReady') : t('other.scansNeeded')}
+          </Typography>
+          <Button type="submit" variant="contained" startIcon={<AddIcon />} disabled={m.isPending || !c.ok || !ready} sx={{ alignSelf: { xs: 'flex-end', sm: 'auto' }, px: 3 }}>
+            {m.isPending ? t('other.uploading') : t('other.addAward')}
+          </Button>
+        </Stack>
         <ErrorAlert error={m.error} />
       </form>
     </Panel>
@@ -335,9 +378,11 @@ function ScanPicker({ label, file, onPick }: { label: string; file: File | null;
   const { t } = useTranslation();
   const [error, setError] = useState<string | null>(null);
   return (
-    <Box sx={{ p: 1.25, border: 1, borderStyle: 'dashed', borderColor: error ? 'error.main' : file ? 'success.main' : 'divider', borderRadius: 2, bgcolor: 'background.paper' }}>
+    <Box sx={{ p: 1.5, border: 1.5, borderStyle: file ? 'solid' : 'dashed', borderColor: error ? 'error.main' : file ? 'success.main' : 'divider', borderRadius: 2,
+      bgcolor: file ? (th) => alpha(th.palette.success.main, 0.06) : 'background.paper', transition: 'all .15s' }}>
       <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="space-between">
-        <Box sx={{ minWidth: 0 }}>
+        {file ? <CheckCircleOutlineIcon color="success" /> : <DescriptionOutlinedIcon color="action" />}
+        <Box sx={{ minWidth: 0, flex: 1 }}>
           <Typography variant="body2" sx={{ fontWeight: 700 }}>{label} *</Typography>
           <Typography variant="caption" color={error ? 'error' : 'text.secondary'} noWrap sx={{ display: 'block' }}>
             {error ?? (file ? `${file.name} · ${Math.ceil(file.size / 1024)} KB` : t('other.scanHint'))}
@@ -441,13 +486,17 @@ function CountryField({ value, onChange, hint }: { value: string; onChange: (v: 
   const options = !q ? [] : [...(countries.data ?? []).filter((c) => c.toLowerCase().startsWith(q)),
     ...(countries.data ?? []).filter((c) => !c.toLowerCase().startsWith(q) && c.toLowerCase().includes(q))];
   return (
-    <Autocomplete options={options} value={value || null} inputValue={input} open={open && options.length > 0 && input !== value}
+    <Autocomplete options={options} value={value || null} inputValue={input} open={open && options.length > 0 && input.toLowerCase() !== value.toLowerCase()}
       onOpen={() => setOpen(true)} onClose={() => setOpen(false)} filterOptions={(x) => x} forcePopupIcon={false} autoHighlight
       onInputChange={(_, v, reason) => { if (reason === 'input' || reason === 'clear') { setInput(v); if (!v) onChange(''); } }}
       onChange={(_, v) => { onChange(v ?? ''); setInput(v ?? ''); }}
       noOptionsText={t('other.countryNone')}
       renderInput={(p) => <TextField {...p} {...field} label={t('other.country')} required
         helperText={hint ?? t('other.countryHint')} FormHelperTextProps={{ sx: hint ? { color: 'primary.main' } : undefined }}
-        onBlur={() => { if (input !== value) setInput(value); }} />} />
+        onBlur={() => {
+          // b340: a country typed in any case is the listed one ("tanzania", "TANZANIA")
+          const typed = (countries.data ?? []).find((c) => c.toLowerCase() === input.trim().toLowerCase());
+          if (typed && typed !== value) { onChange(typed); setInput(typed); } else if (input !== value) setInput(value);
+        }} />} />
   );
 }
