@@ -1123,6 +1123,8 @@ export interface CurriculumModuleSlot {
   yearOfStudy: number;
   semesterNo: number;
   category: 'CORE' | 'FUNDAMENTAL' | 'ELECTIVE';
+  /** b320: the module catalogue's credits, when this curriculum carries its own (NACTVET gives this programme other credits). */
+  catalogueCredits?: number;
 }
 
 export interface ElectiveRule {

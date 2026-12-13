@@ -112,8 +112,9 @@ public final class CurriculumDtos {
                                     @NotNull List<@Valid CurriculumModuleRequest> modules, @NotNull List<@Valid ElectiveRuleRequest> electiveRules) {
     }
 
+    /** {@code credits} are this curriculum's; {@code catalogueCredits} (b320) the module catalogue's, when the curriculum carries its own. */
     public record CurriculumModuleView(Long id, Long moduleId, String code, String title, BigDecimal credits, Short ntaLevel, String assessmentType,
-                                       short yearOfStudy, short semesterNo, String category) {
+                                       short yearOfStudy, short semesterNo, String category, BigDecimal catalogueCredits) {
     }
 
     public record SlotView(short yearOfStudy, short semesterNo, BigDecimal coreCredits, int core, int electives, Short minElectives,

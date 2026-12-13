@@ -143,7 +143,7 @@ public class CurriculumService {
                 : curricula.findByProgrammeIdOrderByCurriculumVersionDesc(programmeId);
         return list.stream().filter(c -> mine.programme(c.getProgramme())).map(c -> new CurriculumSummary(c.getId(), c.getProgramme().getId(), c.getProgramme().getCode(), c.getProgramme().getName(),
                 c.getCurriculumVersion(), c.getEffectiveYear().getCode(), c.getStatus().name(), c.getModules().size(),
-                c.getModules().stream().map(cm -> cm.getModule().getCredits()).reduce(BigDecimal.ZERO, BigDecimal::add), c.getApprovedAt(),
+                c.getModules().stream().map(CurriculumModule::effectiveCredits).reduce(BigDecimal.ZERO, BigDecimal::add), c.getApprovedAt(),
                 flags(c))).toList();
     }
 
@@ -174,7 +174,7 @@ public class CurriculumService {
                 .mapToInt(Curriculum::getCurriculumVersion).max().orElse(0) + 1));
         c.setCreatedBy(CurrentUser.id().orElse(null));
         c.setCreatedByName(CurrentUser.name());
-        apply(c, req);
+        apply(c, req, changeCredits(c, req, false));
         curricula.save(c);
         audit.record("CURRICULUM_CREATED", "Curriculum", c.getId(), Map.of("programme", p.getCode(), "version", c.getCurriculumVersion()));
         return view(c);
@@ -187,8 +187,7 @@ public class CurriculumService {
         if (c.getStatus() != Curriculum.Status.DRAFT) throw new BusinessRuleException("NOT_A_DRAFT", "Only a draft curriculum can be changed: revise it instead");
         if (!c.getProgramme().getId().equals(req.programmeId())) throw new BusinessRuleException("WRONG_PROGRAMME", "A curriculum cannot move to another programme");
         requireLockedSlotsUnchanged(c, req);
-        changeCredits(c, req);
-        apply(c, req);
+        apply(c, req, changeCredits(c, req, true));
         audit.record("CURRICULUM_UPDATED", "Curriculum", c.getId(), Map.of("modules", c.getModules().size()));
         return view(c);
     }
@@ -265,7 +264,7 @@ public class CurriculumService {
 
     // ------------------------------------------------------------------ editing and checks
 
-    private void apply(Curriculum c, CurriculumRequest req) {
+    private void apply(Curriculum c, CurriculumRequest req, Map<Long, BigDecimal> ownCredits) {
         AcademicYear y = years.findById(req.effectiveYearId()).orElseThrow(() -> new NotFoundException("Academic year", req.effectiveYearId()));
         int semesters = Math.max(1, c.getProgramme().getDurationSemesters());
         Set<Long> seen = new HashSet<>();
@@ -282,6 +281,7 @@ public class CurriculumService {
             cm.setYearOfStudy(r.yearOfStudy());
             cm.setSemesterNo(r.semesterNo());
             cm.setCategory(r.category());
+            cm.setCredits(ownCredits.get(r.moduleId()));
             placed.add(cm);
         }
         Set<String> ruleSlots = new HashSet<>();
@@ -419,10 +419,10 @@ public class CurriculumService {
             for (int sem = 1; sem <= semsThisYear; sem++) {
                 int yy = y, ss = sem;
                 List<CurriculumModule> here = c.getModules().stream().filter(cm -> cm.getYearOfStudy() == yy && cm.getSemesterNo() == ss).toList();
-                BigDecimal core = here.stream().filter(cm -> cm.getCategory().compulsory()).map(cm -> cm.getModule().getCredits())
+                BigDecimal core = here.stream().filter(cm -> cm.getCategory().compulsory()).map(CurriculumModule::effectiveCredits)
                         .reduce(BigDecimal.ZERO, BigDecimal::add);
                 ElectiveRule rule = rules.get(y + "/" + sem);
-                List<BigDecimal> el = here.stream().filter(cm -> cm.getCategory() == CurriculumModule.Category.ELECTIVE).map(cm -> cm.getModule().getCredits())
+                List<BigDecimal> el = here.stream().filter(cm -> cm.getCategory() == CurriculumModule.Category.ELECTIVE).map(CurriculumModule::effectiveCredits)
                         .sorted().toList();
                 int min = rule == null ? 0 : Math.min(rule.getMinElectives(), el.size()), max = rule == null ? 0 : Math.min(rule.getMaxElectives(), el.size());
                 least = least.add(core).add(el.subList(0, min).stream().reduce(BigDecimal.ZERO, BigDecimal::add));
@@ -438,7 +438,7 @@ public class CurriculumService {
     private static BigDecimal leastElectiveCredits(Curriculum c, int year, int sem, Short minElectives) {
         if (minElectives == null || minElectives <= 0) return BigDecimal.ZERO;
         return c.getModules().stream().filter(cm -> cm.getYearOfStudy() == year && cm.getSemesterNo() == sem && cm.getCategory() == CurriculumModule.Category.ELECTIVE)
-                .map(cm -> cm.getModule().getCredits()).sorted().limit(minElectives).reduce(BigDecimal.ZERO, BigDecimal::add);
+                .map(CurriculumModule::effectiveCredits).sorted().limit(minElectives).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private static boolean nta(Curriculum c) {
@@ -465,7 +465,7 @@ public class CurriculumService {
             if (electives > 0 && rule == null) problems.add("say how many of the " + electives + " electives a student takes");
             if (rule != null && rule.getMaxElectives() > electives) problems.add("up to " + rule.getMaxElectives() + " electives allowed but only " + electives + " offered");
             here.stream().filter(cm -> !cm.getModule().isActive()).forEach(cm -> problems.add(cm.getModule().getCode() + " is inactive"));
-            out.add(new SlotView(year, sem, core.stream().map(cm -> cm.getModule().getCredits()).reduce(BigDecimal.ZERO, BigDecimal::add),
+            out.add(new SlotView(year, sem, core.stream().map(CurriculumModule::effectiveCredits).reduce(BigDecimal.ZERO, BigDecimal::add),
                     core.size(), (int) electives, rule == null ? null : rule.getMinElectives(), rule == null ? null : rule.getMaxElectives(), problems));
         }
         return out;
@@ -477,8 +477,8 @@ public class CurriculumService {
                 .sorted(Comparator.comparing((CurriculumModule cm) -> cm.getYearOfStudy()).thenComparing(CurriculumModule::getSemesterNo)
                         .thenComparing(CurriculumModule::getCategory).thenComparing(cm -> cm.getModule().getCode()))
                 .map(cm -> new CurriculumModuleView(cm.getId(), cm.getModule().getId(), cm.getModule().getCode(), cm.getModule().getTitle(),
-                        cm.getModule().getCredits(), cm.getModule().getNtaLevel(), cm.getModule().getAssessmentType().name(), cm.getYearOfStudy(),
-                        cm.getSemesterNo(), cm.getCategory().name())).toList();
+                        cm.effectiveCredits(), cm.getModule().getNtaLevel(), cm.getModule().getAssessmentType().name(), cm.getYearOfStudy(),
+                        cm.getSemesterNo(), cm.getCategory().name(), cm.getCredits() == null ? null : cm.getModule().getCredits())).toList();
         long onIt = c.getId() == null ? 0 : students.countByCurriculumId(c.getId());
         return new CurriculumView(c.getId(), c.getProgramme().getId(), c.getProgramme().getCode(), c.getProgramme().getName(),
                 c.getProgramme().getDurationSemesters(), c.getCurriculumVersion(), c.getEffectiveYear().getId(), c.getEffectiveYear().getCode(),
@@ -486,7 +486,7 @@ public class CurriculumService {
                 c.getStatus() == Curriculum.Status.DRAFT && !Objects.equals(c.getCreatedBy(), me), onIt, mods,
                 c.getElectiveRules().stream().map(r -> new ElectiveRuleRequest(r.getYearOfStudy(), r.getSemesterNo(), r.getMinElectives(),
                         r.getMaxElectives())).toList(), slots(c), c.getStatus() == Curriculum.Status.DRAFT ? problems(c) : enforceStandard ? standardProblems(c) : List.of(),
-                warnings(c), yearCredits(c), c.getModules().stream().map(cm -> cm.getModule().getCredits()).reduce(BigDecimal.ZERO, BigDecimal::add),
+                warnings(c), yearCredits(c), c.getModules().stream().map(CurriculumModule::effectiveCredits).reduce(BigDecimal.ZERO, BigDecimal::add),
                 locks(c), creditsToVerify(c));
     }
 
@@ -519,18 +519,23 @@ public class CurriculumService {
         return out;
     }
 
-    /** b234: a draft may not change the modules of a locked semester. */
     /**
      * b299: a draft curriculum is corrected with the credits of its modules (e.g. a NACTVET curriculum that comes short of 120 a year).
-     * The module's own credits change, so every draft using it follows; a module in an approved or retired curriculum keeps its
-     * credits (create a new module for the revision), and nothing changes in a semester that is locked.
+     * A module no approved curriculum uses changes in the catalogue, so every draft using it follows. b320: a module an approved (or
+     * retired) curriculum uses keeps its catalogue credits, and this curriculum carries its own credits for it instead: NACTVET can give
+     * a cross-cutting module (e.g. GST05101) different credits in different programmes. Nothing changes in a semester that is locked.
+     * Returns this curriculum's own credits by module (the modules whose credits differ from the catalogue).
      */
-    private void changeCredits(Curriculum c, CurriculumRequest req) {
-        List<CurriculumDtos.SlotLock> locks = locks(c);
+    private Map<Long, BigDecimal> changeCredits(Curriculum c, CurriculumRequest req, boolean checkLocks) {
+        Map<Long, BigDecimal> before = new HashMap<>();
+        c.getModules().stream().filter(cm -> cm.getCredits() != null).forEach(cm -> before.put(cm.getModule().getId(), cm.getCredits()));
+        Map<Long, BigDecimal> own = new HashMap<>(before);
+        List<CurriculumDtos.SlotLock> locks = checkLocks ? locks(c) : List.of();
         for (CurriculumModuleRequest r : req.modules()) {
             if (r.credits() == null) continue;
             Module m = modules.findById(r.moduleId()).orElseThrow(() -> new NotFoundException("Module", r.moduleId()));
-            if (m.getCredits().compareTo(r.credits()) == 0) continue;
+            BigDecimal now = before.getOrDefault(m.getId(), m.getCredits());
+            if (now.compareTo(r.credits()) == 0) continue;
             for (CurriculumDtos.SlotLock l : locks) {
                 if (l.yearOfStudy() == r.yearOfStudy() && l.semesterNo() == r.semesterNo()) {
                     throw new BusinessRuleException("SEMESTER_LOCKED", m.getCode() + ": year " + l.yearOfStudy() + " semester " + l.semesterNo() + ": " + l.reason());
@@ -539,17 +544,25 @@ public class CurriculumService {
             boolean inApproved = curricula.findAll().stream().filter(o -> o.getStatus() != Curriculum.Status.DRAFT)
                     .anyMatch(o -> o.getModules().stream().anyMatch(cm -> cm.getModule().getId().equals(m.getId())));
             if (inApproved) {
-                throw new BusinessRuleException("MODULE_IN_USE", m.getCode() + " is in an approved curriculum, so its credits stay " + m.getCredits().stripTrailingZeros().toPlainString()
-                        + ". Create a new module with the right credits for this curriculum.");
+                if (r.credits().compareTo(m.getCredits()) == 0) own.remove(m.getId());
+                else own.put(m.getId(), r.credits());
+                if (c.getId() != null) {
+                    audit.record("CURRICULUM_MODULE_CREDITS", "Curriculum", c.getId(), Map.of("code", m.getCode(), "from", plain(now),
+                            "to", plain(r.credits()), "catalogue", plain(m.getCredits())));
+                }
+                continue;
             }
             requireOwnDepartment(m.getDepartment() == null ? null : m.getDepartment().getId());
-            java.math.BigDecimal before = m.getCredits();
+            BigDecimal was = m.getCredits();
             m.setCredits(r.credits());
-            audit.record("MODULE_CREDITS_CHANGED", "Module", m.getId(), Map.of("code", m.getCode(), "from", before.stripTrailingZeros().toPlainString(),
-                    "to", r.credits().stripTrailingZeros().toPlainString(), "curriculum", c.getId()));
+            own.remove(m.getId());
+            audit.record("MODULE_CREDITS_CHANGED", "Module", m.getId(), Map.of("code", m.getCode(), "from", plain(was),
+                    "to", plain(r.credits()), "curriculum", c.getId() == null ? "new" : c.getId()));
         }
+        return own;
     }
 
+    /** b234: a draft may not change the modules of a locked semester. */
     private void requireLockedSlotsUnchanged(Curriculum c, CurriculumRequest req) {
         List<CurriculumDtos.SlotLock> locks = locks(c);
         if (locks.isEmpty()) return;

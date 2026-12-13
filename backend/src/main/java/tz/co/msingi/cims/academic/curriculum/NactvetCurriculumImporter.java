@@ -306,8 +306,9 @@ public class NactvetCurriculumImporter {
                             changed = true;
                         }
                     } else if (r.credits() != null && r.credits().compareTo(m.getCredits()) != 0) {
-                        notes.add(mcode + ": NACTVET gives " + plain(r.credits()) + " credits; CIMS keeps " + plain(m.getCredits())
-                                + " because an approved curriculum uses it");
+                        // b320: the module keeps its catalogue credits for the approved curriculum; this curriculum carries NACTVET's
+                        notes.add(mcode + ": NACTVET gives " + plain(r.credits()) + " credits in this programme; the module catalogue keeps "
+                                + plain(m.getCredits()) + " for the approved curriculum that uses it");
                     }
                     if ((!fixed.contains(m.getId()) || !m.hasOwnWeights()) && applyAssessment(m, r.assessment())) changed = true;
                     if (m.getNtaLevel() == null) {
@@ -347,7 +348,9 @@ public class NactvetCurriculumImporter {
                 }
                 placed.add(new CurriculumModuleRequest(m.getId(), pl.year(), pl.semester(),
                         Boolean.TRUE.equals(r.elective()) ? CurriculumModule.Category.ELECTIVE
-                                : r.fundamental() ? CurriculumModule.Category.FUNDAMENTAL : CurriculumModule.Category.CORE));
+                                : r.fundamental() ? CurriculumModule.Category.FUNDAMENTAL : CurriculumModule.Category.CORE,
+                        // b320: NACTVET's credits for this programme (the curriculum's own when the catalogue keeps others)
+                        r.credits() != null && r.credits().signum() > 0 && r.credits().compareTo(BigDecimal.valueOf(60)) <= 0 ? r.credits() : null));
             }
         }
         modules.flush();

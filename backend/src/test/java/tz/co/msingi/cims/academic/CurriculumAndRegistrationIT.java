@@ -217,10 +217,29 @@ class CurriculumAndRegistrationIT {
         JsonNode v2 = s.body(s.call(post("/api/academic/curricula/" + id + "/revise"), hod, null).andExpect(status().isOk()));
         assertThat(v2.get("curriculumVersion").asInt()).isEqualTo(2);
         assertThat(v2.get("modules").size()).isEqualTo(4);
-        // b299: a module in an approved curriculum keeps its credits, also from a draft
-        s.call(put("/api/academic/curricula/" + v2.get("id").asLong()), hod, curriculum(List.of(slot(m1, 1, 1, "CORE").replace("}", ",\"credits\":13}"),
-                slot(e1, 1, 1, "ELECTIVE"), slot(e2, 1, 1, "ELECTIVE"), slot(m2, 1, 2, "CORE")), "{\"yearOfStudy\":1,\"semesterNo\":1,\"minElectives\":1,\"maxElectives\":1}"))
-                .andExpect(jsonPath("$.code").value("MODULE_IN_USE"));
+        // b299: a module in an approved curriculum keeps its catalogue credits; b320: the draft carries its own credits for it instead
+        // (NACTVET can give a cross-cutting module different credits in different programmes)
+        String rule = "{\"yearOfStudy\":1,\"semesterNo\":1,\"minElectives\":1,\"maxElectives\":1}";
+        long v2id = v2.get("id").asLong();
+        JsonNode own = s.body(s.call(put("/api/academic/curricula/" + v2id), hod, curriculum(List.of(slot(m1, 1, 1, "CORE").replace("}", ",\"credits\":13}"),
+                slot(e1, 1, 1, "ELECTIVE"), slot(e2, 1, 1, "ELECTIVE"), slot(m2, 1, 2, "CORE")), rule)).andExpect(status().isOk()));
+        for (JsonNode m : own.get("modules")) if (m.get("moduleId").asLong() == m1) {
+            assertThat(m.get("credits").asDouble()).isEqualTo(13.0);
+            assertThat(m.get("catalogueCredits").asDouble()).isEqualTo(12.0);
+        }
+        // the catalogue and the approved v1 keep 12
+        for (JsonNode m : s.body(s.call(get("/api/academic/curricula/" + id), viewer, null)).get("modules")) {
+            if (m.get("moduleId").asLong() == m1) assertThat(m.get("credits").asDouble()).isEqualTo(12.0);
+        }
+        // an edit that does not send credits keeps the curriculum's own; sending the catalogue's goes back to them
+        JsonNode kept = s.body(s.call(put("/api/academic/curricula/" + v2id), hod, curriculum(List.of(slot(m1, 1, 1, "CORE"),
+                slot(e1, 1, 1, "ELECTIVE"), slot(e2, 1, 1, "ELECTIVE"), slot(m2, 1, 2, "CORE")), rule)).andExpect(status().isOk()));
+        for (JsonNode m : kept.get("modules")) if (m.get("moduleId").asLong() == m1) assertThat(m.get("credits").asDouble()).isEqualTo(13.0);
+        JsonNode back = s.body(s.call(put("/api/academic/curricula/" + v2id), hod, curriculum(List.of(slot(m1, 1, 1, "CORE").replace("}", ",\"credits\":12}"),
+                slot(e1, 1, 1, "ELECTIVE"), slot(e2, 1, 1, "ELECTIVE"), slot(m2, 1, 2, "CORE")), rule)).andExpect(status().isOk()));
+        for (JsonNode m : back.get("modules")) if (m.get("moduleId").asLong() == m1) assertThat(m.hasNonNull("catalogueCredits")).isFalse();
+        s.call(put("/api/academic/curricula/" + v2id), hod, curriculum(List.of(slot(m1, 1, 1, "CORE").replace("}", ",\"credits\":13}"),
+                slot(e1, 1, 1, "ELECTIVE"), slot(e2, 1, 1, "ELECTIVE"), slot(m2, 1, 2, "CORE")), rule)).andExpect(status().isOk());
         s.call(post("/api/academic/curricula/" + v2.get("id").asLong() + "/approve"), dpa, null).andExpect(status().isOk()); // HOD prepared v2
         JsonNode list = s.body(s.call(get("/api/academic/curricula?programmeId=" + s.inst.programmeId()), viewer, null));
         assertThat(list.findValuesAsString("status")).containsExactly("APPROVED", "APPROVED");

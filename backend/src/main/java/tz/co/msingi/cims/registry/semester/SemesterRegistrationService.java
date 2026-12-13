@@ -212,7 +212,7 @@ public class SemesterRegistrationService {
             m.setStudentId(s.getId());
             m.setModule(cm.getModule());
             m.setCategory(cm.getCategory());
-            m.setCredits(cm.getModule().getCredits());
+            m.setCredits(cm.effectiveCredits());
             r.getModules().add(m);
             total = total.add(m.getCredits());
         }
@@ -471,7 +471,7 @@ public class SemesterRegistrationService {
     }
 
     private static ModuleOption option(CurriculumModule cm, boolean selected) {
-        return new ModuleOption(cm.getModule().getId(), cm.getModule().getCode(), cm.getModule().getTitle(), cm.getModule().getCredits(),
+        return new ModuleOption(cm.getModule().getId(), cm.getModule().getCode(), cm.getModule().getTitle(), cm.effectiveCredits(),
                 cm.getCategory().name(), cm.getModule().getAssessmentType().name(), selected);
     }
 

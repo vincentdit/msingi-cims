@@ -194,6 +194,26 @@ class NactvetCurriculumImportIT {
             s.call(post("/api/academic/curricula/" + cid + "/approve"), dpa, null).andExpect(jsonPath("$.code").value("CREDITS_TO_VERIFY"));
             s.call(post("/api/academic/curricula/" + cid + "/approve"), dpa, "{\"creditsVerified\":false}").andExpect(jsonPath("$.code").value("CREDITS_TO_VERIFY"));
             s.call(post("/api/academic/curricula/" + cid + "/approve"), dpa, "{\"creditsVerified\":true}").andExpect(jsonPath("$.status").value("APPROVED"));
+
+            // b320: a module of the approved curriculum entered with other credits: the catalogue keeps 30, the new draft carries 32
+            long v2 = s.body(s.call(post("/api/academic/curricula/" + cid + "/revise"), hod, null).andExpect(status().isOk())).get("id").asLong();
+            JsonNode draft = s.body(s.call(get(base), hod, null));
+            long std1 = 0;
+            for (JsonNode m : draft.get("modules")) if ("STD 04101".equals(m.get("code").asString())) std1 = m.get("id").asLong();
+            JsonNode own = s.body(s.call(put(base + "/modules/" + std1), hod, mod.apply("STD 04101", ",\"credits\":32")).andExpect(status().isOk()));
+            for (JsonNode m : own.get("modules")) if ("STD 04101".equals(m.get("code").asString())) assertThat(m.get("credits").decimalValue()).isEqualByComparingTo("32");
+            for (JsonNode m : s.body(s.call(get("/api/academic/curricula/" + v2), hod, null)).get("modules")) {
+                if ("STD 04101".equals(m.get("code").asString())) {
+                    assertThat(m.get("credits").decimalValue()).isEqualByComparingTo("32");
+                    assertThat(m.get("catalogueCredits").decimalValue()).isEqualByComparingTo("30");
+                }
+            }
+            for (JsonNode m : s.body(s.call(get("/api/academic/curricula/" + cid), hod, null)).get("modules")) {
+                if ("STD 04101".equals(m.get("code").asString())) assertThat(m.get("credits").decimalValue()).isEqualByComparingTo("30");
+            }
+            // the title and weights of a module that is taught stay as they are (the draft's rows are saved again: a new row id)
+            for (JsonNode m : own.get("modules")) if ("STD 04101".equals(m.get("code").asString())) std1 = m.get("id").asLong();
+            s.call(put(base + "/modules/" + std1), hod, mod.apply("STD 04101", ",\"credits\":32,\"title\":\"Another title\"")).andExpect(jsonPath("$.code").value("MODULE_FIXED"));
         } finally {
             target.enforceStandard = false;
         }

@@ -981,13 +981,17 @@ export function CurriculumEditorPage() {
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>{m.code}</Typography>
                           <Typography variant="body2" color="text.secondary" title={m.title}
                             sx={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: 1.35 }}>{m.title}</Typography>
+                          {/* b320: the curriculum carries its own credits for a module the catalogue keeps at others */}
+                          {m.catalogueCredits != null && Number(m.catalogueCredits) !== Number(m.credits) && (
+                            <Typography variant="caption" color="info.main">{`${m.credits} credits in this programme (the module catalogue has ${m.catalogueCredits})`}</Typography>
+                          )}
                         </Box>
                         {canChange ? (
                           <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0, ml: 'auto' }}>
                             <TextField fullWidth={false} size="small" type="number" value={m.credits} aria-label={`${m.code} credits`} sx={{ width: 96, flexShrink: 0,
                               '& input': { textAlign: 'right', MozAppearance: 'textfield' },
                               '& input::-webkit-outer-spin-button, & input::-webkit-inner-spin-button': { WebkitAppearance: 'none', m: 0 } }}
-                              title="Credits of the module: saved with the draft (every draft using the module follows)"
+                              title="Credits of the module in this curriculum, as NACTVET gives them for this programme: saved with the draft"
                               slotProps={{ htmlInput: { min: 0.5, max: 60, step: 0.5, inputMode: 'decimal' },
                                 input: { endAdornment: <Typography variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>cr</Typography> } }}
                               onChange={(e) => change({ modules: draft.modules.map((x) => x === m ? { ...x, credits: e.target.value as unknown as number } : x) })} />

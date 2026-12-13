@@ -87,12 +87,12 @@ public class CurriculumEntryService {
             for (CurriculumDtos.CurriculumModuleView cm : v.modules()) {
                 Module m = modules.findById(cm.moduleId()).orElseThrow();
                 rows.add(new EntryModule(cm.id(), m.getId(), cm.yearOfStudy(), cm.semesterNo(), level(lv, cm.yearOfStudy()), m.getCode(), m.getTitle(),
-                        m.getCredits(), cm.category(), m.getCaWeight(), m.getSeWeight(), m.getCaPassMark(), m.getSePassMark(), m.isActive(), fixed(m.getId())));
+                        cm.credits(), cm.category(), m.getCaWeight(), m.getSeWeight(), m.getCaPassMark(), m.getSePassMark(), m.isActive(), fixed(m.getId())));
                 SlotTotal t = slots.get(cm.yearOfStudy() + "/" + cm.semesterNo());
                 if (t != null) {
                     boolean core = !"ELECTIVE".equals(cm.category());
                     slots.put(cm.yearOfStudy() + "/" + cm.semesterNo(), new SlotTotal(t.year(), t.semester(), t.level(), t.core() + (core ? 1 : 0),
-                            t.electives() + (core ? 0 : 1), core ? t.coreCredits().add(m.getCredits()) : t.coreCredits()));
+                            t.electives() + (core ? 0 : 1), core ? t.coreCredits().add(cm.credits()) : t.coreCredits()));
                 }
             }
         }
@@ -116,7 +116,7 @@ public class CurriculumEntryService {
         }
         Module m = saveModule(p, c, null);
         List<CurriculumModuleRequest> list = requests(draft);
-        list.add(new CurriculumModuleRequest(m.getId(), (short) c.year(), (short) c.semester(), c.category()));
+        list.add(new CurriculumModuleRequest(m.getId(), (short) c.year(), (short) c.semester(), c.category(), c.credits()));
         CurriculumView v = curriculumService.update(draft.id(), new CurriculumRequest(p.getId(), draft.effectiveYearId(), draft.notes(), list, rules(draft, list)));
         audit.record("CURRICULUM_MODULE_ENTERED", "Curriculum", v.id(), Map.of("programme", p.getCode(), "module", c.code()));
         return entry(p, fresh(v));
@@ -134,7 +134,7 @@ public class CurriculumEntryService {
         Module m = saveModule(p, c, row.code().equalsIgnoreCase(c.code()) ? row.moduleId() : null);
         List<CurriculumModuleRequest> list = new ArrayList<>();
         for (CurriculumDtos.CurriculumModuleView x : draft.modules()) {
-            list.add(x.id().equals(curriculumModuleId) ? new CurriculumModuleRequest(m.getId(), (short) c.year(), (short) c.semester(), c.category())
+            list.add(x.id().equals(curriculumModuleId) ? new CurriculumModuleRequest(m.getId(), (short) c.year(), (short) c.semester(), c.category(), c.credits())
                     : new CurriculumModuleRequest(x.moduleId(), x.yearOfStudy(), x.semesterNo(), CurriculumModule.Category.valueOf(x.category())));
         }
         CurriculumView v = curriculumService.update(draft.id(), new CurriculumRequest(p.getId(), draft.effectiveYearId(), draft.notes(), list, rules(draft, list)));
@@ -229,11 +229,12 @@ public class CurriculumEntryService {
         Module m;
         if (existing.isPresent()) {
             m = existing.get();
-            if (fixed(m.getId()) && (!m.getTitle().equalsIgnoreCase(c.title()) || m.getCredits().compareTo(c.credits()) != 0
+            // b320: different credits are fine (this curriculum carries its own); the title and weights stay as taught
+            if (fixed(m.getId()) && (!m.getTitle().equalsIgnoreCase(c.title())
                     || !same(m.getCaWeight(), c.caWeight()) || !same(m.getSeWeight(), c.seWeight()) || !same(m.getCaPassMark(), c.caPassMark())
                     || !same(m.getSePassMark(), c.sePassMark()))) {
-                throw bad("MODULE_FIXED", c.code() + " is taught under an approved curriculum as \"" + m.getTitle() + "\", " + plain(m.getCredits())
-                        + " credits, CA " + plain(m.getCaWeight()) + " / SE " + plain(m.getSeWeight()) + ": enter the same, or give the new module its own code");
+                throw bad("MODULE_FIXED", c.code() + " is taught under an approved curriculum as \"" + m.getTitle()
+                        + "\", CA " + plain(m.getCaWeight()) + " / SE " + plain(m.getSeWeight()) + ": enter the same, or give the new module its own code");
             }
         } else {
             m = new Module();
@@ -242,7 +243,7 @@ public class CurriculumEntryService {
             m.setDescription("Entered by hand from the NACTVET-approved curriculum.");
         }
         m.setTitle(c.title());
-        m.setCredits(c.credits());
+        if (existing.isEmpty() || !fixed(m.getId())) m.setCredits(c.credits());
         m.setCaWeight(c.caWeight());
         m.setSeWeight(c.seWeight());
         m.setCaPassMark(c.caPassMark());

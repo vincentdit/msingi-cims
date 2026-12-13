@@ -48,4 +48,16 @@ public class CurriculumModule extends TenantScopedEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Category category;
+
+    /**
+     * b320: this curriculum's credits for the module when NACTVET gives the programme different credits from the module catalogue
+     * (a cross-cutting module can carry different credits in different programmes); null = the catalogue's credits.
+     */
+    @Column(precision = 4, scale = 1)
+    private java.math.BigDecimal credits;
+
+    /** The credits the module carries in this curriculum: its own, else the catalogue's. */
+    public java.math.BigDecimal effectiveCredits() {
+        return credits != null ? credits : module.getCredits();
+    }
 }
