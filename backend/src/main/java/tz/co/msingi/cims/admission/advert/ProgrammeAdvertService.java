@@ -34,6 +34,7 @@ public class ProgrammeAdvertService {
     private final AdmissionWindowRepository windows;
     private final WindowProgrammeRepository windowProgrammes;
     private final JdbcTemplate jdbc;
+    private final ProgrammePhotoService photos;
 
     /** The year's fee for a first-year Tanzanian student, in how many instalments, and the first one. */
     public record Fee(BigDecimal total, int instalments, BigDecimal firstInstalment) {
@@ -43,7 +44,16 @@ public class ProgrammeAdvertService {
                          boolean open, BigDecimal applicationFee, Long windowProgrammeId, String code, String name, String awardName,
                          String awardFamily, short awardLevel, int durationSemesters, String department, int capacity, String requirementSummary,
                          String requirementsEn, String requirementsSw, List<String> routesEn, List<String> routesSw, List<String> highlights,
-                         Fee fee, String path, String key) {
+                         Fee fee, String path, String key, /* b310: the programme's own photo, if uploaded */ String photoUrl) {
+        public Advert(Long windowId, String windowName, String academicYear, String intake, OffsetDateTime opensAt, OffsetDateTime closesAt,
+                      boolean open, BigDecimal applicationFee, Long windowProgrammeId, String code, String name, String awardName,
+                      String awardFamily, short awardLevel, int durationSemesters, String department, int capacity, String requirementSummary,
+                      String requirementsEn, String requirementsSw, List<String> routesEn, List<String> routesSw, List<String> highlights,
+                      Fee fee, String path, String key) {
+            this(windowId, windowName, academicYear, intake, opensAt, closesAt, open, applicationFee, windowProgrammeId, code, name, awardName,
+                    awardFamily, awardLevel, durationSemesters, department, capacity, requirementSummary, requirementsEn, requirementsSw, routesEn,
+                    routesSw, highlights, fee, path, key, null);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -51,13 +61,14 @@ public class ProgrammeAdvertService {
         OffsetDateTime now = OffsetDateTime.now();
         List<Advert> out = new ArrayList<>();
         Map<String, Boolean> seen = new LinkedHashMap<>();
+        Map<Long, String> photoUrls = photos.urls();
         List<AdmissionWindow> ws = new ArrayList<>(windows.findOpen(now));
         ws.addAll(windows.findUpcoming(now));
         for (AdmissionWindow w : ws) {
             for (WindowProgramme wp : windowProgrammes.findByWindowIdOrderByIdAsc(w.getId())) {
                 String code = wp.getProgramme().getCode().toUpperCase(Locale.ROOT);
                 if (seen.putIfAbsent(code, true) != null) continue;   // the open window first, then the next one
-                out.add(advert(w, wp, now));
+                out.add(advert(w, wp, now, photoUrls.get(wp.getProgramme().getId())));
             }
         }
         return out;
@@ -84,7 +95,7 @@ public class ProgrammeAdvertService {
         return s.length() > 120 ? s.substring(0, 120).replaceAll("-+$", "") : s;
     }
 
-    private Advert advert(AdmissionWindow w, WindowProgramme wp, OffsetDateTime now) {
+    private Advert advert(AdmissionWindow w, WindowProgramme wp, OffsetDateTime now, String photoUrl) {
         Programme p = wp.getProgramme();
         var rules = wp.getEntryRules();
         List<String> highlights = wp.getHighlights() == null ? List.of()
@@ -94,7 +105,7 @@ public class ProgrammeAdvertService {
                 w.getApplicationFee(), wp.getId(), p.getCode(), p.getName(), p.getAwardName(), p.getAwardFamily().name(), p.getAwardLevel(),
                 p.getDurationSemesters(), p.getDepartment().isPlaceholder() ? null : p.getDepartment().getName(), wp.getCapacity(), rules == null ? null : rules.summary(),
                 EntryRulesText.sentence(rules, false), EntryRulesText.sentence(rules, true), EntryRulesText.routes(rules, false),
-                EntryRulesText.routes(rules, true), highlights, fee(w.getAcademicYear().getId(), p.getId()), path(slug(p.getName())), slug(p.getName()));
+                EntryRulesText.routes(rules, true), highlights, fee(w.getAcademicYear().getId(), p.getId()), path(slug(p.getName())), slug(p.getName()), photoUrl);
     }
 
     Fee fee(Long academicYearId, Long programmeId) {

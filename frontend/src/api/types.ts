@@ -2542,6 +2542,8 @@ export interface ProgrammeAdvert {
   fee?: { total: number; instalments: number; firstInstalment: number } | null;
   /** The short public link, e.g. /p/DPH. */
   path: string;
+  /** b310: the programme's own photo, when the college uploaded one */
+  photoUrl?: string | null;
 }
 
 /** b289: the same student's record at another NTA level. */

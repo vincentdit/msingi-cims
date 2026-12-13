@@ -22,6 +22,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -191,6 +192,36 @@ class ProgrammeAdvertsIT {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB), "png", out);
         return out.toByteArray();
+    }
+
+    @Test
+    void eachProgrammeCanHaveItsOwnPhoto() throws Exception {
+        long pid = inst.programmeId();
+        String path = "/api/academic/programmes/" + pid + "/photo";
+        // b310: none yet: the page uses the built-in picture
+        s.call(get(path), admin, null).andExpect(status().isNoContent());
+        assertThat(s.body(s.call(get("/api/public/programmes/BTCIT"), null, null)).hasNonNull("photoUrl")).isFalse();
+        s.call(photo(path, png(500, 300)), admin, null).andExpect(jsonPath("$.code").value("PHOTO_TOO_SMALL"));
+        s.call(photo(path, new byte[]{1, 2, 3, 4}), admin, null).andExpect(jsonPath("$.code").value("PHOTO_TYPE"));
+        s.call(photo(path, png(1000, 600)), viewer, null).andExpect(status().isForbidden());
+        String url = s.body(s.call(photo(path, png(1000, 600)), admin, null).andExpect(status().isOk())).get("url").asString();
+        assertThat(url).startsWith("/api/public/programme-photos/" + pid + "?v=0");
+        assertThat(s.body(s.call(get("/api/public/programmes/BTCIT"), null, null)).get("photoUrl").asString()).isEqualTo(url);
+        byte[] served = s.call(get("/api/public/programme-photos/" + pid), null, null).andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/png")).andReturn().getResponse().getContentAsByteArray();
+        assertThat(ImageIO.read(new ByteArrayInputStream(served)).getWidth()).isEqualTo(1000);
+        // replaced: a new address, so browsers fetch the new one; removed: back to the built-in picture
+        assertThat(s.body(s.call(photo(path, png(1200, 700)), admin, null).andExpect(status().isOk())).get("url").asString()).endsWith("?v=1");
+        s.call(delete(path), admin, null).andExpect(status().isNoContent());
+        s.call(get("/api/public/programme-photos/" + pid), null, null).andExpect(status().isNotFound());
+        assertThat(s.body(s.call(get("/api/public/programmes/BTCIT"), null, null)).hasNonNull("photoUrl")).isFalse();
+    }
+
+    MockMultipartHttpServletRequestBuilder photo(String path, byte[] bytes) {
+        MockMultipartHttpServletRequestBuilder b = multipart(path);
+        b.file(new MockMultipartFile("file", "photo.png", "application/octet-stream", bytes));
+        b.with(r -> { r.setMethod("PUT"); return r; });
+        return b;
     }
 
     MockMultipartHttpServletRequestBuilder logo(byte[] bytes, String name) {

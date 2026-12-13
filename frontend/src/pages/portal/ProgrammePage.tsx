@@ -23,6 +23,7 @@ import { ErrorAlert, Loading } from '../../components/common';
 import { useInstitution } from '../../components/InstitutionContext';
 import { InstitutionMark } from '../../components/InstitutionMark';
 import { ProgrammeArt, artKind } from '../../components/ProgrammeArt';
+import { usePublicImage } from '../../components/usePublicImage';
 import { setLanguage } from '../../i18n';
 import { rememberChoice } from './applyFor';
 
@@ -50,6 +51,7 @@ export default function ProgrammePage() {
   const q = useQuery({ queryKey: ['public-programme', code], retry: false,
     queryFn: () => api<ProgrammeAdvert>(`/api/public/programmes/${encodeURIComponent(code)}`) });
   const a = q.data;
+  const photo = usePublicImage(a?.photoUrl); // b310: the college's own photo, when uploaded
   const sw = i18n.language === 'sw';
 
   useEffect(() => {
@@ -136,7 +138,8 @@ export default function ProgrammePage() {
             </Grid>
             <Grid size={{ xs: 12, md: 5 }}>
               <Box sx={{ position: 'relative', aspectRatio: '8 / 5', borderRadius: 3, overflow: 'hidden', boxShadow: '0 12px 32px rgba(0,0,0,0.35)', border: '3px solid rgba(255,255,255,0.85)' }}>
-                <ProgrammeArt kind={kind} />
+                {photo ? <Box component="img" src={photo} alt={a.name} sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                  : <ProgrammeArt kind={kind} />}
                 <Stack direction="row" spacing={1} alignItems="center" sx={{ position: 'absolute', left: 10, top: 10, bgcolor: 'rgba(255,255,255,0.94)', color: 'text.primary',
                   borderRadius: 2, pl: 0.5, pr: 1.25, py: 0.5, maxWidth: 'calc(100% - 20px)', boxShadow: 2 }}>
                   <InstitutionMark size={34} />
