@@ -18,6 +18,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -50,7 +51,7 @@ class QualificationChecksIT {
         long nva = s.body(s.call(post("/api/applicant/qualifications/prior-award"), token,
                 "{\"type\":\"NVA\",\"number\":\"VETA/2021/123\",\"level\":3,\"year\":2021}").andExpect(status().isCreated())).get("id").asLong();
         long other = s.body(s.call(post("/api/applicant/qualifications/other"), token, """
-                {"awardName":"Certificate in Computer Applications","institution":"VETA Dodoma","year":2021,"level":"CERTIFICATE"}""")
+                {"awardName":"Certificate in Computer Applications","institution":"VETA Dodoma","year":2021,"reference":"CCA/2021/9","level":"CERTIFICATE"}""")
                 .andExpect(status().isCreated())).get("id").asLong();
         long csee = s.body(s.call(get("/api/applicant/qualifications"), token, null)).get(0).get("id").asLong();
 
@@ -92,5 +93,72 @@ class QualificationChecksIT {
         // the application detail carries the same states for the office
         JsonNode detail = s.body(s.call(get("/api/admission/applications/" + appId), officer, null));
         assertThat(detail.get("qualifications").findValuesAsString("checkStatus")).containsExactly("VERIFIED", "VERIFIED", "REJECTED");
+    }
+
+    static final byte[] PDF = "%PDF-1.4\n% scan\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+
+    org.springframework.test.web.servlet.ResultActions scan(String token, long qualification, String kind) throws Exception {
+        var req = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(org.springframework.http.HttpMethod.PUT,
+                "/api/applicant/qualifications/" + qualification + "/files/" + kind)
+                .file(new org.springframework.mock.web.MockMultipartFile("file", kind + ".pdf", "application/pdf", PDF));
+        return s.call(req, token, null);
+    }
+
+    /**
+     * b335: another award comes with scans of its certificate and transcript; until the office checks it the applicant chooses any
+     * programme provisionally; the office records the level it stands for, the award code and the modules (the GPA worked out), and the
+     * choices are checked against it.
+     */
+    @Test
+    void anotherAwardIsChosenWithProvisionallyThenRecordedFromItsTranscript() throws Exception {
+        // a weak Form Four: not eligible for the window's programme on their own
+        String token = s.applicantToken("S0101/0002");
+        long appId = s.body(s.call(post("/api/applicant/applications"), token, "{\"windowId\":" + s.inst.windowId() + "}")).get("id").asLong();
+        String choose = "{\"windowProgrammeIds\":[" + s.inst.windowProgrammeId() + "]}";
+        s.call(put("/api/applicant/applications/" + appId + "/choices"), token, choose).andExpect(jsonPath("$.code").value("NOT_ELIGIBLE"));
+
+        long other = s.body(s.call(post("/api/applicant/qualifications/other"), token, """
+                {"awardName":"Certificate in Accounting","institution":"Kenya College","year":2022,"reference":"KC/22/118","level":"CERTIFICATE"}""")
+                .andExpect(status().isCreated())).get("id").asLong();
+        // without both scans nothing changes, and the application asks for them
+        scan(token, other, "certificate").andExpect(status().isOk()).andExpect(jsonPath("$.hasCertificate").value(true))
+                .andExpect(jsonPath("$.provisional").value(false));
+        assertThat(s.body(s.call(get("/api/applicant/applications/" + appId), token, null)).findValuesAsString("code")).contains("AWARD_FILES");
+        s.call(put("/api/applicant/applications/" + appId + "/choices"), token, choose).andExpect(jsonPath("$.code").value("NOT_ELIGIBLE"));
+        scan(token, other, "paper").andExpect(jsonPath("$.code").value("FILE_KIND"));
+        scan(token, other, "transcript").andExpect(status().isOk()).andExpect(jsonPath("$.provisional").value(true));
+
+        // provisionally: any programme can be chosen
+        s.call(put("/api/applicant/applications/" + appId + "/choices"), token, choose).andExpect(status().isOk())
+                .andExpect(jsonPath("$.choices[0].eligibility.matchedPathway").value("Provisional"));
+        assertThat(s.body(s.call(get("/api/applicant/applications/" + appId), token, null)).findValuesAsString("code")).doesNotContain("AWARD_FILES");
+
+        // the office opens the scans and records the award: a level, modules, grades; the GPA is worked out (credits weigh)
+        mvc.perform(get("/api/admission/qualifications/" + other + "/files/transcript").header("X-Tenant", s.tenant)
+                .header("Authorization", "Bearer " + officer)).andExpect(status().isOk());
+        s.call(post("/api/admission/qualifications/" + other + "/check"), officer, "{\"verified\":true}")
+                .andExpect(jsonPath("$.code").value("EQUIVALENCE_REQUIRED"));
+        s.call(post("/api/admission/qualifications/" + other + "/check"), officer, "{\"verified\":true,\"equivalentFamily\":\"NTA\",\"equivalentLevel\":5}")
+                .andExpect(jsonPath("$.code").value("MODULES_REQUIRED"));
+        JsonNode checked = s.body(s.call(post("/api/admission/qualifications/" + other + "/check"), officer, """
+                {"verified":true,"equivalentFamily":"NTA","equivalentLevel":5,"awardCode":"tc0012","modules":[
+                  {"code":"ACC101","name":"Financial Accounting","credits":10,"grade":"A"},
+                  {"code":"ACC102","name":"Business Mathematics","credits":10,"grade":"B"},
+                  {"name":"Communication Skills","credits":5,"grade":"C"}]}""").andExpect(status().isOk()));
+        assertThat(checked.at("/qualification/checkStatus").asString()).isEqualTo("VERIFIED");
+        assertThat(checked.at("/qualification/gpa").decimalValue()).isEqualByComparingTo("3.2");
+        assertThat(checked.at("/qualification/awardCode").asString()).isEqualTo("TC0012");
+        assertThat(checked.at("/qualification/subjects").size()).isEqualTo(3);
+        assertThat(checked.at("/qualification/subjects/0/points").decimalValue()).isEqualByComparingTo("4");
+
+        // as an NTA Level 5 award the applicant now applies at NTA Level 6: the NTA 4 choice no longer fits, and they are told
+        JsonNode app = s.body(s.call(get("/api/applicant/applications/" + appId), token, null));
+        assertThat(app.at("/choices/0/eligible").asBoolean()).isFalse();
+        assertThat(app.findValuesAsString("code")).contains("CHANGE_CHOICE");
+        assertThat(s.body(s.call(get("/api/applicant/entry-level"), token, null)).get("label").asString()).isEqualTo("NTA Level 6");
+        List<String> sms = s.body(s.call(get("/api/messaging/messages?size=50"), viewer, null)).get("content").findValuesAsString("templateCode");
+        assertThat(sms).contains("OTHER_AWARD_VERIFIED");
+        // a verified award's scans no longer change
+        scan(token, other, "certificate").andExpect(jsonPath("$.code").value("AWARD_CHECKED"));
     }
 }

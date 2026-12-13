@@ -91,9 +91,9 @@ class OtherQualificationsIT {
         assertThat(other.get("source").asString()).isEqualTo("MANUAL");
 
         // without a reference one is made up; the same reference cannot be added twice
-        JsonNode noRef = s.body(s.call(post("/api/applicant/qualifications/other"), token, """
-                {"awardName":"Short course in First Aid","institution":"Red Cross","year":2020,"level":"OTHER"}""").andExpect(status().isCreated()));
-        assertThat(noRef.get("indexNumber").asString()).startsWith("OTH-");
+        // b335: the certificate number is required
+        s.call(post("/api/applicant/qualifications/other"), token, """
+                {"awardName":"Short course in First Aid","institution":"Red Cross","year":2020,"level":"OTHER"}""").andExpect(status().isBadRequest());
         s.call(post("/api/applicant/qualifications/other"), token, """
                 {"awardName":"Again","institution":"VETA Dodoma","year":2021,"reference":"CCA/2021/77","level":"CERTIFICATE"}""")
                 .andExpect(jsonPath("$.code").value("QUALIFICATION_EXISTS"));
@@ -101,6 +101,6 @@ class OtherQualificationsIT {
                 {"awardName":"","institution":"X","year":2021,"level":"CERTIFICATE"}""").andExpect(status().isBadRequest());
         s.call(post("/api/applicant/qualifications/other"), token, """
                 {"awardName":"X","institution":"X","year":2021,"level":"PHD"}""").andExpect(status().isBadRequest());
-        assertThat(s.body(s.call(get("/api/applicant/qualifications"), token, null)).findValuesAsString("type")).containsExactly("CSEE", "OTHER", "OTHER");
+        assertThat(s.body(s.call(get("/api/applicant/qualifications"), token, null)).findValuesAsString("type")).containsExactly("CSEE", "OTHER");
     }
 }

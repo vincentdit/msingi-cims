@@ -1,4 +1,5 @@
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
+import UploadFileIcon from '@mui/icons-material/UploadFile';
 import {
   Alert, Box, Button, ButtonBase, Card, CardContent, Chip, IconButton, MenuItem, Stack, TextField, Typography,
 } from '@mui/material';
@@ -7,7 +8,7 @@ import { alpha } from '@mui/material/styles';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api } from '../../api/client';
+import { api, uploadForm } from '../../api/client';
 import type { Application, Qualification } from '../../api/types';
 import { ErrorAlert, Loading } from '../../components/common';
 import { Busy, Waiting } from '../../components/Progress';
@@ -94,6 +95,12 @@ export function OtherQualificationsStep({ app, onNext }: { app: Application; onN
                     <IconButton size="small" onClick={() => remove.mutate(q.id)} aria-label={t('app.remove')}><DeleteIcon fontSize="small" /></IconButton>
                   </Stack>
                 </Stack>
+                {q.type === 'OTHER' && q.checkStatus !== 'VERIFIED' && <AwardScans q={q} onChange={done} />}
+                {q.type === 'OTHER' && q.equivalentLevel != null && (
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                    {t('other.recordedAs', { family: q.equivalentFamily, level: q.equivalentLevel, code: q.awardCode ? ` · ${q.awardCode}` : '', gpa: q.gpa != null ? ` · GPA ${q.gpa}` : '' })}
+                  </Typography>
+                )}
                 {q.checkStatus === 'REJECTED' && q.checkNote && (
                   <Alert severity="error" sx={{ mt: 1, py: 0 }}>{t('other.notAcceptedReason', { reason: q.checkNote })}</Alert>
                 )}
@@ -244,15 +251,27 @@ function OtherAward({ onAdded }: { onAdded: () => void }) {
   const { t } = useTranslation();
   const empty = { awardName: '', institution: '', year: String(thisYear - 1), reference: '', level: 'CERTIFICATE' };
   const [f, setF] = useState(empty);
+  const [certificate, setCertificate] = useState<File | null>(null);
+  const [transcript, setTranscript] = useState<File | null>(null);
   const c = useChecks({
     awardName: nameError(f.awardName, t('other.awardName').toLowerCase()), institution: nameError(f.institution, t('other.institution').toLowerCase()),
-    year: yearError(f.year, 1960), reference: certificateError(f.reference, false),
+    year: yearError(f.year, 1960), reference: certificateError(f.reference, true),
   });
+  // b335: the award, then the scans of its certificate and transcript (an award left without them asks for them on its card)
   const m = useMutation({
-    mutationFn: () => api('/api/applicant/qualifications/other', { ...applicant, method: 'POST',
-      body: { ...f, awardName: f.awardName.trim(), institution: f.institution.trim(), year: Number(f.year), reference: f.reference || null } }),
-    onSuccess: () => { setF(empty); c.reset(); onAdded(); },
+    mutationFn: async () => {
+      const q = await api<Qualification>('/api/applicant/qualifications/other', { ...applicant, method: 'POST',
+        body: { ...f, awardName: f.awardName.trim(), institution: f.institution.trim(), year: Number(f.year), reference: f.reference.trim() } });
+      for (const [kind, file] of [['certificate', certificate], ['transcript', transcript]] as const) {
+        const form = new FormData();
+        form.append('file', file as File);
+        await uploadForm(`/api/applicant/qualifications/${q.id}/files/${kind}`, 'applicant', form);
+      }
+    },
+    onSuccess: () => { setF(empty); setCertificate(null); setTranscript(null); c.reset(); onAdded(); },
+    onError: () => onAdded(),
   });
+  const ready = !!certificate && !!transcript;
   return (
     <Panel title={t('other.otherText')}>
       <form noValidate onSubmit={c.submit(() => m.mutate())}>
@@ -275,15 +294,84 @@ function OtherAward({ onAdded }: { onAdded: () => void }) {
               slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 4 } }} {...c.props('year')} />
           </Grid>
           <Grid size={12}>
-            <TextField {...field} label={t('other.reference')} value={f.reference} onChange={(e) => setF({ ...f, reference: maskCertificate(e.target.value) })}
+            <TextField {...field} label={t('other.reference')} value={f.reference} onChange={(e) => setF({ ...f, reference: maskCertificate(e.target.value) })} required
               slotProps={{ htmlInput: { maxLength: 40, spellCheck: false } }} {...c.props('reference')} />
           </Grid>
+          <Grid size={{ xs: 12, md: 6 }}><ScanPicker label={t('other.certificateScan')} file={certificate} onPick={setCertificate} /></Grid>
+          <Grid size={{ xs: 12, md: 6 }}><ScanPicker label={t('other.transcriptScan')} file={transcript} onPick={setTranscript} /></Grid>
+          <Grid size={12}><Typography variant="caption" color={ready ? 'text.secondary' : 'warning.main'}>{ready ? t('other.scanHint') : t('other.scansNeeded')} {ready ? '' : t('other.scanHint')}</Typography></Grid>
           <Action>
-            <Button type="submit" variant="contained" disabled={m.isPending || !c.ok}>{t('app.add')}</Button>
+            <Button type="submit" variant="contained" disabled={m.isPending || !c.ok || !ready}>{m.isPending ? t('other.uploading') : t('app.add')}</Button>
           </Action>
         </Grid>
         <ErrorAlert error={m.error} />
       </form>
     </Panel>
+  );
+}
+
+const MAX_SCAN = 5 * 1024 * 1024;
+
+/** b335: choosing a scan: PDF, JPEG or PNG up to 5 MB. */
+function ScanPicker({ label, file, onPick }: { label: string; file: File | null; onPick: (f: File | null) => void }) {
+  const { t } = useTranslation();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Box sx={{ p: 1.25, border: 1, borderStyle: 'dashed', borderColor: error ? 'error.main' : file ? 'success.main' : 'divider', borderRadius: 2, bgcolor: 'background.paper' }}>
+      <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="space-between">
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>{label} *</Typography>
+          <Typography variant="caption" color={error ? 'error' : 'text.secondary'} noWrap sx={{ display: 'block' }}>
+            {error ?? (file ? `${file.name} · ${Math.ceil(file.size / 1024)} KB` : t('other.scanHint'))}
+          </Typography>
+        </Box>
+        <Button component="label" size="small" variant={file ? 'text' : 'outlined'} startIcon={<UploadFileIcon />} sx={{ flexShrink: 0 }}>
+          {file ? t('other.replaceFile') : t('other.chooseFile')}
+          <input hidden type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => {
+            const f = e.target.files?.[0] ?? null;
+            e.target.value = '';
+            if (f && f.size > MAX_SCAN) { setError(t('other.scanHint')); onPick(null); return; }
+            setError(null);
+            onPick(f);
+          }} />
+        </Button>
+      </Stack>
+    </Box>
+  );
+}
+
+/** b335: the scans of an award already added: what is missing, and uploading or replacing each. */
+function AwardScans({ q, onChange }: { q: Qualification; onChange: () => void }) {
+  const { t } = useTranslation();
+  const up = useMutation({
+    mutationFn: ({ kind, file }: { kind: string; file: File }) => {
+      const form = new FormData();
+      form.append('file', file);
+      return uploadForm(`/api/applicant/qualifications/${q.id}/files/${kind}`, 'applicant', form);
+    },
+    onSuccess: onChange,
+  });
+  const missing = [!q.hasCertificate && t('other.certificateScan'), !q.hasTranscript && t('other.transcriptScan')].filter(Boolean).join(', ');
+  return (
+    <Box sx={{ mt: 1 }}>
+      {missing ? <Alert severity="warning" sx={{ py: 0, mb: 1 }}>{t('other.scanMissing', { what: missing })}</Alert>
+        : q.provisional && <Alert severity="info" sx={{ py: 0, mb: 1 }}>{t('other.provisional')}</Alert>}
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+        {(['certificate', 'transcript'] as const).map((kind) => {
+          const has = kind === 'certificate' ? q.hasCertificate : q.hasTranscript;
+          return (
+            <Button key={kind} component="label" size="small" variant={has ? 'text' : 'contained'} startIcon={<UploadFileIcon />} disabled={up.isPending}>
+              {has ? `${t('other.replaceFile')}: ` : ''}{t(kind === 'certificate' ? 'other.certificateScan' : 'other.transcriptScan')}
+              <input hidden type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (f) up.mutate({ kind, file: f });
+              }} />
+            </Button>
+          );
+        })}
+      </Stack>
+      <ErrorAlert error={up.error} />
+    </Box>
   );
 }

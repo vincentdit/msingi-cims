@@ -75,7 +75,7 @@ export function DetailsStep({ onNext }: { onNext: () => void }) {
     queryFn: () => api<{ disabilities: string[]; relationships: string[] }>('/api/public/profile-options') });
   const [f, setF] = useState<Partial<Profile> | null>(null);
   // initialise once — later refetches must not overwrite what the applicant is typing
-  useEffect(() => { if (profile.data && f === null) setF({ ...profile.data, nationality: profile.data.nationality || 'Tanzanian' }); }, [profile.data, f]);
+  useEffect(() => { if (profile.data && f === null) setF({ ...profile.data, nationality: profile.data.nationality || 'Tanzanian', disability: profile.data.disability || 'None' }); }, [profile.data, f]);
   const save = useMutation({
     mutationFn: () => api<Profile>('/api/applicant/profile', { method: 'PUT', realm: 'applicant', body: f }),
     onSuccess: () => { invalidate(); onNext(); },
@@ -103,24 +103,23 @@ export function DetailsStep({ onNext }: { onNext: () => void }) {
           <NationalityField label={t('profile.nationality')} required value={f.nationality} onChange={(v) => setF({ ...f, nationality: v })} />
         </Stack>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-          <TextField select fullWidth label={t('profile.disability')} value={options.data?.disabilities.find((d) => d.toLowerCase() === (f.disability ?? '').toLowerCase()) ?? f.disability ?? ''}
+          <TextField select fullWidth required label={t('profile.disability')} value={options.data?.disabilities.find((d) => d.toLowerCase() === (f.disability ?? '').toLowerCase()) ?? f.disability ?? ''}
             onChange={(e) => setF({ ...f, disability: e.target.value })}>
-            <MenuItem value="">{t('profile.none')}</MenuItem>
             {f.disability && !options.data?.disabilities.some((d) => d.toLowerCase() === f.disability!.toLowerCase()) && <MenuItem value={f.disability}>{f.disability}</MenuItem>}
             {options.data?.disabilities.map((d) => <MenuItem key={d} value={d}>{d}</MenuItem>)}
           </TextField>
-          {field('email', t('auth.email'), { type: 'email', fullWidth: true })}
+          {field('email', t('profile.myEmail'), { type: 'email', fullWidth: true, required: true })}
         </Stack>
 
         <Divider textAlign="left"><Typography variant="caption" color="text.secondary">{t('profile.residence')}</Typography></Divider>
-        <AreaPicker requireRegion value={{ region: f.region, district: f.district, ward: f.ward, street: f.street }}
+        <AreaPicker requireAll value={{ region: f.region, district: f.district, ward: f.ward, street: f.street }}
           onChange={(a) => setF({ ...f, region: a.region ?? undefined, district: a.district ?? undefined, ward: a.ward ?? undefined, street: a.street ?? undefined })} />
-        {field('postalAddress', t('profile.postalAddress'), { placeholder: 'P.O. Box 123, Arusha' })}
+        {field('postalAddress', t('profile.postalAddress'), { placeholder: 'P.O. Box 123, Arusha', required: true })}
 
         <Divider textAlign="left"><Typography variant="caption" color="text.secondary">{t('profile.education')}</Typography></Divider>
-        <PrimarySchoolPicker name={f.primarySchool} code={f.primarySchoolCode} onChange={(name, code) => setF({ ...f, primarySchool: name ?? undefined, primarySchoolCode: code ?? undefined })} />
+        <PrimarySchoolPicker required name={f.primarySchool} code={f.primarySchoolCode} onChange={(name, code) => setF({ ...f, primarySchool: name ?? undefined, primarySchoolCode: code ?? undefined })} />
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-          {field('olevelSchool', t('profile.olevelSchool'), { fullWidth: true, disabled: f.olevelFromNecta,
+          {field('olevelSchool', t('profile.olevelSchool'), { fullWidth: true, required: true, disabled: f.olevelFromNecta,
             helperText: f.olevelFromNecta ? t('profile.fromNecta') : t('profile.olevelHint') })}
           {field('alevelSchool', t('profile.alevelSchool'), { fullWidth: true, disabled: f.alevelFromNecta,
             helperText: f.alevelFromNecta ? t('profile.fromNecta') : t('profile.alevelHint') })}
@@ -129,7 +128,7 @@ export function DetailsStep({ onNext }: { onNext: () => void }) {
         <Divider textAlign="left"><Typography variant="caption" color="text.secondary">{t('profile.nextOfKin')}</Typography></Divider>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
           {field('nextOfKinName', t('profile.kinName'), { required: true, fullWidth: true })}
-          <TextField select fullWidth label={t('profile.relationship')}
+          <TextField select fullWidth required label={t('profile.relationship')}
             value={options.data?.relationships.find((r) => r.toLowerCase() === (f.nextOfKinRelation ?? '').toLowerCase()) ?? f.nextOfKinRelation ?? ''}
             onChange={(e) => setF({ ...f, nextOfKinRelation: e.target.value })}>
             {f.nextOfKinRelation && !options.data?.relationships.some((r) => r.toLowerCase() === f.nextOfKinRelation!.toLowerCase()) && <MenuItem value={f.nextOfKinRelation}>{f.nextOfKinRelation}</MenuItem>}
@@ -140,8 +139,8 @@ export function DetailsStep({ onNext }: { onNext: () => void }) {
           {field('nextOfKinPhone', t('profile.kinPhone'), { required: true, inputMode: 'tel', placeholder: '0712 345 678', fullWidth: true })}
           {field('nextOfKinEmail', t('profile.kinEmail'), { type: 'email', fullWidth: true })}
         </Stack>
-        {field('nextOfKinAddress', t('profile.kinAddress'), { placeholder: t('profile.kinAddressHint') })}
-        <AreaPicker value={{ region: f.nextOfKinRegion, district: f.nextOfKinDistrict, ward: f.nextOfKinWard, street: f.nextOfKinStreet }}
+        {field('nextOfKinAddress', t('profile.kinAddress'), { placeholder: t('profile.kinAddressHint'), required: true })}
+        <AreaPicker requireAll value={{ region: f.nextOfKinRegion, district: f.nextOfKinDistrict, ward: f.nextOfKinWard, street: f.nextOfKinStreet }}
           onChange={(a) => setF({ ...f, nextOfKinRegion: a.region ?? undefined, nextOfKinDistrict: a.district ?? undefined, nextOfKinWard: a.ward ?? undefined, nextOfKinStreet: a.street ?? undefined })} />
         <ErrorAlert error={save.error} />
         <Box><Button type="submit" variant="contained" disabled={save.isPending}>{t('app.save')} & {t('app.next').toLowerCase()}</Button></Box>
@@ -254,7 +253,9 @@ export function ProgrammesStep({ app, onNext }: { app: Application; onNext: () =
   return (
     <Stack spacing={2.5}>
       <Typography color="text.secondary">{t('app.programmesIntro', { n: app.maxChoices })}</Typography>
-      {level.data && <Alert severity="info" icon={false}>{t('app.entryLevel', { basis: level.data.basis, label: level.data.label })}</Alert>}
+      {elig.data?.some((e) => e.eligibility?.matchedPathway === 'Provisional')
+        ? <Alert severity="info">{t('other.provisional')}</Alert>
+        : level.data && <Alert severity="info" icon={false}>{t('app.entryLevel', { basis: level.data.basis, label: level.data.label })}</Alert>}
       {picked && <Alert severity="success">{t('app.pickedFromPage', { name: picked })}</Alert>}
       {chosen.length > 0 && (
         <Card sx={{ borderColor: 'secondary.main' }}>

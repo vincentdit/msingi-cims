@@ -424,7 +424,7 @@ public class ApplicantProfileService {
      * Details and qualifications can change while every application not in draft is still amendable (b327: submitted, the window
      * open and not selected); returns those applications, whose choices must stay valid.
      */
-    private List<Application> requireNoSubmittedApplication(Applicant a) {
+    List<Application> requireNoSubmittedApplication(Applicant a) {
         List<Application> submitted = applications.findByApplicantIdOrderByCreatedAtDesc(a.getId()).stream()
                 .filter(app -> !app.isEditable() && app.getStatus() != Application.Status.WITHDRAWN).toList();
         if (submitted.stream().anyMatch(app -> !editGuard.amendable(app))) {

@@ -1,5 +1,6 @@
 package tz.co.msingi.cims.admission;
 
+import tz.co.msingi.cims.support.TestProfiles;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -133,7 +134,7 @@ class FeeRemindersAndEntryTestIT {
         String token = s.applicantToken(index);
         s.call(put("/api/applicant/profile"), token, """
                 {"firstName":"Test","surname":"Applicant","sex":"F","dateOfBirth":"2006-01-01","nationality":"Tanzanian",
-                 "region":"Dodoma","nextOfKinName":"Parent","nextOfKinPhone":"0713000111"}""").andExpect(status().isOk());
+                 "region":"Dodoma","nextOfKinName":"Parent","nextOfKinPhone":"0713000111\"""" + TestProfiles.rest("Dodoma") + "}").andExpect(status().isOk());
         long appId = s.body(s.call(post("/api/applicant/applications"), token, "{\"windowId\":" + inst.windowId() + "}")).get("id").asLong();
         JsonNode fee = s.body(s.call(post("/api/applicant/applications/" + appId + "/fee"), token, null).andExpect(status().isOk()));
         if (pay) s.call(post("/api/applicant/applications/" + appId + "/fee/simulate-payment"), token, null).andExpect(status().isOk());

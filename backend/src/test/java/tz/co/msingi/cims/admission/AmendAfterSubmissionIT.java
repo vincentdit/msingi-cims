@@ -1,5 +1,6 @@
 package tz.co.msingi.cims.admission;
 
+import tz.co.msingi.cims.support.TestProfiles;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,9 +41,14 @@ class AmendAfterSubmissionIT {
     Applicant a;
     String app;
 
-    static final String PROFILE = """
+    static final String PROFILE_START = """
             {"firstName":"x","surname":"y","sex":"F","dateOfBirth":"2006-01-01","nationality":"Tanzanian",
-             "region":"%s","nextOfKinName":"Parent","nextOfKinPhone":"0713000111"}""";
+             "region":"%s","nextOfKinName":"Parent","nextOfKinPhone":"0713000111\"""";
+
+    /** b335: a complete profile in the region; with no region, an incomplete one. */
+    static String profile(String region) {
+        return PROFILE_START.formatted(region) + (region.isEmpty() ? "" : TestProfiles.rest(region)) + "}";
+    }
 
     @BeforeEach
     void setUp() throws Exception {
@@ -60,13 +66,13 @@ class AmendAfterSubmissionIT {
         assertThat(before.path("amendedAt").isMissingNode() || before.get("amendedAt").isNull()).isTrue();
 
         // details: changed, but not left incomplete
-        s.call(put("/api/applicant/profile"), a.token(), PROFILE.formatted("Mwanza")).andExpect(status().isOk())
+        s.call(put("/api/applicant/profile"), a.token(), profile("Mwanza")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.region").value("Mwanza"));
-        s.call(put("/api/applicant/profile"), a.token(), PROFILE.formatted("")).andExpect(jsonPath("$.code").value("PROFILE_INCOMPLETE"));
+        s.call(put("/api/applicant/profile"), a.token(), profile("")).andExpect(jsonPath("$.code").value("PROFILE_INCOMPLETE"));
 
         // other qualifications can be added and removed, except one a chosen programme needs
         long other = s.body(s.call(post("/api/applicant/qualifications/other"), a.token(), """
-                {"awardName":"Certificate in Computer Applications","institution":"VETA Dodoma","year":2021,"level":"CERTIFICATE"}""")
+                {"awardName":"Certificate in Computer Applications","institution":"VETA Dodoma","year":2021,"reference":"CCA/2021/9","level":"CERTIFICATE"}""")
                 .andExpect(status().isCreated())).get("id").asLong();
         s.call(delete("/api/applicant/qualifications/" + other), a.token(), null).andExpect(status().isNoContent());
         long sitting = s.body(s.call(post("/api/applicant/qualifications/necta"), a.token(),
@@ -93,7 +99,7 @@ class AmendAfterSubmissionIT {
         s.call(post("/api/applicant/qualifications/necta"), token, "{\"type\":\"CSEE\",\"indexNumber\":\"S0101/0001\",\"year\":2024}")
                 .andExpect(status().isCreated());
         long strong = s.body(s.call(get("/api/applicant/qualifications"), token, null)).get(1).get("id").asLong();
-        s.call(put("/api/applicant/profile"), token, PROFILE.formatted("Arusha")).andExpect(status().isOk());
+        s.call(put("/api/applicant/profile"), token, profile("Arusha")).andExpect(status().isOk());
         long id = s.body(s.call(post("/api/applicant/applications"), token, "{\"windowId\":" + s.inst.windowId() + "}")).get("id").asLong();
         s.call(put("/api/applicant/applications/" + id + "/choices"), token, "{\"windowProgrammeIds\":[" + s.inst.windowProgrammeId() + "]}")
                 .andExpect(status().isOk());
@@ -107,7 +113,7 @@ class AmendAfterSubmissionIT {
         s.call(get(app), a.token(), null).andExpect(jsonPath("$.amendable").value(false));
         s.call(put(app + "/choices"), a.token(), "{\"windowProgrammeIds\":[" + s.inst.windowProgrammeId() + "]}")
                 .andExpect(jsonPath("$.code").value("APPLICATION_LOCKED"));
-        s.call(put("/api/applicant/profile"), a.token(), PROFILE.formatted("Mwanza")).andExpect(jsonPath("$.code").value("APPLICATION_SUBMITTED"));
+        s.call(put("/api/applicant/profile"), a.token(), profile("Mwanza")).andExpect(jsonPath("$.code").value("APPLICATION_SUBMITTED"));
     }
 
     @Test
@@ -118,8 +124,8 @@ class AmendAfterSubmissionIT {
         })));
         s.call(get(app), a.token(), null).andExpect(jsonPath("$.amendable").value(false));
         s.call(post("/api/applicant/qualifications/other"), a.token(), """
-                {"awardName":"X","institution":"Y","year":2021,"level":"OTHER"}""").andExpect(jsonPath("$.code").value("APPLICATION_SUBMITTED"));
-        s.call(put("/api/applicant/profile"), a.token(), PROFILE.formatted("Mwanza")).andExpect(jsonPath("$.code").value("APPLICATION_SUBMITTED"));
+                {"awardName":"X","institution":"Y","year":2021,"reference":"XY/2021/1","level":"OTHER"}""").andExpect(jsonPath("$.code").value("APPLICATION_SUBMITTED"));
+        s.call(put("/api/applicant/profile"), a.token(), profile("Mwanza")).andExpect(jsonPath("$.code").value("APPLICATION_SUBMITTED"));
         s.call(put(app + "/choices"), a.token(), "{\"windowProgrammeIds\":[" + s.inst.windowProgrammeId() + "]}")
                 .andExpect(jsonPath("$.code").value("APPLICATION_LOCKED"));
     }
@@ -138,7 +144,7 @@ class AmendAfterSubmissionIT {
         assertThat(elig.get(0).get("eligible").asBoolean()).isFalse();
         assertThat(elig.get(0).at("/eligibility/summary").asString()).isEqualTo(
                 "Not at your entry level: with your NTA Level 4 award you can apply for NTA Level 5 programmes");
-        s.call(put("/api/applicant/profile"), token, PROFILE.formatted("Arusha")).andExpect(status().isOk());
+        s.call(put("/api/applicant/profile"), token, profile("Arusha")).andExpect(status().isOk());
         long id = s.body(s.call(post("/api/applicant/applications"), token, "{\"windowId\":" + s.inst.windowId() + "}")).get("id").asLong();
         s.call(put("/api/applicant/applications/" + id + "/choices"), token, "{\"windowProgrammeIds\":[" + s.inst.windowProgrammeId() + "]}")
                 .andExpect(jsonPath("$.code").value("NOT_ELIGIBLE"));

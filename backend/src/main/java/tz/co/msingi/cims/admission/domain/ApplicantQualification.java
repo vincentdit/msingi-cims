@@ -91,6 +91,18 @@ public class ApplicantQualification extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private CheckStatus checkStatus = CheckStatus.PENDING;
+
+    /**
+     * b335: another award as the Admissions Office records it from the certificate and transcript: the NTA (or NVA) level it stands for
+     * and NACTVET's award code (e.g. TC0017). Once verified it counts for eligibility as that award.
+     */
+    private String equivalentFamily;
+    private Short equivalentLevel;
+    private String awardCode;
+
+    /** b335: the scans of another award's certificate and transcript are uploaded (both are required). */
+    private boolean hasCertificate;
+    private boolean hasTranscript;
     private String checkNote;
     private String checkedByName;
 
@@ -119,9 +131,22 @@ public class ApplicantQualification extends BaseEntity {
         subjects.add(s);
     }
 
+    /** b335: another award waiting for the Admissions Office, with its certificate and transcript: the applicant chooses provisionally. */
+    public boolean provisional() {
+        return type == Type.OTHER && checkStatus == CheckStatus.PENDING && hasCertificate && hasTranscript;
+    }
+
     public EligibilityEngine.Qualification toEngine() {
-        return new EligibilityEngine.Qualification(type.name(), awardLevel == null ? null : awardLevel.intValue(), verified,
-                subjects.stream().map(s -> new EligibilityEngine.Qualification.Subject(s.getSubjectCode(), s.getSubjectName(), s.getGrade())).toList(),
-                division, awardName, gpa);
+        List<EligibilityEngine.Qualification.Subject> subs = subjects.stream()
+                .map(s -> new EligibilityEngine.Qualification.Subject(s.getSubjectCode(), s.getSubjectName(), s.getGrade())).toList();
+        if (provisional()) {
+            return new EligibilityEngine.Qualification(EligibilityEngine.PENDING_AWARD, null, false, subs, null, awardName, null, null);
+        }
+        // b335: another award the office verified counts as the NTA (or NVA) award it stands for
+        if (type == Type.OTHER && verified && equivalentFamily != null && equivalentLevel != null) {
+            return new EligibilityEngine.Qualification(equivalentFamily, equivalentLevel.intValue(), true, subs, null, awardName, gpa, awardCode);
+        }
+        return new EligibilityEngine.Qualification(type.name(), awardLevel == null ? null : awardLevel.intValue(), verified, subs,
+                division, awardName, gpa, null);
     }
 }

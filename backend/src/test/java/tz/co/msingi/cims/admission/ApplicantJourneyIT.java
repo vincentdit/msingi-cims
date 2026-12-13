@@ -1,5 +1,6 @@
 package tz.co.msingi.cims.admission;
 
+import tz.co.msingi.cims.support.TestProfiles;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -105,7 +106,7 @@ class ApplicantJourneyIT {
         // names stay as NECTA has them; the rest of the profile is the applicant's
         call(put("/api/applicant/profile"), token, """
                 {"firstName":"Neema","surname":"Kweka","sex":"F","dateOfBirth":"2006-05-01","nationality":"Tanzanian",
-                 "region":"Arusha","nextOfKinName":"Mama Kweka","nextOfKinPhone":"0713000111","nextOfKinRelation":"Mother"}""")
+                 "region":"Arusha","nextOfKinName":"Mama Kweka","nextOfKinPhone":"0713000111\"""" + TestProfiles.rest("Arusha") + "}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.fullName").value(fullName))
                 .andExpect(jsonPath("$.region").value("Arusha"));

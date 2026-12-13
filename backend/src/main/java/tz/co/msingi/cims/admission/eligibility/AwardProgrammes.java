@@ -53,7 +53,14 @@ final class AwardProgrammes {
         return out;
     }
 
-    static EligibilityResult.ConditionResult check(String family, int minLevel, List<String> programmes, String minGpa,
+    /** NACTVET's category codes among a condition's entries (TC0017), in capitals. */
+    static Set<String> codes(List<String> entries) {
+        if (entries == null) return Set.of();
+        return entries.stream().filter(e -> e != null && e.trim().matches("(?i)[A-Z]{2}\\d{3,5}")).map(e -> e.trim().toUpperCase(Locale.ROOT))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    static EligibilityResult.ConditionResult check(String family, int minLevel, List<String> programmes, Set<String> codes, String minGpa,
                                                    List<EligibilityEngine.Qualification> quals) {
         BigDecimal need = gpa(minGpa);
         String requirement = family + " Level " + minLevel + " award" + (programmes.isEmpty() ? "" : " in " + String.join(" or ", programmes))
@@ -67,7 +74,9 @@ final class AwardProgrammes {
         boolean ok = false;
         List<String> seen = new ArrayList<>();
         for (EligibilityEngine.Qualification q : held) {
-            boolean inProgramme = programmes.isEmpty() || in(q.awardName(), programmes);
+            // b335: an award the Admissions Office gave NACTVET's code (another award it verified) matches by the code too
+            boolean byCode = q.awardCode() != null && codes.contains(q.awardCode().trim().toUpperCase(Locale.ROOT));
+            boolean inProgramme = programmes.isEmpty() || byCode || in(q.awardName(), programmes);
             boolean gpaOk = need == null || q.gpa() == null || q.gpa().compareTo(need) >= 0;
             ok |= inProgramme && gpaOk;
             seen.add(family + " Level " + q.awardLevel() + (q.awardName() == null || q.awardName().isBlank() ? " (programme not known)" : " in " + title(q.awardName().trim()))

@@ -261,14 +261,14 @@ public class ApplicationDocumentService {
     }
 
     /** The real type from the first bytes, whatever the name or the browser says. */
-    static String sniff(byte[] d) {
+    public static String sniff(byte[] d) {
         if (d.length > 4 && d[0] == '%' && d[1] == 'P' && d[2] == 'D' && d[3] == 'F') return "application/pdf";
         if (d.length > 3 && (d[0] & 0xff) == 0xFF && (d[1] & 0xff) == 0xD8 && (d[2] & 0xff) == 0xFF) return "image/jpeg";
         if (d.length > 8 && (d[0] & 0xff) == 0x89 && d[1] == 'P' && d[2] == 'N' && d[3] == 'G') return "image/png";
         return null;
     }
 
-    private static String cleanName(String name, String type) {
+    public static String cleanName(String name, String type) {
         String ext = switch (type) { case "application/pdf" -> ".pdf"; case "image/png" -> ".png"; default -> ".jpg"; };
         String base = name == null ? "document" : name.replaceAll(".*[\\\\/]", "").replaceAll("\\.[A-Za-z0-9]{1,5}$", "")
                 .replaceAll("[^A-Za-z0-9 ._-]", "").trim();
@@ -277,7 +277,7 @@ public class ApplicationDocumentService {
         return base + ext;
     }
 
-    private static String sha256(byte[] d) {
+    public static String sha256(byte[] d) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(d));
         } catch (Exception e) {

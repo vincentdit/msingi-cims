@@ -1,0 +1,116 @@
+package tz.co.msingi.cims.admission.service;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tz.co.msingi.cims.admission.document.ApplicationDocumentService;
+import tz.co.msingi.cims.admission.domain.Applicant;
+import tz.co.msingi.cims.admission.domain.ApplicantQualification;
+import tz.co.msingi.cims.admission.domain.Application;
+import tz.co.msingi.cims.admission.domain.AdmissionRepositories.ApplicantQualificationRepository;
+import tz.co.msingi.cims.platform.audit.AuditService;
+import tz.co.msingi.cims.common.exception.BusinessRuleException;
+import tz.co.msingi.cims.common.exception.NotFoundException;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * b335: the scans of another award's certificate and transcript (PDF, JPEG or PNG, up to 5 MB each), both required. The applicant
+ * uploads them with the award; the Admissions Office opens them to record the award, its modules and grades. Uploading again after the
+ * office did not accept the award sends it back to be checked.
+ */
+@Service
+@RequiredArgsConstructor
+public class OtherAwardFiles {
+
+    public static final int MAX_BYTES = 5 * 1024 * 1024;
+
+    public enum Kind { CERTIFICATE, TRANSCRIPT }
+
+    private final JdbcTemplate jdbc;
+    private final ApplicantQualificationRepository qualifications;
+    private final ApplicantProfileService profiles;
+    private final ApplicationEditGuard editGuard;
+    private final AuditService audit;
+
+    @Transactional
+    public AdmissionDtos.QualificationView upload(Long qualificationId, String kind, String fileName, byte[] data) {
+        Kind k = kind(kind);
+        Applicant a = profiles.currentApplicant();
+        ApplicantQualification q = own(a, qualificationId);
+        if (q.getCheckStatus() == ApplicantQualification.CheckStatus.VERIFIED) {
+            throw new BusinessRuleException("AWARD_CHECKED", "The Admissions Office has verified this award; its files can no longer change.");
+        }
+        List<Application> submitted = profiles.requireNoSubmittedApplication(a);
+        if (data == null || data.length == 0) throw new BusinessRuleException("EMPTY_FILE", "The file is empty.");
+        if (data.length > MAX_BYTES) {
+            throw new BusinessRuleException("FILE_TOO_LARGE", "The file is larger than 5 MB. Scan at a lower resolution or compress it.");
+        }
+        String type = ApplicationDocumentService.sniff(data);
+        if (type == null) throw new BusinessRuleException("FILE_TYPE", "Upload a clear scan as a PDF, JPEG or PNG file.");
+        String name = ApplicationDocumentService.cleanName(fileName, type);
+        String hash = ApplicationDocumentService.sha256(data);
+        int n = jdbc.update("""
+                update qualification_files set file_name = ?, content_type = ?, data = ?, size_bytes = ?, sha256 = ?, uploaded_at = now()
+                where qualification_id = ? and kind = ?""", name, type, data, data.length, hash, q.getId(), k.name());
+        if (n == 0) {
+            jdbc.update("""
+                    insert into qualification_files (tenant_id, qualification_id, kind, file_name, content_type, data, size_bytes, sha256)
+                    values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?)""", q.getId(), k.name(), name, type, data, data.length, hash);
+        }
+        if (k == Kind.CERTIFICATE) q.setHasCertificate(true);
+        else q.setHasTranscript(true);
+        if (q.getCheckStatus() == ApplicantQualification.CheckStatus.REJECTED) {
+            // a new scan after the office did not accept the award: it is checked again
+            q.setCheckStatus(ApplicantQualification.CheckStatus.PENDING);
+            q.setVerified(false);
+            q.setVerifiedAt(null);
+        }
+        qualifications.save(q);
+        audit.record("OTHER_AWARD_FILE_UPLOADED", "Applicant", a.getId(), Map.of("award", q.getAwardName(), "file", k.name(), "bytes", data.length));
+        submitted.forEach(editGuard::markAmended);
+        return AdmissionDtos.QualificationView.of(q);
+    }
+
+    @Transactional(readOnly = true)
+    public ApplicationDocumentService.FileContent mine(Long qualificationId, String kind) {
+        ApplicantQualification q = own(profiles.currentApplicant(), qualificationId);
+        return file(q.getId(), kind(kind));
+    }
+
+    /** The Admissions Office opens a scan; every opening is recorded. */
+    @Transactional
+    public ApplicationDocumentService.FileContent forOffice(Long qualificationId, String kind) {
+        ApplicantQualification q = qualifications.findById(qualificationId).orElseThrow(() -> new NotFoundException("Qualification", qualificationId));
+        ApplicationDocumentService.FileContent f = file(q.getId(), kind(kind));
+        audit.record("OTHER_AWARD_FILE_VIEWED", "Applicant", q.getApplicant().getId(), Map.of("qualificationId", q.getId(), "file", kind.toUpperCase(Locale.ROOT)));
+        return f;
+    }
+
+    private ApplicationDocumentService.FileContent file(Long qualificationId, Kind k) {
+        List<ApplicationDocumentService.FileContent> r = jdbc.query("select file_name, content_type, data from qualification_files where qualification_id = ? and kind = ?",
+                (rs, i) -> new ApplicationDocumentService.FileContent(rs.getString(1), rs.getString(2), rs.getBytes(3)), qualificationId, k.name());
+        if (r.isEmpty()) throw new NotFoundException("File", qualificationId);
+        return r.get(0);
+    }
+
+    private ApplicantQualification own(Applicant a, Long id) {
+        ApplicantQualification q = qualifications.findById(id).filter(x -> x.getApplicant().getId().equals(a.getId()))
+                .orElseThrow(() -> new NotFoundException("Qualification", id));
+        if (q.getType() != ApplicantQualification.Type.OTHER) {
+            throw new BusinessRuleException("NOT_OTHER_AWARD", "Certificate and transcript scans are for another (non-NTA) award.");
+        }
+        return q;
+    }
+
+    private static Kind kind(String s) {
+        try {
+            return Kind.valueOf(s.toUpperCase(Locale.ROOT));
+        } catch (RuntimeException e) {
+            throw new BusinessRuleException("FILE_KIND", "The file is the CERTIFICATE or the TRANSCRIPT.");
+        }
+    }
+}

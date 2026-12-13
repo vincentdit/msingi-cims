@@ -377,6 +377,12 @@ public class ApplicationService {
             b.add(new AdmissionDtos.Todo("NECTA", List.of()));
         }
         if (!app.isFeePaid()) b.add(new AdmissionDtos.Todo("FEE", List.of()));
+        // b335: another award needs the scans of its certificate and transcript
+        List<String> noScans = qualifications.findByApplicantIdOrderByIdAsc(a.getId()).stream()
+                .filter(q -> q.getType() == ApplicantQualification.Type.OTHER && q.getCheckStatus() == ApplicantQualification.CheckStatus.PENDING
+                        && !(q.isHasCertificate() && q.isHasTranscript()))
+                .map(ApplicantQualification::getAwardName).toList();
+        if (!noScans.isEmpty()) b.add(new AdmissionDtos.Todo("AWARD_FILES", noScans));
         if (app.getChoices().isEmpty()) b.add(new AdmissionDtos.Todo("CHOICE", List.of()));
         List<String> docs = documents.missingRequired(app);
         if (!docs.isEmpty()) b.add(new AdmissionDtos.Todo("DOCUMENTS", docs));
@@ -396,8 +402,15 @@ public class ApplicationService {
         return b;
     }
 
-    private static final java.util.Map<String, String> FIELD_WORDS = java.util.Map.of("sex", "sex", "dateOfBirth", "date of birth",
-            "nationality", "nationality", "region", "region", "nextOfKinName", "next of kin's name", "nextOfKinPhone", "next of kin's phone");
+    private static final java.util.Map<String, String> FIELD_WORDS = java.util.Map.ofEntries(java.util.Map.entry("sex", "sex"),
+            java.util.Map.entry("dateOfBirth", "date of birth"), java.util.Map.entry("nationality", "nationality"), java.util.Map.entry("region", "region"),
+            java.util.Map.entry("nextOfKinName", "next of kin's name"), java.util.Map.entry("nextOfKinPhone", "next of kin's phone"),
+            java.util.Map.entry("email", "email"), java.util.Map.entry("disability", "disability"), java.util.Map.entry("district", "district"),
+            java.util.Map.entry("ward", "ward"), java.util.Map.entry("street", "village / street"), java.util.Map.entry("postalAddress", "postal address"),
+            java.util.Map.entry("primarySchool", "primary school"), java.util.Map.entry("olevelSchool", "secondary school"),
+            java.util.Map.entry("nextOfKinRelation", "next of kin's relationship"), java.util.Map.entry("nextOfKinAddress", "next of kin's postal address"),
+            java.util.Map.entry("nextOfKinRegion", "next of kin's region"), java.util.Map.entry("nextOfKinDistrict", "next of kin's district"),
+            java.util.Map.entry("nextOfKinWard", "next of kin's ward"), java.util.Map.entry("nextOfKinStreet", "next of kin's village / street"));
 
     static String english(AdmissionDtos.Todo t) {
         return switch (t.code()) {
@@ -405,6 +418,7 @@ public class ApplicationService {
             case "PROFILE" -> "Complete your personal details: " + String.join(", ", t.items().stream().map(f -> FIELD_WORDS.getOrDefault(f, f)).toList());
             case "NECTA" -> "Add your NECTA results";
             case "FEE" -> "Pay the application fee";
+            case "AWARD_FILES" -> "Upload the scans of the certificate and transcript of " + String.join(", ", t.items());
             case "CHOICE" -> "Choose at least one programme";
             case "DOCUMENTS" -> "Upload " + String.join(", ", t.items());
             case "CHANGE_CHOICE" -> "Change your choice of " + t.items().get(0) + ": " + t.items().get(1);

@@ -45,7 +45,7 @@ public final class MessageTemplates {
                 Map.entry("when", "is due on 15 Jan 2028"), Map.entry("document", "Birth certificate"), Map.entry("link", "https://apply.college.ac.tz/s/AbC123"), Map.entry("student", "Asha Juma Mwinyi"),
                 Map.entry("cardNo", "SN104526781"), Map.entry("validTo", "30 June 2028"), Map.entry("month", "November 2026"),
                 Map.entry("reqNo", "DEMO/PR/2026/00012"), Map.entry("closes", "30 Nov 2026"), Map.entry("caseNo", "DEMO/DC/2026/0004"),
-                Map.entry("days", "14"), Map.entry("licence", "NACTVET/TR/0042"), Map.entry("name", "Neema Kweka"), Map.entry("batchNo", "IMP-2026-0017"), Map.entry("username", "asha.mrisho"), Map.entry("eligible", "258"), Map.entry("toFix", "90"));
+                Map.entry("days", "14"), Map.entry("licence", "NACTVET/TR/0042"), Map.entry("name", "Neema Kweka"), Map.entry("batchNo", "IMP-2026-0017"), Map.entry("username", "asha.mrisho"), Map.entry("choices", "3"), Map.entry("eligible", "258"), Map.entry("toFix", "90"));
 
         add("OTP_CODE", "Verification code", "An applicant registers, signs in for the first time or resets a password", "Accounts",
                 List.of("code", "institution", "minutes"), Set.of("code"),
@@ -83,6 +83,10 @@ public final class MessageTemplates {
                 List.of("award", "reason", "institution"), Set.of("award"),
                 "{institution}: your qualification {award} was not accepted: {reason}. Sign in to see the details.",
                 "{institution}: sifa yako {award} haikukubaliwa: {reason}. Ingia kuona maelezo.", s);
+        add("OTHER_AWARD_VERIFIED", "Other award verified", "The Admissions Office verifies another (non-NTA) award and checks the applicant's choices again (b335)",
+                "Admission", List.of("award", "eligible", "choices", "institution"), Set.of("award", "eligible", "choices"),
+                "{institution}: your award {award} has been verified. You qualify for {eligible} of your {choices} programme choice(s). Sign in to see the details.",
+                "{institution}: tuzo yako {award} imehakikiwa. Unastahili programu {eligible} kati ya {choices} ulizochagua. Ingia kuona maelezo.", s);
         add("DOCUMENT_NOT_ACCEPTED", "Document not accepted", "The Admissions Office does not accept a document an applicant uploaded", "Admission",
                 List.of("document", "reason", "institution"), Set.of("document"),
                 "{institution}: your {document} was not accepted: {reason}. Sign in and upload it again.",

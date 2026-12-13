@@ -30,4 +30,7 @@ public class QualificationSubject extends TenantScopedEntity {
     private String grade;
 
     private Short credits;
+
+    /** b335: the grade points, for another award the Admissions Office records from its transcript. */
+    private java.math.BigDecimal points;
 }

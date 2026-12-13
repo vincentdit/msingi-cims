@@ -238,7 +238,8 @@ public class SelectionService {
         Map<Long, Application> appById = new HashMap<>();
         Map<Long, java.math.BigDecimal> scoreById = new HashMap<>();
         for (Application a : pool) {
-            List<EligibilityEngine.Qualification> quals = qualsByApplicant.getOrDefault(a.getApplicant().getId(), List.of());
+            // b335: another award still being checked does not count for selection
+            List<EligibilityEngine.Qualification> quals = EligibilityEngine.forSelection(qualsByApplicant.getOrDefault(a.getApplicant().getId(), List.of()));
             // Eligibility re-check against the current rules (BP-03 step 1)
             List<Long> eligibleChoices = a.getChoices().stream()
                     .sorted(Comparator.comparing(ApplicationChoice::getChoiceOrder))

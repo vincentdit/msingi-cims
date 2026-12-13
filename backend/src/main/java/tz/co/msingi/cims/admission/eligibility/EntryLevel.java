@@ -19,6 +19,10 @@ public record EntryLevel(Rule rule, Integer ntaLevel, String label, String basis
     public enum Rule { NTA_NEXT_LEVEL, ACSEE, CSEE, ANY }
 
     public static EntryLevel of(List<EligibilityEngine.Qualification> qualifications) {
+        // b335: while another award is checked, the applicant may choose at any level
+        if (qualifications.stream().anyMatch(EligibilityEngine.Qualification::pending)) {
+            return new EntryLevel(Rule.ANY, null, "any level, while the Admissions Office checks your other award", "your other award (being checked)");
+        }
         List<EligibilityEngine.Qualification> verified = qualifications.stream().filter(EligibilityEngine.Qualification::verified).toList();
         Integer highestNta = verified.stream().filter(q -> "NTA".equals(q.type())).map(EligibilityEngine.Qualification::awardLevel)
                 .filter(Objects::nonNull).max(Integer::compare).orElse(null);

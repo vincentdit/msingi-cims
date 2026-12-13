@@ -34,6 +34,7 @@ public class QualificationCheckService {
     private final ApplicationRepository applications;
     private final Messaging messaging;
     private final AuditService audit;
+    private final tz.co.msingi.cims.admission.eligibility.EligibilityEngine engine;
 
     @Transactional(readOnly = true)
     public List<QualificationCheckView> list(Long windowId, ApplicantQualification.CheckStatus status) {
@@ -50,6 +51,8 @@ public class QualificationCheckService {
         if (!req.verified() && note == null) {
             throw new BusinessRuleException("REASON_REQUIRED", "Give the reason the qualification is not accepted; the applicant will see it");
         }
+        boolean recorded = req.verified() && q.getType() == ApplicantQualification.Type.OTHER;
+        if (recorded) record(q, req);
         q.setCheckStatus(req.verified() ? ApplicantQualification.CheckStatus.VERIFIED : ApplicantQualification.CheckStatus.REJECTED);
         q.setVerified(req.verified());
         q.setVerifiedAt(OffsetDateTime.now());
@@ -64,9 +67,93 @@ public class QualificationCheckService {
         if (!req.verified()) {
             messaging.event("QUALIFICATION_NOT_ACCEPTED", q.getApplicant().getPhone(), Map.of("award", label(q), "reason", note));
         }
+        if (recorded) {
+            if (q.getGpa() != null) details.put("gpa", q.getGpa().toPlainString());
+            details.put("equivalent", q.getEquivalentFamily() + " " + q.getEquivalentLevel());
+            if (q.getAwardCode() != null) details.put("awardCode", q.getAwardCode());
+            qualifications.saveAndFlush(q);
+            recheck(q);
+        }
         Long windowId = applications.findByApplicantIdOrderByCreatedAtDesc(q.getApplicant().getId()).stream()
                 .findFirst().map(a -> a.getWindow().getId()).orElse(null);
         return view(q, windowId);
+    }
+
+    /**
+     * b335: another award as the office reads it from the certificate and transcript: the level it stands for, NACTVET's award code, the
+     * modules with their grades, and the GPA (worked out from the grade points, weighted by credits when every module has them, unless the
+     * transcript's own GPA is given).
+     */
+    private void record(ApplicantQualification q, QualificationCheckRequest req) {
+        if (req.equivalentFamily() == null || req.equivalentLevel() == null) {
+            throw new BusinessRuleException("EQUIVALENCE_REQUIRED", "Give the NTA (or NVA) level this award stands for, so it can count for eligibility");
+        }
+        boolean nta = "NTA".equals(req.equivalentFamily());
+        if (nta ? req.equivalentLevel() < 4 || req.equivalentLevel() > 8 : req.equivalentLevel() < 1 || req.equivalentLevel() > 3) {
+            throw new BusinessRuleException("EQUIVALENCE_LEVEL", nta ? "An NTA level is from 4 to 8" : "An NVA level is from 1 to 3");
+        }
+        if (req.modules() == null || req.modules().isEmpty()) {
+            throw new BusinessRuleException("MODULES_REQUIRED", "Record the modules (subjects, courses) and their grades from the transcript");
+        }
+        if (req.awardName() != null && !req.awardName().isBlank()) q.setAwardName(req.awardName().trim());
+        q.setEquivalentFamily(req.equivalentFamily());
+        q.setEquivalentLevel(req.equivalentLevel());
+        q.setAwardCode(req.awardCode() == null || req.awardCode().isBlank() ? null : req.awardCode().trim().toUpperCase(java.util.Locale.ROOT));
+        q.getSubjects().clear();
+        for (AdmissionDtos.AwardModule m : req.modules()) {
+            String grade = m.grade().trim().toUpperCase(java.util.Locale.ROOT);
+            q.addSubject(m.code() == null ? "" : m.code().trim().toUpperCase(java.util.Locale.ROOT), m.name().trim(), grade, m.credits());
+            q.getSubjects().get(q.getSubjects().size() - 1).setPoints(m.points() != null ? m.points() : points(grade, req.equivalentLevel(), nta));
+        }
+        q.setGpa(req.gpa() != null ? req.gpa() : gpa(q));
+    }
+
+    /** NACTVET's grade points: A 4 to F 0 at NTA Levels 4–5; A 5, B+ 4 to F 0 from NTA Level 6. Null for a grade not on the scale. */
+    static java.math.BigDecimal points(String grade, int level, boolean nta) {
+        if (!nta) return null;
+        Map<String, Integer> scale = level <= 5 ? Map.of("A", 4, "B", 3, "C", 2, "D", 1, "F", 0)
+                : Map.of("A", 5, "B+", 4, "B", 3, "C", 2, "D", 1, "F", 0);
+        Integer p = scale.get(grade);
+        return p == null ? null : java.math.BigDecimal.valueOf(p);
+    }
+
+    /** The GPA of the recorded modules: weighted by credits when every module has them, else their average; one decimal. */
+    static java.math.BigDecimal gpa(ApplicantQualification q) {
+        var withPoints = q.getSubjects().stream().filter(s -> s.getPoints() != null).toList();
+        if (withPoints.isEmpty()) return null;
+        boolean credits = withPoints.stream().allMatch(s -> s.getCredits() != null && s.getCredits() > 0);
+        java.math.BigDecimal total = java.math.BigDecimal.ZERO, weight = java.math.BigDecimal.ZERO;
+        for (var s : withPoints) {
+            java.math.BigDecimal w = credits ? java.math.BigDecimal.valueOf(s.getCredits()) : java.math.BigDecimal.ONE;
+            total = total.add(s.getPoints().multiply(w));
+            weight = weight.add(w);
+        }
+        return total.divide(weight, 1, java.math.RoundingMode.HALF_UP);
+    }
+
+    /**
+     * b335: with the award verified, the applicant's choices are checked against it (they may have been chosen provisionally), and the
+     * applicant is told how many they qualify for.
+     */
+    private void recheck(ApplicantQualification q) {
+        var quals = qualifications.findByApplicantIdOrderByIdAsc(q.getApplicant().getId()).stream().map(ApplicantQualification::toEngine).toList();
+        int choices = 0, eligible = 0;
+        for (Application app : applications.findByApplicantIdOrderByCreatedAtDesc(q.getApplicant().getId())) {
+            if (app.getStatus() == Application.Status.WITHDRAWN) continue;
+            for (var c : app.getChoices()) {
+                var wp = c.getWindowProgramme();
+                var r = engine.evaluate(wp.getProgramme().getAwardFamily().name(), wp.getProgramme().entryLevel(), wp.getEntryRules(), quals);
+                c.setEligible(r.eligible());
+                c.setEligibilityDetail(r);
+                choices++;
+                if (r.eligible()) eligible++;
+            }
+            applications.save(app);
+        }
+        if (choices > 0) {
+            messaging.event("OTHER_AWARD_VERIFIED", q.getApplicant().getPhone(),
+                    Map.of("award", label(q), "eligible", String.valueOf(eligible), "choices", String.valueOf(choices)));
+        }
     }
 
     static String label(ApplicantQualification q) {

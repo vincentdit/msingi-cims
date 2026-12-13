@@ -97,8 +97,27 @@ public class Applicant extends BaseEntity {
         if (dateOfBirth == null) missing.add("dateOfBirth");
         if (nationality == null || nationality.isBlank()) missing.add("nationality");
         if (region == null || region.isBlank()) missing.add("region");
+        // b335: every detail is asked for, except the middle name (as NECTA has it) and the next of kin's email
+        if (blank(email)) missing.add("email");
+        if (blank(disability)) missing.add("disability");
+        if (blank(district)) missing.add("district");
+        if (blank(ward)) missing.add("ward");
+        if (blank(street)) missing.add("street");
+        if (blank(postalAddress)) missing.add("postalAddress");
+        if (blank(primarySchool)) missing.add("primarySchool");
+        if (blank(olevelSchool)) missing.add("olevelSchool");
         if (nextOfKinName == null || nextOfKinName.isBlank()) missing.add("nextOfKinName");
+        if (blank(nextOfKinRelation)) missing.add("nextOfKinRelation");
         if (nextOfKinPhone == null || nextOfKinPhone.isBlank()) missing.add("nextOfKinPhone");
+        if (blank(nextOfKinAddress)) missing.add("nextOfKinAddress");
+        if (blank(nextOfKinRegion)) missing.add("nextOfKinRegion");
+        if (blank(nextOfKinDistrict)) missing.add("nextOfKinDistrict");
+        if (blank(nextOfKinWard)) missing.add("nextOfKinWard");
+        if (blank(nextOfKinStreet)) missing.add("nextOfKinStreet");
         return missing;
+    }
+
+    private static boolean blank(String s) {
+        return s == null || s.isBlank();
     }
 }

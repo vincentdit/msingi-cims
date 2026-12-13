@@ -1,5 +1,6 @@
 package tz.co.msingi.cims.admission.document;
 
+import tz.co.msingi.cims.support.TestProfiles;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -81,7 +82,7 @@ class DocumentsAndLettersIT {
         String token = s.applicantToken("S0101/0001");
         s.call(put("/api/applicant/profile"), token, """
                 {"firstName":"Test","surname":"Applicant","sex":"F","dateOfBirth":"2006-01-01","nationality":"Tanzanian",
-                 "region":"Dodoma","nextOfKinName":"Parent","nextOfKinPhone":"0713000111"}""").andExpect(status().isOk());
+                 "region":"Dodoma","nextOfKinName":"Parent","nextOfKinPhone":"0713000111\"""" + TestProfiles.rest("Dodoma") + "}").andExpect(status().isOk());
         long app = s.body(s.call(post("/api/applicant/applications"), token, "{\"windowId\":" + inst.windowId() + "}")).get("id").asLong();
         s.call(put("/api/applicant/applications/" + app + "/choices"), token, "{\"windowProgrammeIds\":[" + inst.windowProgrammeId() + "]}").andExpect(status().isOk());
         s.call(post("/api/applicant/applications/" + app + "/submit"), token, null)

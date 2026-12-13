@@ -1,5 +1,6 @@
 package tz.co.msingi.cims.admission.selection;
 
+import tz.co.msingi.cims.support.TestProfiles;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -159,7 +160,7 @@ class SelectionIT {
     private Long finish(String token) throws Exception {
         call(put("/api/applicant/profile"), token, """
                 {"firstName":"Test","surname":"Applicant","sex":"F","dateOfBirth":"2006-01-01","nationality":"Tanzanian",
-                 "region":"Dodoma","nextOfKinName":"Parent","nextOfKinPhone":"0713000111"}""").andExpect(status().isOk());
+                 "region":"Dodoma","nextOfKinName":"Parent","nextOfKinPhone":"0713000111\"""" + TestProfiles.rest("Dodoma") + "}").andExpect(status().isOk());
         long appId = body(call(post("/api/applicant/applications"), token, "{\"windowId\":" + inst.windowId() + "}")).get("id").asLong();
         call(put("/api/applicant/applications/" + appId + "/choices"), token, "{\"windowProgrammeIds\":[" + inst.windowProgrammeId() + "]}")
                 .andExpect(status().isOk());

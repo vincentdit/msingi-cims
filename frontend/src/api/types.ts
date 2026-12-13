@@ -193,7 +193,7 @@ export interface Qualification {
   points?: number;
   source: string;
   verified: boolean;
-  subjects: { code: string; name: string; grade: string }[];
+  subjects: { code: string; name: string; grade: string; credits?: number; points?: number }[];
   candidateName?: string;
   /** The Form Four results the applicant registered with; they cannot be removed. */
   registration: boolean;
@@ -209,6 +209,14 @@ export interface Qualification {
   checkedAt?: string;
   /** NECTA's PREM number, as sent with these results */
   premNumber?: string;
+  /** b335: another award as the Admissions Office recorded it: the level it stands for and NACTVET's award code */
+  equivalentFamily?: 'NTA' | 'NVA';
+  equivalentLevel?: number;
+  awardCode?: string;
+  hasCertificate?: boolean;
+  hasTranscript?: boolean;
+  /** waiting for the office with both scans: programmes are chosen provisionally */
+  provisional?: boolean;
 }
 
 export interface Choice {

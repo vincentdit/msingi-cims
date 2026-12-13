@@ -13,7 +13,7 @@ const q = (p: Record<string, string>) => new URLSearchParams(p).toString();
  * Region → district → ward → village/street, each chosen from Tanzania's areas (as in NOAS). Choosing a level clears
  * the ones below it. Where the data has no list for a level, the field can be typed instead.
  */
-export function AreaPicker({ value, onChange, requireRegion }: { value: Area; onChange: (a: Area) => void; requireRegion?: boolean }) {
+export function AreaPicker({ value, onChange, requireRegion, requireAll }: { value: Area; onChange: (a: Area) => void; requireRegion?: boolean; requireAll?: boolean }) {
   const { t } = useTranslation();
   const { region, district, ward, street } = value;
   const regions = useQuery({ queryKey: ['geo', 'regions'], queryFn: () => list('/api/public/geo/regions'), staleTime: Infinity });
@@ -32,7 +32,7 @@ export function AreaPicker({ value, onChange, requireRegion }: { value: Area; on
       return <TextField fullWidth label={label} disabled value="" helperText={t('profile.chooseFirst', { level: parentLabel.toLowerCase() })} />;
     }
     if (!loading && options && options.length === 0 && parent) {
-      return <TextField fullWidth label={label} value={current ?? ''} onChange={(e) => set(e.target.value || null)} />;
+      return <TextField fullWidth label={label} required={required} value={current ?? ''} onChange={(e) => set(e.target.value || null)} />;
     }
     return (
       <Autocomplete
@@ -46,19 +46,19 @@ export function AreaPicker({ value, onChange, requireRegion }: { value: Area; on
     <Grid container spacing={2}>
       <Grid size={{ xs: 12, sm: 6 }}>
         {level(t('profile.region'), region, regions.data, regions.isLoading, undefined, '',
-          (v) => onChange({ region: v, district: null, ward: null, street: null }), requireRegion)}
+          (v) => onChange({ region: v, district: null, ward: null, street: null }), requireRegion || requireAll)}
       </Grid>
       <Grid size={{ xs: 12, sm: 6 }}>
         {level(t('profile.district'), district, districts.data, districts.isLoading, region ?? null, t('profile.region'),
-          (v) => onChange({ ...value, district: v, ward: null, street: null }))}
+          (v) => onChange({ ...value, district: v, ward: null, street: null }), requireAll)}
       </Grid>
       <Grid size={{ xs: 12, sm: 6 }}>
         {level(t('profile.ward'), ward, wards.data, wards.isLoading, district ?? null, t('profile.district'),
-          (v) => onChange({ ...value, ward: v, street: null }))}
+          (v) => onChange({ ...value, ward: v, street: null }), requireAll)}
       </Grid>
       <Grid size={{ xs: 12, sm: 6 }}>
         {level(t('profile.street'), street, streets.data, streets.isLoading, ward ?? null, t('profile.ward'),
-          (v) => onChange({ ...value, street: v }))}
+          (v) => onChange({ ...value, street: v }), requireAll)}
       </Grid>
     </Grid>
   );

@@ -522,7 +522,7 @@ public class ExternalEligibilityService implements JobHandler {
                 }
                 WindowProgramme wp = app.getSelectedWindowProgramme();
                 List<EligibilityEngine.Qualification> quals = qualifications.findByApplicantIdOrderByIdAsc(app.getApplicant().getId()).stream()
-                        .map(ApplicantQualification::toEngine).toList();
+                        .map(ApplicantQualification::toEngine).filter(q -> !q.pending()).toList();
                 EligibilityResult r = engine.evaluate(wp.getProgramme().getAwardFamily().name(), wp.getProgramme().entryLevel(), wp.getEntryRules(), quals);
                 for (ApplicationChoice c : app.getChoices()) {
                     if (c.getWindowProgramme().getId().equals(wp.getId())) {

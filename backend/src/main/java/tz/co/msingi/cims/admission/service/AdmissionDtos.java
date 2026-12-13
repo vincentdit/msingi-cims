@@ -2,6 +2,8 @@ package tz.co.msingi.cims.admission.service;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -154,11 +156,29 @@ public final class AdmissionDtos {
             @Min(1990) @Max(2100) Short year) {
     }
 
-    public record SubjectView(String code, String name, String grade) {
+    public record SubjectView(String code, String name, String grade, Short credits, java.math.BigDecimal points) {
+        public SubjectView(String code, String name, String grade) {
+            this(code, name, grade, null, null);
+        }
+
     }
 
     /** The Admissions Office's decision on a declared qualification; a reason is needed when it is not accepted. */
-    public record QualificationCheckRequest(boolean verified, @Size(max = 500) String note) {
+    public record QualificationCheckRequest(boolean verified, @Size(max = 500) String note,
+                                            @Size(max = 200) String awardName,
+                                            @Pattern(regexp = "NTA|NVA", message = "Use NTA or NVA") String equivalentFamily,
+                                            @Min(1) @Max(8) Short equivalentLevel,
+                                            @Size(max = 20) String awardCode,
+                                            @DecimalMin("0") @DecimalMax("5") java.math.BigDecimal gpa,
+                                            @Valid List<AwardModule> modules) {
+        public QualificationCheckRequest(boolean verified, String note) {
+            this(verified, note, null, null, null, null, null, null);
+        }
+    }
+
+    /** b335: a module (subject, course) of another award as its transcript shows it; points from the grade when not given. */
+    public record AwardModule(@Size(max = 20) String code, @NotBlank @Size(max = 100) String name, @Min(0) @Max(99) Short credits,
+                              @NotBlank @Size(max = 3) String grade, @DecimalMin("0") @DecimalMax("9") java.math.BigDecimal points) {
     }
 
     /** A declared qualification waiting for (or given) the office's check, with whose application it is on. */
@@ -174,7 +194,7 @@ public final class AdmissionDtos {
 
     /** Another (non-NTA) award declared by the applicant, checked by the Admissions Office. */
     public record OtherAwardRequest(@NotBlank @Size(max = 200) String awardName, @NotBlank @Size(max = 200) String institution,
-                                    @NotNull @Min(1960) @Max(2100) Integer year, @Size(max = 40) String reference,
+                                    @NotNull @Min(1960) @Max(2100) Integer year, @NotBlank(message = "Give the certificate number") @Size(max = 40) String reference,
                                     @NotNull ApplicantQualification.OtherLevel level) {
     }
 
@@ -182,17 +202,20 @@ public final class AdmissionDtos {
                                     String centreName, String division, Short points, String source, boolean verified,
                                     List<SubjectView> subjects, String candidateName, boolean registration, String awardName,
                                     String institution, java.math.BigDecimal gpa, String classAward, String otherLevel,
-                                    String checkStatus, String checkNote, String checkedByName, OffsetDateTime checkedAt, String premNumber) {
+                                    String checkStatus, String checkNote, String checkedByName, OffsetDateTime checkedAt, String premNumber,
+                                    String equivalentFamily, Short equivalentLevel, String awardCode, boolean hasCertificate, boolean hasTranscript,
+                                    boolean provisional) {
         public static QualificationView of(ApplicantQualification q) {
             Applicant a = q.getApplicant();
             boolean registration = q.getType() == ApplicantQualification.Type.CSEE && a != null && q.getIndexNumber().equals(a.getNectaIndexNumber())
                     && q.getExamYear() != null && q.getExamYear().equals(a.getNectaExamYear());
             return new QualificationView(q.getId(), q.getType().name(), q.getIndexNumber(), q.getExamYear(), q.getAwardLevel(),
                     q.getCentreName(), q.getDivision(), q.getPoints(), q.getSource().name(), q.isVerified(),
-                    q.getSubjects().stream().map(s -> new SubjectView(s.getSubjectCode(), s.getSubjectName(), s.getGrade())).toList(),
+                    q.getSubjects().stream().map(s -> new SubjectView(s.getSubjectCode(), s.getSubjectName(), s.getGrade(), s.getCredits(), s.getPoints())).toList(),
                     q.getCandidateName(), registration, q.getAwardName(), q.getInstitution(), q.getGpa(), q.getClassAward(),
                     q.getOtherLevel() == null ? null : q.getOtherLevel().name(), q.getCheckStatus().name(), q.getCheckNote(),
-                    q.getCheckedByName(), q.getVerifiedAt(), q.getPremNumber());
+                    q.getCheckedByName(), q.getVerifiedAt(), q.getPremNumber(), q.getEquivalentFamily(), q.getEquivalentLevel(), q.getAwardCode(),
+                    q.isHasCertificate(), q.isHasTranscript(), q.provisional());
         }
     }
 

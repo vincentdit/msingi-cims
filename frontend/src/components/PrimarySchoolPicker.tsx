@@ -7,7 +7,7 @@ import { api } from '../api/client';
 export interface PrimarySchool { code: string; name: string; region: string; council: string }
 
 /** Search Tanzania's primary schools (NECTA's PSLE list, as in NOAS); a school not on the list can be typed. */
-export function PrimarySchoolPicker({ name, code, onChange }: { name?: string | null; code?: string | null; onChange: (name: string | null, code: string | null) => void }) {
+export function PrimarySchoolPicker({ name, code, onChange, required }: { name?: string | null; code?: string | null; onChange: (name: string | null, code: string | null) => void; required?: boolean }) {
   const { t } = useTranslation();
   const [input, setInput] = useState(name ?? '');
   const [query, setQuery] = useState('');
@@ -33,7 +33,7 @@ export function PrimarySchoolPicker({ name, code, onChange }: { name?: string | 
         );
       }}
       noOptionsText={query.length < 2 ? t('profile.typeTwo') : t('profile.notListed')}
-      renderInput={(p) => <TextField {...p} label={t('profile.primarySchool')} helperText={code ? `${t('profile.fromList')} · ${code}` : t('profile.primaryHint')} />}
+      renderInput={(p) => <TextField {...p} required={required} label={t('profile.primarySchool')} helperText={code ? `${t('profile.fromList')} · ${code}` : t('profile.primaryHint')} />}
     />
   );
 }

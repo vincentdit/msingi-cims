@@ -11,6 +11,7 @@ import { ErrorAlert, Loading, PageTitle, humanise, statusColour } from '../../co
 import { StaffLink } from '../../components/StaffLink';
 import { isTeacher, teacherDetails, teacherLabel } from '../../components/teacherQualifications';
 import { RemarkField } from '../../components/RemarkField';
+import { OtherAwardVerifyDialog } from './OtherAwardVerifyDialog';
 
 const staff = { realm: 'staff' as const };
 const DECIDE = ['INSTITUTION_ADMIN', 'ADMISSIONS_OFFICER'];
@@ -38,6 +39,7 @@ export function CheckButtons({ q, onDone }: { q: Qualification; onDone: () => vo
   const { user } = useSession();
   const can = !!user('staff')?.roles.some((r) => DECIDE.includes(r));
   const [rejecting, setRejecting] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [note, setNote] = useState('');
   const m = useMutation({
     mutationFn: (verified: boolean) => api(`/api/admission/qualifications/${q.id}/check`, { ...staff, method: 'POST', body: { verified, note: note.trim() || null } }),
@@ -47,10 +49,12 @@ export function CheckButtons({ q, onDone }: { q: Qualification; onDone: () => vo
   return (
     <>
       <Stack direction="row" spacing={1}>
-        {q.checkStatus !== 'VERIFIED' && <Button size="small" variant="contained" color="success" disabled={m.isPending} onClick={() => m.mutate(true)}>Verify</Button>}
+        {q.checkStatus !== 'VERIFIED' && <Button size="small" variant="contained" color="success" disabled={m.isPending}
+          onClick={() => (q.type === 'OTHER' ? setVerifying(true) : m.mutate(true))}>{q.type === 'OTHER' ? 'Verify and record' : 'Verify'}</Button>}
         {q.checkStatus !== 'REJECTED' && <Button size="small" color="error" disabled={m.isPending} onClick={() => setRejecting(true)}>Not accepted</Button>}
       </Stack>
       <ErrorAlert error={m.error} />
+      {verifying && <OtherAwardVerifyDialog q={q} onClose={() => setVerifying(false)} onDone={onDone} />}
       <Dialog open={rejecting} onClose={() => setRejecting(false)} fullWidth maxWidth="sm">
         <DialogTitle>Not accepted · {describe(q).head}</DialogTitle>
         <DialogContent>
@@ -103,6 +107,14 @@ export function QualificationChecksPage() {
                       {c.applicantName} · {c.phone}{c.referenceNo ? ` · ${c.referenceNo}` : ''}
                       {c.applicationStatus && <Chip size="small" sx={{ ml: 1 }} color={statusColour(c.applicationStatus)} label={humanise(c.applicationStatus)} />}
                     </Typography>
+                    {q.type === 'OTHER' && (
+                      <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 0.75, flexWrap: 'wrap' }}>
+                        <Chip size="small" variant="outlined" color={q.hasCertificate ? 'success' : 'warning'} label={q.hasCertificate ? 'Certificate scan' : 'No certificate scan'} />
+                        <Chip size="small" variant="outlined" color={q.hasTranscript ? 'success' : 'warning'} label={q.hasTranscript ? 'Transcript scan' : 'No transcript scan'} />
+                        {q.provisional && <Chip size="small" color="info" label="Chose programmes provisionally" />}
+                        {q.equivalentLevel != null && <Chip size="small" label={`As ${q.equivalentFamily} Level ${q.equivalentLevel}${q.awardCode ? ` · ${q.awardCode}` : ''}${q.gpa != null ? ` · GPA ${q.gpa}` : ''} · ${q.subjects.length} modules`} />}
+                      </Stack>
+                    )}
                     {q.checkStatus !== 'PENDING' && (
                       <Typography variant="caption" color="text.secondary">
                         {CHECK_LABEL[q.checkStatus]} by {q.checkedByName} · {formatDateTime(q.checkedAt)}{q.checkNote ? ` — ${q.checkNote}` : ''}

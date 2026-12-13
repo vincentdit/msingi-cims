@@ -28,17 +28,38 @@ public class EligibilityEngine {
 
     /** A verified qualification as seen by the engine. */
     public record Qualification(String type, Integer awardLevel, boolean verified, List<Subject> subjects, String division,
-                                String awardName, java.math.BigDecimal gpa) {
+                                String awardName, java.math.BigDecimal gpa, String awardCode) {
         public Qualification(String type, Integer awardLevel, boolean verified, List<Subject> subjects) {
-            this(type, awardLevel, verified, subjects, null, null, null);
+            this(type, awardLevel, verified, subjects, null, null, null, null);
         }
 
         public Qualification(String type, Integer awardLevel, boolean verified, List<Subject> subjects, String division) {
-            this(type, awardLevel, verified, subjects, division, null, null);
+            this(type, awardLevel, verified, subjects, division, null, null, null);
+        }
+
+        public Qualification(String type, Integer awardLevel, boolean verified, List<Subject> subjects, String division,
+                             String awardName, java.math.BigDecimal gpa) {
+            this(type, awardLevel, verified, subjects, division, awardName, gpa, null);
+        }
+
+        /** b335: another award the Admissions Office has not checked yet, with its certificate and transcript. */
+        public boolean pending() {
+            return PENDING_AWARD.equals(type);
         }
 
         public record Subject(String code, String name, String grade) {
         }
+    }
+
+    /** b335: the engine's type for another award waiting for the Admissions Office (with its certificate and transcript). */
+    public static final String PENDING_AWARD = "OTHER_PENDING";
+    public static final String PROVISIONAL = "Provisional";
+    public static final String PROVISIONAL_TEXT = "Chosen provisionally: the Admissions Office is checking your other award against its certificate and "
+            + "transcript. Your eligibility is checked again once it is verified, and you will be told.";
+
+    /** The qualifications that count for selection: another award still waiting for the Admissions Office does not. */
+    public static List<Qualification> forSelection(List<Qualification> quals) {
+        return quals.stream().filter(q -> !q.pending()).toList();
     }
 
     /** The teacher qualifications NECTA examines (b120), and the order of their divisions: higher is better. */
@@ -50,6 +71,10 @@ public class EligibilityEngine {
      * qualification leads to), then the programme's minimum entry requirements.
      */
     public EligibilityResult evaluate(String awardFamily, int awardLevel, EntryRules rules, List<Qualification> qualifications) {
+        // b335: while another award is checked, any programme may be chosen; eligibility is checked again once it is verified
+        if (qualifications.stream().anyMatch(Qualification::pending)) {
+            return new EligibilityResult(true, PROVISIONAL, PROVISIONAL_TEXT, List.of());
+        }
         EntryLevel level = EntryLevel.of(qualifications);
         if (!level.allows(awardFamily, awardLevel, rules)) {
             return new EligibilityResult(false, null, level.reason(), List.of());
@@ -119,7 +144,7 @@ public class EligibilityEngine {
                 int minLevel = c.minLevel() == null ? 1 : c.minLevel();
                 List<String> programmes = AwardProgrammes.names(c.subjects());
                 if (!programmes.isEmpty() || (c.minGrade() != null && !c.minGrade().isBlank())) {
-                    yield AwardProgrammes.check(family, minLevel, programmes, c.minGrade(), quals);
+                    yield AwardProgrammes.check(family, minLevel, programmes, AwardProgrammes.codes(c.subjects()), c.minGrade(), quals);
                 }
                 int best = quals.stream().filter(q -> family.equals(q.type()) && q.awardLevel() != null)
                         .mapToInt(Qualification::awardLevel).max().orElse(0);

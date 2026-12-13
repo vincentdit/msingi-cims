@@ -1,5 +1,6 @@
 package tz.co.msingi.cims.finance.aggregator;
 
+import tz.co.msingi.cims.support.TestProfiles;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -62,7 +63,7 @@ class PhonePaymentIT {
         String token = s.applicantToken(String.format("S0707/%04d", 100 + n));
         s.call(put("/api/applicant/profile"), token, """
                 {"firstName":"Asha","surname":"Mwinyi","sex":"F","dateOfBirth":"2006-01-01","nationality":"Tanzanian",
-                 "region":"Dodoma","nextOfKinName":"Parent","nextOfKinPhone":"0713000111"}""").andExpect(status().isOk());
+                 "region":"Dodoma","nextOfKinName":"Parent","nextOfKinPhone":"0713000111\"""" + TestProfiles.rest("Dodoma") + "}").andExpect(status().isOk());
         long appId = s.body(s.call(post("/api/applicant/applications"), token, "{\"windowId\":" + inst.windowId() + "}")).get("id").asLong();
         JsonNode fee = s.body(s.call(post("/api/applicant/applications/" + appId + "/fee"), token, null).andExpect(status().isOk()));
         return new String[]{token, fee.get("invoiceId").asString(), String.valueOf(appId)};
