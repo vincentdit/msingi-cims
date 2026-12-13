@@ -429,13 +429,25 @@ function InstitutionField({ value, onType, onPick, onDone, checks }: {
   );
 }
 
-/** b336: the awarding country, from the list (Tanzania and its region first). */
+/** b336: the awarding country, from the list; b339: searched as the institution is: type and choose, no drop-down until something is typed. */
 function CountryField({ value, onChange, hint }: { value: string; onChange: (v: string) => void; hint?: string }) {
   const { t } = useTranslation();
   const countries = useQuery({ queryKey: ['countries'], staleTime: Infinity, queryFn: () => api<string[]>('/api/public/countries') });
+  const [input, setInput] = useState(value);
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setInput(value); }, [value]);
+  const q = input.trim().toLowerCase();
+  // names starting with what is typed first, then names containing it
+  const options = !q ? [] : [...(countries.data ?? []).filter((c) => c.toLowerCase().startsWith(q)),
+    ...(countries.data ?? []).filter((c) => !c.toLowerCase().startsWith(q) && c.toLowerCase().includes(q))];
   return (
-    <Autocomplete options={countries.data ?? []} value={value || null} onChange={(_, v) => onChange(v ?? '')} autoHighlight
-      renderInput={(p) => <TextField {...p} {...field} label={t('other.country')} required helperText={hint}
-        FormHelperTextProps={{ sx: { color: 'primary.main' } }} />} />
+    <Autocomplete options={options} value={value || null} inputValue={input} open={open && options.length > 0 && input !== value}
+      onOpen={() => setOpen(true)} onClose={() => setOpen(false)} filterOptions={(x) => x} forcePopupIcon={false} autoHighlight
+      onInputChange={(_, v, reason) => { if (reason === 'input' || reason === 'clear') { setInput(v); if (!v) onChange(''); } }}
+      onChange={(_, v) => { onChange(v ?? ''); setInput(v ?? ''); }}
+      noOptionsText={t('other.countryNone')}
+      renderInput={(p) => <TextField {...p} {...field} label={t('other.country')} required
+        helperText={hint ?? t('other.countryHint')} FormHelperTextProps={{ sx: hint ? { color: 'primary.main' } : undefined }}
+        onBlur={() => { if (input !== value) setInput(value); }} />} />
   );
 }
