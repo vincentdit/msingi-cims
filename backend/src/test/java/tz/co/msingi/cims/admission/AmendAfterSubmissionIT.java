@@ -143,13 +143,19 @@ class AmendAfterSubmissionIT {
         s.call(put("/api/applicant/applications/" + id + "/choices"), token, "{\"windowProgrammeIds\":[" + s.inst.windowProgrammeId() + "]}")
                 .andExpect(jsonPath("$.code").value("NOT_ELIGIBLE"));
 
-        // without the award the NTA 4 programme opens again; after submitting, adding the award back is refused
+        // without the award the NTA 4 programme opens again; after submitting, the award can still be added (b329: refusing it left an
+        // applicant who must now choose a higher-level programme stuck): the application stays submitted and asks for a new choice
         s.call(delete("/api/applicant/qualifications/" + nta), token, null).andExpect(status().isNoContent());
         s.call(put("/api/applicant/applications/" + id + "/choices"), token, "{\"windowProgrammeIds\":[" + s.inst.windowProgrammeId() + "]}")
                 .andExpect(status().isOk());
         s.call(post("/api/applicant/applications/" + id + "/submit"), token, null).andExpect(jsonPath("$.status").value("SUBMITTED"));
         s.call(post("/api/applicant/qualifications/nta"), token, "{\"registrationNumber\":\"NS4111/0001/2020\",\"graduationYear\":2022}")
-                .andExpect(jsonPath("$.code").value("NEEDED_FOR_CHOICES"));
-        assertThat(s.body(s.call(get("/api/applicant/qualifications"), token, null)).findValuesAsString("type")).containsExactly("CSEE");
+                .andExpect(status().isCreated());
+        assertThat(s.body(s.call(get("/api/applicant/qualifications"), token, null)).findValuesAsString("type")).hasSize(2);
+        JsonNode after = s.body(s.call(get("/api/applicant/applications/" + id), token, null));
+        assertThat(after.get("status").asString()).isEqualTo("SUBMITTED");
+        assertThat(after.get("amendable").asBoolean()).isTrue();
+        assertThat(after.at("/todo/0/code").asString()).isEqualTo("CHANGE_CHOICE");
+        assertThat(after.at("/todo/0/items/1").asString()).startsWith("Not at your entry level");
     }
 }

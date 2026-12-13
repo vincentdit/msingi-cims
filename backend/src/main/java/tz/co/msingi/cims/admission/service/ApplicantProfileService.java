@@ -393,11 +393,14 @@ public class ApplicantProfileService {
         audit.record("QUALIFICATION_REMOVED", "Applicant", a.getId(), Map.of("index", q.getIndexNumber()));
     }
 
-    /** After adding a qualification: a submitted application's choices must still be open to the applicant (entry level, requirements). */
+    /**
+     * After adding a qualification to a submitted application (b329): never refused. A higher award can move the applicant's entry level
+     * (an NTA Level 5 holder applies for Level 6), and the new programmes can only be chosen once the award is in, so refusing it until
+     * the choices change left the applicant stuck. The choices that no longer fit show as "Change your choice of ..." on the application
+     * (ApplicationService.todo), and selection only considers choices the applicant qualifies for.
+     */
     private void requireChoicesStillOpen(Applicant a, List<Application> submitted, String what) {
-        if (submitted.isEmpty()) return;
-        qualifications.flush();
-        checkChoices(submitted, qualifications.findByApplicantIdOrderByIdAsc(a.getId()).stream().map(ApplicantQualification::toEngine).toList(), what);
+        if (!submitted.isEmpty()) qualifications.flush();
     }
 
     private void checkChoices(List<Application> submitted, List<tz.co.msingi.cims.admission.eligibility.EligibilityEngine.Qualification> quals, String what) {

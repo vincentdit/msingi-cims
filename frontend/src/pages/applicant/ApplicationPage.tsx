@@ -16,7 +16,7 @@ import { api, download, formatDate, formatDateTime, formatTzs } from '../../api/
 import { useSimulatePayments } from '../../components/InstitutionContext';
 import type { AdmissionWindow, Application, Profile, Qualification, Statement } from '../../api/types';
 import { ErrorAlert, Loading, humanise, statusColour } from '../../components/common';
-import { DetailsStep, FeeStep, ProgrammesStep, ResultsStep, ReviewStep } from './steps';
+import { DetailsStep, FeeStep, ProgrammesStep, ResultsStep, ReviewStep, todoText } from './steps';
 import { OtherQualificationsStep } from './OtherQualificationsStep';
 import { DocumentsStep, useAppDocuments } from './DocumentsStep';
 import { HowToPay, usePayWords } from '../../components/HowToPay';
@@ -138,6 +138,7 @@ function Wizard({ app, onDone }: { app: Application; onDone?: () => void }) {
           {t('amend.editing', { ref: app.referenceNo, date: formatDateTime(app.windowClosesAt) })}
         </Alert>
       )}
+      {onDone && <ChoicesOutOfReach app={app} />}
       {(app.status === 'DRAFT' || app.status === 'PAYMENT_PENDING') && new Date(app.windowClosesAt) <= new Date() && (
         <Alert severity="warning" sx={{ mb: 2 }}>{t('home.windowClosed', { window: app.windowName, date: formatDateTime(app.windowClosesAt) })}</Alert>
       )}
@@ -184,6 +185,7 @@ function Submitted({ app, onEdit }: { app: Application; onEdit: () => void }) {
           ))}
         </Stack>
         <Chip sx={{ mt: 3 }} color={AWAITING_NACTVET.includes(s) || placeTaken ? 'success' : statusColour(s)} label={chipLabel} />
+        {app.amendable && <Box sx={{ mt: 3, textAlign: 'left' }}><ChoicesOutOfReach app={app} /></Box>}
         {app.amendable && (
           <Alert severity="info" sx={{ mt: 3, textAlign: 'left' }}
             action={<Button color="inherit" size="small" variant="outlined" startIcon={<EditIcon />} onClick={onEdit}>{t('amend.edit')}</Button>}>
@@ -193,6 +195,19 @@ function Submitted({ app, onEdit }: { app: Application; onEdit: () => void }) {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** b329: on a submitted application, the choices a qualification added since put out of reach (selection skips them). */
+function ChoicesOutOfReach({ app }: { app: Application }) {
+  const { t } = useTranslation();
+  const out = (app.todo ?? []).filter((x) => x.code === 'CHANGE_CHOICE');
+  if (app.status !== 'SUBMITTED' || out.length === 0) return null;
+  return (
+    <Alert severity="warning" sx={{ mb: 2 }}>
+      {t('amend.changeChoices')}
+      <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>{out.map((x, i) => <li key={i}>{todoText(x, t)}</li>)}</Box>
+    </Alert>
   );
 }
 

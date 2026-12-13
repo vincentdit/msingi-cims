@@ -420,6 +420,7 @@ const en = {
     edit: 'Edit application', done: 'Done editing', lastChanged: 'Last changed {{date}}',
     editing: 'You are changing your submitted application {{ref}}. Changes are saved as you make them and the application stays submitted. You can make changes until {{date}}, unless you are selected first.',
     stillSubmitted: 'Your application {{ref}} is submitted. The changes you made are already saved.',
+    changeChoices: 'Your qualifications have changed which programmes you can apply for. Change these choices under Programmes, otherwise they will not be considered in selection:',
   },
   email: {
     title: 'Email', intro: 'Add your email to receive your admission letter and notices by email too. We send a code to confirm it is yours.',
@@ -1024,6 +1025,7 @@ const sw: typeof en = {
     edit: 'Hariri maombi', done: 'Nimemaliza kuhariri', lastChanged: 'Ilibadilishwa mara ya mwisho {{date}}',
     editing: 'Unabadilisha maombi yako uliyowasilisha {{ref}}. Mabadiliko yanahifadhiwa unapoyafanya na maombi yanabaki yamewasilishwa. Unaweza kubadilisha hadi {{date}}, isipokuwa ukichaguliwa kabla ya hapo.',
     stillSubmitted: 'Maombi yako {{ref}} yamewasilishwa. Mabadiliko uliyofanya tayari yamehifadhiwa.',
+    changeChoices: 'Sifa zako zimebadilisha programu unazoweza kuomba. Badilisha machaguo haya kwenye Programu, vinginevyo hayatazingatiwa katika uchaguzi:',
   },
   email: {
     title: 'Barua pepe', intro: 'Ongeza barua pepe yako upokee barua ya udahili na taarifa kwa barua pepe pia. Tutatuma namba ya kuthibitisha kuwa ni yako.',

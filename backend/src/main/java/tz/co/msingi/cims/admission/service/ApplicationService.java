@@ -367,6 +367,8 @@ public class ApplicationService {
     List<AdmissionDtos.Todo> todo(Application app, Applicant a) {
         List<AdmissionDtos.Todo> b = new ArrayList<>();
         if (!app.isEditable()) {
+            // b329: a submitted application the applicant can still change lists the choices a new qualification put out of reach
+            if (editGuard.amendable(app)) b.addAll(choicesOutOfReach(app, a));
             return b;
         }
         if (!app.getWindow().isOpen(OffsetDateTime.now())) b.add(new AdmissionDtos.Todo("WINDOW_CLOSED", List.of()));
@@ -378,7 +380,13 @@ public class ApplicationService {
         if (app.getChoices().isEmpty()) b.add(new AdmissionDtos.Todo("CHOICE", List.of()));
         List<String> docs = documents.missingRequired(app);
         if (!docs.isEmpty()) b.add(new AdmissionDtos.Todo("DOCUMENTS", docs));
-        // qualifications added since choosing may have changed the entry level (as in NOAS)
+        b.addAll(choicesOutOfReach(app, a));
+        return b;
+    }
+
+    /** Qualifications added since choosing may have changed the entry level (as in NOAS): the choices the applicant no longer qualifies for. */
+    private List<AdmissionDtos.Todo> choicesOutOfReach(Application app, Applicant a) {
+        List<AdmissionDtos.Todo> b = new ArrayList<>();
         List<EligibilityEngine.Qualification> quals = engineQualifications(a);
         for (ApplicationChoice c : app.getChoices()) {
             var p = c.getWindowProgramme().getProgramme();

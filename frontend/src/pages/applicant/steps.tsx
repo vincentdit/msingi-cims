@@ -462,7 +462,7 @@ function Rows({ rows, empty }: { rows: [string, string | undefined][]; empty: st
 }
 
 /** A step still to do, in the applicant's language: the missing fields by their names, documents and programmes as given. */
-function todoText(x: { code: string; items: string[] }, t: (k: string, o?: Record<string, unknown>) => string): string {
+export function todoText(x: { code: string; items: string[] }, t: (k: string, o?: Record<string, unknown>) => string): string {
   const key = `app.todoItem.${x.code}`;
   if (x.code === 'PROFILE') return t(key, { items: x.items.map((f) => t(`app.todoField.${f}`, { defaultValue: f })).join(', ') });
   if (x.code === 'CHANGE_CHOICE') return t(key, { programme: x.items[0], reason: x.items[1] });
