@@ -29,6 +29,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -232,6 +233,32 @@ class ResitsAndTranscriptsIT {
             assertThat(header).contains("NACTVET verification no.", "Registration no.", "ITU 04101", "ITU 04102", "ITU 04103", "GPA", "Remark");
             assertThat(sh.getLastRowNum()).isEqualTo(14);
         }
+        // b321: the Examinations Office sets the columns to NACTVET's current template: no heading block, own headings, marks per module
+        String base = "/api/exams/export-layouts/nactvet-results";
+        assertThat(s.body(s.call(get(base), exams, null)).get("custom").asBoolean()).isFalse();
+        s.call(put(base), exams, "{\"columns\":[{\"field\":\"SURNAME\"},{\"field\":\"GPA\"}]}").andExpect(jsonPath("$.code").value("NO_IDENTITY"));
+        s.call(put(base), exams, "{\"columns\":[{\"field\":\"NACTVET_REG_NO\"},{\"field\":\"MODULE_MARKS\",\"heading\":\"Marks\"}]}")
+                .andExpect(jsonPath("$.code").value("HEADING_NEEDS_CODE"));
+        s.call(put(base), exams, "{\"columns\":[{\"field\":\"NACTVET_REG_NO\"},{\"field\":\"NACTVET_REG_NO\"}]}").andExpect(jsonPath("$.code").value("FIELD_TWICE"));
+        s.call(put(base), exams, "{\"columns\":[{\"field\":\"SALARY\"}]}").andExpect(jsonPath("$.code").value("UNKNOWN_FIELD"));
+        JsonNode lay = s.body(s.call(put(base), exams, "{\"headingBlock\":false,\"sheetName\":\"RESULTS\",\"columns\":[{\"field\":\"NACTVET_REG_NO\",\"heading\":\"REGNO\"},"
+                + "{\"field\":\"FULL_NAME\",\"heading\":\"NAME\"},{\"field\":\"SEX_WORD\"},{\"field\":\"MODULE_MARKS\",\"heading\":\"{code}_TOTAL\"},"
+                + "{\"field\":\"BLANK\",\"heading\":\"SIGNATURE\"},{\"field\":\"GPA\",\"heading\":\"\"}]}").andExpect(status().isOk()));
+        assertThat(lay.get("custom").asBoolean()).isTrue();
+        assertThat(lay.at("/columns/5/heading").asString()).isEqualTo("GPA");   // an empty heading takes the usual one
+        xlsx = mvc.perform(get("/api/exams/sheets/" + mainSheet + "/nactvet-file").header("Authorization", "Bearer " + exams).header("X-Tenant", s.tenant))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(xlsx))) {
+            var sh = wb.getSheet("RESULTS");
+            List<String> header = new ArrayList<>();
+            sh.getRow(0).forEach(cell -> header.add(cell.getStringCellValue()));
+            assertThat(header).containsExactly("REGNO", "NAME", "Gender", "ITU 04101_TOTAL", "ITU 04102_TOTAL", "ITU 04103_TOTAL", "SIGNATURE", "GPA");
+            assertThat(sh.getLastRowNum()).isEqualTo(3);
+            assertThat(sh.getRow(1).getCell(2).getStringCellValue()).isIn("Male", "Female");
+            assertThat(sh.getRow(1).getCell(0).getStringCellValue()).isNotBlank();
+        }
+        s.call(get(base), s.staffToken("hod"), null).andExpect(status().isForbidden());
+        assertThat(s.body(s.call(delete(base), exams, null)).get("custom").asBoolean()).isFalse();
         JsonNode sub = s.body(s.call(post("/api/exams/sheets/" + mainSheet + "/nactvet-submissions"), exams,
                 "{\"reference\":\"NACTVET/RES/2028/0042\",\"note\":\"Uploaded on the NACTVET portal\"}").andExpect(status().isOk()));
         s.call(put("/api/exams/nactvet-submissions/" + sub.get("id").asLong()), exams, "{\"status\":\"ACCEPTED\"}").andExpect(jsonPath("$.status").value("ACCEPTED"));

@@ -17,6 +17,7 @@ import { ErrorAlert, Loading, PageTitle, LinkRow } from '../../components/common
 import { StaffLink } from '../../components/StaffLink';
 import { pcode } from '../../components/programmeCodes';
 import { RemarkField } from '../../components/RemarkField';
+import { ExportLayoutsDialog } from './ExportLayoutsDialog';
 
 const staff = { realm: 'staff' as const };
 
@@ -44,17 +45,25 @@ const SHEET_LABEL: Record<string, string> = { COMPUTED: 'Computed', RECOMMENDED:
 /** Where the semester's examinations stand, step by step, and what to do next (Examinations Officer). */
 export function ExamsOfficePage() {
   const [semesterId, setSemesterId] = useState<number | ''>('');
+  const [layouts, setLayouts] = useState(false);
   const q = useQuery({ queryKey: ['staff', 'exams-office', semesterId], refetchInterval: 60_000,
     queryFn: () => api<Board>(`/api/exams/office${semesterId ? `?semesterId=${semesterId}` : ''}`, staff) });
   const b = q.data;
   return (
     <>
       <PageTitle title="Examinations office" subtitle="Where this semester's examinations stand: marks, moderation, eligibility, result sheets, publication, resits, remarks and NACTVET."
-        action={b?.semesters.length ? (
-          <TextField fullWidth={false} select size="small" label="Semester" value={semesterId || b.semester?.id || ''} onChange={(e) => setSemesterId(Number(e.target.value))} sx={{ minWidth: 240 }}>
-            {b.semesters.map((s) => <MenuItem key={s.id} value={s.id}>{s.name} · {s.academicYear}</MenuItem>)}
-          </TextField>
-        ) : undefined} />
+        action={
+          <Stack direction="row" spacing={1} alignItems="center">
+            {/* b321: the columns of the results file and the NVA award list, as NACTVET asks for them now */}
+            <Button variant="outlined" onClick={() => setLayouts(true)}>NACTVET file layouts</Button>
+            {b?.semesters.length ? (
+              <TextField fullWidth={false} select size="small" label="Semester" value={semesterId || b.semester?.id || ''} onChange={(e) => setSemesterId(Number(e.target.value))} sx={{ minWidth: 240 }}>
+                {b.semesters.map((s) => <MenuItem key={s.id} value={s.id}>{s.name} · {s.academicYear}</MenuItem>)}
+              </TextField>
+            ) : null}
+          </Stack>
+        } />
+      {layouts && <ExportLayoutsDialog onClose={() => setLayouts(false)} />}
       <ErrorAlert error={q.error} />
       {q.isLoading && <Loading />}
       {b && (

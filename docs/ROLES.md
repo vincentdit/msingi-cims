@@ -202,7 +202,8 @@ Status: **Done** means refined and tested. **Working** means usable, with known 
   - **Submitting:** refused while a required task has no outcome. The Head of Department verifies (or returns with a comment) from Approvals; verification locks the attempts and sends SMS to trainees not yet competent. The Examinations Office can reopen a unit.
   - **Award lists:** per class, trainees competent in every unit are eligible; the office confirms the list and downloads it as Excel for NACTVET.
 - **Student:** the results page shows each unit's outcome per task and attempt.
-- **Next:** NACTVET's official NVA award template (when published).
+- **NVA award list layout (b321):** the Examinations Office sets the list's columns (Competence › Columns, or Examinations office › NACTVET file layouts) to match what NACTVET asks for; NACTVET has published no official template (its NVA certification guidelines for secondary schools have none).
+- **Next:** NACTVET's official NVA award template, if it publishes one (then saved as a layout, with no release).
 
 ### 12. Examinations Officer: Done
 
@@ -227,7 +228,8 @@ Status: **Done** means refined and tested. **Working** means usable, with known 
   - **Privacy:** the student sees the new marks only once the request is decided, and never who examined it.
   - **Approvals:** paid requests needing an examiner, and outcomes to forward, appear in the Examinations Officer's Approvals.
   - **Record:** every step is in the audit trail.
-- **Next:** NACTVET's official results template and API (when NACTVET publishes them), examination analytics across years (FR-EXM-14), and registering carried-over modules.
+- **Results file layout (b321):** the columns of each result sheet's NACTVET results file are set by the Examinations Office (Examinations office › NACTVET file layouts, or File columns on the sheet), with per-module grade or mark columns.
+- **Next:** examination analytics across years (FR-EXM-14) and registering carried-over modules; NACTVET's official results template, if it publishes one (saved as a layout).
 
 ### 13. Bursar / Finance Manager: Done
 

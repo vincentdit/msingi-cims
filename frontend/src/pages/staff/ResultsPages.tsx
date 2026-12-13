@@ -1,4 +1,5 @@
 import AddIcon from '@mui/icons-material/Add';
+import { ExportLayoutsDialog } from './ExportLayoutsDialog';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import DownloadIcon from '@mui/icons-material/Download';
@@ -319,6 +320,7 @@ function ResitSessionDialog({ semesterId, session, onClose, onDone }: { semester
 // ============================================================ NACTVET results submission (FR-EXM-11)
 
 function NactvetCard({ sheet, onChange }: { sheet: ResultSheet; onChange: (s: ResultSheet) => void }) {
+  const [layouts, setLayouts] = useState(false);
   const can = useRoles()(['INSTITUTION_ADMIN', 'EXAMINATIONS_OFFICER']);
   const qc = useQueryClient();
   const [form, setForm] = useState<{ reference: string; note: string } | null>(null);
@@ -345,6 +347,7 @@ function NactvetCard({ sheet, onChange }: { sheet: ResultSheet; onChange: (s: Re
   const label = (x: NactvetResultSubmission) => ({ SUBMITTED: 'Sent, awaiting NACTVET', ACCEPTED: 'Accepted by NACTVET', QUERIED: 'Queried by NACTVET' }[x.status]);
   return (
     <Card sx={{ mt: 2 }}>
+      {layouts && <ExportLayoutsDialog initial="nactvet-results" onClose={() => setLayouts(false)} />}
       <CardContent>
         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={1} alignItems={{ sm: 'center' }}>
           <Box>
@@ -354,6 +357,8 @@ function NactvetCard({ sheet, onChange }: { sheet: ResultSheet; onChange: (s: Re
           {can && (
             <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
               <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/exams/sheets/${sheet.id}/nactvet-file`, 'staff', `NACTVET results ${pcode(sheet.programmeCode)} Y${sheet.yearOfStudy}.xlsx`)}>Results file</Button>
+              {/* b321: the file's columns, as NACTVET asks for them now */}
+              <Button onClick={() => setLayouts(true)}>File columns</Button>
               <Button variant="outlined" onClick={() => setForm({ reference: '', note: '' })}>Record submission</Button>
               <Button variant="contained" onClick={() => { online.reset(); setSending('SEPT'); }}>Send to NACTVET</Button>
             </Stack>

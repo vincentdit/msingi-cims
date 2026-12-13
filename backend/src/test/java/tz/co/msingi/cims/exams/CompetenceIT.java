@@ -188,6 +188,19 @@ class CompetenceIT {
         var xlsx = s.call(get("/api/competence/awards/list.xlsx?semesterId=" + c.semesterId + "&programmeId=" + inst.programmeId() + "&yearOfStudy=1"), exams, null)
                 .andExpect(status().isOk()).andReturn().getResponse();
         assertThat(new String(xlsx.getContentAsByteArray(), 0, 2)).isEqualTo("PK");
+        // b321: the award list in the layout the Examinations Office set
+        s.call(put("/api/exams/export-layouts/nva-award"), exams, "{\"headingBlock\":false,\"columns\":[{\"field\":\"COLLEGE_REG_NO\",\"heading\":\"REG NO\"},"
+                + "{\"field\":\"FULL_NAME\"},{\"field\":\"SEX\"},{\"field\":\"PROGRAMME_CODE\"},{\"field\":\"ELIGIBLE\",\"heading\":\"PASSED\"}]}").andExpect(status().isOk());
+        byte[] custom = s.call(get("/api/competence/awards/list.xlsx?semesterId=" + c.semesterId + "&programmeId=" + inst.programmeId() + "&yearOfStudy=1"), exams, null)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        try (var wb = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(custom))) {
+            var sh = wb.getSheetAt(0);
+            List<String> header = new ArrayList<>();
+            sh.getRow(0).forEach(cell -> header.add(cell.getStringCellValue()));
+            assertThat(header).containsExactly("REG NO", "Name", "Sex", "Programme code", "PASSED");
+            assertThat(sh.getRow(1).getCell(4).getStringCellValue()).isIn("Yes", "No");
+            assertThat(sh.getRow(1).getCell(0).getStringCellValue()).isNotBlank();
+        }
 
         // the trainee sees verified outcomes, task by task
         JsonNode mine = s.body(s.call(get("/api/student/competence"), c.bToken, null));

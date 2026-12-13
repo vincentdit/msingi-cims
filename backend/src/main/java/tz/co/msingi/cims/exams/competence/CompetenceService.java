@@ -94,6 +94,7 @@ public class CompetenceService {
     private final Messaging messaging;
     private final AuditService audit;
     private final JdbcTemplate jdbc;
+    private final tz.co.msingi.cims.exams.layout.ExportLayoutService layouts;
 
     // ------------------------------------------------------------------ set-up and allocation (BP-09 step 1)
 
@@ -494,37 +495,42 @@ public class CompetenceService {
     @Transactional
     public byte[] awardExcel(Long semesterId, Long programmeId, short year) {
         AwardList l = awardList(semesterId, programmeId, year);
+        // b321: the columns the Examinations Office set for NACTVET's current template, else CIMS's own
+        var kind = tz.co.msingi.cims.exams.layout.ExportLayoutService.Kind.NVA_AWARD;
+        var layout = layouts.current(kind);
+        Programme prog = programmes.findById(programmeId).orElse(null);
+        List<Long> ids = l.lines().stream().map(AwardLine::studentId).toList();
+        Map<Long, Student> people = new java.util.HashMap<>();
+        students.findAllById(ids).forEach(st -> people.put(st.getId(), st));
+        Map<Long, String> index = tz.co.msingi.cims.exams.layout.PersonFields.indexNumbers(
+                new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc), ids);
         try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Sheet sh = wb.createSheet("Award eligibility");
-            Font bold = wb.createFont();
-            bold.setBold(true);
-            CellStyle head = wb.createCellStyle();
-            head.setFont(bold);
-            head.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
-            head.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-            sh.createRow(0).createCell(0).setCellValue(l.programmeCode() + " " + l.programmeName() + " · year " + l.yearOfStudy() + " · " + l.semesterName());
-            sh.createRow(1).createCell(0).setCellValue((l.award() == null ? "" : l.award() + " · ") + (l.confirmedAt() == null ? "Not yet confirmed"
-                    : "Confirmed by " + l.confirmedByName() + " on " + l.confirmedAt().atZoneSameInstant(ZONE).toLocalDate()));
-            String[] cols = {"No.", "Registration no.", "Name", "Sex", "Units competent", "Units registered", "Eligible for the award", "Outstanding"};
-            Row h = sh.createRow(3);
-            for (int i = 0; i < cols.length; i++) {
-                h.createCell(i).setCellValue(cols[i]);
-                h.getCell(i).setCellStyle(head);
-            }
-            int ri = 4, no = 1;
-            for (AwardLine a : l.lines()) {
-                Row r = sh.createRow(ri++);
-                r.createCell(0).setCellValue(no++);
-                r.createCell(1).setCellValue(a.registrationNo());
-                r.createCell(2).setCellValue(a.name());
-                r.createCell(3).setCellValue(a.sex() == null ? "" : a.sex().substring(0, 1));
-                r.createCell(4).setCellValue(a.unitsCompetent());
-                r.createCell(5).setCellValue(a.unitsRequired());
-                r.createCell(6).setCellValue(a.eligible() ? "Yes" : "No");
-                r.createCell(7).setCellValue(String.join("; ", a.outstanding()));
-            }
-            int[] widths = {6, 22, 30, 6, 14, 14, 18, 60};
-            for (int i = 0; i < widths.length; i++) sh.setColumnWidth(i, widths[i] * 256);
+            List<String[]> meta = List.of(
+                    new String[]{l.programmeCode() + " " + l.programmeName() + " · year " + l.yearOfStudy() + " · " + l.semesterName()},
+                    new String[]{(l.award() == null ? "" : l.award() + " · ") + (l.confirmedAt() == null ? "Not yet confirmed"
+                            : "Confirmed by " + l.confirmedByName() + " on " + l.confirmedAt().atZoneSameInstant(ZONE).toLocalDate())});
+            int[] serial = {0};
+            tz.co.msingi.cims.exams.layout.LayoutSheet.write(wb, "Award eligibility", layout, kind, meta, List.of(), l.lines(), a -> {
+                int n = ++serial[0];
+                Student st = people.get(a.studentId());
+                return (field, module) -> {
+                    Object pv = tz.co.msingi.cims.exams.layout.PersonFields.value(field, n, st, index.get(a.studentId()), prog);
+                    if (pv != tz.co.msingi.cims.exams.layout.PersonFields.NOT_A_PERSON_FIELD) {
+                        // the list's own name and number when the record cannot be read
+                        if (pv == null && st == null && field.equals("FULL_NAME")) return a.name();
+                        if (pv == null && st == null && field.equals("COLLEGE_REG_NO")) return a.registrationNo();
+                        return pv;
+                    }
+                    return switch (field) {
+                        case "AWARD" -> l.award();
+                        case "UNITS_COMPETENT" -> a.unitsCompetent();
+                        case "UNITS_REGISTERED" -> a.unitsRequired();
+                        case "ELIGIBLE" -> a.eligible() ? "Yes" : "No";
+                        case "OUTSTANDING" -> String.join("; ", a.outstanding());
+                        default -> null;
+                    };
+                };
+            });
             tz.co.msingi.cims.common.ProgrammeCodes.scrub(wb);
             wb.write(out);
             audit.record("NVA_AWARD_LIST_EXPORTED", "Programme", programmeId, Map.of("programme", l.programmeCode(), "year", year, "trainees", l.lines().size()));

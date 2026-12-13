@@ -1,4 +1,5 @@
 import AddIcon from '@mui/icons-material/Add';
+import { ExportLayoutsDialog } from './ExportLayoutsDialog';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import DownloadIcon from '@mui/icons-material/Download';
@@ -149,6 +150,7 @@ export function CompetencePage() {
 }
 
 function AwardEligibility({ semesterId }: { semesterId: number }) {
+  const [layouts, setLayouts] = useState(false);
   const qc = useQueryClient();
   const [chosen, setChosen] = useState<AwardClass | null>(null);
   const classes = useQuery({ queryKey: ['staff', 'nva-awards', semesterId], queryFn: () => api<AwardClass[]>(`/api/competence/awards?semesterId=${semesterId}`, staff) });
@@ -163,6 +165,7 @@ function AwardEligibility({ semesterId }: { semesterId: number }) {
   const l = list.data;
   return (
     <Grid container spacing={2.5}>
+      {layouts && <ExportLayoutsDialog initial="nva-award" onClose={() => setLayouts(false)} />}
       <Grid size={{ xs: 12, md: 4 }}>
         <Card>
           <CardContent sx={{ pb: 0 }}><Typography variant="h6">NVA classes</Typography></CardContent>
@@ -201,6 +204,7 @@ function AwardEligibility({ semesterId }: { semesterId: number }) {
                 </Box>
                 <Stack direction="row" spacing={1} alignItems="flex-start">
                   <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/competence/awards/list.xlsx?${qs}`, 'staff', `nva-award-${pcode(l.programmeCode)}-y${l.yearOfStudy}.xlsx`).catch(setErr)}>Excel</Button>
+                  {l.canConfirm && <Button onClick={() => setLayouts(true)}>Columns</Button>}
                   {l.canConfirm && <Button variant="contained" onClick={() => confirm.mutate()} disabled={confirm.isPending}>{l.listId ? 'Confirm again' : 'Confirm eligibility'}</Button>}
                 </Stack>
               </Stack>

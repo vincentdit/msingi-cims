@@ -28,6 +28,7 @@ import tz.co.msingi.cims.registry.Student;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.List;
 import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.function.Function;
@@ -54,6 +55,8 @@ public class NactvetResultsService {
     private final tz.co.msingi.cims.admission.verification.NactvetUploadKeyService keys;
     private final tz.co.msingi.cims.academic.curriculum.NactvetCurriculumImporter curricula;
     private final RegulationService regulations;
+    private final tz.co.msingi.cims.exams.layout.ExportLayoutService layouts;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private static final tools.jackson.databind.ObjectMapper JSON = new tools.jackson.databind.ObjectMapper();
 
     public record File(String filename, byte[] content) {
@@ -70,64 +73,48 @@ public class NactvetResultsService {
         Map<Long, Student> people = students.findAllById(v.rows().stream().map(SheetRow::studentId).toList()).stream()
                 .collect(Collectors.toMap(Student::getId, Function.identity()));
         Tenant t = tenants.findById(TenantContext.requireTenantId()).orElseThrow();
+        // b321: the columns the Examinations Office set for NACTVET's current template, else CIMS's own
+        var kind = tz.co.msingi.cims.exams.layout.ExportLayoutService.Kind.NACTVET_RESULTS;
+        var layout = layouts.current(kind);
+        Map<Long, String> index = tz.co.msingi.cims.exams.layout.PersonFields.indexNumbers(
+                new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc), people.keySet());
         try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Sheet sh = wb.createSheet("Results");
-            CellStyle head = wb.createCellStyle();
-            Font bold = wb.createFont();
-            bold.setBold(true);
-            head.setFont(bold);
-            head.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
-            head.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-            CellStyle gpa = wb.createCellStyle();
-            gpa.setDataFormat(wb.createDataFormat().getFormat("0.0"));
-            String[][] meta = {
-                    {"Institution", t.getName()}, {"NACTVET registration no.", nz(t.getNactvetRegNo())},
-                    {"Programme", s.getProgramme().getName()}, {"Programme code (NACTVET)", nz(s.getProgramme().getNactvetCode())},
-                    {"NTA level", String.valueOf(s.getProgramme().getAwardLevel())}, {"Academic year", s.getSemester().getAcademicYear().getCode()},
-                    {"Semester", s.getSemester().getName()}, {"Year of study", String.valueOf(s.getYearOfStudy())},
-                    {"Results", s.getRound() == ResultSheet.Round.RESIT ? "After supplementary and special examinations" : "Semester examinations"},
-                    {"Confirmed by the Governing Board", s.getConfirmedAt() == null ? "" : s.getConfirmedAt().toLocalDate().toString()}};
-            int r = 0;
-            for (String[] m : meta) {
-                Row row = sh.createRow(r++);
-                cell(row, 0, m[0], head);
-                row.createCell(1).setCellValue(m[1]);
-            }
-            r++;
-            Row h = sh.createRow(r++);
-            String[] fixed = {"S/N", "NACTVET verification no.", "Registration no.", "Surname", "Other names", "Sex"};
-            int c = 0;
-            for (String f : fixed) cell(h, c++, f, head);
-            for (SheetModule m : v.modules()) cell(h, c++, m.code(), head);
-            cell(h, c++, "Credits", head);
-            cell(h, c++, "GPA", head);
-            cell(h, c, "Remark", head);
-            int n = 1;
-            for (SheetRow sr : v.rows()) {
+            List<String[]> meta = List.of(
+                    new String[]{"Institution", t.getName()}, new String[]{"NACTVET registration no.", nz(t.getNactvetRegNo())},
+                    new String[]{"Programme", s.getProgramme().getName()}, new String[]{"Programme code (NACTVET)", nz(s.getProgramme().getNactvetCode())},
+                    new String[]{"NTA level", String.valueOf(s.getProgramme().getAwardLevel())}, new String[]{"Academic year", s.getSemester().getAcademicYear().getCode()},
+                    new String[]{"Semester", s.getSemester().getName()}, new String[]{"Year of study", String.valueOf(s.getYearOfStudy())},
+                    new String[]{"Results", s.getRound() == ResultSheet.Round.RESIT ? "After supplementary and special examinations" : "Semester examinations"},
+                    new String[]{"Confirmed by the Governing Board", s.getConfirmedAt() == null ? "" : s.getConfirmedAt().toLocalDate().toString()});
+            List<tz.co.msingi.cims.exams.layout.LayoutSheet.Module> mods = v.modules().stream()
+                    .map(m -> new tz.co.msingi.cims.exams.layout.LayoutSheet.Module(m.code())).toList();
+            int[] serial = {0};
+            tz.co.msingi.cims.exams.layout.LayoutSheet.write(wb, "Results", layout, kind, meta, mods, v.rows(), sr -> {
+                int n = ++serial[0];
                 Student st = people.get(sr.studentId());
-                Row row = sh.createRow(r++);
-                int k = 0;
-                row.createCell(k++).setCellValue(n++);
-                row.createCell(k++).setCellValue(nz(st.getNactvetVerificationNo()));
-                row.createCell(k++).setCellValue(st.nactvetNumber());
-                row.createCell(k++).setCellValue(st.getSurname());
-                row.createCell(k++).setCellValue(String.join(" ", nz(st.getFirstName()), nz(st.getMiddleName())).trim());
-                row.createCell(k++).setCellValue(nz(st.getSex()));
-                for (SheetModule m : v.modules()) {
-                    var cellv = sr.cells().get(m.code());
-                    row.createCell(k++).setCellValue(cellv == null ? "" : cellv.grade() != null ? cellv.grade()
-                            : "ABSENT".equals(cellv.remark()) ? "ABS" : "I");
-                }
-                row.createCell(k++).setCellValue(sr.creditsRegistered().doubleValue());
-                Cell g = row.createCell(k++);
-                if (sr.gpa() != null) {
-                    g.setCellValue(sr.gpa().doubleValue());
-                    g.setCellStyle(gpa);
-                }
-                row.createCell(k).setCellValue(ResultSheetService.decisionText(SemesterResult.Decision.valueOf(sr.decision())));
-            }
-            for (int i = 0; i <= fixed.length + v.modules().size() + 2; i++) sh.setColumnWidth(i, (i == 0 ? 6 : i < 6 ? 22 : 11) * 256);
-            sh.setColumnWidth(0, 30 * 256);
+                return (field, module) -> {
+                    Object pv = tz.co.msingi.cims.exams.layout.PersonFields.value(field, n, st, index.get(sr.studentId()), s.getProgramme());
+                    if (pv != tz.co.msingi.cims.exams.layout.PersonFields.NOT_A_PERSON_FIELD) return pv;
+                    return switch (field) {
+                        case "NTA_LEVEL" -> (int) s.getProgramme().getAwardLevel();
+                        case "ACADEMIC_YEAR" -> s.getSemester().getAcademicYear().getCode();
+                        case "SEMESTER" -> s.getSemester().getName();
+                        case "YEAR_OF_STUDY" -> (int) s.getYearOfStudy();
+                        case "MODULE_GRADES" -> {
+                            var cellv = sr.cells().get(module.code());
+                            yield cellv == null ? "" : cellv.grade() != null ? cellv.grade() : "ABSENT".equals(cellv.remark()) ? "ABS" : "I";
+                        }
+                        case "MODULE_MARKS" -> {
+                            var cellv = sr.cells().get(module.code());
+                            yield cellv == null || cellv.total() == null ? null : cellv.total();
+                        }
+                        case "CREDITS" -> sr.creditsRegistered();
+                        case "GPA" -> sr.gpa();
+                        case "REMARK" -> ResultSheetService.decisionText(SemesterResult.Decision.valueOf(sr.decision()));
+                        default -> null;
+                    };
+                };
+            });
             tz.co.msingi.cims.common.ProgrammeCodes.scrub(wb);
             wb.write(out);
             audit.record("NACTVET_RESULTS_FILE_EXPORTED", "ResultSheet", s.getId(), Map.of("programme", s.getProgramme().getCode(), "students", v.rows().size()));
