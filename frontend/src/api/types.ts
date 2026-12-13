@@ -116,6 +116,8 @@ export interface AdmissionWindow {
   state: WindowState;
   open: boolean;
   instructions?: string;
+  /** b319: the instructions in Kiswahili (applicants who chose Kiswahili see these when given). */
+  instructionsSw?: string;
   programmes?: WindowProgramme[];
   /** Applicants who asked for a control number and have not paid are reminded by SMS (BP-02). */
   feeReminders: boolean;

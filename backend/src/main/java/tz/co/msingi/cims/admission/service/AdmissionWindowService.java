@@ -117,6 +117,8 @@ public class AdmissionWindowService {
             w.setOfferAcceptanceDays(req.offerAcceptanceDays());
         }
         w.setInstructions(req.instructions());
+        // b319: a client that does not know the Kiswahili field leaves it as it is
+        if (req.instructionsSw() != null) w.setInstructionsSw(req.instructionsSw().isBlank() ? null : req.instructionsSw().trim());
         if (req.feeReminders() != null) w.setFeeReminders(req.feeReminders());
         w = windows.save(w);
         audit.record(id == null ? "CREATE" : "UPDATE", "AdmissionWindow", w.getId(), Map.of("name", w.getName()));

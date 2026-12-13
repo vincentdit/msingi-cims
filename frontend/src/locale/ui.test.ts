@@ -3,6 +3,7 @@ import i18n from '../i18n';
 import { localise } from './jsx-runtime';
 import { loadUiDictionary, uiDictionarySize } from './dictionary';
 import { translateUi } from './ui';
+import sw from './staff-sw.json';
 
 describe('back-office Kiswahili (BR-40)', () => {
   beforeAll(async () => { await loadUiDictionary(); await i18n.changeLanguage('sw'); });
@@ -75,5 +76,22 @@ describe('back-office Kiswahili (BR-40)', () => {
     expect(localise('div', props)).toBe(props);
     expect(translateUi('Sign in')).toBe('Sign in');
     await i18n.changeLanguage('sw');
+  });
+  it('b319: uses one word for each term', () => {
+    expect(translateUi('Bursar')).toBe('Mhazini');
+    expect(translateUi('Intake')).toBe('Mkupuo');
+    expect(translateUi('All intakes')).toBe('Mikupuo yote');
+    expect(translateUi('Cancel invoice')).toBe('Ghairi ankara');
+    expect(translateUi('Elective')).toBe('Ya hiari');
+    expect(translateUi('Hostel Warden')).toBe('Mlezi wa Bweni');
+    const entries = Object.entries(sw as Record<string, string>);
+    const wrong = (en: RegExp, word: RegExp, unless?: RegExp) => entries.filter(([k, v]) => en.test(k) && word.test(v) && !(unless && unless.test(k))).map(([k]) => k);
+    // a module is "moduli" (somo is a school subject); an intake is "mkupuo" (muhula is a semester); the Bursar is "Mhazini"
+    // (Mhasibu is the Accountant); a hostel is "bweni"; to cancel is "ghairi" (futa is to delete)
+    expect(wrong(/\bmodules?\b/i, /\b(somo|masomo)\b/i, /subject|studies/i)).toEqual([]);
+    expect(wrong(/\bintakes?\b/i, /muhula wa (kuanza|kujiunga)|mihula ya kujiunga|mkondo|mikondo/i)).toEqual([]);
+    expect(wrong(/\bbursar\b/i, /Mhasibu Mkuu/)).toEqual([]);
+    expect(wrong(/\bhostels?\b/i, /hosteli/i)).toEqual([]);
+    expect(wrong(/^cancel/i, /^futa/i)).toEqual([]);
   });
 });

@@ -59,7 +59,7 @@ export function WindowFormDialog({ win, onClose, onSaved }: { win: AdmissionWind
     name: win?.name ?? '', academicYearId: win?.academicYearId ?? 0, intakeId: win?.intakeId ?? 0,
     opensAt: toLocal(win?.opensAt ?? inDays(1, 8, 0)), closesAt: toLocal(win?.closesAt ?? inDays(45)),
     applicationFee: String(win?.applicationFee ?? 10000), maxChoices: String(win?.maxChoices ?? 3),
-    offerAcceptanceDays: String(win?.offerAcceptanceDays ?? 14), instructions: win?.instructions ?? '',
+    offerAcceptanceDays: String(win?.offerAcceptanceDays ?? 14), instructions: win?.instructions ?? '', instructionsSw: win?.instructionsSw ?? '',
   });
   const [feeReminders, setFeeReminders] = useState(win?.feeReminders ?? true);
   const year = f.academicYearId || years.data?.find((y) => y.current)?.id || years.data?.[0]?.id || 0;
@@ -73,7 +73,7 @@ export function WindowFormDialog({ win, onClose, onSaved }: { win: AdmissionWind
     mutationFn: () => api<AdmissionWindow>(win ? `/api/admission/windows/${win.id}` : '/api/admission/windows', { ...staff, method: win ? 'PUT' : 'POST', body: {
       name: f.name.trim(), academicYearId: year, intakeId: intake, opensAt: open ? win!.opensAt : fromLocal(f.opensAt), closesAt: fromLocal(f.closesAt),
       applicationFee: Number(f.applicationFee), maxChoices: Number(f.maxChoices), offerAcceptanceDays: Number(f.offerAcceptanceDays),
-      instructions: f.instructions.trim() || null, feeReminders } }),
+      instructions: f.instructions.trim() || null, instructionsSw: f.instructionsSw.trim(), feeReminders } }),
     onSuccess: onSaved,
   });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
@@ -112,6 +112,9 @@ export function WindowFormDialog({ win, onClose, onSaved }: { win: AdmissionWind
           <Grid size={{ xs: 6, sm: 4 }}><TextField fullWidth type="number" label="Programme choices" value={f.maxChoices} onChange={set('maxChoices')} slotProps={{ htmlInput: { min: 1, max: 10 } }} /></Grid>
           <Grid size={{ xs: 6, sm: 4 }}><TextField fullWidth type="number" label="Days to accept an offer" value={f.offerAcceptanceDays} onChange={set('offerAcceptanceDays')} /></Grid>
           <Grid size={12}><TextField fullWidth multiline minRows={2} label="Instructions shown to applicants (optional)" value={f.instructions} onChange={set('instructions')} /></Grid>
+          {/* b319: applicants who chose Kiswahili see these; left empty, they see the English ones */}
+          <Grid size={12}><TextField fullWidth multiline minRows={2} label="The same instructions in Kiswahili (optional)" value={f.instructionsSw} onChange={set('instructionsSw')}
+            helperText="Applicants who use the portal in Kiswahili see these; left empty, they see the English ones." /></Grid>
           <Grid size={12}>
             <FormControlLabel control={<Checkbox checked={feeReminders} onChange={(e) => setFeeReminders(e.target.checked)} />}
               label={gepg ? 'Remind applicants by SMS who got a control number but have not paid (after two days, and again three days before closing)' : 'Remind applicants by SMS who got a payment reference but have not paid (after two days, and again three days before closing)'} />

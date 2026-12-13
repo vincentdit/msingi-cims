@@ -72,6 +72,8 @@ export default function HomePage() {
   // b311: programmes on HESLB's loan list are marked, and can be shown alone
   const [loanOnly, setLoanOnly] = useState(false);
   const L = loanText(i18n.language);
+  // b319: the window's instructions in the language the applicant chose, when the college wrote them in it
+  const instructions = (i18n.language === 'sw' && window?.instructionsSw) || window?.instructions;
   // b313: NTA 4 to 6 of a field are one Ordinary Diploma
   const paths = useMemo(() => groupPaths(window?.programmes ?? []), [window]);
   const loans = paths.filter((g) => g.some((p) => p.heslbCluster)).length;
@@ -215,7 +217,7 @@ export default function HomePage() {
                   <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>{t('home.quickNote')}</Typography>
                 </Card>
                 {submitted && mine && <Alert severity="success" sx={{ mt: 2 }}>{t('home.submittedNote', { ref: mine.referenceNo, date: formatDateTime(window.closesAt) })}</Alert>}
-                {window.instructions && <Alert severity="info" sx={{ mt: 2 }}>{window.instructions}</Alert>}
+                {instructions && <Alert severity="info" sx={{ mt: 2 }}>{instructions}</Alert>}
                 <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 2 }}>{t('home.levelsNote')}</Typography>
                 {!submitted && <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.75 }}>{t('home.changeNote', { date: formatDateTime(window.closesAt) })}</Typography>}
               </Grid>

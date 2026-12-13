@@ -390,4 +390,6 @@ Every role is now Done. Next: a review across roles (permissions matrix, mobile 
 
 - **Permissions matrix (b317, done):** `docs/PERMISSIONS_MATRIX.md` lists the pages each role opens; `python3 tools/permissions-check.py` checks the menu against the API's roles and fails on any page offered to a role the API refuses. Run it after changing roles on either side.
 - **Mobile layouts (b318, done):** on a phone list tables read as cards, rows that do not fit wrap instead of being cut, long chips wrap, and rows of fields in dialogs go two to a line (`frontend/src/components/phoneLayout.ts`). A table that must keep its columns side by side is marked `data-grid`.
-- **Swahili wording:** after that.
+- **Swahili wording (b319, done):** one word for each term (moduli, mkupuo, Mhazini, bweni, ghairi, ya hiari), checked by a test in `frontend/src/locale/ui.test.ts`; the strings that still showed in English are translated; the admission window's instructions can be written in Kiswahili too.
+
+The review across roles is done. Next: the integrations waiting on NACTVET (results template and API, NVA award template).

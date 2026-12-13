@@ -207,10 +207,16 @@ public final class AdmissionDtos {
             @Min(1) @Max(10) short maxChoices,
             @Min(1) @Max(90) Short offerAcceptanceDays,
             String instructions,
-            Boolean feeReminders) {
+            Boolean feeReminders,
+            /* b319 */ String instructionsSw) {
         public WindowRequest(Long academicYearId, Long intakeId, String name, OffsetDateTime opensAt, OffsetDateTime closesAt,
                              BigDecimal applicationFee, short maxChoices, Short offerAcceptanceDays, String instructions) {
-            this(academicYearId, intakeId, name, opensAt, closesAt, applicationFee, maxChoices, offerAcceptanceDays, instructions, null);
+            this(academicYearId, intakeId, name, opensAt, closesAt, applicationFee, maxChoices, offerAcceptanceDays, instructions, null, null);
+        }
+
+        public WindowRequest(Long academicYearId, Long intakeId, String name, OffsetDateTime opensAt, OffsetDateTime closesAt,
+                             BigDecimal applicationFee, short maxChoices, Short offerAcceptanceDays, String instructions, Boolean feeReminders) {
+            this(academicYearId, intakeId, name, opensAt, closesAt, applicationFee, maxChoices, offerAcceptanceDays, instructions, feeReminders, null);
         }
     }
 
@@ -231,14 +237,15 @@ public final class AdmissionDtos {
     public record WindowView(Long id, String name, Long academicYearId, String academicYear, Long intakeId, String intake,
                              OffsetDateTime opensAt, OffsetDateTime closesAt, BigDecimal applicationFee, short maxChoices,
                              short offerAcceptanceDays, String status, boolean open, String instructions,
-                             JoiningInstructions joiningInstructions, List<WindowProgrammeView> programmes, String state, boolean feeReminders) {
+                             JoiningInstructions joiningInstructions, List<WindowProgrammeView> programmes, String state, boolean feeReminders,
+                             /* b319 */ String instructionsSw) {
         public static WindowView of(AdmissionWindow w, List<WindowProgramme> programmes) {
             return new WindowView(w.getId(), w.getName(), w.getAcademicYear().getId(), w.getAcademicYear().getCode(),
                     w.getIntake().getId(), w.getIntake().getName(), w.getOpensAt(), w.getClosesAt(), w.getApplicationFee(),
                     w.getMaxChoices(), w.getOfferAcceptanceDays(), w.getStatus().name(), w.isOpen(OffsetDateTime.now()), w.getInstructions(),
                     w.getJoiningInstructions(),
                     programmes == null ? null : programmes.stream().map(WindowProgrammeView::of).toList(), w.state(OffsetDateTime.now()),
-                    w.isFeeReminders());
+                    w.isFeeReminders(), w.getInstructionsSw());
         }
     }
 

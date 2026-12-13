@@ -202,6 +202,22 @@ class AdmissionWindowsIT {
     }
 
     @Test
+    void theInstructionsToApplicantsCanBeGivenInKiswahiliToo() throws Exception {
+        OffsetDateTime now = OffsetDateTime.now();
+        String body = windowJson("Bilingual", now.plusDays(1), now.plusDays(20));
+        String both = body.replace("}", ",\"instructions\":\"Have your index number ready.\",\"instructionsSw\":\"  Kuwa na namba yako ya mtihani.  \"}");
+        long id = s.body(s.call(post("/api/admission/windows"), admissions, both).andExpect(status().isCreated())).get("id").asLong();
+        s.call(get("/api/admission/windows/" + id), admissions, null)
+                .andExpect(jsonPath("$.instructions").value("Have your index number ready."))
+                .andExpect(jsonPath("$.instructionsSw").value("Kuwa na namba yako ya mtihani."));
+        // an edit that does not send the Kiswahili keeps it; an empty one clears it
+        s.call(put("/api/admission/windows/" + id), admissions, body).andExpect(status().isOk());
+        s.call(get("/api/admission/windows/" + id), admissions, null).andExpect(jsonPath("$.instructionsSw").value("Kuwa na namba yako ya mtihani."));
+        s.call(put("/api/admission/windows/" + id), admissions, body.replace("}", ",\"instructionsSw\":\"\"}")).andExpect(status().isOk());
+        assertThat(s.body(s.call(get("/api/admission/windows/" + id), admissions, null)).hasNonNull("instructionsSw")).isFalse();
+    }
+
+    @Test
     void draftsCannotBeClosedAndSelectionStopsReopening() throws Exception {
         OffsetDateTime now = OffsetDateTime.now();
         long id = newWindow("Draft window", now.plusDays(1), now.plusDays(20));

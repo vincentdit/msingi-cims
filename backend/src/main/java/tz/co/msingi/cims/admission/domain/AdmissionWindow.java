@@ -76,6 +76,10 @@ public class AdmissionWindow extends BaseEntity {
     @Column(columnDefinition = "text")
     private String instructions;
 
+    /** b319: the instructions in Kiswahili, shown to applicants who chose Kiswahili (else the English ones). */
+    @Column(name = "instructions_sw", columnDefinition = "text")
+    private String instructionsSw;
+
     @OneToMany(mappedBy = "window", cascade = CascadeType.ALL)
     @OrderBy("id")
     private List<WindowProgramme> programmes = new ArrayList<>();
