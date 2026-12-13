@@ -128,7 +128,7 @@ public class AcademicService {
             }
             return i;
         }
-        String name = yi.name() == null ? "" : yi.name().trim();
+        String name = Intake.cleanName(yi.name());
         String code = name.toUpperCase(java.util.Locale.ROOT).replaceAll("[^A-Z]+", "_").replaceAll("^_+|_+$", "");
         if (code.length() > 20) {
             code = code.substring(0, 20);
@@ -165,7 +165,7 @@ public class AcademicService {
             throw new BusinessRuleException("INTAKE_EXISTS", "There is already an intake with the code " + req.code() + " (" + o.getName() + ")");
         });
         i.setCode(req.code());
-        i.setName(req.name());
+        i.setName(Intake.cleanName(req.name()));
         i.setStartMonth(req.startMonth());
         i.setActive(req.active());
         i = intakes.save(i);
