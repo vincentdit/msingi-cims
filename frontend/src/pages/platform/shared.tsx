@@ -57,6 +57,8 @@ export interface InstitutionDetail {
   usage: Usage; setup: { key: string; label: string; done: boolean; hint: string }[]; health: SystemHealth[]; recentActions: AuditEntry[];
   nactvet?: { id: number; name: string; registrationNumber?: string; region?: string; district?: string; ownership?: string; active: boolean;
     lastSeenAt: string; programmesOnNactvet: number; notImported: number };
+  /** b323: payments can be simulated for the institution until then (its testing period) */
+  paymentSimulationUntil?: string;
 }
 
 export interface IssuedAdmin { institution: InstitutionDetail; username: string; temporaryPassword: string; signInUrl?: string }

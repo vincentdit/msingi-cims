@@ -137,7 +137,8 @@ public class InstitutionService {
         return tx.execute(s -> new InstitutionDetail(t.getId(), t.getCode(), t.getName(), t.getShortName(), t.getNactvetRegNo(), t.getOwnership(),
                 t.getStatus(), t.getStatusReason(), t.getStatusChangedAt(), t.getStatusChangedBy(), t.getContactEmail(), t.getContactPhone(),
                 colour(t), t.getNotes(), t.getOnboardedBy(), t.getCreatedAt(), signInUrl(ds), ds, admins, u, setup(t, u, !ds.isEmpty()),
-                integrations.health(t.getId(), 168), platformAudit.page(t.getId(), null, 0, 10).content(), nactvetLink(t)));
+                integrations.health(t.getId(), 168), platformAudit.page(t.getId(), null, 0, 10).content(), nactvetLink(t),
+                t.getPaymentSimulationUntil() != null && t.getPaymentSimulationUntil().isAfter(java.time.OffsetDateTime.now()) ? t.getPaymentSimulationUntil() : null));
     }
 
     private InstitutionDtos.NactvetLink nactvetLink(Tenant t) {
@@ -411,6 +412,22 @@ public class InstitutionService {
         work.run(t, () -> messaging.topup(new TopupRequest(req.units(), req.amountPaid(), req.reference())));
         tx.executeWithoutResult(s -> platformAudit.record("SMS_BUNDLE_CREDITED", t.getId(), "Tenant", t.getId(),
                 Map.of("units", req.units(), "amount", req.amountPaid(), "reference", req.reference().trim())));
+        return detail(id);
+    }
+
+    /**
+     * b323: payment simulation for one institution during its testing period (the portals' Simulate payment buttons record payments
+     * without money, with references starting SIM), for at most 30 days; 0 stops it at once. Msingi staff only.
+     */
+    public InstitutionDetail paymentSimulation(Long id, InstitutionDtos.PaymentSimulationRequest req) {
+        Tenant t = tx.execute(s -> tenant(id));
+        java.time.OffsetDateTime until = req.days() <= 0 ? null : java.time.OffsetDateTime.now().plusDays(req.days());
+        tx.executeWithoutResult(s -> {
+            Tenant x = tenant(id);
+            x.setPaymentSimulationUntil(until);
+            platformAudit.record(until == null ? "PAYMENT_SIMULATION_STOPPED" : "PAYMENT_SIMULATION_ALLOWED", t.getId(), "Tenant", t.getId(),
+                    until == null ? Map.of() : Map.of("days", req.days(), "until", until.toString()));
+        });
         return detail(id);
     }
 

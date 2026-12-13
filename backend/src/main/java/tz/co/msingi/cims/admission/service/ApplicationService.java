@@ -68,6 +68,7 @@ public class ApplicationService {
     private boolean allowPaymentSimulation;
 
     private final ApplicationRepository applications;
+    private final tz.co.msingi.cims.finance.accounts.PaymentSimulation simulation;
     private final AdmissionWindowRepository windows;
     private final WindowProgrammeRepository windowProgrammes;
     private final ApplicantQualificationRepository qualifications;
@@ -168,7 +169,7 @@ public class ApplicationService {
     /** Development only: simulates paying the current control number or payment reference. */
     @Transactional
     public FeeView simulatePayment(Long applicationId) {
-        if (!allowPaymentSimulation && !gepgProps.isSimulated()) {
+        if (!allowPaymentSimulation && !simulation.allowed() && !gepgProps.isSimulated()) {
             throw new BusinessRuleException("NOT_AVAILABLE", "Payment simulation is only available with simulated payments");
         }
         Application app = own(applicationId, profiles.currentApplicant());

@@ -28,12 +28,14 @@ public class SimulatedPaymentService {
     /** Testing period: allows simulated payments with live GePG or a live collector too (cims.payments.allow-simulation). */
     @org.springframework.beans.factory.annotation.Value("${cims.payments.allow-simulation:false}")
     private boolean allowSimulation;
+    /** b323: or this institution's testing period. */
+    private final PaymentSimulation simulation;
 
     @Transactional
     public Statement payMine(Long invoiceId, BigDecimal amount) {
         Invoice inv = accounts.requireMine(invoiceId);
         boolean viaGepg = billing.issuerFor(inv) == ControlNumber.Issuer.GEPG;
-        if (!allowSimulation && (viaGepg ? !gepg.isSimulated() : !collection.isSimulated())) {
+        if (!allowSimulation && !simulation.allowed() && (viaGepg ? !gepg.isSimulated() : !collection.isSimulated())) {
             throw new BusinessRuleException("NOT_AVAILABLE", "Payment simulation is only available in the test system");
         }
         ControlNumber cn = billing.ensureControlNumber(inv.getId());

@@ -416,6 +416,14 @@ class PlatformConsoleIT {
         call(delete("/api/platform/institutions/" + id + "/domains/" + firstDomain), platform, null, null).andExpect(status().isOk());
         call(delete("/api/platform/institutions/" + id + "/domains/" + secondDomain), platform, null, null).andExpect(jsonPath("$.code").value("LAST_DOMAIN"));
 
+        // b323: payment simulation for the institution's testing period only, at most 30 days, and Msingi can stop it at once
+        // (the test system allows simulation everywhere; PaymentSimulationTest checks one institution's period)
+        call(post("/api/platform/institutions/" + id + "/payment-simulation"), platform, null, "{\"days\":31}").andExpect(status().isBadRequest());
+        JsonNode simOn = body(call(post("/api/platform/institutions/" + id + "/payment-simulation"), platform, null, "{\"days\":7}").andExpect(status().isOk()));
+        assertThat(simOn.hasNonNull("paymentSimulationUntil")).isTrue();
+        JsonNode simOff = body(call(post("/api/platform/institutions/" + id + "/payment-simulation"), platform, null, "{\"days\":0}").andExpect(status().isOk()));
+        assertThat(simOff.hasNonNull("paymentSimulationUntil")).isFalse();
+
         // SMS credit shows as the institution's balance; details change
         call(post("/api/platform/institutions/" + id + "/sms-credit"), platform, null, "{\"units\":5000,\"amountPaid\":125000,\"reference\":\"MSG-INV-0042\"}")
                 .andExpect(jsonPath("$.usage.smsBalance").value(5000));

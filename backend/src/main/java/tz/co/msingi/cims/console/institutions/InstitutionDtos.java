@@ -113,7 +113,12 @@ public final class InstitutionDtos {
                                     String contactEmail, String contactPhone, String primaryColor, String notes, String onboardedBy,
                                     OffsetDateTime createdAt, String staffSignInUrl, List<DomainView> domains, List<AdminView> administrators,
                                     Usage usage, List<SetupStep> setup, List<SystemHealth> health,
-                                    List<PlatformAuditService.Entry> recentActions, NactvetLink nactvet) {
+                                    List<PlatformAuditService.Entry> recentActions, NactvetLink nactvet,
+                                    /* b323: payments can be simulated for the institution until then (its testing period) */ OffsetDateTime paymentSimulationUntil) {
+    }
+
+    /** b323: allow simulated payments for so many days (1 to 30), or 0 to stop now. */
+    public record PaymentSimulationRequest(@jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(30) int days) {
     }
 
     /** The NACTVET catalogue entry the institution was onboarded from (or linked to), and its programmes not yet in CIMS. */

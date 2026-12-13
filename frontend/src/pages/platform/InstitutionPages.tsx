@@ -338,6 +338,9 @@ export function InstitutionDetailPage() {
             action={<Button size="small" startIcon={<SmsIcon />} onClick={() => setDialog('sms')}>Credit</Button>} />
         </Grid>
 
+        {/* b323: the institution's testing period: payments simulated with the portals' buttons, without money */}
+        <Grid size={12}><PaymentSimulationCard d={d} onDone={done} /></Grid>
+
         <Grid size={{ xs: 12, md: 7 }}>
           <Card sx={{ mb: 2.5 }}>
             <CardContent>
@@ -621,6 +624,45 @@ function DomainDialog({ id, onClose, onDone }: { id: number; onClose: () => void
         <Button variant="contained" disabled={!host.trim() || m.isPending} onClick={() => m.mutate()}>Add</Button>
       </DialogActions>
     </Dialog>
+  );
+}
+
+/**
+ * b323: payment simulation for one institution while it tests CIMS: applicants and students see a Simulate payment button that records
+ * the payment without money (reference starting SIM). At most 30 days; Msingi can stop it at once. Never for real use.
+ */
+function PaymentSimulationCard({ d, onDone }: { d: InstitutionDetail; onDone: (d: InstitutionDetail) => void }) {
+  const [days, setDays] = useState('7');
+  const m = useMutation({
+    mutationFn: (n: number) => api<InstitutionDetail>(`/api/platform/institutions/${d.id}/payment-simulation`, { ...platform, method: 'POST', body: { days: n } }),
+    onSuccess: onDone,
+  });
+  const on = !!d.paymentSimulationUntil;
+  return (
+    <Card sx={{ borderColor: on ? 'warning.main' : undefined }}>
+      <CardContent>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} justifyContent="space-between" alignItems={{ sm: 'center' }}>
+          <Box>
+            <Typography variant="h6">Payment simulation (testing)</Typography>
+            <Typography variant="body2" color="text.secondary">
+              {on ? `On until ${formatDateTime(d.paymentSimulationUntil!)}: applicants and students of ${d.shortName ?? d.name} see a Simulate payment button that records payments without money (references start with SIM). Stop it before real applicants pay.`
+                : 'Off: only real payments are recorded. Turn it on while the institution tests applications and fees; it stops by itself at the end.'}
+            </Typography>
+          </Box>
+          <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
+            {on ? <Button color="warning" variant="contained" disabled={m.isPending} onClick={() => m.mutate(0)}>Stop now</Button> : (
+              <>
+                <TextField fullWidth={false} select size="small" label="For" value={days} onChange={(e) => setDays(e.target.value)} sx={{ width: 110 }}>
+                  {['1', '3', '7', '14', '30'].map((x) => <MenuItem key={x} value={x}>{x} day{x === '1' ? '' : 's'}</MenuItem>)}
+                </TextField>
+                <Button variant="outlined" disabled={m.isPending} onClick={() => m.mutate(Number(days))}>Allow simulation</Button>
+              </>
+            )}
+          </Stack>
+        </Stack>
+        <ErrorAlert error={m.error} />
+      </CardContent>
+    </Card>
   );
 }
 

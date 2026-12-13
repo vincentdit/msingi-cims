@@ -115,6 +115,12 @@ public class InstitutionController {
         return service.unlinkNactvet(id);
     }
 
+    @Operation(summary = "b323: allow simulated payments for the institution's testing period (1 to 30 days), or 0 to stop")
+    @PostMapping("/institutions/{id}/payment-simulation")
+    public InstitutionDetail paymentSimulation(@PathVariable Long id, @Valid @RequestBody InstitutionDtos.PaymentSimulationRequest req) {
+        return service.paymentSimulation(id, req);
+    }
+
     @PostMapping("/institutions/{id}/sms-credit")
     public InstitutionDetail creditSms(@PathVariable Long id, @Valid @RequestBody SmsCreditRequest req) {
         return service.creditSms(id, req);

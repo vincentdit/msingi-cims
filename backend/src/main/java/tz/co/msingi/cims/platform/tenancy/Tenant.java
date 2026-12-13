@@ -83,6 +83,10 @@ public class Tenant {
         updatedAt = OffsetDateTime.now();
     }
 
+    /** b323: payments can be simulated for this institution until then (its testing period; set by Msingi only). */
+    @Column(name = "payment_simulation_until")
+    private OffsetDateTime paymentSimulationUntil;
+
     public TenantContext.TenantInfo toInfo() {
         return new TenantContext.TenantInfo(id, code);
     }
