@@ -82,6 +82,9 @@ public class Programme extends BaseEntity {
 
     private Integer accreditedCapacity;
 
+    /** b311: on HESLB's list of diploma programmes eligible for loans: 1 = cluster one (first priority), 2 = cluster two; null = not on it. */
+    private Short heslbCluster;
+
     @Column(columnDefinition = "text")
     private String description;
 

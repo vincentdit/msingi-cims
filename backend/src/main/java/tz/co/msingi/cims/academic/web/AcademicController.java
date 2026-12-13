@@ -94,6 +94,13 @@ public class AcademicController {
         return service.saveDepartment(id, req);
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "b311: whether the programme is on HESLB's loan list, and its priority cluster (1, 2 or null)")
+    @PutMapping("/programmes/{id}/heslb")
+    @PreAuthorize(WRITE)
+    public tz.co.msingi.cims.academic.service.AcademicDtos.ProgrammeView setHeslb(@PathVariable Long id, @RequestBody java.util.Map<String, Short> body) {
+        return service.setHeslbCluster(id, body.get("cluster"));
+    }
+
     @io.swagger.v3.oas.annotations.Operation(summary = "b308: delete an inactive department (Institution Administrator; its code typed and a reason given)")
     @PostMapping("/departments/{id}/delete")
     @PreAuthorize("hasRole('INSTITUTION_ADMIN')")

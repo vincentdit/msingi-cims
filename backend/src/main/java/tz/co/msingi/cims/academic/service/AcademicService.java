@@ -254,6 +254,21 @@ public class AcademicService {
                                   where cm.module_id = m.id and o.department_id <> ?)""", to.getId(), from, p.getId(), to.getId());
     }
 
+    /** b311: the programme's place on HESLB's loan list (1 = cluster one, 2 = cluster two, null = not on it), set by the college. */
+    @Transactional
+    public ProgrammeView setHeslbCluster(Long id, Short cluster) {
+        Programme p = programmes.findById(id).orElseThrow(() -> new NotFoundException("Programme", id));
+        if (cluster != null && cluster != 1 && cluster != 2) {
+            throw new BusinessRuleException("HESLB_CLUSTER", "Choose cluster one, cluster two, or not on HESLB's list.");
+        }
+        Short before = p.getHeslbCluster();
+        p.setHeslbCluster(cluster);
+        programmes.saveAndFlush(p);
+        audit.record("HESLB_CLUSTER", "Programme", id, java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(
+                Map.of("programme", p.getCode(), "from", before == null ? "none" : before.toString(), "to", cluster == null ? "none" : cluster.toString()))));
+        return ProgrammeView.of(p);
+    }
+
     /** b305: what still uses a department, as "3 programmes", "12 modules" ...; empty when nothing does. */
     List<String> departmentUses(Long id) {
         String[][] uses = {

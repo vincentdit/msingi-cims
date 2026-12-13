@@ -34,6 +34,7 @@ import JoiningInstructionsCard from './JoiningInstructionsCard';
 import ProgrammeOfferDialog from './ProgrammeOfferDialog';
 import AdvertDialog from './AdvertDialog';
 import ProgrammePhotoCard from './ProgrammePhotoCard';
+import HeslbPicker from './HeslbPicker';
 import { ApplicationDocumentsSection, WindowDocumentsCard } from './ApplicationDocuments';
 import { CHECK_COLOUR, CHECK_LABEL, CheckButtons, describe } from './QualificationChecks';
 import { CampusPicker, CampusesTab, DepartmentsTab, NamedListTab, useCampuses, useProgrammeCampuses } from './StructurePages';
@@ -558,6 +559,7 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
                 {levels(form).map((l) => <MenuItem key={l} value={String(l)}>{form.awardFamily} Level {l}</MenuItem>)}
               </TextField>
               <CampusPicker value={campusIds} onChange={setCampusIds} />
+              {!!form.id && list.data?.find((p) => p.id === form.id) && <HeslbPicker key={form.id} programme={list.data.find((p) => p.id === form.id)!} />}
               {!!form.id && <ProgrammePhotoCard programmeId={form.id} name={form.name}
                 department={depts.data?.find((d) => String(d.id) === form.departmentId)?.name} />}
               <ErrorAlert error={save.error} />

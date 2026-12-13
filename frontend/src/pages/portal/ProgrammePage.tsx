@@ -24,6 +24,9 @@ import { useInstitution } from '../../components/InstitutionContext';
 import { InstitutionMark } from '../../components/InstitutionMark';
 import { ProgrammeArt, artKind } from '../../components/ProgrammeArt';
 import { usePublicImage } from '../../components/usePublicImage';
+import { LoanCard } from '../../components/LoanCard';
+import SavingsIcon from '@mui/icons-material/SavingsOutlined';
+import { loanText } from '../../components/heslb';
 import { setLanguage } from '../../i18n';
 import { rememberChoice } from './applyFor';
 
@@ -114,6 +117,8 @@ export default function ProgrammePage() {
               <Button component={RouterLink} to="/" size="small" startIcon={<ArrowBackIcon />} sx={{ color: 'inherit', opacity: 0.85, mb: 1, ml: -1 }}>{t('programme.back')}</Button>
               <Stack direction="row" spacing={1} sx={{ mb: 1.25 }} flexWrap="wrap" useFlexGap>
                 <Chip size="small" color="warning" label={a.awardFamily === 'NTA' ? `NTA Level ${a.awardLevel}` : `NVA Level ${'I'.repeat(a.awardLevel)}`} sx={{ color: '#0F1B2D', fontWeight: 700 }} />
+                {!!a.heslbCluster && <Chip size="small" icon={<SavingsIcon />} label={loanText(i18n.language).badge}
+                  sx={{ bgcolor: '#2E9E5B', color: '#fff', fontWeight: 700, '& .MuiChip-icon': { color: 'inherit' } }} />}
                 <Chip size="small" icon={<EventIcon />} label={a.open ? `${t('programme.closes')}: ${formatDate(a.closesAt)}` : t('programme.notOpenYet', { date: formatDate(a.opensAt) })}
                   sx={{ bgcolor: 'rgba(255,255,255,0.16)', color: 'inherit', fontWeight: 600, '& .MuiChip-icon': { color: 'inherit' } }} />
               </Stack>
@@ -157,6 +162,7 @@ export default function ProgrammePage() {
       <Container maxWidth="lg" sx={{ py: { xs: 2.5, md: 3 } }}>
         <Grid container spacing={3}>
           <Grid size={{ xs: 12, md: 7 }}>
+            {!!a.heslbCluster && <Box sx={{ mb: 2 }}><LoanCard cluster={a.heslbCluster} /></Box>}
             <Card variant="outlined" sx={{ borderRadius: 3 }}>
               <CardContent>
                 <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>

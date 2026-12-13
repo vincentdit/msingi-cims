@@ -108,7 +108,7 @@ public final class AcademicDtos {
                                 String awardName, short durationSemesters, Integer accreditedCapacity, String description,
                                 boolean active, Long departmentId, String departmentName, int entryLevel, boolean entryLevelSet,
                                 String nactvetProgrammeId, String nactvetCategory, String nactvetCategoryCode, String displayCode,
-                                boolean fromNactvet, boolean departmentPlaceholder) {
+                                boolean fromNactvet, boolean departmentPlaceholder, /* b311 */ Short heslbCluster) {
         public static ProgrammeView of(Programme p) {
             return of(p, false);
         }
@@ -119,7 +119,7 @@ public final class AcademicDtos {
                     p.getAwardLevel(), p.getAwardName(), p.getDurationSemesters(), p.getAccreditedCapacity(),
                     p.getDescription(), p.isActive(), p.getDepartment().getId(), p.getDepartment().getName(), p.entryLevel(),
                     p.getEntryLevelSet() != null, p.getNactvetProgrammeId(), p.getNactvetCategoryName(), p.getNactvetCategoryCode(),
-                    p.displayCode(), fromNactvet, p.getDepartment().isPlaceholder());
+                    p.displayCode(), fromNactvet, p.getDepartment().isPlaceholder(), p.getHeslbCluster());
         }
     }
 }

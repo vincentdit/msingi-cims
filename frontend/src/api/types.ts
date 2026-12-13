@@ -94,6 +94,8 @@ export interface WindowProgramme {
   entryRules?: EntryRules;
   /** Selling points for the programme page and advert poster, one per line. */
   highlights?: string | null;
+  /** b311: on HESLB's loan list: 1 = cluster one, 2 = cluster two */
+  heslbCluster?: number | null;
 }
 
 export interface AdmissionWindow {
@@ -397,6 +399,8 @@ export interface Programme {
   fromNactvet?: boolean;
   /** b295: the department is a placeholder (a NACTVET board, or "Not yet in a department"), not one of the college's own */
   departmentPlaceholder?: boolean;
+  /** b311: on HESLB's loan list: 1 = cluster one (first priority), 2 = cluster two */
+  heslbCluster?: number | null;
 }
 
 export interface Department {
@@ -2544,6 +2548,8 @@ export interface ProgrammeAdvert {
   path: string;
   /** b310: the programme's own photo, when the college uploaded one */
   photoUrl?: string | null;
+  /** b311: on HESLB's loan list: 1 = cluster one (first priority), 2 = cluster two */
+  heslbCluster?: number | null;
 }
 
 /** b289: the same student's record at another NTA level. */

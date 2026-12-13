@@ -105,7 +105,10 @@ public final class PosterRenderer {
             fee.append("</div>");
         }
         StringBuilder chips = new StringBuilder();
-        List<String> hl = a.highlights().stream().limit(tall && a.name().length() <= 40 ? 4 : 3).toList();
+        // b311: a programme on HESLB's loan list says so first
+        boolean loan = a.heslbCluster() != null;
+        if (loan) chips.append("<span class=\"chip\">").append(sw ? "Mkopo wa HESLB unapatikana" : "HESLB student loan available").append("</span> ");
+        List<String> hl = a.highlights().stream().limit((tall && a.name().length() <= 40 ? 4 : 3) - (loan ? 1 : 0)).toList();
         for (String h : hl) chips.append("<span class=\"chip\">").append(escape(h)).append("</span> ");
 
         List<String> contactBits = new ArrayList<>();

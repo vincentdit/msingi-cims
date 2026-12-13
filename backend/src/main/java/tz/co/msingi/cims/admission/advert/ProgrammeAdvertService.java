@@ -44,7 +44,8 @@ public class ProgrammeAdvertService {
                          boolean open, BigDecimal applicationFee, Long windowProgrammeId, String code, String name, String awardName,
                          String awardFamily, short awardLevel, int durationSemesters, String department, int capacity, String requirementSummary,
                          String requirementsEn, String requirementsSw, List<String> routesEn, List<String> routesSw, List<String> highlights,
-                         Fee fee, String path, String key, /* b310: the programme's own photo, if uploaded */ String photoUrl) {
+                         Fee fee, String path, String key, /* b310: the programme's own photo, if uploaded */ String photoUrl,
+                         /* b311: HESLB loan priority cluster (1, 2) or null */ Short heslbCluster) {
         public Advert(Long windowId, String windowName, String academicYear, String intake, OffsetDateTime opensAt, OffsetDateTime closesAt,
                       boolean open, BigDecimal applicationFee, Long windowProgrammeId, String code, String name, String awardName,
                       String awardFamily, short awardLevel, int durationSemesters, String department, int capacity, String requirementSummary,
@@ -52,7 +53,7 @@ public class ProgrammeAdvertService {
                       Fee fee, String path, String key) {
             this(windowId, windowName, academicYear, intake, opensAt, closesAt, open, applicationFee, windowProgrammeId, code, name, awardName,
                     awardFamily, awardLevel, durationSemesters, department, capacity, requirementSummary, requirementsEn, requirementsSw, routesEn,
-                    routesSw, highlights, fee, path, key, null);
+                    routesSw, highlights, fee, path, key, null, null);
         }
     }
 
@@ -105,7 +106,7 @@ public class ProgrammeAdvertService {
                 w.getApplicationFee(), wp.getId(), p.getCode(), p.getName(), p.getAwardName(), p.getAwardFamily().name(), p.getAwardLevel(),
                 p.getDurationSemesters(), p.getDepartment().isPlaceholder() ? null : p.getDepartment().getName(), wp.getCapacity(), rules == null ? null : rules.summary(),
                 EntryRulesText.sentence(rules, false), EntryRulesText.sentence(rules, true), EntryRulesText.routes(rules, false),
-                EntryRulesText.routes(rules, true), highlights, fee(w.getAcademicYear().getId(), p.getId()), path(slug(p.getName())), slug(p.getName()), photoUrl);
+                EntryRulesText.routes(rules, true), highlights, fee(w.getAcademicYear().getId(), p.getId()), path(slug(p.getName())), slug(p.getName()), photoUrl, p.getHeslbCluster());
     }
 
     Fee fee(Long academicYearId, Long programmeId) {

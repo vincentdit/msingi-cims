@@ -217,6 +217,21 @@ class ProgrammeAdvertsIT {
         assertThat(s.body(s.call(get("/api/public/programmes/BTCIT"), null, null)).hasNonNull("photoUrl")).isFalse();
     }
 
+    @Test
+    void aProgrammeOnHeslbsLoanListSaysSo() throws Exception {
+        String path = "/api/academic/programmes/" + inst.programmeId() + "/heslb";
+        // b311: not on the list until the college says so
+        assertThat(s.body(s.call(get("/api/public/programmes/BTCIT"), null, null)).hasNonNull("heslbCluster")).isFalse();
+        s.call(put(path), admin, "{\"cluster\":3}").andExpect(jsonPath("$.code").value("HESLB_CLUSTER"));
+        s.call(put(path), viewer, "{\"cluster\":1}").andExpect(status().isForbidden());
+        s.call(put(path), admin, "{\"cluster\":1}").andExpect(status().isOk()).andExpect(jsonPath("$.heslbCluster").value(1));
+        assertThat(s.body(s.call(get("/api/public/programmes/BTCIT"), null, null)).get("heslbCluster").asInt()).isEqualTo(1);
+        assertThat(s.body(s.call(get("/api/public/windows"), null, null)).get(0).get("programmes").get(0).get("heslbCluster").asInt()).isEqualTo(1);
+        s.call(get("/api/public/programmes/BTCIT/poster.png?lang=sw"), null, null).andExpect(status().isOk());
+        s.call(put(path), admin, "{\"cluster\":null}").andExpect(status().isOk());
+        assertThat(s.body(s.call(get("/api/public/programmes/BTCIT"), null, null)).hasNonNull("heslbCluster")).isFalse();
+    }
+
     MockMultipartHttpServletRequestBuilder photo(String path, byte[] bytes) {
         MockMultipartHttpServletRequestBuilder b = multipart(path);
         b.file(new MockMultipartFile("file", "photo.png", "application/octet-stream", bytes));
