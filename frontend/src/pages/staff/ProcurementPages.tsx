@@ -1,4 +1,5 @@
 import AddIcon from '@mui/icons-material/Add';
+import { ownDepartments } from '../../components/departments';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import DownloadIcon from '@mui/icons-material/Download';
 import {
@@ -145,7 +146,7 @@ function NewRequisition({ onClose }: { onClose: () => void }) {
           <Grid size={{ xs: 12, sm: 8 }}><TextField fullWidth label="What is to be bought" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Laboratory consumables for Semester 2" /></Grid>
           <Grid size={{ xs: 12, sm: 4 }}><TextField fullWidth type="date" label="Needed by" value={f.neededBy} onChange={(e) => setF({ ...f, neededBy: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} /></Grid>
           <Grid size={{ xs: 12, sm: 6 }}><TextField select fullWidth label="Department" value={f.departmentId} onChange={(e) => setF({ ...f, departmentId: e.target.value === '' ? '' : Number(e.target.value) })}
-            helperText="Its Head endorses the request"><MenuItem value="">None (office)</MenuItem>{(departments.data ?? []).map((d) => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}</TextField></Grid>
+            helperText="Its Head endorses the request"><MenuItem value="">None (office)</MenuItem>{ownDepartments(departments.data as (Option & { placeholder?: boolean; active?: boolean })[] | undefined).map((d) => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}</TextField></Grid>
           <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth multiline label="Why it is needed" value={f.justification} onChange={(e) => setF({ ...f, justification: e.target.value })} /></Grid>
         </Grid>
         <Typography variant="subtitle1" sx={{ mt: 2 }}>Items</Typography>

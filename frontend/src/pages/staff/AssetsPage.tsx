@@ -1,4 +1,5 @@
 import AddIcon from '@mui/icons-material/Add';
+import { ownDepartments } from '../../components/departments';
 import DownloadIcon from '@mui/icons-material/Download';
 import {
   Alert, Box, Button, Card, CardContent, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, LinearProgress, MenuItem,
@@ -39,7 +40,7 @@ function useOptions() {
   const departments = useQuery({ queryKey: ['staff', 'departments'], queryFn: () => api<Option[]>('/api/academic/departments', staff) });
   const campuses = useQuery({ queryKey: ['staff', 'campuses'], queryFn: () => api<Option[]>('/api/academic/campuses', staff).catch(() => [] as Option[]) });
   const venues = useQuery({ queryKey: ['staff', 'venues'], queryFn: () => api<Option[]>('/api/timetable/venues', staff).catch(() => [] as Option[]) });
-  return { departments: departments.data ?? [], campuses: campuses.data ?? [], venues: venues.data ?? [] };
+  return { departments: ownDepartments(departments.data as (Option & { placeholder?: boolean; active?: boolean })[] | undefined), campuses: campuses.data ?? [], venues: venues.data ?? [] };
 }
 
 /** Assets and stores (FR-AST-01..04). */

@@ -191,6 +191,30 @@ public class StaffService {
         return get(id);
     }
 
+    /** b324: a department suggested for a member of staff, and why. */
+    public record DepartmentSuggestion(Long departmentId, String department, String reason) {
+    }
+
+    /**
+     * b324: the department a member of staff most likely belongs to, from their CIMS account: the department their role is limited to
+     * (a Head of Department, say), else the department of most of the modules they teach. Never a NACTVET board placeholder.
+     */
+    @Transactional(readOnly = true)
+    public DepartmentSuggestion suggestDepartment(Long userId) {
+        if (userId == null) return new DepartmentSuggestion(null, null, null);
+        List<DepartmentSuggestion> byRole = jdbc.query("""
+                select d.id, d.name from user_roles r join departments d on d.id = r.scope_id
+                where r.user_id = ? and r.scope_type = 'DEPARTMENT' and not d.placeholder and d.active order by r.role limit 1""",
+                (rs, i) -> new DepartmentSuggestion(rs.getLong(1), rs.getString(2), "the department their role in CIMS is limited to"), userId);
+        if (!byRole.isEmpty()) return byRole.get(0);
+        List<DepartmentSuggestion> byTeaching = jdbc.query("""
+                select d.id, d.name, count(*) from offering_staff os join module_offerings o on o.id = os.offering_id
+                join modules m on m.id = o.module_id join departments d on d.id = m.department_id
+                where os.user_id = ? and not d.placeholder and d.active group by d.id, d.name order by count(*) desc, d.name limit 1""",
+                (rs, i) -> new DepartmentSuggestion(rs.getLong(1), rs.getString(2), "the department of most of the modules they teach (" + rs.getInt(3) + ")"), userId);
+        return byTeaching.isEmpty() ? new DepartmentSuggestion(null, null, null) : byTeaching.get(0);
+    }
+
     /** Staff accounts for linking a record to the person's CIMS sign-in. */
     @Transactional(readOnly = true)
     public List<Account> accounts() {

@@ -1,4 +1,5 @@
 import AddIcon from '@mui/icons-material/Add';
+import { ownDepartments } from '../../components/departments';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import LockIcon from '@mui/icons-material/LockOutlined';
@@ -777,7 +778,7 @@ function ModuleDialog({ form: initial, onClose, onSaved }: { form: ModuleForm; o
             <Grid size={4}><TextField select fullWidth label="Assessment" value={f.assessmentType} onChange={(e) => setF({ ...f, assessmentType: e.target.value as ModuleForm['assessmentType'] })}>
               <MenuItem value="GRADED">Graded</MenuItem><MenuItem value="COMPETENCE">Competence-based</MenuItem></TextField></Grid>
             <Grid size={12}><TextField select fullWidth label="Department" value={f.departmentId} onChange={(e) => setF({ ...f, departmentId: e.target.value })}>
-              <MenuItem value="">—</MenuItem>{departments.data?.map((d) => <MenuItem key={d.id} value={String(d.id)}>{d.name}</MenuItem>)}</TextField></Grid>
+              <MenuItem value="">—</MenuItem>{ownDepartments(departments.data, f.departmentId).map((d) => <MenuItem key={d.id} value={String(d.id)}>{d.name}</MenuItem>)}</TextField></Grid>
             <Grid size={12}><TextField fullWidth multiline minRows={2} label="Description" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Grid>
             <Grid size={4}><TextField fullWidth type="number" label="Theory hours" value={f.theoryHours} onChange={(e) => setF({ ...f, theoryHours: e.target.value })} slotProps={{ htmlInput: { min: 0 } }} /></Grid>
             <Grid size={4}><TextField fullWidth type="number" label="Practical hours" value={f.practicalHours} onChange={(e) => setF({ ...f, practicalHours: e.target.value })} slotProps={{ htmlInput: { min: 0 } }} /></Grid>

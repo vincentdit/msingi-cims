@@ -2,15 +2,16 @@ import AddIcon from '@mui/icons-material/Add';
 import DownloadIcon from '@mui/icons-material/Download';
 import UploadIcon from '@mui/icons-material/UploadFile';
 import VerifiedIcon from '@mui/icons-material/Verified';
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import {
-  Alert, Box, Button, Card, CardContent, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton,
+  Alert, Autocomplete, Box, Button, Card, CardContent, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton,
   MenuItem, Stack, Tab, Table, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Typography,
 } from '@mui/material';
 import { TableBody } from '../../components/PagedTableBody';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, download, formatDate, uploadForm } from '../../api/client';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
@@ -18,6 +19,8 @@ import { StaffLink } from '../../components/StaffLink';
 import { BalancesTable, LeaveRequestsCard, NewLeaveDialog, type Balance, type LeaveRequest, type LeaveType } from './LeavePage';
 import { useRoles } from './MarksPages';
 import { RemarkField } from '../../components/RemarkField';
+import { ownDepartments } from '../../components/departments';
+import { TITLES, birthFromNin, categoryFromJob, fromQualifications, sexFromTitle, splitTitle } from './staffPredict';
 
 const staff = { realm: 'staff' as const };
 
@@ -51,7 +54,7 @@ const LEFT: Record<string, string> = { RESIGNED: 'Resigned', RETIRED: 'Retired',
 function useOptions() {
   const departments = useQuery({ queryKey: ['staff', 'departments'], queryFn: () => api<Option[]>('/api/academic/departments', staff) });
   const campuses = useQuery({ queryKey: ['staff', 'campuses'], queryFn: () => api<Option[]>('/api/academic/campuses', staff).catch(() => [] as Option[]) });
-  return { departments: departments.data ?? [], campuses: campuses.data ?? [] };
+  return { departments: (departments.data ?? []) as (Option & { placeholder?: boolean; active?: boolean })[], campuses: campuses.data ?? [] };
 }
 
 /** Human resources (FR-HR-01..04): staff records, leave to approve and the leave rules. */
@@ -165,50 +168,118 @@ function StaffList({ canWrite }: { canWrite: boolean }) {
   );
 }
 
+/**
+ * b324: the staff record, in sections, filling in what it can work out: the sex from the title, the date of birth from the NIDA number,
+ * the category from the job title, the department from the CIMS account (its department role, or the modules taught), the highest
+ * qualification and specialisation from the qualifications recorded. A filled-in value is marked "Suggested" until it is changed or saved.
+ * The title is chosen from a list (or typed); a title typed in the full name ("Dr. Amina Juma") moves to the Title field.
+ */
 function StaffDialog({ current, onClose, onSaved }: { current?: StaffDetail; onClose: () => void; onSaved: (d: StaffDetail) => void }) {
   const { departments, campuses } = useOptions();
   const accounts = useQuery({ queryKey: ['staff', 'hr', 'accounts'], queryFn: () => api<Account[]>('/api/hr/accounts', staff) });
-  const [f, setF] = useState<Partial<StaffDetail>>(current ?? { gender: 'F', category: 'ACADEMIC', employment: 'PERMANENT', nationality: 'Tanzanian' });
+  const [f, setF] = useState<Partial<StaffDetail>>(current ?? { nationality: 'Tanzanian' });
+  // what was filled in by CIMS (and why), until the person changes it
+  const [why, setWhy] = useState<Partial<Record<keyof StaffDetail, string>>>({});
+  // fields the person set (even to empty): never filled in again
+  const [touched, setTouched] = useState<Set<keyof StaffDetail>>(new Set());
+  const suggestion = useQuery({
+    queryKey: ['staff', 'hr', 'suggested-department', f.userId], enabled: !!f.userId && !f.departmentId,
+    queryFn: () => api<{ departmentId?: number; department?: string; reason?: string }>(`/api/hr/suggested-department?userId=${f.userId}`, staff),
+  });
+  // fill the empty fields CIMS can work out
+  useEffect(() => {
+    const next: Partial<StaffDetail> = {};
+    const reasons: Partial<Record<keyof StaffDetail, string>> = {};
+    const g = sexFromTitle(f.title);
+    const free = (k: keyof StaffDetail) => !f[k] && !touched.has(k);
+    if (free('gender') && g) { next.gender = g; reasons.gender = `from the title ${f.title}`; }
+    const dob = birthFromNin(f.nin);
+    if (free('dateOfBirth') && dob) { next.dateOfBirth = dob; reasons.dateOfBirth = 'from the NIDA number'; }
+    const cat = categoryFromJob(f.jobTitle);
+    if (free('category') && cat) { next.category = cat; reasons.category = 'from the job title'; }
+    if (free('employment')) { next.employment = 'PERMANENT'; reasons.employment = 'the usual'; }
+    const q = fromQualifications(current?.qualifications);
+    if (free('highestQualification') && q.highest) { next.highestQualification = q.highest; reasons.highestQualification = 'from the qualifications recorded'; }
+    if (free('specialisation') && q.specialisation) { next.specialisation = q.specialisation; reasons.specialisation = 'from the highest qualification'; }
+    const s = suggestion.data;
+    if (free('departmentId') && s?.departmentId && ownDepartments(departments).some((d) => d.id === s.departmentId)) {
+      next.departmentId = s.departmentId; reasons.departmentId = s.reason ?? 'from the CIMS account';
+    }
+    if (Object.keys(next).length) {
+      setF((x) => ({ ...x, ...next }));
+      setWhy((w) => ({ ...w, ...reasons }));
+    }
+  }, [f.title, f.nin, f.jobTitle, f.gender, f.dateOfBirth, f.category, f.employment, f.highestQualification, f.specialisation, f.departmentId, suggestion.data, departments, current, touched]);
   const save = useMutation({
     mutationFn: () => api<StaffDetail>(current ? `/api/hr/staff/${current.id}` : '/api/hr/staff', { ...staff, method: current ? 'PUT' : 'POST', body: f }),
     onSuccess: onSaved,
   });
-  const set = (k: keyof StaffDetail, v: unknown) => setF({ ...f, [k]: v === '' ? undefined : v });
-  const t = (k: keyof StaffDetail, label: string, size: number, extra?: object) => (
-    <Grid size={{ xs: 12, sm: size }}><TextField fullWidth label={label} value={(f[k] as string | number | undefined) ?? ''} onChange={(e) => set(k, e.target.value)} {...extra} /></Grid>
+  const set = (k: keyof StaffDetail, v: unknown) => {
+    setF((x) => ({ ...x, [k]: v === '' ? undefined : v }));
+    setTouched((t) => (t.has(k) ? t : new Set(t).add(k)));
+    setWhy((w) => { const n = { ...w }; delete n[k]; return n; });
+  };
+  const hint = (k: keyof StaffDetail, help?: string) => why[k]
+    ? <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, color: 'info.main' }}><AutoAwesomeIcon sx={{ fontSize: 14 }} />Suggested {why[k]}</Box>
+    : help;
+  const field = (k: keyof StaffDetail, label: string, size: { xs?: number; sm: number }, extra?: object, help?: string) => (
+    <Grid size={{ xs: size.xs ?? 12, sm: size.sm }}><TextField fullWidth label={label} value={(f[k] as string | number | undefined) ?? ''}
+      onChange={(e) => set(k, e.target.value)} helperText={hint(k, help)} {...extra} /></Grid>
   );
-  const date = (k: keyof StaffDetail, label: string) => t(k, label, 4, { type: 'date', slotProps: { inputLabel: { shrink: true } } });
+  const date = (k: keyof StaffDetail, label: string, sm: number) => field(k, label, { sm }, { type: 'date', slotProps: { inputLabel: { shrink: true } } });
+  const section = (title: string) => (
+    <Grid size={12}><Typography variant="overline" color="text.secondary" sx={{ display: 'block', borderBottom: 1, borderColor: 'divider', lineHeight: 2, mt: 0.5 }}>{title}</Typography></Grid>
+  );
+  const titles = f.title && !TITLES.includes(f.title) ? [...TITLES, f.title] : TITLES;
+  const academic = f.category === 'ACADEMIC';
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="md">
       <DialogTitle>{current ? 'Edit the staff record' : 'Add a member of staff'}</DialogTitle>
       <DialogContent>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          Fields marked <AutoAwesomeIcon sx={{ fontSize: 14, verticalAlign: 'text-bottom', color: 'info.main' }} /> Suggested were filled in by CIMS: check them, change any that are wrong, then save.
+        </Typography>
         <Grid container spacing={2} sx={{ mt: 0.5 }}>
-          {t('staffNo', 'Staff number', 3, current ? {} : { helperText: 'Empty: the next number' })}
-          {t('title', 'Title', 2)}
-          {t('fullName', 'Full name', 7)}
-          <Grid size={{ xs: 12, sm: 3 }}><TextField select fullWidth label="Sex" value={f.gender ?? ''} onChange={(e) => set('gender', e.target.value)}>
+          {section('The person')}
+          {field('staffNo', 'Staff number', { sm: 3 }, {}, current ? undefined : 'Empty: the next number')}
+          <Grid size={{ xs: 12, sm: 2 }}>
+            <Autocomplete freeSolo options={titles} value={f.title ?? ''} onInputChange={(_, v) => set('title', v.trim())}
+              renderInput={(p) => <TextField {...p} label="Title" />} />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 7 }}><TextField fullWidth label="Full name" value={f.fullName ?? ''}
+            onChange={(e) => set('fullName', e.target.value)}
+            onBlur={() => { const [t, n] = splitTitle(f.fullName); if (t && !f.title) setF((x) => ({ ...x, title: t, fullName: n })); }}
+            helperText="First, middle and last name, as on their certificates" /></Grid>
+          <Grid size={{ xs: 12, sm: 3 }}><TextField select fullWidth label="Sex" value={f.gender ?? ''} onChange={(e) => set('gender', e.target.value)} helperText={hint('gender')}>
             <MenuItem value="F">Female</MenuItem><MenuItem value="M">Male</MenuItem></TextField></Grid>
-          {date('dateOfBirth', 'Date of birth')}
-          {t('nationality', 'Nationality', 5)}
-          {t('phone', 'Mobile number', 4)}
-          {t('email', 'Email', 5)}
-          {t('nin', 'NIDA number', 3)}
-          {t('jobTitle', 'Job title', 5)}
-          <Grid size={{ xs: 12, sm: 4 }}><TextField select fullWidth label="Category" value={f.category ?? ''} onChange={(e) => set('category', e.target.value)}>
+          {date('dateOfBirth', 'Date of birth', 4)}
+          {field('nationality', 'Nationality', { sm: 5 })}
+          {field('nin', 'NIDA number', { sm: 6 }, { placeholder: 'YYYYMMDD-XXXXX-XXXXX-XX' }, 'Gives the date of birth')}
+          {section('Contact')}
+          {field('phone', 'Mobile number', { sm: 5 }, { placeholder: '255…' })}
+          {field('email', 'Email', { sm: 7 }, { type: 'email' })}
+          {section('Work')}
+          {field('jobTitle', 'Job title', { sm: 6 })}
+          <Grid size={{ xs: 12, sm: 3 }}><TextField select fullWidth label="Category" value={f.category ?? ''} onChange={(e) => set('category', e.target.value)} helperText={hint('category')}>
             {Object.entries(CATEGORY).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}</TextField></Grid>
-          <Grid size={{ xs: 12, sm: 3 }}><TextField select fullWidth label="Employment" value={f.employment ?? ''} onChange={(e) => set('employment', e.target.value)}>
+          <Grid size={{ xs: 12, sm: 3 }}><TextField select fullWidth label="Employment" value={f.employment ?? ''} onChange={(e) => set('employment', e.target.value)} helperText={hint('employment')}>
             {Object.entries(EMPLOYMENT).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}</TextField></Grid>
-          <Grid size={{ xs: 12, sm: 6 }}><TextField select fullWidth label="Department" value={f.departmentId ?? ''} onChange={(e) => set('departmentId', e.target.value === '' ? '' : Number(e.target.value))}>
-            <MenuItem value="">None</MenuItem>{departments.map((d) => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}</TextField></Grid>
+          <Grid size={{ xs: 12, sm: 6 }}><TextField select fullWidth label="Department" value={f.departmentId ?? ''} helperText={hint('departmentId', 'The college\'s own departments')}
+            onChange={(e) => set('departmentId', e.target.value === '' ? '' : Number(e.target.value))}>
+            <MenuItem value="">None (an office)</MenuItem>{ownDepartments(departments, f.departmentId).map((d) => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}</TextField></Grid>
           <Grid size={{ xs: 12, sm: 6 }}><TextField select fullWidth label="Campus" value={f.campusId ?? ''} onChange={(e) => set('campusId', e.target.value === '' ? '' : Number(e.target.value))}>
             <MenuItem value="">None</MenuItem>{campuses.map((d) => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}</TextField></Grid>
-          {date('firstAppointedOn', 'First appointed')}
-          {date('contractEndsOn', 'Contract ends')}
-          <Grid size={{ xs: 12, sm: 4 }}><TextField select fullWidth label="Highest qualification" value={f.highestQualification ?? ''} onChange={(e) => set('highestQualification', e.target.value)}>
+          {date('firstAppointedOn', 'First appointed', 6)}
+          {(f.employment === 'CONTRACT' || f.contractEndsOn) && date('contractEndsOn', 'Contract ends', 6)}
+          {section('Qualifications')}
+          <Grid size={{ xs: 12, sm: 4 }}><TextField select fullWidth label="Highest qualification" value={f.highestQualification ?? ''} onChange={(e) => set('highestQualification', e.target.value)}
+            helperText={hint('highestQualification')}>
             <MenuItem value="">Not recorded</MenuItem>{Object.entries(QUALIFICATION).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}</TextField></Grid>
-          {t('specialisation', 'Specialisation', 8)}
-          {t('tutorRegNo', 'Tutor registration number', 4)}
-          <Grid size={12}><TextField select fullWidth label="CIMS account (for leave requests in CIMS)" value={f.userId ?? ''} onChange={(e) => set('userId', e.target.value === '' ? '' : Number(e.target.value))}>
+          {field('specialisation', 'Specialisation', { sm: academic ? 4 : 8 })}
+          {academic && field('tutorRegNo', 'Tutor registration number', { sm: 4 }, {}, 'NACTVET tutor registration')}
+          {section('CIMS account')}
+          <Grid size={12}><TextField select fullWidth label="CIMS account (for leave requests in CIMS)" value={f.userId ?? ''} onChange={(e) => set('userId', e.target.value === '' ? '' : Number(e.target.value))}
+            helperText="Linking the account also suggests the department">
             <MenuItem value="">No account</MenuItem>
             {(accounts.data ?? []).filter((a) => !a.linkedStaffId || a.linkedStaffId === current?.id).map((a) => <MenuItem key={a.id} value={a.id}>{`${a.fullName} (${a.username})`}</MenuItem>)}
           </TextField></Grid>
@@ -217,7 +288,7 @@ function StaffDialog({ current, onClose, onSaved }: { current?: StaffDetail; onC
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" disabled={save.isPending} onClick={() => save.mutate()}>Save</Button>
+        <Button variant="contained" disabled={save.isPending || !f.fullName?.trim()} onClick={() => save.mutate()}>Save</Button>
       </DialogActions>
     </Dialog>
   );

@@ -83,6 +83,17 @@ class StaffAndLeaveIT {
     @Test
     void staffRecordsQualificationsAndTheStaffingReturn() throws Exception {
         s.call(post("/api/hr/staff"), registrar, "{}").andExpect(status().isForbidden());
+        // b324: the department suggested from the CIMS account: the Head of Department's own department; none for an account without one,
+        // and never a NACTVET board placeholder
+        db(() -> jdbc.update("update departments set placeholder = false, active = true where id = ?", departmentId));
+        var suggested = s.body(s.call(get("/api/hr/suggested-department?userId=" + accountId("Staff hod")), hr, null).andExpect(status().isOk()));
+        assertThat(suggested.get("departmentId").asLong()).isEqualTo(departmentId);
+        assertThat(suggested.get("reason").asString()).contains("role");
+        assertThat(s.body(s.call(get("/api/hr/suggested-department?userId=" + accountId("Staff lecturer")), hr, null)).hasNonNull("departmentId")).isFalse();
+        db(() -> jdbc.update("update departments set placeholder = true where id = ?", departmentId));
+        assertThat(s.body(s.call(get("/api/hr/suggested-department?userId=" + accountId("Staff hod")), hr, null)).hasNonNull("departmentId")).isFalse();
+        db(() -> jdbc.update("update departments set placeholder = false where id = ?", departmentId));
+        s.call(get("/api/hr/suggested-department?userId=1"), registrar, null).andExpect(status().isForbidden());
         String body = "{\"staffNo\":\"BTC-014\",\"title\":\"Ms\",\"fullName\":\"Neema Kweka\",\"gender\":\"F\",\"category\":\"ACADEMIC\",\"employment\":\"CONTRACT\","
                 + "\"jobTitle\":\"Tutor\",\"departmentId\":" + departmentId + ",\"phone\":\"0713 222 333\",\"contractEndsOn\":\"" + LocalDate.now(TZ).plusDays(20) + "\","
                 + "\"userId\":" + accountId("Staff lecturer") + "}";

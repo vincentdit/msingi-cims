@@ -1,4 +1,5 @@
 import AddIcon from '@mui/icons-material/Add';
+import { ownDepartments } from '../../components/departments';
 import CloseIcon from '@mui/icons-material/Close';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import EditIcon from '@mui/icons-material/EditOutlined';
@@ -235,7 +236,7 @@ function UnitDialog({ form, units, onClose, onDone }: { form: UnitForm; units: {
             {f.kind === 'DEPARTMENT' && (
               <TextField select label="Department in CIMS (optional)" value={f.departmentId ?? ''} onChange={(e) => setF({ ...f, departmentId: e.target.value === '' ? null : Number(e.target.value) })}>
                 <MenuItem value="">Not linked</MenuItem>
-                {(depts.data ?? []).map((d) => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
+                {ownDepartments(depts.data).map((d) => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
               </TextField>
             )}
             <TextField multiline minRows={2} label="What it does (optional)" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })}

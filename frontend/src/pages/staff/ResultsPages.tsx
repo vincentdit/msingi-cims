@@ -1,4 +1,5 @@
 import AddIcon from '@mui/icons-material/Add';
+import { ownDepartments } from '../../components/departments';
 import { ExportLayoutsDialog } from './ExportLayoutsDialog';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
@@ -655,7 +656,7 @@ function RegulationDialog({ form: initial, onClose, onSaved }: { form: RegForm; 
             slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
             helperText="A department's own regulations apply to its programmes; the others follow the whole college's">
             <MenuItem value="">Whole college</MenuItem>
-            {(departments.data ?? []).filter((d) => d.active || d.id === f.departmentId).map((d) => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
+            {ownDepartments(departments.data, f.departmentId).map((d) => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
           </TextField></Grid>
           <Grid size={{ xs: 12, sm: 6 }}><TextField select fullWidth size="small" label="Applies from" value={f.effectiveYearId || ''} onChange={(e) => setF({ ...f, effectiveYearId: Number(e.target.value) })}
             helperText="Results of this year and later use these rules, until a newer version applies">

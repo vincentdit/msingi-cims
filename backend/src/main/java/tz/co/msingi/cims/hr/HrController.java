@@ -90,6 +90,12 @@ public class HrController {
         return staff.setLeft(id, r.leftOn(), r.reason());
     }
 
+    @GetMapping("/api/hr/suggested-department")
+    @PreAuthorize(WRITE)
+    public StaffService.DepartmentSuggestion suggestedDepartment(@org.springframework.web.bind.annotation.RequestParam(required = false) Long userId) {
+        return staff.suggestDepartment(userId);
+    }
+
     @GetMapping("/api/hr/accounts")
     @PreAuthorize(WRITE)
     public List<StaffService.Account> accounts() {
