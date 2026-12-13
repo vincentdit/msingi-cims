@@ -1,5 +1,6 @@
 import { usePublishedLinks } from './publishedLinks';
 import HelpIcon from '@mui/icons-material/HelpOutline';
+import LogoutIcon from '@mui/icons-material/Logout';
 import { AppBar, Box, Button, Container, IconButton, Stack, ToggleButton, ToggleButtonGroup, Toolbar, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink, Outlet, useNavigate } from 'react-router-dom';
@@ -25,8 +26,8 @@ export default function PortalLayout() {
     <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       {applicant && <IdleSignOut kind="applicant" onSignOut={idleOut} />}
       <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: '1px solid', borderColor: 'divider' }}>
-        <Toolbar sx={{ gap: 1.5 }}>
-          <Stack direction="row" spacing={1.5} alignItems="center" component={RouterLink} to="/" sx={{ textDecoration: 'none', color: 'inherit', flexGrow: 1, minWidth: 0 }}>
+        <Toolbar sx={{ gap: { xs: 1, sm: 1.5 } }}>
+          <Stack direction="row" spacing={{ xs: 1, sm: 1.5 }} alignItems="center" component={RouterLink} to="/" sx={{ textDecoration: 'none', color: 'inherit', flexGrow: 1, minWidth: 0 }}>
             <InstitutionMark size={42} />
             <Box sx={{ minWidth: 0 }}>
               <Typography variant="subtitle1" noWrap sx={{ fontFamily: 'Sora', fontWeight: 700, lineHeight: 1.2 }}>
@@ -48,7 +49,11 @@ export default function PortalLayout() {
           {applicant ? (
             <>
               <Button component={RouterLink} to="/application" sx={{ display: { xs: 'none', sm: 'inline-flex' } }}>{t('nav.myApplication')}</Button>
-              <Button variant="outlined" onClick={() => { signOut('applicant'); navigate('/'); }}>{t('nav.signOut')}</Button>
+              {/* b318: on a phone sign-out is an icon, so the college's name keeps room in the bar */}
+              <Tooltip title={t('nav.signOut')}>
+                <IconButton onClick={() => { signOut('applicant'); navigate('/'); }} aria-label={t('nav.signOut')} sx={{ display: { xs: 'inline-flex', sm: 'none' } }}><LogoutIcon /></IconButton>
+              </Tooltip>
+              <Button variant="outlined" onClick={() => { signOut('applicant'); navigate('/'); }} sx={{ display: { xs: 'none', sm: 'inline-flex' } }}>{t('nav.signOut')}</Button>
             </>
           ) : (
             <Button variant="contained" component={RouterLink} to="/login">{t('nav.signIn')}</Button>

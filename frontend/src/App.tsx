@@ -1,4 +1,5 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { watchTables } from './components/phoneLayout';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Loading } from './components/common';
 import { RequireAuth } from './auth/session';
@@ -25,6 +26,8 @@ function Lazy({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
+  // b318: list tables read as cards on a phone
+  useEffect(() => watchTables(), []);
   return (
     <Routes>
       <Route element={<PortalLayout />}>

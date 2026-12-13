@@ -542,7 +542,7 @@ function ProgrammesTab({ canEdit }: { canEdit: boolean }) {
                 ? <TextField label="Code" value={form.displayCode || '—'} disabled helperText="NACTVET's category code, as NACTVET gives it" />
                 : <TextField label="Code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} helperText="e.g. ODIT" />}
               {!!form.id && <NactvetEntry programmeId={form.id} />}
-              <Stack direction="row" spacing={2}>
+              <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', '& > .MuiFormControl-root': { flex: '1 1 130px' } }}>
                 <TextField select label="Award" disabled={locked} value={form.awardFamily} onChange={(e) => setForm({ ...form, awardFamily: e.target.value, awardLevel: e.target.value === 'NVA' ? '1' : '4', entryLevel: '' })}>
                   <MenuItem value="NTA">NTA</MenuItem><MenuItem value="NVA">NVA</MenuItem>
                 </TextField>

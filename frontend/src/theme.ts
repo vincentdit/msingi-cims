@@ -1,3 +1,4 @@
+import { STACKED_TABLE_CSS } from './components/phoneLayout';
 import { createElement } from 'react';
 import { createTheme } from '@mui/material/styles';
 import { translateUi, uiLanguage } from './locale/ui';
@@ -63,6 +64,10 @@ export function buildTheme(primaryIn = '#1F4E8C', accentIn = '#12715B') {
       body2: { fontSize: '0.8125rem' },
     },
     components: {
+      // b318: on a phone a list table reads as cards (components/phoneLayout.ts marks the tables)
+      MuiCssBaseline: { styleOverrides: STACKED_TABLE_CSS },
+      // b318: stacks space their items with gap, so a row that wraps on a phone lines up on the left
+      MuiStack: { defaultProps: { useFlexGap: true } },
       // buttons keep their label on one line and their size in a row of fields (b101)
       MuiButton: {
         defaultProps: { disableElevation: true },
@@ -112,7 +117,9 @@ export function buildTheme(primaryIn = '#1F4E8C', accentIn = '#12715B') {
       MuiContainer: { styleOverrides: { maxWidthLg: { '@media (min-width: 1200px)': { maxWidth: 1440 } } } },
       MuiTextField: { defaultProps: { fullWidth: true, size: 'medium' } },
       MuiOutlinedInput: { styleOverrides: { root: { backgroundColor: '#FFFFFF' } } },
-      MuiChip: { styleOverrides: { root: { fontWeight: 600 } } },
+      // b318: on a phone a long chip wraps onto a second line instead of ending in "…"
+      MuiChip: { styleOverrides: { root: { fontWeight: 600, [PHONE]: { maxWidth: '100%', height: 'auto', minHeight: 24 } },
+        label: { [PHONE]: { whiteSpace: 'normal', paddingTop: 2, paddingBottom: 2 } } } },
       MuiTableCell: {
         styleOverrides: {
           head: { fontWeight: 700, fontSize: 12.5, color: '#4A5568', backgroundColor: '#F8FAFC', whiteSpace: 'nowrap' },

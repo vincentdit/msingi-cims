@@ -151,7 +151,7 @@ export default function InstalmentsTab({ canEdit }: { canEdit: boolean }) {
                 <FormControlLabel control={<Switch checked={r.remindSponsors} disabled={!canEdit || !r.remindersEnabled} onChange={(e) => setR({ ...r, remindSponsors: e.target.checked })} />}
                   label="Remind sponsors whose share is overdue" />
                 <Typography variant="caption" color="text.secondary">Students who turned reminders off in the student app are not sent them; their guardians and sponsors still are.</Typography>
-                <Stack direction="row" spacing={1}>
+                <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', '& > .MuiFormControl-root': { flex: '1 1 130px' } }}>
                   <TextField fullWidth={false} select size="small" label="Late payment penalty" value={r.penaltyMode} disabled={!canEdit} onChange={(e) => setR({ ...r, penaltyMode: e.target.value as Rules['penaltyMode'] })} sx={{ minWidth: 200 }}>
                     <MenuItem value="NONE">No penalty</MenuItem><MenuItem value="PERCENT">Percentage of what is overdue</MenuItem><MenuItem value="FIXED">Fixed amount</MenuItem>
                   </TextField>

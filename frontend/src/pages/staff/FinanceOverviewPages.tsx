@@ -775,7 +775,7 @@ function SchemesTab({ canEdit }: { canEdit: boolean }) {
                 <TextField fullWidth={false} size="small" label="Code" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })} sx={{ width: 150 }} />
                 <TextField size="small" fullWidth label="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
               </Stack>
-              <Stack direction="row" spacing={1}>
+              <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', '& > .MuiFormControl-root': { flex: '1 1 130px' } }}>
                 <TextField select size="small" fullWidth label="Kind" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as Scheme['kind'] })}>
                   <MenuItem value="DISCOUNT">Discount</MenuItem><MenuItem value="SCHOLARSHIP">Scholarship</MenuItem>
                 </TextField>

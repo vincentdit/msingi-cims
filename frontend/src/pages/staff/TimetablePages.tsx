@@ -444,7 +444,7 @@ function SlotDialog({ timetable, initial, onClose, onSaved }: {
             <TextField label="Group" placeholder="e.g. Group A" value={f.groupLabel ?? ''} onChange={(e) => set('groupLabel', e.target.value)} sx={{ flex: 1 }}
               helperText="Only for part of the class" />
           </Stack>
-          <Stack direction="row" spacing={2}>
+          <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', '& > .MuiFormControl-root': { flex: '1 1 130px' } }}>
             <TextField select label="Day" value={f.dayOfWeek ?? 1} onChange={(e) => set('dayOfWeek', Number(e.target.value))} sx={{ flex: 1.4 }}>
               {[1, 2, 3, 4, 5, 6, 7].map((d) => <MenuItem key={d} value={d}>{DAYS[d]}</MenuItem>)}
             </TextField>
@@ -740,7 +740,7 @@ function PaperDialog({ timetable, initial, onClose, onSaved }: {
             {timetable.offerings.map((o) => <MenuItem key={o.id} value={o.id}>{o.code} · {o.title}</MenuItem>)}
           </TextField>
           <TextField label="Paper" value={f.paper ?? ''} onChange={(e) => setF({ ...f, paper: e.target.value })} helperText="e.g. Paper 1, Practical" />
-          <Stack direction="row" spacing={2}>
+          <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', '& > .MuiFormControl-root': { flex: '1 1 130px' } }}>
             <TextField label="Date" type="date" value={f.date ?? ''} onChange={(e) => setF({ ...f, date: e.target.value })} sx={{ flex: 1.4 }}
               error={!!dateNote && dateNote.bad} helperText={dateNote?.text}
               slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: minDate, max: maxDate } }} />

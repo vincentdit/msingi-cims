@@ -136,7 +136,7 @@ export function ScheduledReports({ catalogue }: { catalogue: ReportCatalogueEntr
               <TextField select size="small" label="Report" value={f.reportCode} onChange={(e) => setF({ ...f, reportCode: e.target.value })}>
                 {catalogue.map((c) => <MenuItem key={c.code} value={c.code}>{c.code} — {c.title}</MenuItem>)}
               </TextField>
-              <Stack direction="row" spacing={1}>
+              <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', '& > .MuiFormControl-root': { flex: '1 1 130px' } }}>
                 <TextField select size="small" fullWidth label="Format" value={f.format} onChange={(e) => setF({ ...f, format: e.target.value as Schedule['format'] })}>
                   <MenuItem value="PDF">PDF</MenuItem><MenuItem value="XLSX">Excel</MenuItem>
                 </TextField>

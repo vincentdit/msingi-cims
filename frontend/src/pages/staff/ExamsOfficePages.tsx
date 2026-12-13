@@ -198,7 +198,7 @@ function Pipeline({ total, steps, unit = 'modules' }: { total: number; steps: [s
     <Box>
       <Stack direction="row" justifyContent="space-between"><Typography variant="body2" color="text.secondary">{`${done} of ${total} ${unit} through`}</Typography></Stack>
       <LinearProgress variant="determinate" value={total ? (done / total) * 100 : 0} sx={{ height: 8, borderRadius: 4, my: 1 }} />
-      <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${steps.length}, 1fr)`, gap: 1 }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(auto-fill, minmax(96px, 1fr))', sm: `repeat(${steps.length}, 1fr)` }, gap: 1 }}>
         {steps.map(([label, value]) => (
           <Box key={label} sx={{ p: 1, borderRadius: 1.5, bgcolor: value ? 'action.hover' : 'transparent', border: 1, borderColor: 'divider' }}>
             <Typography sx={{ fontWeight: 700, fontSize: 20 }}>{value}</Typography>

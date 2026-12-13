@@ -49,7 +49,9 @@ export function PageTitle({ title, subtitle, action }: { title: string; subtitle
         {subtitle && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>{subtitle}</Typography>}
       </Box>
       {/* b304: on a narrow screen the page's buttons wrap onto a second line rather than run off the edge */}
-      {action && <Box sx={{ maxWidth: '100%', '& > .MuiStack-root': { flexWrap: 'wrap', rowGap: 1 } }}>{action}</Box>}
+      {action && <Box sx={{ maxWidth: '100%', '& > .MuiStack-root': { flexWrap: 'wrap', rowGap: 1 },
+        // b318: on a phone the buttons line up from the left under the title, not ragged on the right
+        '@media (max-width: 599.95px)': { '& > .MuiStack-root': { justifyContent: 'flex-start' } } }}>{action}</Box>}
     </Stack>
   );
 }
