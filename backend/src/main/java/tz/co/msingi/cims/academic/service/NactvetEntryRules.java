@@ -41,6 +41,15 @@ public final class NactvetEntryRules {
 
     /** The rules NACTVET publishes, or empty when its text names nothing CIMS can test (no route). */
     public static Optional<EntryRules> derive(String entryRequirement, String selectionCriteria, JsonNode ntaRoutes) {
+        return derive(entryRequirement, selectionCriteria, ntaRoutes, code -> List.of());
+    }
+
+    /**
+     * b331: {@code namesOfCode} gives the full names NACTVET's catalogue has for a programme category code (TC0017 → "Technician
+     * Certificate In Agriculture Production"), so an award can be matched to the programmes an NTA route names.
+     */
+    public static Optional<EntryRules> derive(String entryRequirement, String selectionCriteria, JsonNode ntaRoutes,
+                                              java.util.function.Function<String, List<String>> namesOfCode) {
         String text = String.join(" ", java.util.stream.Stream.of(entryRequirement, selectionCriteria)
                 .filter(x -> x != null && !x.isBlank()).toList()).trim();
         if (text.isEmpty() && (ntaRoutes == null || ntaRoutes.isEmpty())) return Optional.empty();
@@ -92,18 +101,43 @@ public final class NactvetEntryRules {
             String l = nva.group(1) != null ? nva.group(1) : "3";
             awards.add("NVA" + switch (l) { case "III", "3" -> 3; case "II", "2" -> 2; default -> 1; });
         }
+        // b331: the programmes an NTA award must be in, per level: NACTVET's NTA routes (code, name, minimum GPA) and the text's "Technician
+        // Certificate (NTA Level 5) in Agriculture Production"
+        Map<Integer, List<String>> inProgrammes = new TreeMap<>();
+        Map<Integer, java.math.BigDecimal> minGpa = new TreeMap<>();
         if (ntaRoutes != null && ntaRoutes.isArray()) {
             for (JsonNode r : ntaRoutes) {
                 String code = r.path("programme_dip_code").asString("").trim().toUpperCase(Locale.ROOT);
-                if (code.startsWith("BT")) awards.add("NTA4");
-                else if (code.startsWith("TC")) awards.add("NTA5");
-                else if (code.startsWith("OD")) awards.add("NTA6");
+                int level = code.startsWith("BT") ? 4 : code.startsWith("TC") ? 5 : code.startsWith("OD") ? 6 : 0;
+                if (level == 0) continue;
+                awards.add("NTA" + level);
+                List<String> names = inProgrammes.computeIfAbsent(level, k -> new ArrayList<>());
+                names.add(code);
+                String name = r.path("programme_dip_name").asString("").trim();
+                if (!name.isEmpty()) names.add(name);
+                names.addAll(namesOfCode.apply(code));
+                java.math.BigDecimal g = gpa(r.path("minimum_GPA").asString(""));
+                if (g != null) minGpa.merge(level, g, (a, b) -> a.min(b));
             }
+        }
+        Matcher in = Pattern.compile("(BASIC TECHNICIAN CERTIFICATE|TECHNICIAN CERTIFICATE|ORDINARY DIPLOMA)\\s*(?:\\(\\s*NTA ?LEVEL ?(\\d)\\s*\\))?\\s+IN\\s+(.+?)"
+                + "(?=\\s+OR\\b|[.;:]|\\s+AND\\s+(?:A |AN )?(?:HOLDERS?|CSEE|ACSEE|FORM|NVA|NTA|AT LEAST|MINIMUM|GPA)\\b|\\s+WITH\\b|\\s*\\(|$)").matcher(t);
+        while (in.find()) {
+            int level = in.group(2) != null ? Integer.parseInt(in.group(2)) : in.group(1).startsWith("BASIC") ? 4 : in.group(1).startsWith("TECHNICIAN") ? 5 : 6;
+            String name = in.group(3).replaceAll("[ ,]+$", "").trim();
+            if (!name.isEmpty() && awards.contains("NTA" + level)) inProgrammes.computeIfAbsent(level, k -> new ArrayList<>()).add(name);
         }
         for (String a : awards) {
             String family = a.substring(0, 3);
             int level = Integer.parseInt(a.substring(3));
-            routes.add(new Pathway(family + " Level " + level + " holders", List.of(new Condition(ConditionType.PRIOR_AWARD, null, null, null, family, level))));
+            List<String> names = "NTA".equals(family) ? inProgrammes.getOrDefault(level, List.of()) : List.of();
+            java.math.BigDecimal g = "NTA".equals(family) ? minGpa.get(level) : null;
+            if (names.isEmpty() && g == null) {
+                routes.add(new Pathway(family + " Level " + level + " holders", List.of(new Condition(ConditionType.PRIOR_AWARD, null, null, null, family, level))));
+            } else {
+                routes.add(new Pathway(family + " Level " + level + " holders in the programmes NACTVET names",
+                        List.of(new Condition(ConditionType.PRIOR_AWARD, null, g == null ? null : g.toPlainString(), List.copyOf(new LinkedHashSet<>(names)), family, level))));
+            }
         }
 
         // teacher qualifications: Grade IIIA, teacher diplomas
@@ -112,6 +146,15 @@ public final class NactvetEntryRules {
         if (routes.isEmpty()) return Optional.empty();
         String summary = text.isEmpty() ? "As NACTVET publishes" : text.length() > 1000 ? text.substring(0, 1000) : text;
         return Optional.of(new EntryRules(summary, routes));
+    }
+
+    private static java.math.BigDecimal gpa(String s) {
+        try {
+            java.math.BigDecimal g = new java.math.BigDecimal(s.trim());
+            return g.signum() > 0 ? g : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /**

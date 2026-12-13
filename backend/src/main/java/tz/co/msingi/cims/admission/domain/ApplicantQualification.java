@@ -122,6 +122,6 @@ public class ApplicantQualification extends BaseEntity {
     public EligibilityEngine.Qualification toEngine() {
         return new EligibilityEngine.Qualification(type.name(), awardLevel == null ? null : awardLevel.intValue(), verified,
                 subjects.stream().map(s -> new EligibilityEngine.Qualification.Subject(s.getSubjectCode(), s.getSubjectName(), s.getGrade())).toList(),
-                division);
+                division, awardName, gpa);
     }
 }

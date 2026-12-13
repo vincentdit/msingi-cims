@@ -36,6 +36,8 @@ public record EntryRules(String summary, List<Pathway> pathways) {
      * @param subjects subject names or NECTA codes, any of which may satisfy the condition
      * @param family   NTA or NVA (PRIOR_AWARD)
      * @param minLevel minimum award level (PRIOR_AWARD)
+     * PRIOR_AWARD (b331): {@code subjects}, when given, lists the programmes the award must be in (NACTVET's codes and names, any of
+     * which may match), and {@code minGrade} the minimum GPA (e.g. "2.0").
      * Teacher qualifications (TEACHER_AWARD): {@code subjects} lists the examinations, {@code minGrade} the division.
      */
     public record Condition(ConditionType type, Integer count, String minGrade, List<String> subjects,

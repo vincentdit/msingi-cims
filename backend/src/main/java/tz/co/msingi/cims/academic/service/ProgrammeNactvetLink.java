@@ -50,7 +50,13 @@ public class ProgrammeNactvetLink {
      */
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public java.util.Optional<tz.co.msingi.cims.admission.eligibility.EntryRules> published(long programmeId) {
-        return entry(programmeId).flatMap(e -> NactvetEntryRules.derive(e.entryRequirement(), e.selectionCriteria(), e.ntaRoutes()));
+        return entry(programmeId).flatMap(e -> NactvetEntryRules.derive(e.entryRequirement(), e.selectionCriteria(), e.ntaRoutes(), this::namesOfCode));
+    }
+
+    /** b331: the names NACTVET's catalogue gives a programme category code (TC0017 → "Technician Certificate In Agriculture Production"). */
+    java.util.List<String> namesOfCode(String code) {
+        return jdbc.queryForList("select distinct name from nactvet_programmes where upper(category_code) = ? and name is not null limit 5",
+                String.class, code.toUpperCase(java.util.Locale.ROOT));
     }
 
     /** The catalogue entry of a programme of the current college, matched by its NACTVET programme ID. */

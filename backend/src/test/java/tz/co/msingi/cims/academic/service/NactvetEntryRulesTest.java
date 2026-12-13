@@ -31,7 +31,7 @@ class NactvetEntryRulesTest {
         assertThat(routes("Holders of CSEE with four passes including any two of Physics, Chemistry or Biology"))
                 .isEqualTo("Form Four (CSEE): CSEE_MIN_PASSES=4/D CSEE_SUBJECT=2/D[BIOLOGY, CHEMISTRY, PHYSICS] | ");
         assertThat(routes("Holders of Basic Technician Certificate (NTA Level 4) in Diagnostic Radiography"))
-                .isEqualTo("NTA Level 4 holders: PRIOR_AWARDNTA4 | ");
+                .isEqualTo("NTA Level 4 holders in the programmes NACTVET names: PRIOR_AWARD[DIAGNOSTIC RADIOGRAPHY]NTA4 | ");
         assertThat(routes("CSEE with four passes or NVA Level III"))
                 .isEqualTo("Form Four (CSEE): CSEE_MIN_PASSES=4/D | NVA Level 3 holders: PRIOR_AWARDNVA3 | ");
         // b163: as NACTVET writes it for TEAPCT's ICT certificate

@@ -27,9 +27,14 @@ public class EligibilityEngine {
             "A", 7, "B", 6, "C", 5, "D", 4, "E", 3, "S", 2, "F", 1);
 
     /** A verified qualification as seen by the engine. */
-    public record Qualification(String type, Integer awardLevel, boolean verified, List<Subject> subjects, String division) {
+    public record Qualification(String type, Integer awardLevel, boolean verified, List<Subject> subjects, String division,
+                                String awardName, java.math.BigDecimal gpa) {
         public Qualification(String type, Integer awardLevel, boolean verified, List<Subject> subjects) {
-            this(type, awardLevel, verified, subjects, null);
+            this(type, awardLevel, verified, subjects, null, null, null);
+        }
+
+        public Qualification(String type, Integer awardLevel, boolean verified, List<Subject> subjects, String division) {
+            this(type, awardLevel, verified, subjects, division, null, null);
         }
 
         public record Subject(String code, String name, String grade) {
@@ -112,6 +117,10 @@ public class EligibilityEngine {
             case PRIOR_AWARD -> {
                 String family = c.family() == null ? "NTA" : c.family().toUpperCase(Locale.ROOT);
                 int minLevel = c.minLevel() == null ? 1 : c.minLevel();
+                List<String> programmes = AwardProgrammes.names(c.subjects());
+                if (!programmes.isEmpty() || (c.minGrade() != null && !c.minGrade().isBlank())) {
+                    yield AwardProgrammes.check(family, minLevel, programmes, c.minGrade(), quals);
+                }
                 int best = quals.stream().filter(q -> family.equals(q.type()) && q.awardLevel() != null)
                         .mapToInt(Qualification::awardLevel).max().orElse(0);
                 yield new EligibilityResult.ConditionResult(
