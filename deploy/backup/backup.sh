@@ -21,7 +21,10 @@ MONTHS="${BACKUP_MONTHLY_KEEP_MONTHS:-12}"
 WAL_IN="${WAL_ARCHIVE_DIR:-/wal}"
 [ -s "$PASS" ] || { echo "backup: passphrase file $PASS is missing or empty" >&2; exit 2; }
 mkdir -p "$DIR/daily" "$DIR/monthly" "$DIR/wal"
-trap 'rm -f "$DIR"/daily/*.part "$DIR"/daily/.verify.part "$DIR"/wal/*.part' EXIT   # never leave a half-written file that looks like a backup
+# never leave a half-written file that looks like a backup; each run removes only its own (b314: the WAL run every 5 minutes used to
+# remove every .part file, including the base backup a daily run was still writing, so "backup failed" when they overlapped)
+OWN_PARTS=()
+trap 'rm -f -- "${OWN_PARTS[@]+"${OWN_PARTS[@]}"}"' EXIT
 
 encrypt() { openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass "file:$PASS"; }
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') backup: $*"; }
@@ -39,6 +42,7 @@ wal() {
   for f in "$WAL_IN"/*; do
     local name; name=$(basename "$f")
     if [ ! -f "$DIR/wal/$name.gz.enc" ] && [ ! -f "$DIR/wal/$name.enc" ]; then
+      OWN_PARTS=("$DIR/wal/$name.gz.enc.part")
       gzip -c < "$f" | encrypt > "$DIR/wal/$name.gz.enc.part"
       mv "$DIR/wal/$name.gz.enc.part" "$DIR/wal/$name.gz.enc"
     fi
@@ -70,6 +74,7 @@ compact() {
   for f in "$DIR"/wal/*.enc; do
     case "$f" in *.gz.enc) continue ;; esac
     local out="${f%.enc}.gz.enc"
+    OWN_PARTS=("$out.part")
     openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$PASS" < "$f" | gzip -c | encrypt > "$out.part"
     touch -r "$f" "$out.part"
     mv "$out.part" "$out" && rm -f "$f"
@@ -79,11 +84,12 @@ compact() {
 }
 
 if [ "${1:-}" = "wal" ]; then wal; exit 0; fi
-if [ "${1:-}" = "compact" ]; then trap 'rm -f "$DIR"/wal/*.part' EXIT; compact; exit 0; fi
+if [ "${1:-}" = "compact" ]; then compact; exit 0; fi
 
 STAMP=$(date +%Y%m%d-%H%M)
 DUMP="$DIR/daily/cims-$STAMP.dump.enc"
 BASE="$DIR/daily/base-$STAMP.tar.gz.enc"
+OWN_PARTS=("$DUMP.part" "$BASE.part" "$DIR/daily/.verify-$STAMP.part")
 
 log "logical dump of ${PGDATABASE:-cims}"
 pg_dump -Fc --no-owner "${PGDATABASE:-cims}" | encrypt > "$DUMP.part"
@@ -101,7 +107,7 @@ if ! ls "$DIR/monthly/cims-${MONTH}"* >/dev/null 2>&1; then
 fi
 
 # integrity: each file must decrypt, and the dump must list its contents
-CHECK="$DIR/daily/.verify.part"
+CHECK="$DIR/daily/.verify-$STAMP.part"
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$PASS" < "$DUMP" > "$CHECK"
 pg_restore --list "$CHECK" >/dev/null
 rm -f "$CHECK"
