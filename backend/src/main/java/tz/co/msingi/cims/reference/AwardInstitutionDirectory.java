@@ -16,7 +16,7 @@ import java.util.Optional;
 
 /**
  * b336: institutions that award certificates, diplomas and degrees outside NTA, with their country, for the applicant's "Awarding
- * institution" (reference/award_institutions.tsv.gz, b337: the worldwide directory: institution TAB country TAB city TAB region). Choosing one fills the country; for a name not on
+ * institution" (reference/award_institutions.tsv.gz, b337: the worldwide directory: institution TAB country TAB city TAB region TAB NACTVET registration number). Choosing one fills the country; for a name not on
  * the list the country is worked out from the name where it can be.
  */
 @Slf4j
@@ -24,7 +24,7 @@ import java.util.Optional;
 public class AwardInstitutionDirectory {
 
     /** b337: with the city (district or locality) and region where the directory has them. */
-    public record Institution(String name, String country, String city, String region) {
+    public record Institution(String name, String country, String city, String region, String nactvetRegistration) {
     }
 
     /** The name in lower case, for searching 100 000 names quickly. */
@@ -45,7 +45,7 @@ public class AwardInstitutionDirectory {
                 String[] f = line.split("\t", -1);
                 if (f.length < 2 || f[0].isBlank()) continue;
                 Institution i = new Institution(f[0], Countries.match(f[1]).orElse(f[1]), f.length > 2 && !f[2].isBlank() ? f[2] : null,
-                        f.length > 3 && !f[3].isBlank() ? f[3] : null);
+                        f.length > 3 && !f[3].isBlank() ? f[3] : null, f.length > 4 && !f[4].isBlank() ? f[4] : null);
                 out.add(new Entry(i, i.name().toLowerCase(Locale.ROOT)));
             }
             out.sort(Comparator.comparing(Entry::lower));

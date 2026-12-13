@@ -394,7 +394,7 @@ function AwardScans({ q, onChange }: { q: Qualification; onChange: () => void })
   );
 }
 
-type AwardInstitution = { name: string; country: string; city?: string; region?: string };
+type AwardInstitution = { name: string; country: string; city?: string; region?: string; nactvetRegistration?: string };
 
 /** b336: the awarding institution, searched in the list (name and country); one not listed is typed in full. */
 function InstitutionField({ value, onType, onPick, onDone, checks }: {
@@ -417,7 +417,7 @@ function InstitutionField({ value, onType, onPick, onDone, checks }: {
         return typeof o === 'string' ? <li key={key} {...rest}>{o}</li> : (
           <Box component="li" key={key} {...rest} sx={{ flexDirection: 'column', alignItems: 'flex-start !important' }}>
             <Typography variant="body2">{o.name}</Typography>
-            <Typography variant="caption" color="text.secondary">{[o.city, o.region, o.country].filter(Boolean).join(' · ')}</Typography>
+            <Typography variant="caption" color="text.secondary">{[o.city, o.region, o.country, o.nactvetRegistration].filter(Boolean).join(' · ')}</Typography>
           </Box>
         );
       }}
