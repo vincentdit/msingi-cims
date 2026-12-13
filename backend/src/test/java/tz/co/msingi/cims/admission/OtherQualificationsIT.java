@@ -86,6 +86,10 @@ class OtherQualificationsIT {
         assertThat(s.body(s.call(get("/api/public/award-institutions/country?name={n}", "Nairobi Institute of Business Studies"), null, null)).get("country").asString())
                 .isEqualTo("Kenya");
         assertThat(s.body(s.call(get("/api/public/countries"), null, null)).get(0).asString()).isEqualTo("Tanzania");
+        // b337: the worldwide directory, with the place; Tanzania's institutions first
+        JsonNode a3 = s.body(s.call(get("/api/public/award-institutions?q=institute of professional"), null, null));
+        assertThat(a3.at("/0/country").asString()).isEqualTo("Tanzania");
+        assertThat(a3.size()).isBetween(1, 25);
         JsonNode other = s.body(s.call(post("/api/applicant/qualifications/other"), token, """
                 {"country":"Tanzania","awardName":"Certificate in Computer Applications","institution":"VETA Dodoma","year":2021,"reference":"cca/2021/77","level":"CERTIFICATE"}""")
                 .andExpect(status().isCreated()));

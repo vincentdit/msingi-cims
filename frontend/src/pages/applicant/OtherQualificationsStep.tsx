@@ -287,32 +287,33 @@ function OtherAward({ onAdded }: { onAdded: () => void }) {
     <Panel title={t('other.otherText')}>
       <form noValidate onSubmit={c.submit(() => m.mutate())}>
         <Grid container spacing={2}>
-          <Grid size={{ xs: 12, md: 8 }}>
+          {/* b336: the award, its level, certificate number and year on one row; the institution and its country each on a row of their own */}
+          <Grid size={{ xs: 12, md: 4 }}>
             <TextField {...field} label={t('other.awardName')} placeholder={t('other.awardNameHint')} value={f.awardName} onChange={(e) => setF({ ...f, awardName: maskName(e.target.value) })} required
               {...c.props('awardName')} />
           </Grid>
-          <Grid size={{ xs: 12, md: 4 }}>
+          <Grid size={{ xs: 12, sm: 4, md: 3 }}>
             <TextField {...field} select label={t('app.level')} value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })}>
               {OTHER_LEVELS.map((l) => <MenuItem key={l} value={l}>{t(`other.level_${l}`)}</MenuItem>)}
             </TextField>
           </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
+          <Grid size={{ xs: 7, sm: 5, md: 3 }}>
+            <TextField {...field} label={t('other.reference')} value={f.reference} onChange={(e) => setF({ ...f, reference: maskCertificate(e.target.value) })} required
+              slotProps={{ htmlInput: { maxLength: 40, spellCheck: false } }} {...c.props('reference')} />
+          </Grid>
+          <Grid size={{ xs: 5, sm: 3, md: 2 }}>
+            <TextField {...field} label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: maskYear(e.target.value) })} required
+              slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 4 } }} {...c.props('year')} />
+          </Grid>
+          <Grid size={12}>
             <InstitutionField value={f.institution} checks={c.props('institution')}
               onType={(v) => setF((x) => ({ ...x, institution: maskName(v) }))}
               onPick={(name, country) => { setF((x) => ({ ...x, institution: name })); predict(name, country); }}
               onDone={(v) => predict(v)} />
           </Grid>
-          <Grid size={{ xs: 12, sm: 7, md: 3 }}>
+          <Grid size={12}>
             <CountryField value={f.country} hint={suggested && !countryTouched ? t('other.countrySuggested') : undefined}
               onChange={(v) => { setCountryTouched(true); setSuggested(false); setF((x) => ({ ...x, country: v })); }} />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 5, md: 3 }}>
-            <TextField {...field} label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: maskYear(e.target.value) })} required
-              slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 4 } }} {...c.props('year')} />
-          </Grid>
-          <Grid size={12}>
-            <TextField {...field} label={t('other.reference')} value={f.reference} onChange={(e) => setF({ ...f, reference: maskCertificate(e.target.value) })} required
-              slotProps={{ htmlInput: { maxLength: 40, spellCheck: false } }} {...c.props('reference')} />
           </Grid>
           <Grid size={{ xs: 12, md: 6 }}><ScanPicker label={t('other.certificateScan')} file={certificate} onPick={setCertificate} /></Grid>
           <Grid size={{ xs: 12, md: 6 }}><ScanPicker label={t('other.transcriptScan')} file={transcript} onPick={setTranscript} /></Grid>
@@ -393,7 +394,7 @@ function AwardScans({ q, onChange }: { q: Qualification; onChange: () => void })
   );
 }
 
-type AwardInstitution = { name: string; country: string };
+type AwardInstitution = { name: string; country: string; city?: string; region?: string };
 
 /** b336: the awarding institution, searched in the list (name and country); one not listed is typed in full. */
 function InstitutionField({ value, onType, onPick, onDone, checks }: {
@@ -416,11 +417,13 @@ function InstitutionField({ value, onType, onPick, onDone, checks }: {
         return typeof o === 'string' ? <li key={key} {...rest}>{o}</li> : (
           <Box component="li" key={key} {...rest} sx={{ flexDirection: 'column', alignItems: 'flex-start !important' }}>
             <Typography variant="body2">{o.name}</Typography>
-            <Typography variant="caption" color="text.secondary">{o.country}</Typography>
+            <Typography variant="caption" color="text.secondary">{[o.city, o.region, o.country].filter(Boolean).join(' · ')}</Typography>
           </Box>
         );
       }}
-      renderInput={(p) => <TextField {...p} {...field} label={t('other.institution')} required helperText={t('other.institutionHint')} {...checks}
+      noOptionsText={query.length < 2 ? t('profile.typeTwo') : t('profile.notListed')}
+      renderInput={(p) => <TextField {...p} {...field} label={t('other.institution')} required {...checks}
+        helperText={(checks.helperText as string | undefined) || t('other.institutionHint')}
         onBlur={(e) => { (checks.onBlur as ((e: unknown) => void) | undefined)?.(e); onDone(value); }} />}
     />
   );
