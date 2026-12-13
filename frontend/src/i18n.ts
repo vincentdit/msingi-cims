@@ -546,6 +546,7 @@ const en = {
     copied: 'Link copied',
     details: 'Details and fees',
     option: 'Option {{n}}',
+    nactvetWords: 'As NACTVET publishes it',
   },
   study: {
     title: 'My modules', noModules: 'No modules yet this semester', noModulesLong: 'Your modules show here once your semester registration is approved.',
@@ -1144,6 +1145,7 @@ const sw: typeof en = {
     copied: 'Kiungo kimenakiliwa',
     details: 'Maelezo na ada',
     option: 'Njia ya {{n}}',
+    nactvetWords: 'Kama NACTVET inavyochapisha',
   },
   study: {
     title: 'Masomo yangu', noModules: 'Bado hakuna masomo muhula huu', noModulesLong: 'Masomo yako yataonekana hapa usajili wako wa muhula ukishaidhinishwa.',

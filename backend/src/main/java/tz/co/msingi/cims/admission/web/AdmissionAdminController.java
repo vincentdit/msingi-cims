@@ -105,6 +105,13 @@ public class AdmissionAdminController {
     public record Highlights(String highlights) {
     }
 
+    /** b312: re-read the window's NACTVET programme requirements from NACTVET's published text. */
+    @PostMapping("/windows/{id}/nactvet-rules/refresh")
+    @PreAuthorize(WRITE)
+    public java.util.Map<String, Integer> refreshNactvetRules(@PathVariable Long id) {
+        return java.util.Map.of("changed", windows.refreshNactvetRules(id));
+    }
+
     @PutMapping("/windows/{id}/programmes/{wpId}/highlights")
     @PreAuthorize(WRITE)
     public WindowProgrammeView highlights(@PathVariable Long id, @PathVariable Long wpId, @RequestBody Highlights h) {

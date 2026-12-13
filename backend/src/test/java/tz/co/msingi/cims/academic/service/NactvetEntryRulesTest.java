@@ -45,6 +45,19 @@ class NactvetEntryRulesTest {
     }
 
     @Test
+    void subjectListsThatAreAChoiceAreReadAsOne() {
+        // b312: "two of which", "any two", "passes in [a list]", and a list longer than the passes asked for
+        assertThat(routes("Holders of CSEE with at least four (4) passes, two of which must be in Biology, Chemistry, Physics, Basic Mathematics, Geography, Agriculture or Nutrition"))
+                .isEqualTo("Form Four (CSEE): CSEE_MIN_PASSES=4/D CSEE_SUBJECT=2/D[BASIC MATHEMATICS, BIOLOGY, CHEMISTRY, PHYSICS, GEOGRAPHY, AGRICULTURE, FOOD AND HUMAN NUTRITION] | ");
+        assertThat(routes("CSEE with four passes in Biology, Chemistry, Physics, Basic Mathematics, Geography, Agriculture and Nutrition"))
+                .isEqualTo("Form Four (CSEE): CSEE_MIN_PASSES=4/D CSEE_SUBJECT=4/D[BASIC MATHEMATICS, BIOLOGY, CHEMISTRY, PHYSICS, GEOGRAPHY, AGRICULTURE, FOOD AND HUMAN NUTRITION] | ");
+        assertThat(routes("CSEE with four passes including Basic Mathematics, Biology, Chemistry, Physics, Geography, Agriculture and Nutrition"))
+                .isEqualTo("Form Four (CSEE): CSEE_MIN_PASSES=4/D CSEE_SUBJECT=1/D[BASIC MATHEMATICS, BIOLOGY, CHEMISTRY, PHYSICS, GEOGRAPHY, AGRICULTURE, FOOD AND HUMAN NUTRITION] | ");
+        assertThat(routes("CSEE with four passes including two science subjects among Biology, Chemistry and Physics"))
+                .isEqualTo("Form Four (CSEE): CSEE_MIN_PASSES=4/D CSEE_SUBJECT=2/D[BIOLOGY, CHEMISTRY, PHYSICS] | ");
+    }
+
+    @Test
     void nactvetsNtaRoutesCountAndNothingTestableIsEmpty() {
         var nta = JsonMapper.builder().build().readTree("[{\"programme_dip_name\":\"X\",\"programme_dip_code\":\"BT0064\",\"minimum_GPA\":\"2.0\"}]");
         assertThat(NactvetEntryRules.derive("Holders of a relevant certificate", null, nta).orElseThrow().pathways().get(0).conditions().get(0).minLevel()).isEqualTo(4);

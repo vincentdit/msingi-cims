@@ -170,6 +170,26 @@ public class AdmissionWindowService {
         return WindowProgrammeView.of(wp);
     }
 
+    /**
+     * b312: the requirements of the window's NACTVET programmes read again from NACTVET's published text (after CIMS reads it better);
+     * the ones that come out differently are replaced. Returns how many changed.
+     */
+    @Transactional
+    public int refreshNactvetRules(Long windowId) {
+        AdmissionWindow w = find(windowId);
+        requireNotClosed(w);
+        int changed = 0;
+        for (WindowProgramme wp : windowProgrammes.findByWindowIdOrderByIdAsc(windowId)) {
+            var fresh = nactvetLink.published(wp.getProgramme().getId());
+            if (fresh.isEmpty() || fresh.get().equals(wp.getEntryRules())) continue;
+            wp.setEntryRules(fresh.get());
+            windowProgrammes.save(wp);
+            changed++;
+            audit.record("NACTVET_RULES_REFRESHED", "AdmissionWindow", windowId, Map.of("programme", wp.getProgramme().getCode()));
+        }
+        return changed;
+    }
+
     /** The selling points of a programme in a window (any time, even after the window closes): at most six lines of 80 characters. */
     @Transactional
     public WindowProgrammeView highlights(Long windowId, Long windowProgrammeId, String text) {

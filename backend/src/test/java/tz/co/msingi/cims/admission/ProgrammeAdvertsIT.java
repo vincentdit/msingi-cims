@@ -229,6 +229,9 @@ class ProgrammeAdvertsIT {
         assertThat(s.body(s.call(get("/api/public/windows"), null, null)).get(0).get("programmes").get(0).get("heslbCluster").asInt()).isEqualTo(1);
         s.call(get("/api/public/programmes/BTCIT/poster.png?lang=sw"), null, null).andExpect(status().isOk());
         s.call(put(path), admin, "{\"cluster\":null}").andExpect(status().isOk());
+        // b312: re-reading NACTVET's requirements changes nothing for a programme NACTVET's catalogue does not hold
+        s.call(post("/api/admission/windows/" + inst.windowId() + "/nactvet-rules/refresh"), admin, null).andExpect(jsonPath("$.changed").value(0));
+        s.call(post("/api/admission/windows/" + inst.windowId() + "/nactvet-rules/refresh"), viewer, null).andExpect(status().isForbidden());
         assertThat(s.body(s.call(get("/api/public/programmes/BTCIT"), null, null)).hasNonNull("heslbCluster")).isFalse();
     }
 

@@ -114,9 +114,16 @@ public final class NactvetEntryRules {
         return Optional.of(new EntryRules(summary, routes));
     }
 
-    /** CSEE subjects the text requires: "including Basic Mathematics and English" each; "Physics or Chemistry" any one of them. */
+    /**
+     * CSEE subjects the text requires: "including Basic Mathematics and English" each; "Physics or Chemistry" any one of them.
+     * b312: also "two of which must be in ...", "any two of ...", "two among / from (the following) ...", "four passes in [a list]"
+     * (the passes come from that list), and a list longer than the passes asked for, which can only mean "from these".
+     */
     static List<Condition> subjects(String t, String grade) {
-        Matcher m = Pattern.compile("(INCLUDING|INCLUDE|WITH|IN) (.{3,160}?)(\\.|;| AND (?:A |AN )?(?:NVA|NTA|ACSEE|HOLDERS?)|$)").matcher(t);
+        Matcher m = Pattern.compile("(INCLUDING|INCLUDE|WITH|IN|AMONG|FROM|OF) (.{3,260}?)(\\.|;| AND (?:A |AN )?(?:NVA|NTA|ACSEE|HOLDERS?)| OR HOLDERS?|$)").matcher(t);
+        Integer passes = null;
+        Matcher pm = Pattern.compile(NUM + " (?:\\(?D\\)? )?(?:CREDIT )?PASSES").matcher(t);
+        if (pm.find()) passes = number(pm.group(1));
         List<Condition> out = new ArrayList<>();
         while (m.find()) {
             String part = m.group(2);
@@ -130,12 +137,25 @@ public final class NactvetEntryRules {
                 }
             }
             if (found.isEmpty()) continue;
-            boolean anyOf = part.matches(".*\\b(OR|ANY|EITHER)\\b.*");
+            // what comes just before the list says how many of it are needed
+            String before = t.substring(Math.max(0, m.start() - 60), m.start() + m.group(1).length());
+            Matcher k = Pattern.compile("(?:ANY|AT LEAST) " + NUM + "(?: OF)?|" + NUM + " (?:OF WHICH|OF THEM|AMONG|FROM|OF THE FOLLOWING|(?:[A-Z]+ )?SUBJECTS? (?:IN|FROM|AMONG|OF))")
+                    .matcher(before + " " + part);
+            Integer need = null;
+            while (k.find()) {
+                String g = k.group(1) != null ? k.group(1) : k.group(2);
+                int n = number(g);
+                if (passes == null || n != passes || k.group(0).contains("OF WHICH") || k.group(0).startsWith("ANY")) need = n;
+            }
+            boolean passesIn = Pattern.compile("PASSES (?:IN|FROM|AMONG) (?!NON)").matcher(part).find()
+                    || List.of("IN", "FROM", "AMONG").contains(m.group(1)) && Pattern.compile("PASSES\\s*$").matcher(t.substring(0, m.start()).trim()).find();
+            boolean anyOf = need != null || passesIn || part.matches(".*\\b(OR|ANY|EITHER|AMONG|AND/OR)\\b.*")
+                    || passes != null && found.size() > passes;
             if (anyOf) {
-                Matcher k = Pattern.compile("ANY " + NUM).matcher(part);
-                out.add(new Condition(ConditionType.CSEE_SUBJECT, k.find() ? number(k.group(1)) : 1, grade, found, null, null));
+                int n = need != null ? need : passesIn && passes != null ? Math.min(passes, found.size()) : 1;
+                out.add(new Condition(ConditionType.CSEE_SUBJECT, Math.min(n, found.size()), grade, found, null, null));
             } else {
-                for (String s : found) out.add(new Condition(ConditionType.CSEE_SUBJECT, 1, grade, List.of(s), null, null));
+                for (String s2 : found) out.add(new Condition(ConditionType.CSEE_SUBJECT, 1, grade, List.of(s2), null, null));
             }
             break;
         }

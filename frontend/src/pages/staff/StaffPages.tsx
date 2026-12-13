@@ -673,6 +673,9 @@ export function WindowDetailPage() {
   // null: closed; 'new': offering another programme; otherwise the programme being edited
   const [offer, setOffer] = useState<WindowProgramme | 'new' | null>(null);
   const [advert, setAdvert] = useState<WindowProgramme | null>(null);
+  // b312: re-read the NACTVET programmes' requirements from NACTVET's published text
+  const reread = useMutation({ mutationFn: () => api<{ changed: number }>(`/api/admission/windows/${id}/nactvet-rules/refresh`, { ...staff, method: 'POST' }),
+    onSuccess: refresh });
   if (w.isLoading) return <Loading />;
   const win = w.data;
   if (!win) return <ErrorAlert error={w.error} />;
@@ -695,7 +698,16 @@ export function WindowDetailPage() {
         </Stack>} />
       <WindowLifecycle win={win} onEdit={() => setEditing(true)} />
       <Card>
-        <Typography variant="subtitle2" sx={{ px: 2, pt: 1.5, pb: 1 }}>Programmes on offer ({win.programmes?.length ?? 0})</Typography>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} sx={{ px: 2, pt: 1.5, pb: 1 }} flexWrap="wrap" useFlexGap>
+          <Typography variant="subtitle2">Programmes on offer ({win.programmes?.length ?? 0})</Typography>
+          {canEdit && !!win.programmes?.length && <Button size="small" variant="outlined" disabled={reread.isPending} onClick={() => reread.mutate()}>
+            Re-read NACTVET requirements
+          </Button>}
+        </Stack>
+        {reread.data && <Alert severity="success" sx={{ mx: 2, mb: 1 }} onClose={() => reread.reset()}>
+          {reread.data.changed ? `${reread.data.changed} programme(s) now have NACTVET's requirements as CIMS reads them today.` : 'Every programme already has NACTVET\'s requirements as CIMS reads them today.'}
+        </Alert>}
+        <Box sx={{ px: 2 }}><ErrorAlert error={reread.error} /></Box>
         {/* b181: the list scrolls inside its card, so the cards below stay on the same screen */}
         <TableContainer sx={{ maxHeight: 380 }}>
         <Table size="small" stickyHeader>

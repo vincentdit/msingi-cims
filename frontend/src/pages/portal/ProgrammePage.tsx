@@ -184,6 +184,13 @@ export default function ProgrammePage() {
                     ))}
                   </Stack>
                 )}
+                {/* b312: NACTVET's own words, as it publishes them */}
+                {routes.length > 0 && a.requirementSummary && a.requirementSummary !== 'As NACTVET publishes' && (
+                  <Box sx={{ mt: 2, pl: 1.5, borderLeft: '3px solid', borderColor: 'divider' }}>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>{t('programme.nactvetWords')}</Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-wrap' }}>{a.requirementSummary}</Typography>
+                  </Box>
+                )}
               </CardContent>
             </Card>
             {a.highlights.length > 0 && (
