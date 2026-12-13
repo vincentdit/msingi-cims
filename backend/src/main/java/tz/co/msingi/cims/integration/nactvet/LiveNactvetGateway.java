@@ -165,8 +165,17 @@ public class LiveNactvetGateway implements NactvetGateway {
             log.warn("NACTVET payment balance for {} failed: {}", ref, e.getMessage());
             throw new NactvetUnavailableException("NACTVET could not be reached. Please try again in a few minutes.", e);
         }
-        PaymentBalance b = readBalance(ref, parse(raw));
-        log.info("NACTVET payment balance for {}: found {}, balance {}", ref, b.found(), b.balance());
+        JsonNode body = parse(raw);
+        PaymentBalance b = readBalance(ref, body);
+        if (b.found()) {
+            log.info("NACTVET payment balance for {}: found {}, balance {}", ref, b.found(), b.balance());
+        } else {
+            // b333: what NACTVET answered when it does not know the reference: its code, message and the names of its fields (not the
+            // values: none carries the key, which flatten leaves out anyway)
+            JsonNode n = body == null ? null : body.isArray() ? (body.isEmpty() ? body : body.get(0)) : body;
+            log.warn("NACTVET payment balance for {}: not found; NACTVET code {}, message '{}', fields {}, {} characters", ref,
+                    n == null ? null : code(n), b.message(), b.details().keySet(), raw == null ? 0 : raw.length());
+        }
         return b;
     }
 
@@ -179,7 +188,8 @@ public class LiveNactvetGateway implements NactvetGateway {
         java.util.Map<String, String> details = new java.util.LinkedHashMap<>();
         flatten(n, "", details);
         if (code != null && !NactvetCodes.isSuccess(code)) {
-            return new PaymentBalance(ref, false, message != null ? message : NactvetCodes.describe(code), null, null, null, null, details);
+            String said = message != null ? message : NactvetCodes.describe(code);
+            return new PaymentBalance(ref, false, said + " (NACTVET code " + code + ")", null, null, null, null, details);
         }
         java.math.BigDecimal paid = amount(details, "paid_amount", "amount_paid", "paid", "amount", "total_amount", "total");
         java.math.BigDecimal used = amount(details, "used_amount", "amount_used", "used", "utilized", "utilised", "spent", "consumed");

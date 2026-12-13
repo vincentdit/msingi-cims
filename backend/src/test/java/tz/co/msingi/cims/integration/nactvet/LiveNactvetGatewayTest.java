@@ -351,7 +351,7 @@ class LiveNactvetGatewayTest {
         answers.put("/api/payment/999988887777/K-1766", "{\"code\":303,\"message\":\"Payment reference not found\"}");
         var none = gateway.paymentBalance("999988887777", "K-1766");
         assertThat(none.found()).isFalse();
-        assertThat(none.message()).isEqualTo("Payment reference not found");
+        assertThat(none.message()).isEqualTo("Payment reference not found (NACTVET code 303)");
         assertThat(gateway.paymentBalance("12 ab", "K-1766").found()).isFalse();
         // b164: NACTVET's real answer
         answers.put("/api/payment/926306503150383/K-1766", "{\"params\":[{\"balance\":0}],\"code\":200,\"message\":\"OK\"}");
