@@ -1,4 +1,5 @@
 import AddIcon from '@mui/icons-material/Add';
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import DownloadIcon from '@mui/icons-material/Download';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
@@ -32,6 +33,7 @@ import ChargesTab from './ChargesTab';
 import BankStatementTab from './BankStatementTab';
 import { PaymentHistoryTab, ProgrammeReportsTab } from './StudentAccountsTabs';
 import { pcodeOnly } from '../../components/programmeCodes';
+import { categoryFromName, codeFromName, missingCommonItems, priorityFor, type FeeItemGuess } from './feeItemPredict';
 
 const staff = { realm: 'staff' as const };
 const CATEGORIES = ['TUITION', 'REGISTRATION', 'EXAMINATION', 'ACCOMMODATION', 'CAUTION', 'STUDENT_UNION', 'OTHER'];
@@ -453,8 +455,22 @@ function ItemsTab() {
   const qc = useQueryClient();
   const { canEdit } = useRoles();
   const items = useQuery({ queryKey: ['staff', 'fee-items'], queryFn: () => api<FeeItem[]>('/api/finance/fee-items', staff) });
-  type Form = { id?: number; code: string; name: string; category: string; gfsCode: string; allocationPriority: string; active: boolean };
+  type Form = { id?: number; code: string; name: string; category: string; gfsCode: string; allocationPriority: string; active: boolean; touched?: string[] };
   const [form, setForm] = useState<Form | null>(null);
+  // b332: on a new item, the code, category and priority follow the name until the Bursar sets them
+  const auto = (f: Form, field: string) => !f.id && !(f.touched ?? []).includes(field);
+  const touch = (f: Form, field: string): string[] => [...new Set([...(f.touched ?? []), field])];
+  const named = (f: Form, name: string): Form => {
+    const category = auto(f, 'category') ? categoryFromName(name) : f.category;
+    return {
+      ...f, name,
+      code: auto(f, 'code') ? codeFromName(name) : f.code,
+      category,
+      allocationPriority: auto(f, 'priority') ? String(priorityFor(category)) : f.allocationPriority,
+    };
+  };
+  const pick = (f: Form, c: FeeItemGuess): Form => ({ ...f, code: c.code, name: c.name, category: c.category, allocationPriority: String(c.allocationPriority), touched: [] });
+  const suggested = (f: Form, field: string, value: string) => auto(f, field) && value !== '' && f.name.trim() !== '';
   const save = useMutation({
     mutationFn: (f: Form) => api<FeeItem>(f.id ? `/api/finance/fee-items/${f.id}` : '/api/finance/fee-items', {
       method: f.id ? 'PUT' : 'POST', ...staff,
@@ -488,14 +504,37 @@ function ItemsTab() {
         <DialogTitle>{form?.id ? 'Edit fee item' : 'New fee item'}</DialogTitle>
         {form && (
           <DialogContent>
+            {!form.id && missingCommonItems(items.data ?? []).length > 0 && (
+              <Box sx={{ mb: 2, p: 1.5, borderRadius: 2, bgcolor: 'action.hover' }}>
+                <Typography variant="body2" sx={{ mb: 1, display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                  <AutoAwesomeIcon fontSize="small" color="primary" />Pick a common fee item, or type your own name below.
+                </Typography>
+                <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 1 }}>
+                  {missingCommonItems(items.data ?? []).map((c) => (
+                    <Chip key={c.code} label={c.name} size="small" clickable variant={form.code === c.code ? 'filled' : 'outlined'}
+                      color={form.code === c.code ? 'primary' : 'default'} onClick={() => setForm(pick(form, c))} />
+                  ))}
+                </Stack>
+              </Box>
+            )}
             <Grid container spacing={2} sx={{ mt: 0.5 }}>
-              <Grid size={{ xs: 12, sm: 5 }}><TextField label="Code" fullWidth value={form.code} disabled={!!form.id} helperText={form.id ? 'Printed on invoices; cannot change' : 'e.g. TUITION'}
-                onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') })} inputProps={{ maxLength: 30 }} /></Grid>
-              <Grid size={{ xs: 12, sm: 7 }}><TextField label="Name" fullWidth value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Grid>
-              <Grid size={{ xs: 12, sm: 6 }}><TextField select label="Category" fullWidth value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+              <Grid size={{ xs: 12, sm: 7 }}><TextField label="Name" fullWidth autoFocus={!form.id} value={form.name} placeholder="e.g. Tuition fee"
+                onChange={(e) => setForm(named(form, e.target.value))} /></Grid>
+              <Grid size={{ xs: 12, sm: 5 }}><TextField label="Code" fullWidth value={form.code} disabled={!!form.id}
+                helperText={form.id ? 'Printed on invoices; cannot change' : suggested(form, 'code', form.code) ? 'Suggested from the name' : 'e.g. TUITION'}
+                onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''), touched: touch(form, 'code') })} inputProps={{ maxLength: 30 }} /></Grid>
+              <Grid size={{ xs: 12, sm: 6 }}><TextField select label="Category" fullWidth value={form.category}
+                helperText={suggested(form, 'category', form.category) && form.category !== 'OTHER' ? 'Suggested from the name' : undefined}
+                onChange={(e) => {
+                  const category = e.target.value;
+                  setForm({ ...form, category, touched: touch(form, 'category'),
+                    allocationPriority: auto(form, 'priority') ? String(priorityFor(category)) : form.allocationPriority });
+                }}>
                 {CATEGORIES.map((c) => <MenuItem key={c} value={c}>{humanise(c)}</MenuItem>)}</TextField></Grid>
               {gepg && <Grid size={{ xs: 6, sm: 3 }}><TextField label="GFS code" fullWidth value={form.gfsCode} onChange={(e) => setForm({ ...form, gfsCode: e.target.value })} /></Grid>}
-              <Grid size={{ xs: 6, sm: 3 }}><TextField label="Priority" fullWidth value={form.allocationPriority} onChange={(e) => setForm({ ...form, allocationPriority: e.target.value.replace(/\D/g, '') })} /></Grid>
+              <Grid size={{ xs: 6, sm: gepg ? 3 : 6 }}><TextField label="Priority" fullWidth value={form.allocationPriority}
+                helperText={!form.id ? 'Lower is paid first' : undefined}
+                onChange={(e) => setForm({ ...form, allocationPriority: e.target.value.replace(/\D/g, ''), touched: touch(form, 'priority') })} /></Grid>
               <Grid size={12}><FormControlLabel control={<Switch checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />} label="Active (available for new fee structures)" /></Grid>
             </Grid>
             <ErrorAlert error={save.error} />
