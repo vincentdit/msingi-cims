@@ -28,6 +28,9 @@ public final class SelectionRepositories {
 
         List<Selection> findByRoundIdAndStatus(Long roundId, Selection.Status status);
 
+        /** b325: whether the application is selected in a round still waiting for approval. */
+        boolean existsByApplicationIdAndStatusAndRound_Status(Long applicationId, Selection.Status status, SelectionRound.Status roundStatus);
+
         @Modifying
         @Query("delete from Selection s where s.round.id = :roundId and s.status <> 'EXCLUDED'")
         void deleteAllButExclusions(Long roundId);

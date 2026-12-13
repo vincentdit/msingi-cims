@@ -102,7 +102,7 @@ class AmendAfterSubmissionIT {
     }
 
     @Test
-    void changesStopWhenTheWindowClosesOrSelectionStarts() throws Exception {
+    void changesStopOnceTheApplicantIsSelected() throws Exception {
         s.call(post("/api/admission/windows/" + s.inst.windowId() + "/selection-rounds"), s.staffToken("officer"), null).andExpect(status().isOk());
         s.call(get(app), a.token(), null).andExpect(jsonPath("$.amendable").value(false));
         s.call(put(app + "/choices"), a.token(), "{\"windowProgrammeIds\":[" + s.inst.windowProgrammeId() + "]}")
@@ -111,14 +111,17 @@ class AmendAfterSubmissionIT {
     }
 
     @Test
-    void changesStopWhenTheWindowCloses() throws Exception {
+    void changesContinueAfterTheWindowClosesUntilSelection() throws Exception {
         TenantContext.runAs(s.inst.tenant().toInfo(), () -> tx.executeWithoutResult(t -> windows.findById(s.inst.windowId()).ifPresent(w -> {
             w.setOpensAt(OffsetDateTime.now().minusDays(3));
             w.setClosesAt(OffsetDateTime.now().minusMinutes(1));
         })));
-        s.call(get(app), a.token(), null).andExpect(jsonPath("$.amendable").value(false));
+        s.call(get(app), a.token(), null).andExpect(jsonPath("$.amendable").value(true));
         s.call(post("/api/applicant/qualifications/other"), a.token(), """
-                {"awardName":"X","institution":"Y","year":2021,"level":"OTHER"}""").andExpect(jsonPath("$.code").value("APPLICATION_SUBMITTED"));
+                {"awardName":"X","institution":"Y","year":2021,"level":"OTHER"}""").andExpect(status().isCreated());
+        s.call(put("/api/applicant/profile"), a.token(), PROFILE.formatted("Mwanza")).andExpect(status().isOk());
+        s.call(put(app + "/choices"), a.token(), "{\"windowProgrammeIds\":[" + s.inst.windowProgrammeId() + "]}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SUBMITTED"));
     }
 
     @Test

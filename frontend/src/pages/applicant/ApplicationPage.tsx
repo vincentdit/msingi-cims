@@ -138,7 +138,7 @@ function Wizard({ app, onDone }: { app: Application; onDone?: () => void }) {
           {t('amend.editing', { ref: app.referenceNo, date: formatDateTime(app.windowClosesAt) })}
         </Alert>
       )}
-      {new Date(app.windowClosesAt) <= new Date() && (
+      {(app.status === 'DRAFT' || app.status === 'PAYMENT_PENDING') && new Date(app.windowClosesAt) <= new Date() && (
         <Alert severity="warning" sx={{ mb: 2 }}>{t('home.windowClosed', { window: app.windowName, date: formatDateTime(app.windowClosesAt) })}</Alert>
       )}
       <Card sx={{ borderRadius: 3 }}>

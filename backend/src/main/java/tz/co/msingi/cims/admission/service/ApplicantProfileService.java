@@ -418,15 +418,15 @@ public class ApplicantProfileService {
     }
 
     /**
-     * Details and qualifications can change while every application not in draft is still amendable (submitted,
-     * window open, no selection yet); returns those applications, whose choices must stay valid.
+     * Details and qualifications can change while every application not in draft is still amendable (b325: submitted and not
+     * selected); returns those applications, whose choices must stay valid.
      */
     private List<Application> requireNoSubmittedApplication(Applicant a) {
         List<Application> submitted = applications.findByApplicantIdOrderByCreatedAtDesc(a.getId()).stream()
                 .filter(app -> !app.isEditable() && app.getStatus() != Application.Status.WITHDRAWN).toList();
         if (submitted.stream().anyMatch(app -> !editGuard.amendable(app))) {
             throw new BusinessRuleException("APPLICATION_SUBMITTED",
-                    "Your details are locked: the admission window has closed or selection has started. Contact the Admissions Office for corrections.");
+                    "Your details are locked: you have been selected. Contact the Admissions Office for corrections.");
         }
         return submitted;
     }

@@ -346,7 +346,7 @@ public class ApplicationService {
     private void requireEditableAndOpen(Application app) {
         if (!app.isEditable()) {
             throw new BusinessRuleException("APPLICATION_LOCKED", app.getStatus() == Application.Status.SUBMITTED
-                    ? "This application can no longer be changed: the window has closed or selection has started"
+                    ? "This application can no longer be changed: it has been selected"
                     : "This application has already been submitted");
         }
         if (!app.getWindow().isOpen(OffsetDateTime.now())) {
