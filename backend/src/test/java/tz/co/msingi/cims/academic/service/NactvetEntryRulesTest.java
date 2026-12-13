@@ -53,6 +53,12 @@ class NactvetEntryRulesTest {
                 .isEqualTo("Form Four (CSEE): CSEE_MIN_PASSES=4/D CSEE_SUBJECT=4/D[BASIC MATHEMATICS, BIOLOGY, CHEMISTRY, PHYSICS, GEOGRAPHY, AGRICULTURE, FOOD AND HUMAN NUTRITION] | ");
         assertThat(routes("CSEE with four passes including Basic Mathematics, Biology, Chemistry, Physics, Geography, Agriculture and Nutrition"))
                 .isEqualTo("Form Four (CSEE): CSEE_MIN_PASSES=4/D CSEE_SUBJECT=1/D[BASIC MATHEMATICS, BIOLOGY, CHEMISTRY, PHYSICS, GEOGRAPHY, AGRICULTURE, FOOD AND HUMAN NUTRITION] | ");
+        // b314: as NACTVET writes it for STIMAT's agriculture certificate
+        assertThat(routes("Holders of Certificate of Secondary Education Examination (CSEE) with at least Four (4) passes in non-religious subjects including two passes in "
+                + "Biology, Chemistry, Physics/ Engineering Sciences, Basic Mathematics, Nutrition, Agriculture Science and Geography. A pass in English Language will be an "
+                + "added advantage. OR National Vocational Award (NVA) Level III in Agriculture  with a  Certificate of Secondary Education Examination (CSEE)."))
+                .isEqualTo("Form Four (CSEE): CSEE_MIN_PASSES=4/D CSEE_SUBJECT=2/D[BASIC MATHEMATICS, BIOLOGY, CHEMISTRY, PHYSICS, GEOGRAPHY, AGRICULTURE, FOOD AND HUMAN NUTRITION] | "
+                        + "NVA Level 3 holders: PRIOR_AWARDNVA3 | ");
         assertThat(routes("CSEE with four passes including two science subjects among Biology, Chemistry and Physics"))
                 .isEqualTo("Form Four (CSEE): CSEE_MIN_PASSES=4/D CSEE_SUBJECT=2/D[BIOLOGY, CHEMISTRY, PHYSICS] | ");
     }

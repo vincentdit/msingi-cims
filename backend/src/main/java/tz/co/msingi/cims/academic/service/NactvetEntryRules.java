@@ -139,7 +139,7 @@ public final class NactvetEntryRules {
             if (found.isEmpty()) continue;
             // what comes just before the list says how many of it are needed
             String before = t.substring(Math.max(0, m.start() - 60), m.start() + m.group(1).length());
-            Matcher k = Pattern.compile("(?:ANY|AT LEAST) " + NUM + "(?: OF)?|" + NUM + " (?:OF WHICH|OF THEM|AMONG|FROM|OF THE FOLLOWING|(?:[A-Z]+ )?SUBJECTS? (?:IN|FROM|AMONG|OF))")
+            Matcher k = Pattern.compile("(?:ANY|AT LEAST) " + NUM + "(?: OF)?|" + NUM + " (?:OF WHICH|OF THEM|AMONG|FROM|OF THE FOLLOWING|(?:[A-Z]+ )?SUBJECTS? (?:IN|FROM|AMONG|OF)|(?:CREDIT )?PASS(?:ES)? (?:IN|FROM|AMONG) (?!NON))")
                     .matcher(before + " " + part);
             Integer need = null;
             while (k.find()) {

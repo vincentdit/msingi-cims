@@ -45,6 +45,7 @@ class ProgrammeAdvertsIT {
     TestData.Institution inst;
     AdmissionScenario s;
     String admin, officer, accountant, bursar, viewer;
+    @Autowired tz.co.msingi.cims.admission.service.NactvetRulesRefreshJob refreshJob;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -240,6 +241,8 @@ class ProgrammeAdvertsIT {
         // b312: re-reading NACTVET's requirements changes nothing for a programme NACTVET's catalogue does not hold
         s.call(post("/api/admission/windows/" + inst.windowId() + "/nactvet-rules/refresh"), admin, null).andExpect(jsonPath("$.changed").value(0));
         s.call(post("/api/admission/windows/" + inst.windowId() + "/nactvet-rules/refresh"), viewer, null).andExpect(status().isForbidden());
+        // b314: the start-up and nightly re-read goes through every institution without failing
+        assertThat(refreshJob.runNow()).isGreaterThanOrEqualTo(0);
         assertThat(s.body(s.call(get("/api/public/programmes/BTCIT"), null, null)).hasNonNull("heslbCluster")).isFalse();
     }
 

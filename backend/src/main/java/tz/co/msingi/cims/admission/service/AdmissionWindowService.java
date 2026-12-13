@@ -176,7 +176,14 @@ public class AdmissionWindowService {
      */
     @Transactional
     public int refreshNactvetRules(Long windowId) {
+        return refreshNactvetRules(windowId, false);
+    }
+
+    /** b314: {@code byCims}: the nightly and start-up re-read (no one signed in), recorded as CIMS's. */
+    @Transactional
+    public int refreshNactvetRules(Long windowId, boolean byCims) {
         AdmissionWindow w = find(windowId);
+        if (byCims && w.getStatus() == AdmissionWindow.Status.CLOSED) return 0;
         requireNotClosed(w);
         int changed = 0;
         for (WindowProgramme wp : windowProgrammes.findByWindowIdOrderByIdAsc(windowId)) {
@@ -185,7 +192,8 @@ public class AdmissionWindowService {
             wp.setEntryRules(fresh.get());
             windowProgrammes.save(wp);
             changed++;
-            audit.record("NACTVET_RULES_REFRESHED", "AdmissionWindow", windowId, Map.of("programme", wp.getProgramme().getCode()));
+            if (byCims) audit.recordAs(null, "CIMS", "NACTVET_RULES_REFRESHED", "AdmissionWindow", windowId, Map.of("programme", wp.getProgramme().getCode()));
+            else audit.record("NACTVET_RULES_REFRESHED", "AdmissionWindow", windowId, Map.of("programme", wp.getProgramme().getCode()));
         }
         return changed;
     }

@@ -9,6 +9,8 @@ cims:
   curriculum:
     enforce-standard: false   # tests build tiny curricula; CurriculumStandardIT turns NACTVET's credit standard on
   nactvet:
+    rules-refresh: false          # b314: tests re-read NACTVET's requirements themselves
+    rules-refresh-cron: "-"
     verification:
       shared-page-minutes: 0      # a pull never takes a page read before it was asked for (tests pull the same pages again)
       sweep-cron: "-"             # tests call the sweep themselves
