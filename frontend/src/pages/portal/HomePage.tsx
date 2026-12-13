@@ -27,6 +27,7 @@ import { usePublicImage } from '../../components/usePublicImage';
 import { quickVerdict, whatsappNumber, type QuickAnswers, type QuickVerdict } from './quickCheck';
 import SavingsIcon from '@mui/icons-material/SavingsOutlined';
 import { loanText } from '../../components/heslb';
+import { displayName, groupPaths, onPath, years } from '../../components/diplomaPaths';
 
 /** A woven-mat (mkeka) texture laid over the banner. */
 const MKEKA = `url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'><path d='M0 16L16 0L32 16L16 32Z' fill='none' stroke='white' stroke-opacity='0.07' stroke-width='1.5'/><path d='M8 16L16 8L24 16L16 24Z' fill='white' fill-opacity='0.025'/></svg>")}")`;
@@ -71,13 +72,16 @@ export default function HomePage() {
   // b311: programmes on HESLB's loan list are marked, and can be shown alone
   const [loanOnly, setLoanOnly] = useState(false);
   const L = loanText(i18n.language);
-  const loans = (window?.programmes ?? []).filter((p) => p.heslbCluster).length;
+  // b313: NTA 4 to 6 of a field are one Ordinary Diploma
+  const paths = useMemo(() => groupPaths(window?.programmes ?? []), [window]);
+  const loans = paths.filter((g) => g.some((p) => p.heslbCluster)).length;
   const answers: QuickAnswers | null = highest !== '' && passes !== '' ? { highest, passes } : null;
   const programmes = useMemo(() => {
-    const list = (window?.programmes ?? []).filter((p) => !loanOnly || p.heslbCluster)
-      .map((p) => ({ p, verdict: answers ? quickVerdict(p.entryRules, answers) : undefined }));
+    const best = (g: WindowProgramme[]) => g.map((p) => quickVerdict(p.entryRules, answers!)).sort((a, b) => RANK[a] - RANK[b])[0];
+    const list = paths.filter((g) => !loanOnly || g.some((p) => p.heslbCluster))
+      .map((g) => ({ p: g[0], path: g, verdict: answers ? best(g) : undefined }));
     return answers ? [...list].sort((a, b) => RANK[a.verdict!] - RANK[b.verdict!]) : list;
-  }, [window, answers?.highest, answers?.passes, loanOnly]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [paths, answers?.highest, answers?.passes, loanOnly]); // eslint-disable-line react-hooks/exhaustive-deps
   const fits = programmes.filter((x) => x.verdict === 'YES').length;
   const maybe = programmes.filter((x) => x.verdict === 'MAYBE').length;
 
@@ -225,7 +229,7 @@ export default function HomePage() {
                   </Stack>
                 </Stack>
                 <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
-                  {programmes.map(({ p, verdict }) => <ProgrammeTile key={p.id} p={p} verdict={verdict} />)}
+                  {programmes.map(({ p, path, verdict }) => <ProgrammeTile key={p.id} p={p} path={path} verdict={verdict} />)}
                 </Box>
               </Grid>
             </Grid>
@@ -236,10 +240,13 @@ export default function HomePage() {
   );
 }
 
-function ProgrammeTile({ p, verdict }: { p: WindowProgramme; verdict?: QuickVerdict }) {
+function ProgrammeTile({ p, path, verdict }: { p: WindowProgramme; path: WindowProgramme[]; verdict?: QuickVerdict }) {
   const { t, i18n } = useTranslation();
   const theme = useTheme();
   const nta = p.awardFamily === 'NTA';
+  const diploma = onPath(p);
+  const loan = path.some((x) => x.heslbCluster);
+  const later = path.slice(1);
   const accent = nta ? theme.palette.primary.main : theme.palette.secondary.main;
   return (
     <Card variant="outlined" sx={{ p: 1.5, borderRadius: 2.5, display: 'flex', flexDirection: 'column', gap: 0.75, borderLeft: `4px solid ${accent}`,
@@ -247,12 +254,15 @@ function ProgrammeTile({ p, verdict }: { p: WindowProgramme; verdict?: QuickVerd
       '&:hover': { boxShadow: theme.shadows[3], transform: 'translateY(-1px)' } }}>
       <Stack direction="row" justifyContent="space-between" spacing={1} alignItems="flex-start">
         <Box sx={{ minWidth: 0 }}>
-          <Typography sx={{ fontWeight: 700, fontSize: 15, lineHeight: 1.3 }}>{p.programmeName}</Typography>
+          <Typography sx={{ fontWeight: 700, fontSize: 15, lineHeight: 1.3 }}>{displayName(p)}</Typography>
           <Typography variant="caption" color="text.secondary" noWrap component="div">{p.department}</Typography>
         </Box>
         <Chip size="small" sx={{ bgcolor: alpha(accent, 0.12), color: accent, fontWeight: 700, flexShrink: 0 }}
-          label={nta ? `NTA ${p.awardLevel}` : `NVA ${'I'.repeat(p.awardLevel)}`} />
+          label={diploma ? t('home.diplomaYears', { count: years(p.awardLevel) }) : nta ? `NTA ${p.awardLevel}` : `NVA ${'I'.repeat(p.awardLevel)}`} />
       </Stack>
+      {diploma && <Typography variant="caption" sx={{ color: 'secondary.main', fontWeight: 600, mt: -0.5 }}>
+        {[t('home.joinAt', { level: p.awardLevel, count: years(p.awardLevel) }), ...later.map((x) => t('home.joinAt', { level: x.awardLevel, count: years(x.awardLevel) }))].join(' · ')}
+      </Typography>}
       {p.requirementSummary && <Tooltip title={p.requirementSummary} arrow>
         <Typography variant="body2" color="text.secondary" sx={{ fontSize: 12.5, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
           <strong>{t('home.requirements')}:</strong> {p.requirementSummary}
@@ -261,7 +271,7 @@ function ProgrammeTile({ p, verdict }: { p: WindowProgramme; verdict?: QuickVerd
       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 'auto' }}>
         <Stack direction="row" spacing={1} alignItems="center">
           <Typography variant="caption" color="text.secondary">{t('home.places', { n: p.capacity })}</Typography>
-          {!!p.heslbCluster && <Chip size="small" icon={<SavingsIcon />} label={loanText(i18n.language).badge}
+          {loan && <Chip size="small" icon={<SavingsIcon />} label={loanText(i18n.language).badge}
             sx={{ height: 22, bgcolor: '#2E9E5B', color: '#fff', fontWeight: 700, '& .MuiChip-icon': { color: 'inherit' } }} />}
           {verdict === 'YES' && <Chip size="small" color="success" icon={<CheckCircleIcon />} label={t('home.verdictYes')} sx={{ height: 22 }} />}
           {verdict === 'MAYBE' && <Chip size="small" color="info" variant="outlined" icon={<HelpIcon />} label={t('home.verdictMaybe')} sx={{ height: 22 }} />}

@@ -189,13 +189,38 @@ public class ApplicationService {
         Applicant a = profiles.currentApplicant();
         List<EligibilityEngine.Qualification> quals = engineQualifications(a);
         EntryLevel level = EntryLevel.of(quals);
-        return windowProgrammes.findByWindowIdOrderByIdAsc(windowId).stream().map(wp -> {
+        // b313: the NTA 4 to 6 programmes of a field are one Ordinary Diploma, at the level the applicant's qualifications admit them to
+        List<ProgrammeEligibilityView> out = new ArrayList<>();
+        for (List<WindowProgramme> path : tz.co.msingi.cims.admission.advert.DiplomaPaths.group(windowProgrammes.findByWindowIdOrderByIdAsc(windowId), WindowProgramme::getProgramme)) {
+            WindowProgramme wp = joinAt(path, quals, level);
             EligibilityResult r = engine.evaluate(wp.getProgramme().getAwardFamily().name(), wp.getProgramme().entryLevel(), wp.getEntryRules(), quals);
             var p = wp.getProgramme();
-            return new ProgrammeEligibilityView(wp.getId(), p.getCode(), p.getName(), p.getAwardName(),
+            boolean diploma = tz.co.msingi.cims.admission.advert.DiplomaPaths.onPath(p);
+            out.add(new ProgrammeEligibilityView(wp.getId(), p.getCode(), tz.co.msingi.cims.admission.advert.DiplomaPaths.displayName(p),
+                    diploma ? "Ordinary Diploma (NTA Level 6), joining at NTA Level " + p.getAwardLevel() : p.getAwardName(),
                     p.getDepartment().isPlaceholder() ? null : p.getDepartment().getName(), wp.getCapacity(), r.eligible(), r, p.getAwardFamily().name(), p.entryLevel(),
-                    level.allows(p.getAwardFamily().name(), p.entryLevel(), wp.getEntryRules()));
-        }).toList();
+                    level.allows(p.getAwardFamily().name(), p.entryLevel(), wp.getEntryRules()),
+                    diploma ? tz.co.msingi.cims.admission.advert.DiplomaPaths.years(p.getAwardLevel()) : null,
+                    path.stream().map(WindowProgramme::getId).toList()));
+        }
+        return out;
+    }
+
+    /**
+     * b313: the level of an Ordinary Diploma an applicant joins at: the highest whose entry requirements they meet at their entry level,
+     * else the highest whose requirements they meet, else the first level offered (whose reasons they are shown).
+     */
+    WindowProgramme joinAt(List<WindowProgramme> path, List<EligibilityEngine.Qualification> quals, EntryLevel level) {
+        if (path.size() == 1) return path.get(0);
+        WindowProgramme eligibleOnly = null;
+        for (int i = path.size() - 1; i >= 0; i--) {
+            WindowProgramme wp = path.get(i);
+            var p = wp.getProgramme();
+            if (!engine.evaluate(p.getAwardFamily().name(), p.entryLevel(), wp.getEntryRules(), quals).eligible()) continue;
+            if (level.allows(p.getAwardFamily().name(), p.entryLevel(), wp.getEntryRules())) return wp;
+            if (eligibleOnly == null) eligibleOnly = wp;
+        }
+        return eligibleOnly != null ? eligibleOnly : path.get(0);
     }
 
     /** The level the current applicant may apply at, from their highest verified qualification (as in NOAS). */
@@ -226,12 +251,22 @@ public class ApplicationService {
             throw new BusinessRuleException("DUPLICATE_CHOICE", "Each programme can be chosen only once");
         }
         List<EligibilityEngine.Qualification> quals = engineQualifications(a);
+        EntryLevel level = EntryLevel.of(quals);
+        List<WindowProgramme> offered = windowProgrammes.findByWindowIdOrderByIdAsc(w.getId());
+        List<List<WindowProgramme>> paths = tz.co.msingi.cims.admission.advert.DiplomaPaths.group(offered, WindowProgramme::getProgramme);
         List<ApplicationChoice> newChoices = new ArrayList<>();
+        Set<Long> chosen = new HashSet<>();
         short order = 1;
-        for (Long wpId : windowProgrammeIds) {
-            WindowProgramme wp = windowProgrammes.findById(wpId)
-                    .filter(x -> x.getWindow().getId().equals(w.getId()))
-                    .orElseThrow(() -> new BusinessRuleException("INVALID_CHOICE", "Programme " + wpId + " is not offered in this window"));
+        for (Long chosenId : windowProgrammeIds) {
+            WindowProgramme picked = offered.stream().filter(x -> x.getId().equals(chosenId)).findFirst()
+                    .orElseThrow(() -> new BusinessRuleException("INVALID_CHOICE", "Programme " + chosenId + " is not offered in this window"));
+            // b313: an Ordinary Diploma goes to the level the applicant's qualifications admit them to
+            List<WindowProgramme> path = paths.stream().filter(g -> g.contains(picked)).findFirst().orElse(List.of(picked));
+            WindowProgramme wp = joinAt(path, quals, level);
+            Long wpId = wp.getId();
+            if (!chosen.add(wpId) || path.stream().filter(x -> chosen.contains(x.getId())).count() > 1) {
+                throw new BusinessRuleException("DUPLICATE_CHOICE", "Each programme can be chosen only once");
+            }
             EligibilityResult r = engine.evaluate(wp.getProgramme().getAwardFamily().name(), wp.getProgramme().entryLevel(), wp.getEntryRules(), quals);
             if (!r.eligible()) {
                 throw new BusinessRuleException("NOT_ELIGIBLE",

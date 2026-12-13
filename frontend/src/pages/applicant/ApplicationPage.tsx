@@ -179,7 +179,8 @@ function Submitted({ app, onEdit }: { app: Application; onEdit: () => void }) {
         <Typography variant="body2" color="text.secondary">{formatDateTime(app.submittedAt)}</Typography>
         <Stack spacing={1} sx={{ mt: 3, textAlign: 'left', maxWidth: 480, mx: 'auto' }}>
           {app.choices.map((c) => (
-            <Typography key={c.id}><strong>{t('app.choice', { n: c.order })}:</strong> {c.programmeName}</Typography>
+            <Typography key={c.id}><strong>{t('app.choice', { n: c.order })}:</strong> {c.displayName ?? c.programmeName}
+              {c.years ? ` (${t('app.diplomaYears', { level: c.joinsAtLevel, count: c.years })})` : ''}</Typography>
           ))}
         </Stack>
         <Chip sx={{ mt: 3 }} color={AWAITING_NACTVET.includes(s) || placeTaken ? 'success' : statusColour(s)} label={chipLabel} />

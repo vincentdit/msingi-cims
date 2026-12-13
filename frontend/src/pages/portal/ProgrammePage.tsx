@@ -73,6 +73,7 @@ export default function ProgrammePage() {
   }
 
   const routes = sw ? a.routesSw : a.routesEn;
+  const entries = a.entries ?? [];
   const years = a.durationSemesters % 2 === 0 ? a.durationSemesters / 2 : null;
   const share = `${window.location.origin}${a.path}${sw ? '?lang=sw' : ''}`;
   const apply = () => {
@@ -116,7 +117,7 @@ export default function ProgrammePage() {
             <Grid size={{ xs: 12, md: 7 }}>
               <Button component={RouterLink} to="/" size="small" startIcon={<ArrowBackIcon />} sx={{ color: 'inherit', opacity: 0.85, mb: 1, ml: -1 }}>{t('programme.back')}</Button>
               <Stack direction="row" spacing={1} sx={{ mb: 1.25 }} flexWrap="wrap" useFlexGap>
-                <Chip size="small" color="warning" label={a.awardFamily === 'NTA' ? `NTA Level ${a.awardLevel}` : `NVA Level ${'I'.repeat(a.awardLevel)}`} sx={{ color: '#0F1B2D', fontWeight: 700 }} />
+                <Chip size="small" color="warning" label={entries.length ? `Ordinary Diploma · NTA Level ${entries[0].level}–6` : a.awardFamily === 'NTA' ? `NTA Level ${a.awardLevel}` : `NVA Level ${'I'.repeat(a.awardLevel)}`} sx={{ color: '#0F1B2D', fontWeight: 700 }} />
                 {!!a.heslbCluster && <Chip size="small" icon={<SavingsIcon />} label={loanText(i18n.language).badge}
                   sx={{ bgcolor: '#2E9E5B', color: '#fff', fontWeight: 700, '& .MuiChip-icon': { color: 'inherit' } }} />}
                 <Chip size="small" icon={<EventIcon />} label={a.open ? `${t('programme.closes')}: ${formatDate(a.closesAt)}` : t('programme.notOpenYet', { date: formatDate(a.opensAt) })}
@@ -169,6 +170,9 @@ export default function ProgrammePage() {
                   <FactCheckIcon color="secondary" />
                   <Typography variant="h6" sx={{ fontSize: 18 }}>{t('programme.requirements')}</Typography>
                 </Stack>
+                {/* b313: an Ordinary Diploma: the first way in, then the shorter ones */}
+                {!!entries.length && <Chip size="small" color="secondary" sx={{ mb: 1.5, fontWeight: 700 }}
+                  label={t('programme.joinAt', { level: entries[0].level, count: entries[0].years })} />}
                 {routes.length === 0 ? <Typography>{a.requirementSummary || t('programme.openEntry')}</Typography> : (
                   <Stack spacing={1}>
                     {routes.map((r, i) => (
@@ -184,6 +188,18 @@ export default function ProgrammePage() {
                     ))}
                   </Stack>
                 )}
+                {entries.slice(1).map((e) => {
+                  const r = sw ? e.routesSw : e.routesEn;
+                  return (
+                    <Box key={e.windowProgrammeId} sx={{ mt: 2, p: 1.5, borderRadius: 2, bgcolor: 'action.hover' }}>
+                      <Chip size="small" color="secondary" variant="outlined" sx={{ fontWeight: 700, mb: 1 }} label={t('programme.joinAt', { level: e.level, count: e.years })} />
+                      {r.length ? r.map((x, i) => (
+                        <Typography key={i} variant="body2">{i > 0 ? `${t('programme.or')}: ` : ''}{x.charAt(0).toUpperCase() + x.slice(1)}</Typography>
+                      )) : <Typography variant="body2">{e.requirementSummary}</Typography>}
+                      {!!e.fee?.total && <Typography variant="body2" sx={{ mt: 0.5, fontWeight: 600 }}>{t('programme.feeYear', { amount: formatTzs(e.fee.total) })}</Typography>}
+                    </Box>
+                  );
+                })}
                 {/* b312: NACTVET's own words, as it publishes them */}
                 {routes.length > 0 && a.requirementSummary && a.requirementSummary !== 'As NACTVET publishes' && (
                   <Box sx={{ mt: 2, pl: 1.5, borderLeft: '3px solid', borderColor: 'divider' }}>

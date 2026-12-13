@@ -47,6 +47,8 @@ const en = {
     quickClear: 'Clear',
     quickNote: 'A guide only. When you apply, CIMS checks your actual NECTA and NACTVET results, subjects and grades.',
     verdictYes: 'You qualify', verdictMaybe: 'Check subjects', verdictNo: 'Not yet',
+    diplomaYears_one: 'Diploma · {{count}} yr', diplomaYears_other: 'Diploma · {{count}} yrs',
+    joinAt_one: 'From NTA {{level}}: {{count}} year', joinAt_other: 'From NTA {{level}}: {{count}} years',
     programmeCount_one: '{{count}} programme', programmeCount_other: '{{count}} programmes',
     continueApplication: 'Continue your application',
     viewApplication: 'View your application',
@@ -91,6 +93,7 @@ const en = {
     namesFromNecta: 'Your name is as NECTA has it on your Form Four results and cannot be changed here.',
   },
   app: {
+    diplomaYears_one: 'Joining at NTA Level {{level}}: {{count}} year to the diploma', diplomaYears_other: 'Joining at NTA Level {{level}}: {{count}} years to the diploma',
     title: 'My application', steps: { results: 'Results', details: 'Personal details', fee: 'Application fee', other: 'Other qualifications', programmes: 'Programmes', documents: 'Documents', review: 'Applicant profile' },
     resultsIntro: 'Your Form Four results were fetched from NECTA when you registered. Other sittings, Form Six results and other awards are added after the application fee.',
     examType: 'Examination', indexNumber: 'Index number', year: 'Year', fetch: 'Fetch results',
@@ -547,6 +550,7 @@ const en = {
     details: 'Details and fees',
     option: 'Option {{n}}',
     nactvetWords: 'As NACTVET publishes it',
+    joinAt_one: 'Join at NTA Level {{level}}: {{count}} year to the Ordinary Diploma', joinAt_other: 'Join at NTA Level {{level}}: {{count}} years to the Ordinary Diploma',
   },
   study: {
     title: 'My modules', noModules: 'No modules yet this semester', noModulesLong: 'Your modules show here once your semester registration is approved.',
@@ -645,6 +649,8 @@ const sw: typeof en = {
     quickClear: 'Futa',
     quickNote: 'Ni mwongozo tu. Unapoomba, CIMS inakagua matokeo yako halisi ya NECTA na NACTVET, masomo na madaraja.',
     verdictYes: 'Una sifa', verdictMaybe: 'Kagua masomo', verdictNo: 'Bado',
+    diplomaYears_one: 'Stashahada · mwaka {{count}}', diplomaYears_other: 'Stashahada · miaka {{count}}',
+    joinAt_one: 'Kuanzia NTA {{level}}: mwaka {{count}}', joinAt_other: 'Kuanzia NTA {{level}}: miaka {{count}}',
     programmeCount_one: 'Programu {{count}}', programmeCount_other: 'Programu {{count}}',
     continueApplication: 'Endelea na maombi yako',
     viewApplication: 'Angalia maombi yako',
@@ -689,6 +695,7 @@ const sw: typeof en = {
     namesFromNecta: 'Jina lako ni kama lilivyo kwenye matokeo ya kidato cha nne ya NECTA na haliwezi kubadilishwa hapa.',
   },
   app: {
+    diplomaYears_one: 'Unaanza NTA ngazi ya {{level}}: mwaka {{count}} hadi stashahada', diplomaYears_other: 'Unaanza NTA ngazi ya {{level}}: miaka {{count}} hadi stashahada',
     title: 'Maombi yangu', steps: { results: 'Matokeo', details: 'Taarifa binafsi', fee: 'Ada ya maombi', other: 'Sifa nyingine', programmes: 'Programu', documents: 'Nyaraka', review: 'Wasifu wa mwombaji' },
     resultsIntro: 'Matokeo yako ya kidato cha nne yalichukuliwa kutoka NECTA ulipojisajili. Mitihani mingine, matokeo ya kidato cha sita na tuzo nyingine huongezwa baada ya ada ya maombi.',
     examType: 'Mtihani', indexNumber: 'Namba ya mtihani', year: 'Mwaka', fetch: 'Pata matokeo',
@@ -1146,6 +1153,7 @@ const sw: typeof en = {
     details: 'Maelezo na ada',
     option: 'Njia ya {{n}}',
     nactvetWords: 'Kama NACTVET inavyochapisha',
+    joinAt_one: 'Anza NTA ngazi ya {{level}}: mwaka {{count}} hadi Stashahada', joinAt_other: 'Anza NTA ngazi ya {{level}}: miaka {{count}} hadi Stashahada',
   },
   study: {
     title: 'Masomo yangu', noModules: 'Bado hakuna masomo muhula huu', noModulesLong: 'Masomo yako yataonekana hapa usajili wako wa muhula ukishaidhinishwa.',

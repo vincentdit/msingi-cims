@@ -71,7 +71,15 @@ class ProgrammeAdvertsIT {
         assertThat(a.get("open").asBoolean()).isTrue();
         // the link is the programme's name (b99), never a code
         String key = a.get("key").asString();
-        assertThat(key).startsWith("basic-technician-certificate-in-it-");
+        // b313: an NTA 4 programme is advertised as the Ordinary Diploma it leads to: 3 years from NTA 4
+        assertThat(key).startsWith("ordinary-diploma-in-it-");
+        assertThat(a.get("name").asString()).startsWith("Ordinary Diploma in IT");
+        assertThat(a.get("durationSemesters").asInt()).isEqualTo(6);
+        assertThat(a.get("entries").get(0).get("level").asInt()).isEqualTo(4);
+        assertThat(a.get("entries").get(0).get("years").asInt()).isEqualTo(3);
+        // links shared before, by the programme's own name, still open it
+        s.call(get("/api/public/programmes/" + a.get("aliases").get(0).asString()), null, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.key").value(key));
         assertThat(a.get("path").asString()).isEqualTo("/p/" + key);
         s.call(get("/api/public/programmes/" + key), null, null).andExpect(status().isOk());
         s.call(get("/api/public/programmes/" + inst.windowProgrammeId()), null, null).andExpect(status().isOk());
@@ -106,7 +114,7 @@ class ProgrammeAdvertsIT {
         String key = s.body(s.call(get("/api/public/programmes"), null, null)).get(0).get("key").asString();
         String html = s.text(s.call(get("/p/BTCIT").param("lang", "sw").param("src", "whatsapp").header("Host", "chuo.example.ac.tz")
                 .header("X-Forwarded-Proto", "https"), null, null).andExpect(status().isOk()));
-        assertThat(html).contains("<meta property=\"og:title\" content=\"Basic Technician Certificate in IT")
+        assertThat(html).contains("<meta property=\"og:title\" content=\"Ordinary Diploma in IT")
                 .contains("og:image\" content=\"https://chuo.example.ac.tz/api/public/programmes/" + key + "/poster.png?format=square&#38;lang=sw\"")
                 .contains("og:url\" content=\"https://chuo.example.ac.tz/p/" + key + "?lang=sw\"")
                 .contains("Sifa: Ufaulu wa masomo manne")
@@ -124,7 +132,7 @@ class ProgrammeAdvertsIT {
         assertThat(sq.getWidth()).isEqualTo(1080);
         assertThat(Math.abs(sq.getHeight() - 1080)).isLessThanOrEqualTo(2);
         BufferedImage pt = ImageIO.read(new ByteArrayInputStream(s.call(get("/api/public/programmes/BTCIT/poster.png?format=portrait&lang=sw&download=true"), null, null)
-                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("advert-basic-technician-certificate-in-it-")))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("advert-ordinary-diploma-in-it-")))
                 .andReturn().getResponse().getContentAsByteArray()));
         assertThat(Math.abs(pt.getHeight() - 1350)).isLessThanOrEqualTo(2);
         byte[] pdf = s.call(get("/api/public/programmes/BTCIT/poster.pdf"), null, null).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();

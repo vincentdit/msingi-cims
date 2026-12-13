@@ -273,11 +273,15 @@ public final class AdmissionDtos {
     }
 
     public record ChoiceView(Long id, short order, Long windowProgrammeId, String programmeCode, String programmeName,
-                             String awardName, boolean eligible, EligibilityResult eligibility) {
+                             String awardName, boolean eligible, EligibilityResult eligibility,
+                             /* b313: as applicants see it ("Ordinary Diploma in ..."), the level joined and the years to the award */
+                             String displayName, Integer joinsAtLevel, Integer years) {
         public static ChoiceView of(ApplicationChoice c) {
             var p = c.getWindowProgramme().getProgramme();
+            boolean path = tz.co.msingi.cims.admission.advert.DiplomaPaths.onPath(p);
             return new ChoiceView(c.getId(), c.getChoiceOrder(), c.getWindowProgramme().getId(), p.getCode(), p.getName(),
-                    p.getAwardName(), c.isEligible(), c.getEligibilityDetail());
+                    p.getAwardName(), c.isEligible(), c.getEligibilityDetail(), tz.co.msingi.cims.admission.advert.DiplomaPaths.displayName(p),
+                    path ? (int) p.getAwardLevel() : null, path ? tz.co.msingi.cims.admission.advert.DiplomaPaths.years(p.getAwardLevel()) : null);
         }
     }
 
@@ -336,7 +340,14 @@ public final class AdmissionDtos {
 
     public record ProgrammeEligibilityView(Long windowProgrammeId, String programmeCode, String programmeName, String awardName,
                                            String department, int capacity, boolean eligible, EligibilityResult eligibility,
-                                           String awardFamily, int entryLevel, boolean atEntryLevel) {
+                                           String awardFamily, int entryLevel, boolean atEntryLevel,
+                                           /* b313: years to the award from the level joined (Ordinary Diploma: 3, 2 or 1); null otherwise */ Integer years,
+                                           /* b313: every window programme behind this choice (the diploma's levels) */ List<Long> pathIds) {
+        public ProgrammeEligibilityView(Long windowProgrammeId, String programmeCode, String programmeName, String awardName, String department,
+                                        int capacity, boolean eligible, EligibilityResult eligibility, String awardFamily, int entryLevel, boolean atEntryLevel) {
+            this(windowProgrammeId, programmeCode, programmeName, awardName, department, capacity, eligible, eligibility, awardFamily, entryLevel, atEntryLevel, null,
+                    List.of(windowProgrammeId));
+        }
     }
 
     public record ApplicationSummaryView(Long id, String referenceNo, String status, String applicantName, String phone,

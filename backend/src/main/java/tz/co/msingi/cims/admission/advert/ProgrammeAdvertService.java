@@ -45,7 +45,9 @@ public class ProgrammeAdvertService {
                          String awardFamily, short awardLevel, int durationSemesters, String department, int capacity, String requirementSummary,
                          String requirementsEn, String requirementsSw, List<String> routesEn, List<String> routesSw, List<String> highlights,
                          Fee fee, String path, String key, /* b310: the programme's own photo, if uploaded */ String photoUrl,
-                         /* b311: HESLB loan priority cluster (1, 2) or null */ Short heslbCluster) {
+                         /* b311: HESLB loan priority cluster (1, 2) or null */ Short heslbCluster,
+                         /* b313: an Ordinary Diploma's ways in (NTA 4: 3 years, NTA 5: 2 years ...); empty for other programmes */ List<Entry> entries,
+                         /* b313: the links and codes of the levels behind it, so links shared earlier still open it */ List<String> aliases) {
         public Advert(Long windowId, String windowName, String academicYear, String intake, OffsetDateTime opensAt, OffsetDateTime closesAt,
                       boolean open, BigDecimal applicationFee, Long windowProgrammeId, String code, String name, String awardName,
                       String awardFamily, short awardLevel, int durationSemesters, String department, int capacity, String requirementSummary,
@@ -53,8 +55,13 @@ public class ProgrammeAdvertService {
                       Fee fee, String path, String key) {
             this(windowId, windowName, academicYear, intake, opensAt, closesAt, open, applicationFee, windowProgrammeId, code, name, awardName,
                     awardFamily, awardLevel, durationSemesters, department, capacity, requirementSummary, requirementsEn, requirementsSw, routesEn,
-                    routesSw, highlights, fee, path, key, null, null);
+                    routesSw, highlights, fee, path, key, null, null, List.of(), List.of());
         }
+    }
+
+    /** b313: one way into an Ordinary Diploma: the level joined, the years to the diploma, its entry requirements and first-year fee. */
+    public record Entry(int level, int years, Long windowProgrammeId, String code, String awardName, List<String> routesEn, List<String> routesSw,
+                        String requirementSummary, Fee fee) {
     }
 
     @Transactional(readOnly = true)
@@ -66,10 +73,13 @@ public class ProgrammeAdvertService {
         List<AdmissionWindow> ws = new ArrayList<>(windows.findOpen(now));
         ws.addAll(windows.findUpcoming(now));
         for (AdmissionWindow w : ws) {
-            for (WindowProgramme wp : windowProgrammes.findByWindowIdOrderByIdAsc(w.getId())) {
+            // b313: the NTA 4 to 6 programmes of a field are advertised as one Ordinary Diploma, from the first level offered
+            for (List<WindowProgramme> path : DiplomaPaths.group(windowProgrammes.findByWindowIdOrderByIdAsc(w.getId()), WindowProgramme::getProgramme)) {
+                WindowProgramme wp = path.get(0);
                 String code = wp.getProgramme().getCode().toUpperCase(Locale.ROOT);
                 if (seen.putIfAbsent(code, true) != null) continue;   // the open window first, then the next one
-                out.add(advert(w, wp, now, photoUrls.get(wp.getProgramme().getId())));
+                Advert a = advert(w, wp, now, path.stream().map(x -> photoUrls.get(x.getProgramme().getId())).filter(java.util.Objects::nonNull).findFirst().orElse(null));
+                out.add(DiplomaPaths.onPath(wp.getProgramme()) ? diploma(a, w, path) : a);
             }
         }
         return out;
@@ -86,6 +96,7 @@ public class ProgrammeAdvertService {
         return all.stream().filter(a -> slug(a.name()).equals(k.toLowerCase(Locale.ROOT))).findFirst()
                 .or(() -> k.matches("\\d{1,18}") ? all.stream().filter(a -> a.windowProgrammeId().equals(Long.valueOf(k))).findFirst() : java.util.Optional.empty())
                 .or(() -> all.stream().filter(a -> a.code().equalsIgnoreCase(k)).findFirst())
+                .or(() -> all.stream().filter(a -> a.aliases().contains(k.toLowerCase(Locale.ROOT))).findFirst())
                 .orElseThrow(() -> new NotFoundException("This programme is not open for applications at the moment"));
     }
 
@@ -106,7 +117,31 @@ public class ProgrammeAdvertService {
                 w.getApplicationFee(), wp.getId(), p.getCode(), p.getName(), p.getAwardName(), p.getAwardFamily().name(), p.getAwardLevel(),
                 p.getDurationSemesters(), p.getDepartment().isPlaceholder() ? null : p.getDepartment().getName(), wp.getCapacity(), rules == null ? null : rules.summary(),
                 EntryRulesText.sentence(rules, false), EntryRulesText.sentence(rules, true), EntryRulesText.routes(rules, false),
-                EntryRulesText.routes(rules, true), highlights, fee(w.getAcademicYear().getId(), p.getId()), path(slug(p.getName())), slug(p.getName()), photoUrl, p.getHeslbCluster());
+                EntryRulesText.routes(rules, true), highlights, fee(w.getAcademicYear().getId(), p.getId()), path(slug(p.getName())), slug(p.getName()), photoUrl, p.getHeslbCluster(), List.of(), List.of());
+    }
+
+    /** b313: the advert of the first level offered, shown as the Ordinary Diploma with every way in. */
+    private Advert diploma(Advert a, AdmissionWindow w, List<WindowProgramme> path) {
+        List<Entry> entries = new ArrayList<>();
+        List<String> aliases = new ArrayList<>();
+        Short heslb = null;
+        for (WindowProgramme wp : path) {
+            Programme p = wp.getProgramme();
+            var rules = wp.getEntryRules();
+            entries.add(new Entry(p.getAwardLevel(), DiplomaPaths.years(p.getAwardLevel()), wp.getId(), p.getCode(), p.getAwardName(),
+                    EntryRulesText.routes(rules, false), EntryRulesText.routes(rules, true), rules == null ? null : rules.summary(),
+                    fee(w.getAcademicYear().getId(), p.getId())));
+            aliases.add(slug(p.getName()));
+            aliases.add(p.getCode().toLowerCase(Locale.ROOT));
+            aliases.add(String.valueOf(wp.getId()));
+            if (heslb == null || p.getHeslbCluster() != null && p.getHeslbCluster() < heslb) heslb = p.getHeslbCluster() != null ? p.getHeslbCluster() : heslb;
+        }
+        String name = DiplomaPaths.displayName(a.name());
+        int years = DiplomaPaths.years(path.get(0).getProgramme().getAwardLevel());
+        return new Advert(a.windowId(), a.windowName(), a.academicYear(), a.intake(), a.opensAt(), a.closesAt(), a.open(), a.applicationFee(),
+                a.windowProgrammeId(), a.code(), name, "Ordinary Diploma (NTA Level 6)", a.awardFamily(), (short) 6, years * 2, a.department(), a.capacity(),
+                a.requirementSummary(), a.requirementsEn(), a.requirementsSw(), a.routesEn(), a.routesSw(), a.highlights(), a.fee(), path(slug(name)),
+                slug(name), a.photoUrl(), heslb, entries, aliases);
     }
 
     Fee fee(Long academicYearId, Long programmeId) {

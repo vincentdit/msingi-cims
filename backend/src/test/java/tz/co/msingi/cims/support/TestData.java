@@ -145,4 +145,30 @@ public class TestData {
             return new Institution(t, w.getId(), wp.getId(), p.getId());
         }));
     }
+
+    /** b313: the NTA 5 programme of the same field (Technician Certificate in IT) offered in the institution's window; its window programme id. */
+    public Long offerNta5(Institution inst, EntryRules rules) {
+        return TenantContext.callAs(inst.info(), () -> tx.execute(s -> {
+            Programme nta4 = programmes.findById(inst.programmeId()).orElseThrow();
+            Programme p = new Programme();
+            p.setDepartment(nta4.getDepartment());
+            p.setCode("TCIT");
+            p.setName("Technician Certificate in IT (" + inst.tenant().getCode() + ")");
+            p.setAwardFamily(Programme.AwardFamily.NTA);
+            p.setAwardLevel((short) 5);
+            p.setAwardName(Programme.defaultAwardName(Programme.AwardFamily.NTA, 5));
+            p.setDurationSemesters((short) 2);
+            p.setAccreditedCapacity(100);
+            programmes.save(p);
+            AdmissionWindow w = windows.findById(inst.windowId()).orElseThrow();
+            WindowProgramme wp = new WindowProgramme();
+            wp.setWindow(w);
+            wp.setProgramme(p);
+            wp.setCapacity(40);
+            wp.setEntryRules(rules);
+            w.getProgrammes().add(wp);
+            windows.saveAndFlush(w);
+            return w.getProgrammes().stream().filter(x -> x.getProgramme().getId().equals(p.getId())).findFirst().orElseThrow().getId();
+        }));
+    }
 }

@@ -129,6 +129,24 @@ class ApplicantJourneyIT {
         assertThat(fee.get("feePaid").asBoolean()).isTrue();
         assertThat(fee.get("invoiceStatus").asString()).isEqualTo("PAID");
 
+        // b313: NTA 4 and NTA 5 of a field are one Ordinary Diploma; a Form Four leaver joins at NTA 4 (3 years), whichever level was picked
+        Long nta5 = data.offerNta5(inst, new tz.co.msingi.cims.admission.eligibility.EntryRules("Four CSEE passes", java.util.List.of(
+                new tz.co.msingi.cims.admission.eligibility.EntryRules.Pathway("CSEE", java.util.List.of(
+                        new tz.co.msingi.cims.admission.eligibility.EntryRules.Condition(
+                                tz.co.msingi.cims.admission.eligibility.EntryRules.ConditionType.CSEE_MIN_PASSES, 4, "D", null, null, null))))));
+        JsonNode paths = body(call(get("/api/applicant/eligibility?windowId=" + inst.windowId()), token, null));
+        assertThat(paths.size()).isEqualTo(1);
+        assertThat(paths.get(0).get("programmeName").asString()).isEqualTo("Ordinary Diploma in IT (" + tenant + ")");
+        assertThat(paths.get(0).get("windowProgrammeId").asLong()).isEqualTo(inst.windowProgrammeId());
+        assertThat(paths.get(0).get("years").asInt()).isEqualTo(3);
+        assertThat(paths.get(0).get("pathIds").size()).isEqualTo(2);
+        call(put("/api/applicant/applications/" + appId + "/choices"), token, "{\"windowProgrammeIds\":[" + nta5 + "]}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.choices[0].windowProgrammeId").value(inst.windowProgrammeId()))
+                .andExpect(jsonPath("$.choices[0].displayName").value("Ordinary Diploma in IT (" + tenant + ")"))
+                .andExpect(jsonPath("$.choices[0].years").value(3));
+        call(put("/api/applicant/applications/" + appId + "/choices"), token, "{\"windowProgrammeIds\":[" + nta5 + "," + inst.windowProgrammeId() + "]}")
+                .andExpect(jsonPath("$.code").value("DUPLICATE_CHOICE"));
         call(put("/api/applicant/applications/" + appId + "/choices"), token,
                 "{\"windowProgrammeIds\":[" + inst.windowProgrammeId() + "]}")
                 .andExpect(status().isOk())

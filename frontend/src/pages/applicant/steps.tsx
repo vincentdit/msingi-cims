@@ -233,7 +233,7 @@ export function ProgrammesStep({ app, onNext }: { app: Application; onNext: () =
   useEffect(() => {
     const want = chosenProgramme();
     if (!want || want.windowId !== app.windowId || app.choices.length > 0 || !elig.data) return;
-    const e = elig.data.find((x) => x.windowProgrammeId === want.windowProgrammeId);
+    const e = elig.data.find((x) => x.windowProgrammeId === want.windowProgrammeId || x.pathIds?.includes(want.windowProgrammeId));
     if (e?.eligible) {
       setChosen((c) => (c.length === 0 ? [e.windowProgrammeId] : c));
       setPicked(e.programmeName);
@@ -296,6 +296,7 @@ function ProgrammeOption({ e, checked, disabled, onToggle }: { e: ProgrammeEligi
           <Box sx={{ flexGrow: 1, minWidth: 0 }}>
             <Typography sx={{ fontWeight: 600 }}>{e.programmeName}</Typography>
             <Typography variant="body2" color="text.secondary">{e.awardName}{e.department ? ` · ${e.department}` : ''}</Typography>
+            {!!e.years && <Typography variant="body2" sx={{ color: 'secondary.main', fontWeight: 600 }}>{t('app.diplomaYears', { level: e.entryLevel, count: e.years })}</Typography>}
           </Box>
           <Stack alignItems="flex-end" spacing={0.5}>
             <Chip size="small" color={e.eligible ? 'success' : 'default'} label={e.eligible ? t('app.eligible') : t('app.notEligible')} />
@@ -389,7 +390,8 @@ export function ReviewStep({ app, onDone, goTo, stepsOf }: { app: Application; o
 
       <ProfileSection title={t('profileStep.choices')} action={edit(stepsOf?.programmes)}>
         {app.choices.length === 0 ? <Typography color="text.secondary">{t('app.todoItem.CHOICE')}</Typography> : app.choices.map((c) => (
-          <Typography key={c.id} sx={{ mb: 0.5 }}><strong>{t('app.choice', { n: c.order })}:</strong> {c.programmeName}</Typography>
+          <Typography key={c.id} sx={{ mb: 0.5 }}><strong>{t('app.choice', { n: c.order })}:</strong> {c.displayName ?? c.programmeName}
+            {c.years ? ` (${t('app.diplomaYears', { level: c.joinsAtLevel, count: c.years })})` : ''}</Typography>
         ))}
       </ProfileSection>
 

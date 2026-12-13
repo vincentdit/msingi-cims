@@ -218,6 +218,10 @@ export interface Choice {
   awardName: string;
   eligible: boolean;
   eligibility: EligibilityResult;
+  /** b313: as applicants see it ("Ordinary Diploma in ..."), the NTA level joined and the years to the diploma */
+  displayName?: string;
+  joinsAtLevel?: number | null;
+  years?: number | null;
 }
 
 export interface Application {
@@ -335,6 +339,10 @@ export interface ProgrammeEligibility {
   entryLevel: number;
   /** At the level the applicant's highest qualification leads to (as in NOAS). */
   atEntryLevel: boolean;
+  /** b313: years to the Ordinary Diploma from the level joined (3, 2 or 1) */
+  years?: number | null;
+  /** b313: every window programme behind this choice (the diploma's levels) */
+  pathIds?: number[];
 }
 
 export interface Page<T> {
@@ -2550,6 +2558,15 @@ export interface ProgrammeAdvert {
   photoUrl?: string | null;
   /** b311: on HESLB's loan list: 1 = cluster one (first priority), 2 = cluster two */
   heslbCluster?: number | null;
+  /** b313: an Ordinary Diploma's ways in: NTA 4 (3 years), NTA 5 (2 years) ... */
+  entries?: DiplomaEntry[];
+  aliases?: string[];
+}
+
+export interface DiplomaEntry {
+  level: number; years: number; windowProgrammeId: number; code: string; awardName: string;
+  routesEn: string[]; routesSw: string[]; requirementSummary?: string | null;
+  fee?: { total: number; instalments: number; firstInstalment: number } | null;
 }
 
 /** b289: the same student's record at another NTA level. */
