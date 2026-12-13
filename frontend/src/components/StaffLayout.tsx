@@ -83,12 +83,13 @@ import {
 } from '@mui/material';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import NextIcon from '@mui/icons-material/NavigateNext';
-import { Breadcrumbs, Link as MuiLink } from '@mui/material';
+import { Breadcrumbs, Link as MuiLink, Stack } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { Navigate, NavLink, Outlet, Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import { can, canOpen, pageOf, ROLE_LABEL, type PageKey } from '../auth/access';
 import { useSession } from '../auth/session';
+import { InstitutionMark } from './InstitutionMark';
 import { useInstitution } from './InstitutionContext';
 
 const WIDTH = 248;
@@ -310,10 +311,13 @@ export default function StaffLayout() {
 
   const drawer = (
     <Box sx={{ minHeight: '100%', display: 'flex', flexDirection: 'column', bgcolor: '#0F1B2D', color: '#E6EBF2' }}>
-      <Box sx={{ p: 2.5 }}>
-        <Typography sx={{ fontFamily: 'Sora', fontWeight: 700 }}>{inst.shortName ?? inst.name}</Typography>
-        <Typography variant="caption" sx={{ opacity: 0.7 }}>CIMS · Back-office</Typography>
-      </Box>
+      <Stack direction="row" spacing={1.5} alignItems="center" sx={{ p: 2.5 }}>
+        <InstitutionMark size={38} framed />
+        <Box sx={{ minWidth: 0 }}>
+          <Typography sx={{ fontFamily: 'Sora', fontWeight: 700 }} noWrap>{inst.shortName ?? inst.name}</Typography>
+          <Typography variant="caption" sx={{ opacity: 0.7 }}>CIMS · Back-office</Typography>
+        </Box>
+      </Stack>
       <Divider sx={{ borderColor: 'rgba(255,255,255,0.08)' }} />
       <List component="nav" ref={navRef} aria-label="Main menu" sx={{ px: 1, flexGrow: 1 }} dense>
         {groups.map((g, gi) => {

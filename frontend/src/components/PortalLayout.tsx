@@ -1,17 +1,15 @@
 import { usePublishedLinks } from './publishedLinks';
 import HelpIcon from '@mui/icons-material/HelpOutline';
-import { AppBar, Avatar, Box, Button, Container, IconButton, Stack, ToggleButton, ToggleButtonGroup, Toolbar, Tooltip, Typography } from '@mui/material';
+import { AppBar, Box, Button, Container, IconButton, Stack, ToggleButton, ToggleButtonGroup, Toolbar, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink, Outlet, useNavigate } from 'react-router-dom';
 import { useSession } from '../auth/session';
 import { setLanguage } from '../i18n';
+import { InstitutionMark } from './InstitutionMark';
 import { useInstitution } from './InstitutionContext';
 import IdleSignOut from './IdleSignOut';
 import { useCallback } from 'react';
 
-function initials(name: string) {
-  return name.split(/\s+/).filter((w) => /^[A-Z]/.test(w)).slice(0, 2).map((w) => w[0]).join('');
-}
 
 /** Public, institution-branded layout for applicants. Mobile first. */
 export default function PortalLayout() {
@@ -29,11 +27,7 @@ export default function PortalLayout() {
       <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: '1px solid', borderColor: 'divider' }}>
         <Toolbar sx={{ gap: 1.5 }}>
           <Stack direction="row" spacing={1.5} alignItems="center" component={RouterLink} to="/" sx={{ textDecoration: 'none', color: 'inherit', flexGrow: 1, minWidth: 0 }}>
-            {inst.branding.logoUrl ? (
-              <Box component="img" src={inst.branding.logoUrl} alt="" sx={{ height: 40 }} />
-            ) : (
-              <Avatar sx={{ bgcolor: 'primary.main', fontFamily: 'Sora', fontWeight: 700, width: 40, height: 40, fontSize: 15 }}>{initials(inst.name)}</Avatar>
-            )}
+            <InstitutionMark size={42} />
             <Box sx={{ minWidth: 0 }}>
               <Typography variant="subtitle1" noWrap sx={{ fontFamily: 'Sora', fontWeight: 700, lineHeight: 1.2 }}>
                 {inst.shortName ?? inst.name}

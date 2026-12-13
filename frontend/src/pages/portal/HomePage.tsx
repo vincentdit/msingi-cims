@@ -116,7 +116,8 @@ export default function HomePage() {
             <Typography sx={{ mt: 1, maxWidth: 560, opacity: 0.92, fontSize: 16 }}>{t('home.heroText')}</Typography>
             {window ? (
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mt: 2.5, textShadow: 'none' }} alignItems={{ sm: 'center' }}>
-                <Button size="large" variant="contained" color="warning" component={RouterLink} to={cta} sx={{ color: '#0F1B2D', flexShrink: 0, fontWeight: 700 }}>
+                <Button size="large" variant="contained" component={RouterLink} to={cta}
+                  sx={{ bgcolor: '#F2A900', color: '#0F1B2D', flexShrink: 0, fontWeight: 800, '&:hover': { bgcolor: '#FFBE1A' } }}>
                   {submitted ? t('home.viewApplication') : mine ? t('home.continueApplication') : t('home.startApplication')}
                 </Button>
                 {!signedIn && <Button variant="outlined" color="inherit" component={RouterLink} to="/login" sx={{ flexShrink: 0, borderColor: 'rgba(255,255,255,0.5)' }}>

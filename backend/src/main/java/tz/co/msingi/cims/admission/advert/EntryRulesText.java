@@ -43,7 +43,8 @@ public final class EntryRulesText {
 
     static String pathway(Pathway p, boolean sw) {
         List<String> main = new ArrayList<>();
-        List<String> including = new ArrayList<>();
+        // b309: subjects after "including", by grade, so the grade is said once: "including Mathematics, Biology and Chemistry (D or above)"
+        java.util.LinkedHashMap<String, List<String>> including = new java.util.LinkedHashMap<>();
         for (Condition c : p.conditions()) {
             int n = c.count() == null || c.count() < 1 ? 1 : c.count();
             switch (c.type()) {
@@ -61,7 +62,7 @@ public final class EntryRulesText {
                         main.add(sw ? (csee ? "ufaulu wa kidato cha nne katika " : "ufaulu wa kidato cha sita katika ") + subjects + " (daraja " + g + " au zaidi)"
                                 : (csee ? "a CSEE pass in " : "an ACSEE pass in ") + subjects + " (" + g + " or above)");
                     } else {
-                        including.add(subjects + (sw ? " (daraja " + g + " au zaidi)" : " (" + g + " or above)"));
+                        including.computeIfAbsent(g, x -> new ArrayList<>()).add(subjects);
                     }
                 }
                 case PRIOR_AWARD -> main.add(sw
@@ -84,7 +85,15 @@ public final class EntryRulesText {
             }
         }
         String s = String.join(sw ? ", na " : ", and ", main);
-        if (!including.isEmpty()) s += (sw ? ", yakiwemo " : ", including ") + String.join(sw ? " na " : " and ", including);
+        if (!including.isEmpty()) {
+            List<String> parts = new ArrayList<>();
+            including.forEach((g, subs) -> {
+                String list = subs.size() == 1 ? subs.get(0)
+                        : String.join(", ", subs.subList(0, subs.size() - 1)) + (sw ? " na " : " and ") + subs.get(subs.size() - 1);
+                parts.add(list + (sw ? " (daraja " + g + " au zaidi)" : " (" + g + " or above)"));
+            });
+            s += (sw ? ", yakiwemo " : ", including ") + String.join(sw ? "; na " : "; and ", parts);
+        }
         return s;
     }
 

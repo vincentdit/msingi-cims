@@ -3,6 +3,13 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircleOutline';
 import EventIcon from '@mui/icons-material/Event';
 import ShareIcon from '@mui/icons-material/Share';
 import StarIcon from '@mui/icons-material/AutoAwesome';
+import ScheduleIcon from '@mui/icons-material/Schedule';
+import GroupsIcon from '@mui/icons-material/Groups';
+import SchoolIcon from '@mui/icons-material/School';
+import PaymentsIcon from '@mui/icons-material/Payments';
+import EventAvailableIcon from '@mui/icons-material/EventAvailable';
+import EventBusyIcon from '@mui/icons-material/EventBusy';
+import FactCheckIcon from '@mui/icons-material/FactCheckOutlined';
 import { Alert, Box, Button, Card, CardContent, Chip, Container, Divider, Snackbar, Stack, Typography } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import { useQuery } from '@tanstack/react-query';
@@ -14,8 +21,13 @@ import type { ProgrammeAdvert } from '../../api/types';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading } from '../../components/common';
 import { useInstitution } from '../../components/InstitutionContext';
+import { InstitutionMark } from '../../components/InstitutionMark';
+import { ProgrammeArt, artKind } from '../../components/ProgrammeArt';
 import { setLanguage } from '../../i18n';
 import { rememberChoice } from './applyFor';
+
+/** The woven-mat (mkeka) texture of the banners. */
+const MKEKA = `url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'><path d='M0 16L16 0L32 16L16 32Z' fill='none' stroke='white' stroke-opacity='0.06' stroke-width='1.5'/></svg>")}")`;
 
 /**
  * A programme's own page, which the links shared on Facebook and WhatsApp open: the year's fee and its instalments, the entry
@@ -80,88 +92,122 @@ export default function ProgrammePage() {
     }
   };
 
+  const kind = artKind(a.name, a.department);
+  const facts: [JSX.Element, string, string][] = [
+    [<ScheduleIcon key="d" />, t('programme.duration'), years ? t('programme.years', { count: years }) : t('programme.semesters', { n: a.durationSemesters })],
+    [<GroupsIcon key="p" />, t('programme.places'), String(a.capacity)],
+    [<SchoolIcon key="i" />, t('programme.intake'), a.intake.includes(a.academicYear) ? a.intake : `${a.intake} · ${a.academicYear}`],
+    [<PaymentsIcon key="f" />, t('programme.applicationFee'), formatTzs(a.applicationFee)],
+    [<EventAvailableIcon key="o" />, t('programme.opens'), formatDate(a.opensAt)],
+    [<EventBusyIcon key="c" />, t('programme.closes'), formatDate(a.closesAt)],
+  ];
+
+  // b309: one screen: the banner with the picture, then who can apply beside the key facts
   return (
     <>
-      <Box sx={{ bgcolor: 'primary.dark', color: 'primary.contrastText', py: { xs: 4, md: 6 } }}>
+      <Box sx={{ bgcolor: 'primary.dark', color: 'primary.contrastText', py: { xs: 3, md: 3.5 }, backgroundImage: MKEKA }}>
         <Container maxWidth="lg">
-          <Button component={RouterLink} to="/" startIcon={<ArrowBackIcon />} sx={{ color: 'inherit', opacity: 0.85, mb: 2, ml: -1 }}>{t('programme.back')}</Button>
-          <Stack direction="row" spacing={1} sx={{ mb: 1.5 }} flexWrap="wrap" useFlexGap>
-            <Chip size="small" color="warning" label={a.awardFamily === 'NTA' ? `NTA ${a.awardLevel}` : `NVA ${'I'.repeat(a.awardLevel)}`} sx={{ color: '#0F1B2D', fontWeight: 700 }} />
-            <Chip size="small" icon={<EventIcon />} label={a.open ? `${t('programme.closes')}: ${formatDate(a.closesAt)}` : t('programme.notOpenYet', { date: formatDate(a.opensAt) })}
-              sx={{ bgcolor: 'rgba(255,255,255,0.16)', color: 'inherit', '& .MuiChip-icon': { color: 'inherit' } }} />
-          </Stack>
-          <Typography variant="h3" component="h1" sx={{ fontSize: { xs: 28, md: 42 }, maxWidth: 820 }}>{a.name}</Typography>
-          <Typography sx={{ mt: 1, opacity: 0.9, fontSize: 17 }}>{a.awardName} · {a.department}</Typography>
-          <Box sx={{ mt: 3 }}>
-            {a.fee?.total ? (
-              <>
-                <Typography sx={{ fontSize: { xs: 22, md: 28 }, fontWeight: 800 }}>{t('programme.feeYear', { amount: formatTzs(a.fee.total) })}</Typography>
-                {a.fee.instalments > 1 && <Typography sx={{ opacity: 0.9 }}>
-                  {t('programme.instalments', { n: a.fee.instalments })}{a.fee.firstInstalment ? ` — ${t('programme.firstInstalment', { amount: formatTzs(a.fee.firstInstalment) })}` : ''}
-                </Typography>}
-              </>
-            ) : <Typography sx={{ opacity: 0.9 }}>{t('programme.noFee')}</Typography>}
-          </Box>
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mt: 3.5 }}>
-            <Button size="large" variant="contained" color="warning" onClick={apply} disabled={!a.open} sx={{ color: '#0F1B2D', py: 1.3 }}>{t('programme.apply')}</Button>
-            <Button size="large" variant="outlined" startIcon={<ShareIcon />} onClick={doShare} sx={{ color: 'inherit', borderColor: 'rgba(255,255,255,0.5)' }}>{t('programme.share')}</Button>
-          </Stack>
-          {a.open && <Typography variant="body2" sx={{ mt: 1.5, opacity: 0.8, maxWidth: 560 }}>{t('programme.applyNote')}</Typography>}
+          <Grid container spacing={{ xs: 2.5, md: 4 }} alignItems="center">
+            <Grid size={{ xs: 12, md: 7 }}>
+              <Button component={RouterLink} to="/" size="small" startIcon={<ArrowBackIcon />} sx={{ color: 'inherit', opacity: 0.85, mb: 1, ml: -1 }}>{t('programme.back')}</Button>
+              <Stack direction="row" spacing={1} sx={{ mb: 1.25 }} flexWrap="wrap" useFlexGap>
+                <Chip size="small" color="warning" label={a.awardFamily === 'NTA' ? `NTA Level ${a.awardLevel}` : `NVA Level ${'I'.repeat(a.awardLevel)}`} sx={{ color: '#0F1B2D', fontWeight: 700 }} />
+                <Chip size="small" icon={<EventIcon />} label={a.open ? `${t('programme.closes')}: ${formatDate(a.closesAt)}` : t('programme.notOpenYet', { date: formatDate(a.opensAt) })}
+                  sx={{ bgcolor: 'rgba(255,255,255,0.16)', color: 'inherit', fontWeight: 600, '& .MuiChip-icon': { color: 'inherit' } }} />
+              </Stack>
+              <Typography variant="h3" component="h1" sx={{ fontSize: { xs: 26, md: 34 }, lineHeight: 1.15 }}>{a.name}</Typography>
+              <Typography sx={{ mt: 0.75, opacity: 0.9 }}>{a.awardName} · {a.department}</Typography>
+              <Box sx={{ mt: 1.75 }}>
+                {a.fee?.total ? (
+                  <>
+                    <Typography sx={{ fontSize: { xs: 20, md: 24 }, fontWeight: 800 }}>{t('programme.feeYear', { amount: formatTzs(a.fee.total) })}</Typography>
+                    {a.fee.instalments > 1 && <Typography variant="body2" sx={{ opacity: 0.9 }}>
+                      {t('programme.instalments', { n: a.fee.instalments })}{a.fee.firstInstalment ? ` — ${t('programme.firstInstalment', { amount: formatTzs(a.fee.firstInstalment) })}` : ''}
+                    </Typography>}
+                  </>
+                ) : <Typography variant="body2" sx={{ opacity: 0.85 }}>{t('programme.noFee')}</Typography>}
+              </Box>
+              <Stack direction="row" spacing={1.5} sx={{ mt: 2 }} flexWrap="wrap" useFlexGap>
+                <Button size="large" variant="contained" onClick={apply} disabled={!a.open}
+                  sx={{ bgcolor: '#F2A900', color: '#0F1B2D', fontWeight: 800, px: 3.5, '&:hover': { bgcolor: '#FFBE1A' } }}>{t('programme.apply')}</Button>
+                <Button size="large" variant="outlined" startIcon={<ShareIcon />} onClick={doShare} sx={{ color: 'inherit', borderColor: 'rgba(255,255,255,0.5)' }}>{t('programme.share')}</Button>
+              </Stack>
+              {a.open && <Typography variant="caption" component="p" sx={{ mt: 1, opacity: 0.8, maxWidth: 520 }}>{t('programme.applyNote')}</Typography>}
+            </Grid>
+            <Grid size={{ xs: 12, md: 5 }}>
+              <Box sx={{ position: 'relative', aspectRatio: '8 / 5', borderRadius: 3, overflow: 'hidden', boxShadow: '0 12px 32px rgba(0,0,0,0.35)', border: '3px solid rgba(255,255,255,0.85)' }}>
+                <ProgrammeArt kind={kind} />
+                <Stack direction="row" spacing={1} alignItems="center" sx={{ position: 'absolute', left: 10, top: 10, bgcolor: 'rgba(255,255,255,0.94)', color: 'text.primary',
+                  borderRadius: 2, pl: 0.5, pr: 1.25, py: 0.5, maxWidth: 'calc(100% - 20px)', boxShadow: 2 }}>
+                  <InstitutionMark size={34} />
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography sx={{ fontWeight: 700, fontSize: 13, lineHeight: 1.2 }} noWrap>{inst.shortName ?? inst.name}</Typography>
+                    <Typography sx={{ fontSize: 11, lineHeight: 1.2 }} color="text.secondary" noWrap>{inst.name}</Typography>
+                  </Box>
+                </Stack>
+              </Box>
+            </Grid>
+          </Grid>
         </Container>
       </Box>
 
-      <Container maxWidth="lg" sx={{ py: 5 }}>
-        <Grid container spacing={4}>
+      <Container maxWidth="lg" sx={{ py: { xs: 2.5, md: 3 } }}>
+        <Grid container spacing={3}>
           <Grid size={{ xs: 12, md: 7 }}>
-            <Typography variant="h6" sx={{ mb: 1.5 }}>{t('programme.requirements')}</Typography>
-            <Card variant="outlined">
+            <Card variant="outlined" sx={{ borderRadius: 3 }}>
               <CardContent>
+                <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
+                  <FactCheckIcon color="secondary" />
+                  <Typography variant="h6" sx={{ fontSize: 18 }}>{t('programme.requirements')}</Typography>
+                </Stack>
                 {routes.length === 0 ? <Typography>{a.requirementSummary || t('programme.openEntry')}</Typography> : (
-                  <Stack spacing={1.5} divider={<Divider flexItem><Typography variant="caption" color="text.secondary">{t('programme.or')}</Typography></Divider>}>
+                  <Stack spacing={1}>
                     {routes.map((r, i) => (
-                      <Stack key={i} direction="row" spacing={1.25} alignItems="flex-start">
-                        <CheckCircleIcon color="secondary" fontSize="small" sx={{ mt: '3px' }} />
-                        <Typography>{r.charAt(0).toUpperCase() + r.slice(1)}</Typography>
-                      </Stack>
+                      <Box key={i}>
+                        {i > 0 && <Divider sx={{ my: 1 }}><Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase' }}>{t('programme.or')}</Typography></Divider>}
+                        <Stack direction="row" spacing={1.25} alignItems="flex-start">
+                          {routes.length > 1
+                            ? <Chip size="small" label={t('programme.option', { n: i + 1 })} color="secondary" variant="outlined" sx={{ fontWeight: 700, flexShrink: 0, mt: '1px' }} />
+                            : <CheckCircleIcon color="secondary" fontSize="small" sx={{ mt: '3px' }} />}
+                          <Typography sx={{ fontSize: 15 }}>{r.charAt(0).toUpperCase() + r.slice(1)}</Typography>
+                        </Stack>
+                      </Box>
                     ))}
                   </Stack>
                 )}
               </CardContent>
             </Card>
             {a.highlights.length > 0 && (
-              <>
-                <Typography variant="h6" sx={{ mt: 4, mb: 1.5 }}>{t('programme.why')}</Typography>
-                <Stack spacing={1}>
-                  {a.highlights.map((h) => (
-                    <Stack key={h} direction="row" spacing={1.25} alignItems="center">
-                      <StarIcon color="warning" fontSize="small" />
-                      <Typography>{h}</Typography>
-                    </Stack>
-                  ))}
-                </Stack>
-              </>
+              <Card variant="outlined" sx={{ borderRadius: 3, mt: 2 }}>
+                <CardContent>
+                  <Typography variant="h6" sx={{ fontSize: 18, mb: 1 }}>{t('programme.why')}</Typography>
+                  <Stack spacing={0.75}>
+                    {a.highlights.map((h) => (
+                      <Stack key={h} direction="row" spacing={1.25} alignItems="center">
+                        <StarIcon color="warning" fontSize="small" />
+                        <Typography variant="body2">{h}</Typography>
+                      </Stack>
+                    ))}
+                  </Stack>
+                </CardContent>
+              </Card>
             )}
           </Grid>
           <Grid size={{ xs: 12, md: 5 }}>
-            <Card variant="outlined">
+            <Card variant="outlined" sx={{ borderRadius: 3 }}>
               <CardContent>
-                <Stack spacing={1.5}>
-                  {([
-                    [t('programme.duration'), years ? t('programme.years', { count: years }) : t('programme.semesters', { n: a.durationSemesters })],
-                    [t('programme.places'), String(a.capacity)],
-                    [t('programme.intake'), `${a.intake} ${a.academicYear}`],
-                    [t('programme.department'), a.department],
-                    [t('programme.applicationFee'), formatTzs(a.applicationFee)],
-                    [t('programme.opens'), formatDate(a.opensAt)],
-                    [t('programme.closes'), formatDate(a.closesAt)],
-                  ] as const).map(([k, v]) => (
-                    <Stack key={k} direction="row" justifyContent="space-between" spacing={2}>
-                      <Typography color="text.secondary">{k}</Typography>
-                      <Typography sx={{ fontWeight: 600, textAlign: 'right' }}>{v}</Typography>
+                <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.25 }}>
+                  {facts.map(([icon, k, v]) => (
+                    <Stack key={k} direction="row" spacing={1} alignItems="flex-start" sx={{ p: 1, borderRadius: 2, bgcolor: 'action.hover' }}>
+                      <Box sx={{ color: 'secondary.main', display: 'flex', mt: '2px', '& svg': { fontSize: 20 } }}>{icon}</Box>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography variant="caption" color="text.secondary" display="block" sx={{ lineHeight: 1.3 }}>{k}</Typography>
+                        <Typography sx={{ fontWeight: 700, fontSize: 14, lineHeight: 1.3 }}>{v}</Typography>
+                      </Box>
                     </Stack>
                   ))}
-                </Stack>
-                <Button fullWidth size="large" variant="contained" sx={{ mt: 3 }} onClick={apply} disabled={!a.open}>{t('programme.apply')}</Button>
+                </Box>
+                <Button fullWidth size="large" variant="contained" sx={{ mt: 2, fontWeight: 700 }} onClick={apply} disabled={!a.open}>{t('programme.apply')}</Button>
               </CardContent>
             </Card>
           </Grid>

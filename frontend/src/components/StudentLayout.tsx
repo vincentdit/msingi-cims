@@ -13,7 +13,7 @@ import PersonIcon from '@mui/icons-material/PersonOutline';
 import MoreIcon from '@mui/icons-material/MoreVert';
 import LanguageIcon from '@mui/icons-material/Translate';
 import {
-  AppBar, Avatar, Badge, BottomNavigation, BottomNavigationAction, Box, Button, Container, IconButton, Paper, Stack, Tab, Tabs,
+  AppBar, Badge, BottomNavigation, BottomNavigationAction, Box, Button, Container, IconButton, Paper, Stack, Tab, Tabs,
   Divider, ListItemIcon, Menu, MenuItem, ToggleButton, ToggleButtonGroup, Toolbar, Tooltip, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
@@ -23,6 +23,7 @@ import { api } from '../api/client';
 import type { StudentDashboard } from '../api/types';
 import { useSession } from '../auth/session';
 import { setLanguage } from '../i18n';
+import { InstitutionMark } from './InstitutionMark';
 import { useInstitution } from './InstitutionContext';
 import IdleSignOut from './IdleSignOut';
 import { OfflineBanner } from './AppInstall';
@@ -61,9 +62,7 @@ export default function StudentLayout() {
       {user('student') && <IdleSignOut kind="student" onSignOut={idleOut} />}
       <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: '1px solid', borderColor: 'divider' }}>
         <Toolbar sx={{ gap: 1.5 }}>
-          <Avatar sx={{ bgcolor: 'primary.main', fontFamily: 'Sora', fontWeight: 700, width: 36, height: 36, fontSize: 11 }}>
-            {(inst.shortName ?? inst.name).slice(0, 4)}
-          </Avatar>
+          <InstitutionMark size={36} />
           <Box sx={{ minWidth: 0, flexGrow: 1 }}>
             <Typography variant="subtitle1" noWrap sx={{ fontFamily: 'Sora', fontWeight: 700, lineHeight: 1.2 }}>{inst.shortName ?? inst.name}</Typography>
             <Typography variant="caption" color="text.secondary" noWrap display="block">{wide || !inst.shortName ? t('student.portal') : inst.name}</Typography>
