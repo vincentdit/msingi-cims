@@ -27,7 +27,7 @@ import { usePublicImage } from '../../components/usePublicImage';
 import { quickVerdict, whatsappNumber, type QuickAnswers, type QuickVerdict } from './quickCheck';
 import SavingsIcon from '@mui/icons-material/SavingsOutlined';
 import { loanText } from '../../components/heslb';
-import { displayName, groupPaths, onPath, years } from '../../components/diplomaPaths';
+import { displayName, groupPaths, topLevel, years } from '../../components/diplomaPaths';
 
 /** A woven-mat (mkeka) texture laid over the banner. */
 const MKEKA = `url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'><path d='M0 16L16 0L32 16L16 32Z' fill='none' stroke='white' stroke-opacity='0.07' stroke-width='1.5'/><path d='M8 16L16 8L24 16L16 24Z' fill='white' fill-opacity='0.025'/></svg>")}")`;
@@ -244,7 +244,9 @@ function ProgrammeTile({ p, path, verdict }: { p: WindowProgramme; path: WindowP
   const { t, i18n } = useTranslation();
   const theme = useTheme();
   const nta = p.awardFamily === 'NTA';
-  const diploma = onPath(p);
+  // b316: only levels offered together are one award: to NTA 6 an Ordinary Diploma, to NTA 5 a Technician Certificate
+  const diploma = path.length > 1;
+  const top = topLevel(path);
   const loan = path.some((x) => x.heslbCluster);
   const later = path.slice(1);
   const accent = nta ? theme.palette.primary.main : theme.palette.secondary.main;
@@ -254,14 +256,14 @@ function ProgrammeTile({ p, path, verdict }: { p: WindowProgramme; path: WindowP
       '&:hover': { boxShadow: theme.shadows[3], transform: 'translateY(-1px)' } }}>
       <Stack direction="row" justifyContent="space-between" spacing={1} alignItems="flex-start">
         <Box sx={{ minWidth: 0 }}>
-          <Typography sx={{ fontWeight: 700, fontSize: 15, lineHeight: 1.3 }}>{displayName(p)}</Typography>
+          <Typography sx={{ fontWeight: 700, fontSize: 15, lineHeight: 1.3 }}>{displayName(path)}</Typography>
           <Typography variant="caption" color="text.secondary" noWrap component="div">{p.department}</Typography>
         </Box>
         <Chip size="small" sx={{ bgcolor: alpha(accent, 0.12), color: accent, fontWeight: 700, flexShrink: 0 }}
-          label={diploma ? t('home.diplomaYears', { count: years(p.awardLevel) }) : nta ? `NTA ${p.awardLevel}` : `NVA ${'I'.repeat(p.awardLevel)}`} />
+          label={diploma ? t(top >= 6 ? 'home.diplomaYears' : 'home.certificateYears', { count: years(p.awardLevel, top) }) : nta ? `NTA ${p.awardLevel}` : `NVA ${'I'.repeat(p.awardLevel)}`} />
       </Stack>
       {diploma && <Typography variant="caption" sx={{ color: 'secondary.main', fontWeight: 600, mt: -0.5 }}>
-        {[t('home.joinAt', { level: p.awardLevel, count: years(p.awardLevel) }), ...later.map((x) => t('home.joinAt', { level: x.awardLevel, count: years(x.awardLevel) }))].join(' · ')}
+        {[p, ...later].map((x) => t('home.joinAt', { level: x.awardLevel, count: years(x.awardLevel, top) })).join(' · ')}
       </Typography>}
       {p.requirementSummary && <Tooltip title={p.requirementSummary} arrow>
         <Typography variant="body2" color="text.secondary" sx={{ fontSize: 12.5, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>

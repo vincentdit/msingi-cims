@@ -26,12 +26,16 @@ class DiplomaPathsTest {
         Programme it = p("Basic Technician Certificate in Computing and Information Technology", 4);
         Programme nva = p("Electrical Installation", 3);
         nva.setAwardFamily(Programme.AwardFamily.NVA);
-        assertThat(DiplomaPaths.displayName(bt)).isEqualTo("Ordinary Diploma in Agriculture Production");
-        assertThat(DiplomaPaths.displayName(od)).isEqualTo("Ordinary Diploma in Agriculture Production");
-        assertThat(DiplomaPaths.displayName(nva)).isEqualTo("Electrical Installation");
-        assertThat(DiplomaPaths.years(4)).isEqualTo(3);
-        assertThat(DiplomaPaths.years(5)).isEqualTo(2);
-        assertThat(DiplomaPaths.years(6)).isEqualTo(1);
+        // b316: named by the highest level offered; years from the level joined to it
+        assertThat(DiplomaPaths.displayName(bt.getName(), 6)).isEqualTo("Ordinary Diploma in Agriculture Production");
+        assertThat(DiplomaPaths.displayName(od.getName(), 6)).isEqualTo("Ordinary Diploma in Agriculture Production");
+        assertThat(DiplomaPaths.displayName(bt.getName(), 5)).isEqualTo("Technician Certificate in Agriculture Production");
+        assertThat(DiplomaPaths.years(4, 6)).isEqualTo(3);
+        assertThat(DiplomaPaths.years(5, 6)).isEqualTo(2);
+        assertThat(DiplomaPaths.years(4, 5)).isEqualTo(2);
+        assertThat(DiplomaPaths.years(5, 5)).isEqualTo(1);
+        assertThat(DiplomaPaths.top(List.of(bt, tc))).isEqualTo(5);
+        assertThat(DiplomaPaths.clustered(List.of(bt))).isFalse();
         List<List<Programme>> groups = DiplomaPaths.group(List.of(tc, it, nva, bt, od), x -> x);
         assertThat(groups).hasSize(3);
         assertThat(groups.get(0)).containsExactly(bt, tc, od);

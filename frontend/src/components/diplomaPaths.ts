@@ -1,6 +1,7 @@
 /**
- * b313: NTA Levels 4 to 6 marketed as one Ordinary Diploma (the same rule as the server's DiplomaPaths): the NTA 4, 5 and 6 programmes
- * of a field are shown as "Ordinary Diploma in {field}"; joining at NTA 4 takes 3 years, at NTA 5 two, at NTA 6 one.
+ * b313/b316: the NTA levels of a field offered together are one award (the same rule as the server's DiplomaPaths): up to NTA 6 an
+ * "Ordinary Diploma in {field}", up to NTA 5 a "Technician Certificate in {field}"; the years run from the level joined to the top level.
+ * A level offered alone keeps its own name.
  */
 const PREFIX = /^\s*(?:basic\s+technician\s+certificate|technician\s+certificate|ordinary\s+diploma|national\s+technical\s+award|diploma|certificate)\s+(?:in|of|on)\s+/i;
 
@@ -16,12 +17,21 @@ export function field(name: string) {
   return f || n;
 }
 
-export function displayName(p: PathProgramme) {
-  return onPath(p) ? `Ordinary Diploma in ${field(p.programmeName)}` : p.programmeName;
+export function award(top: number) {
+  return top >= 6 ? 'Ordinary Diploma' : top === 5 ? 'Technician Certificate' : 'Basic Technician Certificate';
 }
 
-export function years(level: number) {
-  return Math.max(1, 7 - level);
+export function topLevel(path: PathProgramme[]) {
+  return Math.max(...path.map((p) => p.awardLevel));
+}
+
+/** The name applicants see for a cluster (its first level's name when it is offered alone). */
+export function displayName(path: PathProgramme[]) {
+  return path.length > 1 ? `${award(topLevel(path))} in ${field(path[0].programmeName)}` : path[0].programmeName;
+}
+
+export function years(level: number, top: number) {
+  return Math.max(1, top - level + 1);
 }
 
 function key(p: PathProgramme) {

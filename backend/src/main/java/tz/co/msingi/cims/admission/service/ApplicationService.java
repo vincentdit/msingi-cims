@@ -195,12 +195,13 @@ public class ApplicationService {
             WindowProgramme wp = joinAt(path, quals, level);
             EligibilityResult r = engine.evaluate(wp.getProgramme().getAwardFamily().name(), wp.getProgramme().entryLevel(), wp.getEntryRules(), quals);
             var p = wp.getProgramme();
-            boolean diploma = tz.co.msingi.cims.admission.advert.DiplomaPaths.onPath(p);
-            out.add(new ProgrammeEligibilityView(wp.getId(), p.getCode(), tz.co.msingi.cims.admission.advert.DiplomaPaths.displayName(p),
-                    diploma ? "Ordinary Diploma (NTA Level 6), joining at NTA Level " + p.getAwardLevel() : p.getAwardName(),
+            boolean diploma = tz.co.msingi.cims.admission.advert.DiplomaPaths.clustered(path);
+            int top = tz.co.msingi.cims.admission.advert.DiplomaPaths.top(path.stream().map(WindowProgramme::getProgramme).toList());
+            out.add(new ProgrammeEligibilityView(wp.getId(), p.getCode(), diploma ? tz.co.msingi.cims.admission.advert.DiplomaPaths.displayName(p.getName(), top) : p.getName(),
+                    diploma ? tz.co.msingi.cims.admission.advert.DiplomaPaths.awardName(top) + ", joining at NTA Level " + p.getAwardLevel() : p.getAwardName(),
                     p.getDepartment().isPlaceholder() ? null : p.getDepartment().getName(), wp.getCapacity(), r.eligible(), r, p.getAwardFamily().name(), p.entryLevel(),
                     level.allows(p.getAwardFamily().name(), p.entryLevel(), wp.getEntryRules()),
-                    diploma ? tz.co.msingi.cims.admission.advert.DiplomaPaths.years(p.getAwardLevel()) : null,
+                    diploma ? tz.co.msingi.cims.admission.advert.DiplomaPaths.years(p.getAwardLevel(), top) : null,
                     path.stream().map(WindowProgramme::getId).toList()));
         }
         return out;

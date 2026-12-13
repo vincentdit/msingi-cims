@@ -129,22 +129,29 @@ class ApplicantJourneyIT {
         assertThat(fee.get("feePaid").asBoolean()).isTrue();
         assertThat(fee.get("invoiceStatus").asString()).isEqualTo("PAID");
 
-        // b313: NTA 4 and NTA 5 of a field are one Ordinary Diploma; a Form Four leaver joins at NTA 4 (3 years), whichever level was picked
+        // b313/b316: NTA 4 and NTA 5 of a field offered together are one Technician Certificate; a Form Four leaver joins at NTA 4 (2 years),
+        // whichever level was picked
         Long nta5 = data.offerNta5(inst, new tz.co.msingi.cims.admission.eligibility.EntryRules("Four CSEE passes", java.util.List.of(
                 new tz.co.msingi.cims.admission.eligibility.EntryRules.Pathway("CSEE", java.util.List.of(
                         new tz.co.msingi.cims.admission.eligibility.EntryRules.Condition(
                                 tz.co.msingi.cims.admission.eligibility.EntryRules.ConditionType.CSEE_MIN_PASSES, 4, "D", null, null, null))))));
         JsonNode paths = body(call(get("/api/applicant/eligibility?windowId=" + inst.windowId()), token, null));
         assertThat(paths.size()).isEqualTo(1);
-        assertThat(paths.get(0).get("programmeName").asString()).isEqualTo("Ordinary Diploma in IT (" + tenant + ")");
+        assertThat(paths.get(0).get("programmeName").asString()).isEqualTo("Technician Certificate in IT (" + tenant + ")");
         assertThat(paths.get(0).get("windowProgrammeId").asLong()).isEqualTo(inst.windowProgrammeId());
-        assertThat(paths.get(0).get("years").asInt()).isEqualTo(3);
+        assertThat(paths.get(0).get("years").asInt()).isEqualTo(2);
         assertThat(paths.get(0).get("pathIds").size()).isEqualTo(2);
         call(put("/api/applicant/applications/" + appId + "/choices"), token, "{\"windowProgrammeIds\":[" + nta5 + "]}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.choices[0].windowProgrammeId").value(inst.windowProgrammeId()))
-                .andExpect(jsonPath("$.choices[0].displayName").value("Ordinary Diploma in IT (" + tenant + ")"))
-                .andExpect(jsonPath("$.choices[0].years").value(3));
+                .andExpect(jsonPath("$.choices[0].displayName").value("Technician Certificate in IT (" + tenant + ")"))
+                .andExpect(jsonPath("$.choices[0].years").value(2));
+        // the public page: one Technician Certificate, 2 years from NTA 4, with both ways in
+        JsonNode advert = body(call(get("/api/public/programmes"), null, null)).get(0);
+        assertThat(advert.get("name").asString()).isEqualTo("Technician Certificate in IT (" + tenant + ")");
+        assertThat(advert.get("durationSemesters").asInt()).isEqualTo(4);
+        assertThat(advert.get("entries").size()).isEqualTo(2);
+        assertThat(advert.get("entries").get(1).get("years").asInt()).isEqualTo(1);
         call(put("/api/applicant/applications/" + appId + "/choices"), token, "{\"windowProgrammeIds\":[" + nta5 + "," + inst.windowProgrammeId() + "]}")
                 .andExpect(jsonPath("$.code").value("DUPLICATE_CHOICE"));
         call(put("/api/applicant/applications/" + appId + "/choices"), token,

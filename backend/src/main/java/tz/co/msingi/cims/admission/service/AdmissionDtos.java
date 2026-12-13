@@ -278,10 +278,12 @@ public final class AdmissionDtos {
                              String displayName, Integer joinsAtLevel, Integer years) {
         public static ChoiceView of(ApplicationChoice c) {
             var p = c.getWindowProgramme().getProgramme();
-            boolean path = tz.co.msingi.cims.admission.advert.DiplomaPaths.onPath(p);
+            var cluster = tz.co.msingi.cims.admission.advert.DiplomaPaths.pathOf(c.getWindowProgramme());
+            boolean path = tz.co.msingi.cims.admission.advert.DiplomaPaths.clustered(cluster);
+            int top = tz.co.msingi.cims.admission.advert.DiplomaPaths.top(cluster.stream().map(x -> x.getProgramme()).toList());
             return new ChoiceView(c.getId(), c.getChoiceOrder(), c.getWindowProgramme().getId(), p.getCode(), p.getName(),
-                    p.getAwardName(), c.isEligible(), c.getEligibilityDetail(), tz.co.msingi.cims.admission.advert.DiplomaPaths.displayName(p),
-                    path ? (int) p.getAwardLevel() : null, path ? tz.co.msingi.cims.admission.advert.DiplomaPaths.years(p.getAwardLevel()) : null);
+                    p.getAwardName(), c.isEligible(), c.getEligibilityDetail(), path ? tz.co.msingi.cims.admission.advert.DiplomaPaths.displayName(p.getName(), top) : p.getName(),
+                    path ? (int) p.getAwardLevel() : null, path ? tz.co.msingi.cims.admission.advert.DiplomaPaths.years(p.getAwardLevel(), top) : null);
         }
     }
 
