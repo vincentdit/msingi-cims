@@ -54,6 +54,8 @@ public class QualificationCheckService {
         boolean recorded = req.verified() && q.getType() == ApplicantQualification.Type.OTHER;
         if (recorded) record(q, req);
         q.setCheckStatus(req.verified() ? ApplicantQualification.CheckStatus.VERIFIED : ApplicantQualification.CheckStatus.REJECTED);
+        // b341: not accepted: the applicant can correct it again (and it is checked afresh)
+        if (!req.verified()) q.setCheckStartedAt(null);
         q.setVerified(req.verified());
         q.setVerifiedAt(OffsetDateTime.now());
         q.setCheckNote(note);

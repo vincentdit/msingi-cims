@@ -219,6 +219,8 @@ export interface Qualification {
   provisional?: boolean;
   /** b336: the country that awarded another award */
   country?: string;
+  /** b341: the Admissions Office has verified it or started checking it: the applicant can no longer change it */
+  locked?: boolean;
 }
 
 export interface Choice {

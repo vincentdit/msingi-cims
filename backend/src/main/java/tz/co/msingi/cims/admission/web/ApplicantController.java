@@ -88,6 +88,12 @@ public class ApplicantController {
         return profiles.addOtherAward(req);
     }
 
+    @Operation(summary = "b341: correct another award, until the Admissions Office starts checking it")
+    @PutMapping("/qualifications/other/{id}")
+    public QualificationView updateOtherAward(@PathVariable Long id, @Valid @RequestBody tz.co.msingi.cims.admission.service.AdmissionDtos.OtherAwardRequest req) {
+        return profiles.updateOtherAward(id, req);
+    }
+
     @Operation(summary = "Add a prior NTA (AVN) or NVA award (verified later by the Admissions Office)")
     @PostMapping("/qualifications/prior-award")
     @ResponseStatus(HttpStatus.CREATED)

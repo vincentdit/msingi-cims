@@ -35,6 +35,7 @@ public class OtherAwardFiles {
     private final ApplicantProfileService profiles;
     private final ApplicationEditGuard editGuard;
     private final AuditService audit;
+    private final tz.co.msingi.cims.admission.domain.AdmissionRepositories.ApplicationRepository applications;
 
     @Transactional
     public AdmissionDtos.QualificationView upload(Long qualificationId, String kind, String fileName, byte[] data) {
@@ -44,6 +45,7 @@ public class OtherAwardFiles {
         if (q.getCheckStatus() == ApplicantQualification.CheckStatus.VERIFIED) {
             throw new BusinessRuleException("AWARD_CHECKED", "The Admissions Office has verified this award; its files can no longer change.");
         }
+        ApplicantProfileService.requireUnlocked(q);
         List<Application> submitted = profiles.requireNoSubmittedApplication(a);
         if (data == null || data.length == 0) throw new BusinessRuleException("EMPTY_FILE", "The file is empty.");
         if (data.length > MAX_BYTES) {
@@ -86,6 +88,14 @@ public class OtherAwardFiles {
     public ApplicationDocumentService.FileContent forOffice(Long qualificationId, String kind) {
         ApplicantQualification q = qualifications.findById(qualificationId).orElseThrow(() -> new NotFoundException("Qualification", qualificationId));
         ApplicationDocumentService.FileContent f = file(q.getId(), kind(kind));
+        // b341: the office has started checking a submitted application's award: the applicant's changes stop
+        if (q.getCheckStatus() == ApplicantQualification.CheckStatus.PENDING && q.getCheckStartedAt() == null
+                && applications.findByApplicantIdOrderByCreatedAtDesc(q.getApplicant().getId()).stream()
+                .anyMatch(app -> app.getStatus() != Application.Status.DRAFT && app.getStatus() != Application.Status.WITHDRAWN
+                        && app.getStatus() != Application.Status.PAYMENT_PENDING)) {
+            q.setCheckStartedAt(java.time.OffsetDateTime.now());
+            qualifications.save(q);
+        }
         audit.record("OTHER_AWARD_FILE_VIEWED", "Applicant", q.getApplicant().getId(), Map.of("qualificationId", q.getId(), "file", kind.toUpperCase(Locale.ROOT)));
         return f;
     }

@@ -97,6 +97,14 @@ public class ApplicantQualification extends BaseEntity {
      * and NACTVET's award code (e.g. TC0017). Once verified it counts for eligibility as that award.
      */
     private String equivalentFamily;
+    /** b341: when the Admissions Office started checking another award of a submitted application; the applicant's changes stop. */
+    private OffsetDateTime checkStartedAt;
+
+    /** b341: another award the applicant can no longer change: verified, or being checked. */
+    public boolean lockedForApplicant() {
+        return type == Type.OTHER && (checkStatus == CheckStatus.VERIFIED || (checkStatus == CheckStatus.PENDING && checkStartedAt != null));
+    }
+
     /** b336: the country that awarded another award. */
     private String country;
     private Short equivalentLevel;

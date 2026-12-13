@@ -82,6 +82,7 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone }: { q: Qualificatio
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
           Read the certificate and transcript, then record the award as they show it. Once verified, it counts for eligibility as the level you
           choose; the applicant&apos;s programme choices are checked against it and the applicant is told by SMS how many they qualify for.
+          Once the application is submitted, opening a scan starts the check: the applicant can no longer change the award (until you do not accept it).
         </Typography>
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: 2 }}>
           <Button size="small" variant="outlined" startIcon={<OpenInNewIcon />} disabled={!q.hasCertificate} onClick={() => open('certificate')}>Certificate</Button>

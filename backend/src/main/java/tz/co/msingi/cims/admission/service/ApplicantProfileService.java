@@ -240,6 +240,49 @@ public class ApplicantProfileService {
         return QualificationView.of(q);
     }
 
+    /** b341: another award the Admissions Office verified, or has started checking, stays as it is. */
+    static void requireUnlocked(ApplicantQualification q) {
+        if (q.lockedForApplicant()) {
+            throw new BusinessRuleException("AWARD_LOCKED", q.getCheckStatus() == ApplicantQualification.CheckStatus.VERIFIED
+                    ? "The Admissions Office has verified this award; it can no longer be changed."
+                    : "The Admissions Office is checking this award; it can no longer be changed. Contact the Admissions Office for corrections.");
+        }
+    }
+
+    /** b341: the applicant corrects another award (its scans are replaced separately), until the office starts checking it. */
+    @Transactional
+    public QualificationView updateOtherAward(Long id, OtherAwardRequest req) {
+        notInFuture(req.year(), "The year of the award");
+        Applicant a = currentApplicant();
+        List<Application> submitted = requireNoSubmittedApplication(a);
+        ApplicantQualification q = qualifications.findById(id).filter(x -> x.getApplicant().getId().equals(a.getId()))
+                .filter(x -> x.getType() == ApplicantQualification.Type.OTHER)
+                .orElseThrow(() -> new NotFoundException("Qualification", id));
+        requireUnlocked(q);
+        String index = req.reference().trim().toUpperCase();
+        if (!index.equals(q.getIndexNumber()) && qualifications.existsByApplicantIdAndTypeAndIndexNumber(a.getId(), ApplicantQualification.Type.OTHER, index)) {
+            throw new BusinessRuleException("QUALIFICATION_EXISTS", "An award with this reference is already on your application");
+        }
+        q.setIndexNumber(index);
+        q.setExamYear(req.year().shortValue());
+        q.setAwardName(req.awardName().trim());
+        q.setInstitution(req.institution().trim());
+        q.setCentreName(req.institution().trim());
+        q.setOtherLevel(req.level());
+        q.setCountry(tz.co.msingi.cims.reference.Countries.match(req.country())
+                .orElseThrow(() -> new BusinessRuleException("INVALID_COUNTRY", "Choose the country from the list")));
+        if (q.getCheckStatus() == ApplicantQualification.CheckStatus.REJECTED) {
+            // corrected after the office did not accept it: it is checked again
+            q.setCheckStatus(ApplicantQualification.CheckStatus.PENDING);
+            q.setVerified(false);
+            q.setVerifiedAt(null);
+        }
+        qualifications.save(q);
+        audit.record("OTHER_AWARD_CHANGED", "Applicant", a.getId(), Map.of("award", q.getAwardName(), "year", req.year()));
+        amended(submitted);
+        return QualificationView.of(q);
+    }
+
     /** Another award (not NTA or NVA) declared by the applicant; the Admissions Office checks it against the certificate. */
     @Transactional
     public QualificationView addOtherAward(OtherAwardRequest req) {
@@ -372,6 +415,7 @@ public class ApplicantProfileService {
         if (QualificationView.of(q).registration()) {
             throw new BusinessRuleException("QUALIFICATION_LOCKED", "These are the Form Four results you registered with, so they cannot be removed");
         }
+        requireUnlocked(q);
         // a submitted application's programmes must stay within reach without it
         List<tz.co.msingi.cims.admission.eligibility.EligibilityEngine.Qualification> rest = qualifications.findByApplicantIdOrderByIdAsc(a.getId()).stream()
                 .filter(x -> !x.getId().equals(q.getId())).map(ApplicantQualification::toEngine).toList();

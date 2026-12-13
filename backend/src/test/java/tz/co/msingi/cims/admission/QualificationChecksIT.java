@@ -161,4 +161,34 @@ class QualificationChecksIT {
         // a verified award's scans no longer change
         scan(token, other, "certificate").andExpect(jsonPath("$.code").value("AWARD_CHECKED"));
     }
+
+    /** b341: another award can be corrected until the office starts checking it (after submission); not accepted, it can be corrected again. */
+    @Test
+    void anotherAwardIsLockedOnceTheOfficeStartsCheckingIt() throws Exception {
+        var a = s.apply("S0101/0001"); // submitted
+        String token = a.token();
+        String award = """
+                {"country":"Kenya","awardName":"%s","institution":"Kenya College","year":2022,"reference":"KC/22/118","level":"CERTIFICATE"}""";
+        long other = s.body(s.call(post("/api/applicant/qualifications/other"), token, award.formatted("Certificate in Acounting"))
+                .andExpect(status().isCreated())).get("id").asLong();
+        scan(token, other, "certificate").andExpect(status().isOk());
+        scan(token, other, "transcript").andExpect(status().isOk());
+        // corrected while not yet checked
+        s.call(put("/api/applicant/qualifications/other/" + other), token, award.formatted("Certificate in Accounting")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.awardName").value("Certificate in Accounting")).andExpect(jsonPath("$.country").value("Kenya"))
+                .andExpect(jsonPath("$.locked").value(false));
+        // the office opens the certificate: checking has started, the applicant's changes stop
+        mvc.perform(get("/api/admission/qualifications/" + other + "/files/certificate").header("X-Tenant", s.tenant)
+                .header("Authorization", "Bearer " + officer)).andExpect(status().isOk());
+        s.call(put("/api/applicant/qualifications/other/" + other), token, award.formatted("Changed")).andExpect(jsonPath("$.code").value("AWARD_LOCKED"));
+        s.call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/applicant/qualifications/" + other), token, null)
+                .andExpect(jsonPath("$.code").value("AWARD_LOCKED"));
+        scan(token, other, "transcript").andExpect(jsonPath("$.code").value("AWARD_LOCKED"));
+        assertThat(s.body(s.call(get("/api/applicant/qualifications"), token, null)).findValues("locked").stream().anyMatch(JsonNode::asBoolean)).isTrue();
+        // not accepted: it can be corrected, and goes back to be checked
+        s.call(post("/api/admission/qualifications/" + other + "/check"), officer, "{\"verified\":false,\"note\":\"The transcript is not readable\"}")
+                .andExpect(status().isOk());
+        s.call(put("/api/applicant/qualifications/other/" + other), token, award.formatted("Certificate in Accounting")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.checkStatus").value("PENDING")).andExpect(jsonPath("$.locked").value(false));
+    }
 }

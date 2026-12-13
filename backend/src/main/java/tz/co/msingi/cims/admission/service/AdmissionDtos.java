@@ -205,7 +205,7 @@ public final class AdmissionDtos {
                                     String institution, java.math.BigDecimal gpa, String classAward, String otherLevel,
                                     String checkStatus, String checkNote, String checkedByName, OffsetDateTime checkedAt, String premNumber,
                                     String equivalentFamily, Short equivalentLevel, String awardCode, boolean hasCertificate, boolean hasTranscript,
-                                    boolean provisional, String country) {
+                                    boolean provisional, String country, boolean locked) {
         public static QualificationView of(ApplicantQualification q) {
             Applicant a = q.getApplicant();
             boolean registration = q.getType() == ApplicantQualification.Type.CSEE && a != null && q.getIndexNumber().equals(a.getNectaIndexNumber())
@@ -216,7 +216,7 @@ public final class AdmissionDtos {
                     q.getCandidateName(), registration, q.getAwardName(), q.getInstitution(), q.getGpa(), q.getClassAward(),
                     q.getOtherLevel() == null ? null : q.getOtherLevel().name(), q.getCheckStatus().name(), q.getCheckNote(),
                     q.getCheckedByName(), q.getVerifiedAt(), q.getPremNumber(), q.getEquivalentFamily(), q.getEquivalentLevel(), q.getAwardCode(),
-                    q.isHasCertificate(), q.isHasTranscript(), q.provisional(), q.getCountry());
+                    q.isHasCertificate(), q.isHasTranscript(), q.provisional(), q.getCountry(), q.lockedForApplicant());
         }
     }
 

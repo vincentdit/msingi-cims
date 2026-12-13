@@ -1,5 +1,9 @@
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlined';
 import AddIcon from '@mui/icons-material/Add';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
@@ -7,14 +11,14 @@ import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import WorkspacePremiumOutlinedIcon from '@mui/icons-material/WorkspacePremiumOutlined';
 import {
-  Alert, Autocomplete, Box, Button, ButtonBase, Card, CardContent, Chip, IconButton, MenuItem, Stack, TextField, Typography,
+  Alert, Autocomplete, Box, Button, ButtonBase, Card, CardContent, Chip, IconButton, MenuItem, Stack, TextField, Tooltip, Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import { alpha } from '@mui/material/styles';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, uploadForm } from '../../api/client';
+import { api, privateImageUrl, uploadForm } from '../../api/client';
 import type { Application, Qualification } from '../../api/types';
 import { ErrorAlert, Loading } from '../../components/common';
 import { Busy, Waiting } from '../../components/Progress';
@@ -38,6 +42,8 @@ export function OtherQualificationsStep({ app, onNext }: { app: Application; onN
   const qc = useQueryClient();
   const quals = useQuery({ queryKey: ['applicant', 'qualifications'], queryFn: () => api<Qualification[]>('/api/applicant/qualifications', applicant) });
   const [path, setPath] = useState<Path | null>(null);
+  // b341: another award being corrected in the form
+  const [editing, setEditing] = useState<Qualification | null>(null);
   const done = () => { qc.invalidateQueries({ queryKey: ['applicant'] }); };
   const remove = useMutation({ mutationFn: (id: number) => api(`/api/applicant/qualifications/${id}`, { ...applicant, method: 'DELETE' }), onSuccess: done });
   const extra = (quals.data ?? []).filter((q) => !q.registration);
@@ -74,20 +80,24 @@ export function OtherQualificationsStep({ app, onNext }: { app: Application; onN
       {path === 'necta' && <NectaSitting onAdded={done} />}
       {path === 'nta' && <NtaAward onAdded={done} />}
       {path === 'nva' && <NvaAward onAdded={done} />}
-      {path === 'other' && <OtherAward onAdded={done} />}
+      {path === 'other' && <OtherAward key={editing?.id ?? 'new'} editing={editing ?? undefined}
+        onAdded={() => { done(); setPath(null); setEditing(null); }} onCancel={() => { setPath(null); setEditing(null); }} />}
       {path === 'none' && <Alert severity="success" icon={false}>{t('other.noneText')}</Alert>}
 
       <ErrorAlert error={remove.error} />
       {quals.isLoading ? <Loading /> : extra.length > 0 && (
         <Stack spacing={1.5}>
           <Typography variant="subtitle2" color="text.secondary">{t('other.added')}</Typography>
-          {extra.map((q) => (
+          {extra.map((q) => q.type === 'OTHER' ? (
+            <OtherAwardCard key={q.id} q={q} onChange={done} removing={remove.isPending} onRemove={() => remove.mutate(q.id)}
+              onEdit={() => { setEditing(q); setPath('other'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+          ) : (
             <Card key={q.id} variant="outlined">
               <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
                 <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
                   <Box>
                     <Typography sx={{ fontWeight: 700 }}>
-                      {q.type === 'OTHER' ? q.awardName : q.type === 'NTA' ? `NTA Level ${q.awardLevel} · ${q.awardName ?? ''}` : q.type === 'NVA' ? `NVA Level ${q.awardLevel}` : isTeacher(q.type) ? teacherLabel(q.type) : `${q.type} · ${q.indexNumber}`}
+                      {q.type === 'NTA' ? `NTA Level ${q.awardLevel} · ${q.awardName ?? ''}` : q.type === 'NVA' ? `NVA Level ${q.awardLevel}` : isTeacher(q.type) ? teacherLabel(q.type) : `${q.type} · ${q.indexNumber}`}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
                       {isTeacher(q.type) ? teacherDetails(q) : [q.type === 'CSEE' || q.type === 'ACSEE' || q.indexNumber.startsWith('OTH-') ? null : q.indexNumber, q.institution ?? q.centreName, q.country, q.examYear,
@@ -101,12 +111,6 @@ export function OtherQualificationsStep({ app, onNext }: { app: Application; onN
                     <IconButton size="small" onClick={() => remove.mutate(q.id)} aria-label={t('app.remove')}><DeleteIcon fontSize="small" /></IconButton>
                   </Stack>
                 </Stack>
-                {q.type === 'OTHER' && q.checkStatus !== 'VERIFIED' && <AwardScans q={q} onChange={done} />}
-                {q.type === 'OTHER' && q.equivalentLevel != null && (
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-                    {t('other.recordedAs', { family: q.equivalentFamily, level: q.equivalentLevel, code: q.awardCode ? ` · ${q.awardCode}` : '', gpa: q.gpa != null ? ` · GPA ${q.gpa}` : '' })}
-                  </Typography>
-                )}
                 {q.checkStatus === 'REJECTED' && q.checkNote && (
                   <Alert severity="error" sx={{ mt: 1, py: 0 }}>{t('other.notAcceptedReason', { reason: q.checkNote })}</Alert>
                 )}
@@ -265,10 +269,12 @@ function NvaAward({ onAdded }: { onAdded: () => void }) {
   );
 }
 
-function OtherAward({ onAdded }: { onAdded: () => void }) {
+function OtherAward({ onAdded, onCancel, editing }: { onAdded: () => void; onCancel: () => void; editing?: Qualification }) {
   const { t } = useTranslation();
   const empty = { awardName: '', institution: '', country: '', year: String(thisYear - 1), reference: '', level: 'CERTIFICATE' };
-  const [f, setF] = useState(empty);
+  // b341: correcting an award starts from what was entered; its scans stay unless new ones are chosen
+  const [f, setF] = useState(editing ? { awardName: editing.awardName ?? '', institution: editing.institution ?? '', country: editing.country ?? '',
+    year: String(editing.examYear ?? thisYear - 1), reference: editing.indexNumber.startsWith('OTH-') ? '' : editing.indexNumber, level: editing.otherLevel ?? 'CERTIFICATE' } : empty);
   // b336: the country follows the institution (from the list, or from its name) until the applicant chooses it
   const [countryTouched, setCountryTouched] = useState(false);
   const [suggested, setSuggested] = useState(false);
@@ -299,9 +305,12 @@ function OtherAward({ onAdded }: { onAdded: () => void }) {
   // b335: the award, then the scans of its certificate and transcript (an award left without them asks for them on its card)
   const m = useMutation({
     mutationFn: async () => {
-      const q = await api<Qualification>('/api/applicant/qualifications/other', { ...applicant, method: 'POST',
-        body: { ...f, awardName: f.awardName.trim(), institution: f.institution.trim(), country: f.country, year: Number(f.year), reference: f.reference.trim() } });
+      const body = { ...f, awardName: f.awardName.trim(), institution: f.institution.trim(), country: f.country, year: Number(f.year), reference: f.reference.trim() };
+      const q = editing
+        ? await api<Qualification>(`/api/applicant/qualifications/other/${editing.id}`, { ...applicant, method: 'PUT', body })
+        : await api<Qualification>('/api/applicant/qualifications/other', { ...applicant, method: 'POST', body });
       for (const [kind, file] of [['certificate', certificate], ['transcript', transcript]] as const) {
+        if (!file) continue;
         const form = new FormData();
         form.append('file', file as File);
         await uploadForm(`/api/applicant/qualifications/${q.id}/files/${kind}`, 'applicant', form);
@@ -310,9 +319,9 @@ function OtherAward({ onAdded }: { onAdded: () => void }) {
     onSuccess: () => { setF(empty); setCertificate(null); setTranscript(null); setCountryTouched(false); setSuggested(false); c.reset(); onAdded(); },
     onError: () => onAdded(),
   });
-  const ready = !!certificate && !!transcript;
+  const ready = editing ? (editing.hasCertificate || !!certificate) && (editing.hasTranscript || !!transcript) : !!certificate && !!transcript;
   return (
-    <Panel title={t('other.otherText')}>
+    <Panel title={editing ? t('other.editing', { name: editing.awardName }) : t('other.otherText')}>
       <form noValidate onSubmit={c.submit(() => m.mutate())}>
         {/* b340: three parts: the award, who awarded it, and its scans */}
         <Section icon={<WorkspacePremiumOutlinedIcon fontSize="small" />} title={t('other.partAward')}>
@@ -352,8 +361,8 @@ function OtherAward({ onAdded }: { onAdded: () => void }) {
         </Section>
         <Section icon={<UploadFileIcon fontSize="small" />} title={t('other.partScans')} last>
           <Grid container spacing={2}>
-            <Grid size={{ xs: 12, md: 6 }}><ScanPicker label={t('other.certificateScan')} file={certificate} onPick={setCertificate} /></Grid>
-            <Grid size={{ xs: 12, md: 6 }}><ScanPicker label={t('other.transcriptScan')} file={transcript} onPick={setTranscript} /></Grid>
+            <Grid size={{ xs: 12, md: 6 }}><ScanPicker label={t('other.certificateScan')} file={certificate} onPick={setCertificate} kept={editing?.hasCertificate} /></Grid>
+            <Grid size={{ xs: 12, md: 6 }}><ScanPicker label={t('other.transcriptScan')} file={transcript} onPick={setTranscript} kept={editing?.hasTranscript} /></Grid>
           </Grid>
         </Section>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }} justifyContent="space-between" sx={{ mt: 2 }}>
@@ -361,9 +370,12 @@ function OtherAward({ onAdded }: { onAdded: () => void }) {
             {ready ? <CheckCircleOutlineIcon fontSize="small" /> : <InfoOutlinedIcon fontSize="small" />}
             {ready ? t('other.scansReady') : t('other.scansNeeded')}
           </Typography>
-          <Button type="submit" variant="contained" startIcon={<AddIcon />} disabled={m.isPending || !c.ok || !ready} sx={{ alignSelf: { xs: 'flex-end', sm: 'auto' }, px: 3 }}>
-            {m.isPending ? t('other.uploading') : t('other.addAward')}
-          </Button>
+          <Stack direction="row" spacing={1} sx={{ alignSelf: { xs: 'flex-end', sm: 'auto' } }}>
+            <Button onClick={onCancel} disabled={m.isPending}>{t('other.cancel')}</Button>
+            <Button type="submit" variant="contained" startIcon={editing ? <SaveOutlinedIcon /> : <AddIcon />} disabled={m.isPending || !c.ok || !ready} sx={{ px: 3 }}>
+              {m.isPending ? t('other.uploading') : editing ? t('other.saveAward') : t('other.addAward')}
+            </Button>
+          </Stack>
         </Stack>
         <ErrorAlert error={m.error} />
       </form>
@@ -374,22 +386,22 @@ function OtherAward({ onAdded }: { onAdded: () => void }) {
 const MAX_SCAN = 5 * 1024 * 1024;
 
 /** b335: choosing a scan: PDF, JPEG or PNG up to 5 MB. */
-function ScanPicker({ label, file, onPick }: { label: string; file: File | null; onPick: (f: File | null) => void }) {
+function ScanPicker({ label, file, onPick, kept }: { label: string; file: File | null; onPick: (f: File | null) => void; kept?: boolean }) {
   const { t } = useTranslation();
   const [error, setError] = useState<string | null>(null);
   return (
     <Box sx={{ p: 1.5, border: 1.5, borderStyle: file ? 'solid' : 'dashed', borderColor: error ? 'error.main' : file ? 'success.main' : 'divider', borderRadius: 2,
       bgcolor: file ? (th) => alpha(th.palette.success.main, 0.06) : 'background.paper', transition: 'all .15s' }}>
       <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="space-between">
-        {file ? <CheckCircleOutlineIcon color="success" /> : <DescriptionOutlinedIcon color="action" />}
+        {file || kept ? <CheckCircleOutlineIcon color="success" /> : <DescriptionOutlinedIcon color="action" />}
         <Box sx={{ minWidth: 0, flex: 1 }}>
           <Typography variant="body2" sx={{ fontWeight: 700 }}>{label} *</Typography>
           <Typography variant="caption" color={error ? 'error' : 'text.secondary'} noWrap sx={{ display: 'block' }}>
-            {error ?? (file ? `${file.name} · ${Math.ceil(file.size / 1024)} KB` : t('other.scanHint'))}
+            {error ?? (file ? `${file.name} · ${Math.ceil(file.size / 1024)} KB` : kept ? t('other.scanKept') : t('other.scanHint'))}
           </Typography>
         </Box>
         <Button component="label" size="small" variant={file ? 'text' : 'outlined'} startIcon={<UploadFileIcon />} sx={{ flexShrink: 0 }}>
-          {file ? t('other.replaceFile') : t('other.chooseFile')}
+          {file || kept ? t('other.replaceFile') : t('other.chooseFile')}
           <input hidden type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => {
             const f = e.target.files?.[0] ?? null;
             e.target.value = '';
@@ -416,9 +428,8 @@ function AwardScans({ q, onChange }: { q: Qualification; onChange: () => void })
   });
   const missing = [!q.hasCertificate && t('other.certificateScan'), !q.hasTranscript && t('other.transcriptScan')].filter(Boolean).join(', ');
   return (
-    <Box sx={{ mt: 1 }}>
-      {missing ? <Alert severity="warning" sx={{ py: 0, mb: 1 }}>{t('other.scanMissing', { what: missing })}</Alert>
-        : q.provisional && <Alert severity="info" sx={{ py: 0, mb: 1 }}>{t('other.provisional')}</Alert>}
+    <Box sx={{ mt: 1.5 }}>
+      {!missing && q.provisional && <Alert severity="info" sx={{ py: 0, mb: 1 }}>{t('other.provisional')}</Alert>}
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
         {(['certificate', 'transcript'] as const).map((kind) => {
           const has = kind === 'certificate' ? q.hasCertificate : q.hasTranscript;
@@ -498,5 +509,88 @@ function CountryField({ value, onChange, hint }: { value: string; onChange: (v: 
           const typed = (countries.data ?? []).find((c) => c.toLowerCase() === input.trim().toLowerCase());
           if (typed && typed !== value) { onChange(typed); setInput(typed); } else if (input !== value) setInput(value);
         }} />} />
+  );
+}
+
+/**
+ * b341: another award as entered: its details, its scans (to look at, or replace), and correcting or removing it; once the Admissions
+ * Office starts checking it (after submission) or has verified it, it is locked.
+ */
+function OtherAwardCard({ q, onChange, onEdit, onRemove, removing }: {
+  q: Qualification; onChange: () => void; onEdit: () => void; onRemove: () => void; removing: boolean;
+}) {
+  const { t } = useTranslation();
+  const [confirm, setConfirm] = useState(false);
+  const locked = !!q.locked;
+  const view = async (kind: 'certificate' | 'transcript') => {
+    const w = window.open('', '_blank');
+    const url = await privateImageUrl(`/api/applicant/qualifications/${q.id}/files/${kind}`, 'applicant');
+    if (w) w.location.href = url; else window.location.href = url;
+  };
+  const details: [string, string | undefined][] = [
+    [t('app.level'), q.otherLevel ? t(`other.level_${q.otherLevel}`) : undefined],
+    [t('other.reference'), q.indexNumber.startsWith('OTH-') ? undefined : q.indexNumber],
+    [t('app.year'), q.examYear ? String(q.examYear) : undefined],
+    [t('other.institution'), q.institution],
+    [t('other.country'), q.country],
+  ];
+  const status = q.checkStatus === 'VERIFIED' ? { color: 'success' as const, label: t('app.verified') }
+    : q.checkStatus === 'REJECTED' ? { color: 'error' as const, label: t('other.notAccepted') }
+    : locked ? { color: 'info' as const, label: t('other.beingChecked') } : { color: 'warning' as const, label: t('app.pending') };
+  return (
+    <Card variant="outlined" sx={{ borderRadius: 2 }}>
+      <CardContent sx={{ p: { xs: 2, sm: 2.5 }, '&:last-child': { pb: { xs: 2, sm: 2.5 } } }}>
+        <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
+          <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0 }}>
+            <WorkspacePremiumOutlinedIcon color="primary" />
+            <Typography sx={{ fontWeight: 700 }}>{q.awardName}</Typography>
+          </Stack>
+          <Stack direction="row" spacing={0.5} alignItems="center" sx={{ flexShrink: 0 }}>
+            <Chip size="small" color={status.color} icon={locked ? <LockOutlinedIcon /> : undefined} label={status.label} />
+            {!locked && <Tooltip title={t('other.edit')}><IconButton size="small" onClick={onEdit} aria-label={t('other.edit')}><EditOutlinedIcon fontSize="small" /></IconButton></Tooltip>}
+            {!locked && <Tooltip title={t('app.remove')}><IconButton size="small" color="error" onClick={() => setConfirm(true)} aria-label={t('app.remove')}><DeleteIcon fontSize="small" /></IconButton></Tooltip>}
+          </Stack>
+        </Stack>
+        <Grid container spacing={1.5} sx={{ mt: 1 }}>
+          {details.map(([k, v]) => (
+            <Grid key={k} size={{ xs: 6, sm: k === t('other.institution') ? 8 : 4 }}>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{k}</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 500 }}>{v || '—'}</Typography>
+            </Grid>
+          ))}
+        </Grid>
+        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mt: 1.5 }}>
+          {(['certificate', 'transcript'] as const).map((kind) => {
+            const has = kind === 'certificate' ? q.hasCertificate : q.hasTranscript;
+            const label = t(kind === 'certificate' ? 'other.certificateScan' : 'other.transcriptScan');
+            return has
+              ? <Button key={kind} size="small" variant="outlined" startIcon={<VisibilityOutlinedIcon />} onClick={() => view(kind)}>{t('other.view', { what: label })}</Button>
+              : <Chip key={kind} size="small" color="warning" variant="outlined" label={t('other.scanMissing', { what: label })} />;
+          })}
+        </Stack>
+        {!locked && q.checkStatus !== 'VERIFIED' && <AwardScans q={q} onChange={onChange} />}
+        {locked && q.checkStatus !== 'VERIFIED' && <Alert severity="info" icon={<LockOutlinedIcon fontSize="inherit" />} sx={{ mt: 1.5, py: 0 }}>{t('other.lockedNote')}</Alert>}
+        {q.equivalentLevel != null && (
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+            {t('other.recordedAs', { family: q.equivalentFamily, level: q.equivalentLevel, code: q.awardCode ? ` · ${q.awardCode}` : '', gpa: q.gpa != null ? ` · GPA ${q.gpa}` : '' })}
+          </Typography>
+        )}
+        {q.checkStatus === 'REJECTED' && q.checkNote && <Alert severity="error" sx={{ mt: 1, py: 0 }}>{t('other.notAcceptedFix', { reason: q.checkNote })}</Alert>}
+        {q.subjects.length > 0 && (
+          <Stack direction="row" flexWrap="wrap" useFlexGap spacing={0.75} sx={{ mt: 1 }}>
+            {q.subjects.map((s, i) => <Chip key={i} size="small" variant="outlined" label={`${s.name} — ${s.grade}`} />)}
+          </Stack>
+        )}
+        {confirm && (
+          <Alert severity="warning" sx={{ mt: 1.5 }} action={
+            <Stack direction="row" spacing={1}>
+              <Button color="inherit" size="small" onClick={() => setConfirm(false)}>{t('other.cancel')}</Button>
+              <Button color="error" size="small" variant="contained" disabled={removing} onClick={() => { setConfirm(false); onRemove(); }}>{t('app.remove')}</Button>
+            </Stack>}>
+            {t('other.removeConfirm', { name: q.awardName })}
+          </Alert>
+        )}
+      </CardContent>
+    </Card>
   );
 }
