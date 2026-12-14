@@ -7718,5 +7718,10 @@
 "Signing in…": "Inaingia…",
 "Staff sign-in": "Kuingia kwa watumishi",
 "You see only the menus of your roles": "Unaona menyu za majukumu yako tu",
-"Certificate number {0} was not read on the scans: small handwriting is not always read, so look for it by eye.": "Namba ya cheti {0} haikusomeka kwenye nakala: mwandiko mdogo hausomeki kila mara, hivyo itafute kwa macho."
+"Certificate number {0} was not read on the scans: small handwriting is not always read, so look for it by eye.": "Namba ya cheti {0} haikusomeka kwenye nakala: mwandiko mdogo hausomeki kila mara, hivyo itafute kwa macho.",
+"The questions people ask most, answered by the college.": "Maswali yanayoulizwa zaidi, yamejibiwa na chuo.",
+"{0} answer for “{1}”": "Jibu {0} kwa “{1}”",
+"{0} answers for “{1}”": "Majibu {0} kwa “{1}”",
+"No answer matches. Ask us below and the right office will reply.": "Hakuna jibu linalolingana. Tuulize hapa chini na ofisi husika itajibu.",
+"What you asked, and the college's replies.": "Ulichouliza, na majibu ya chuo."
 }

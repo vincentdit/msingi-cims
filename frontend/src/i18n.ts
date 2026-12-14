@@ -438,6 +438,11 @@ const en = {
     failed: 'The file could not be shown. Try again, or ask the office.', phonePdf: 'A PDF opens in your phone\'s viewer: choose Open, or Download to keep it.',
     noPreview: 'This kind of file cannot be shown here: open it or download it.',
   },
+  helpPage: {
+    kicker: '{{name}} help centre', title: 'How can we help you?', search: 'Search the answers, e.g. payment reference', searchGepg: 'Search the answers, e.g. control number',
+    orReach: 'Or reach us:', subPublic: 'Find an answer, or ask the institution for help. You do not need an account.',
+    subApplicant: 'Find an answer, or ask the institution and follow the reply here.', subStudent: 'Find an answer, or ask the office that can help and follow the reply here.',
+  },
   manual: {
     title: 'User manuals', titleOne: 'User manual', intro: 'Step-by-step guides with screenshots, to read on your phone or print (PDF).',
     applicant: 'Applicant manual', student: 'Student manual', preparing: 'Preparing…',
@@ -1102,6 +1107,11 @@ const sw: typeof en = {
     download: 'Pakua', close: 'Funga', newTab: 'Fungua kwenye kichupo kipya', open: 'Fungua', zoomIn: 'Kuza', zoomOut: 'Punguza',
     failed: 'Faili haikuweza kuonyeshwa. Jaribu tena, au uliza ofisi.', phonePdf: 'PDF hufunguka kwenye kisomaji cha simu yako: chagua Fungua, au Pakua kuihifadhi.',
     noPreview: 'Aina hii ya faili haiwezi kuonyeshwa hapa: ifungue au ipakue.',
+  },
+  helpPage: {
+    kicker: 'Kituo cha msaada cha {{name}}', title: 'Tukusaidie nini?', search: 'Tafuta majibu, mf. kumbukumbu ya malipo', searchGepg: 'Tafuta majibu, mf. namba ya malipo',
+    orReach: 'Au tupigie:', subPublic: 'Pata jibu, au omba msaada kutoka chuoni. Huhitaji akaunti.',
+    subApplicant: 'Pata jibu, au uliza chuo na ufuatilie jibu hapa.', subStudent: 'Pata jibu, au uliza ofisi inayoweza kusaidia na ufuatilie jibu hapa.',
   },
   manual: {
     title: 'Miongozo ya watumiaji', titleOne: 'Mwongozo wa mtumiaji', intro: 'Maelekezo hatua kwa hatua pamoja na picha, kusoma kwenye simu au kuchapisha (PDF).',

@@ -1,4 +1,11 @@
 import AddIcon from '@mui/icons-material/Add';
+import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
+import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
+import ManageSearchOutlinedIcon from '@mui/icons-material/ManageSearchOutlined';
+import QuizOutlinedIcon from '@mui/icons-material/QuizOutlined';
+import SearchOffIcon from '@mui/icons-material/SearchOff';
+import SendOutlinedIcon from '@mui/icons-material/SendOutlined';
+import SupportAgentOutlinedIcon from '@mui/icons-material/SupportAgentOutlined';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesomeOutlined';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -7,7 +14,7 @@ import ThumbDownIcon from '@mui/icons-material/ThumbDownOutlined';
 import ThumbUpIcon from '@mui/icons-material/ThumbUpOutlined';
 import {
   Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Card, CardContent, Chip, InputAdornment, List, ListItemButton, MenuItem, Paper, Stack,
-  TextField, Typography,
+  TextField, Typography, alpha,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -29,7 +36,7 @@ interface GuestCreated { ticketNo: string; code: string; ticket: TicketView }
  * conversation, reply with files, close it when solved). Without an account (mode "public") a request is made with a name and
  * mobile number and followed with its number and the code sent by SMS.
  */
-export default function HelpCentre({ mode, intro }: { mode: HelpMode; intro?: string }) {
+export default function HelpCentre({ mode, intro, query }: { mode: HelpMode; intro?: string; query?: string }) {
   const { t } = useTranslation();
   const realm: Realm = mode === 'public' ? 'applicant' : mode;
   const base = mode === 'public' ? '/api/public/help' : '/api/help';
@@ -44,9 +51,9 @@ export default function HelpCentre({ mode, intro }: { mode: HelpMode; intro?: st
 
   return (
     <Stack spacing={3}>
-      {mode === 'student' && <Typography variant="h5" component="h1">{t('nav.help')}</Typography>}
-      {intro && <Typography color="text.secondary">{intro}</Typography>}
-      <Answers base={base} auth={auth} />
+      {mode === 'student' && query === undefined && <Typography variant="h5" component="h1">{t('nav.help')}</Typography>}
+      {intro && query === undefined && <Typography color="text.secondary">{intro}</Typography>}
+      <Answers base={base} auth={auth} outside={query} />
       {mode === 'public' ? (
         <Grid container spacing={3}>
           <Grid size={{ xs: 12, md: 7 }}>
@@ -76,46 +83,87 @@ export default function HelpCentre({ mode, intro }: { mode: HelpMode; intro?: st
 
 // ------------------------------------------------------------------ answers (knowledge base)
 
-function Answers({ base, auth }: { base: string; auth: { realm?: Realm } }) {
+/** A card's heading: a round icon in the colour, the title, a line under it, and something on the right. */
+export function SectionHead({ icon, title, sub, right }: { icon: JSX.Element; title: string; sub?: string; right?: JSX.Element }) {
+  return (
+    <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 2 }}>
+      <Box sx={{ width: 44, height: 44, borderRadius: 2.5, bgcolor: (t) => alpha(t.palette.primary.main, 0.1), color: 'primary.main', display: 'grid', placeItems: 'center', flexShrink: 0 }}>{icon}</Box>
+      <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+        <Typography variant="h6" sx={{ lineHeight: 1.25 }}>{title}</Typography>
+        {sub && <Typography variant="body2" color="text.secondary">{sub}</Typography>}
+      </Box>
+      {right}
+    </Stack>
+  );
+}
+
+const cardSx = { borderRadius: 3 } as const;
+
+function Answers({ base, auth, outside }: { base: string; auth: { realm?: Realm }; outside?: string }) {
   const gepg = useGepg();
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
-  useEffect(() => { const h = setTimeout(() => setQuery(q), 300); return () => clearTimeout(h); }, [q]);
+  const [topic, setTopic] = useState<string | null>(null);
+  const typed = outside ?? q;
+  useEffect(() => { const h = setTimeout(() => setQuery(typed), 300); return () => clearTimeout(h); }, [typed]);
   const list = useQuery({ queryKey: ['help', base, 'articles', query], queryFn: () => api<Article[]>(`${base}/articles?q=${encodeURIComponent(query)}`, auth) });
   const [voted, setVoted] = useState<Record<number, boolean>>({});
   const vote = useMutation({ mutationFn: ({ id, helpful }: { id: number; helpful: boolean }) => api(`${base}/articles/${id}/vote`, { ...auth, method: 'POST', body: { helpful } }),
     onSuccess: (_, v) => setVoted((x) => ({ ...x, [v.id]: v.helpful })) });
   const opened = (id: number) => { api(`${base}/articles/${id}`, auth).catch(() => undefined); };
   if (!list.data?.length && !query) return null;
+  const topics = [...new Set((list.data ?? []).map((a) => a.categoryName).filter(Boolean) as string[])];
+  const shown = (list.data ?? []).filter((a) => !topic || a.categoryName === topic);
   return (
-    <Card>
-      <CardContent>
-        <Typography variant="h6" sx={{ mb: 1 }}>Answers to common questions</Typography>
-        <TextField fullWidth size="small" placeholder={gepg ? 'Search the answers, e.g. control number' : 'Search the answers, e.g. payment reference'} value={q} onChange={(e) => setQ(e.target.value)}
-          InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> }} inputProps={{ 'aria-label': tr('Search the answers') }} sx={{ mb: 1.5 }} />
-        {list.data?.length === 0 && <Typography color="text.secondary">No answer matches. Ask us below.</Typography>}
-        {list.data?.map((a) => (
-          <Accordion key={a.id} disableGutters variant="outlined" onChange={(_, open) => open && opened(a.id)} sx={{ '&:before': { display: 'none' }, mb: 0.75, borderRadius: 1 }}>
-            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-              <Stack spacing={0.25}>
-                <Typography fontWeight={600}>{a.title}</Typography>
-                {a.categoryName && <Typography variant="caption" color="text.secondary">{a.categoryName}</Typography>}
-              </Stack>
-            </AccordionSummary>
-            <AccordionDetails>
-              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{a.body}</Typography>
-              <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1.5 }}>
-                {voted[a.id] !== undefined ? <Typography variant="caption" color="text.secondary">Thank you for telling us.</Typography> : (
-                  <>
-                    <Typography variant="caption" color="text.secondary">Did this help?</Typography>
-                    <Button size="small" startIcon={<ThumbUpIcon />} onClick={() => vote.mutate({ id: a.id, helpful: true })}>Yes</Button>
-                    <Button size="small" startIcon={<ThumbDownIcon />} onClick={() => vote.mutate({ id: a.id, helpful: false })}>No</Button>
-                  </>
-                )}
-              </Stack>
-            </AccordionDetails>
-          </Accordion>
-        ))}
+    <Card sx={cardSx}>
+      <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+        <SectionHead icon={<QuizOutlinedIcon />} title="Answers to common questions"
+          sub={query ? `${shown.length} ${shown.length === 1 ? 'answer' : 'answers'} for “${query}”` : 'The questions people ask most, answered by the college.'} />
+        {outside === undefined && (
+          <TextField fullWidth size="small" placeholder={gepg ? 'Search the answers, e.g. control number' : 'Search the answers, e.g. payment reference'} value={q} onChange={(e) => setQ(e.target.value)}
+            InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> }} inputProps={{ 'aria-label': tr('Search the answers') }} sx={{ mb: 1.5 }} />
+        )}
+        {topics.length > 1 && (
+          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mb: 2 }}>
+            <Chip label="All" color={topic ? 'default' : 'primary'} variant={topic ? 'outlined' : 'filled'} onClick={() => setTopic(null)} />
+            {topics.map((c) => <Chip key={c} label={c} color={topic === c ? 'primary' : 'default'} variant={topic === c ? 'filled' : 'outlined'} onClick={() => setTopic(topic === c ? null : c)} />)}
+          </Stack>
+        )}
+        {list.data?.length === 0 && (
+          <Box sx={{ textAlign: 'center', py: 3, color: 'text.secondary' }}>
+            <SearchOffIcon sx={{ fontSize: 36, opacity: 0.6 }} />
+            <Typography>No answer matches. Ask us below and the right office will reply.</Typography>
+          </Box>
+        )}
+        <Stack spacing={1}>
+          {shown.map((a) => (
+            <Accordion key={a.id} disableGutters elevation={0} onChange={(_, open) => open && opened(a.id)}
+              sx={{ '&:before': { display: 'none' }, border: 1, borderColor: 'divider', borderRadius: '12px !important', overflow: 'hidden', transition: 'border-color .15s, box-shadow .15s',
+                '&:hover': { borderColor: 'primary.light' }, '&.Mui-expanded': { borderColor: 'primary.main', boxShadow: (t) => `0 6px 20px ${alpha(t.palette.primary.main, 0.12)}` } }}>
+              <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{ px: 2, '& .MuiAccordionSummary-content': { my: 1.5 } }}>
+                <Stack direction="row" spacing={1.5} alignItems="center" sx={{ minWidth: 0 }}>
+                  <HelpOutlineIcon color="primary" sx={{ flexShrink: 0 }} />
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography fontWeight={600}>{a.title}</Typography>
+                    {a.categoryName && <Typography variant="caption" color="text.secondary">{a.categoryName}</Typography>}
+                  </Box>
+                </Stack>
+              </AccordionSummary>
+              <AccordionDetails sx={{ px: 2, pt: 0, pb: 2, pl: { sm: 6.5 } }}>
+                <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', lineHeight: 1.7 }}>{a.body}</Typography>
+                <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1.5, pt: 1.5, borderTop: 1, borderColor: 'divider' }}>
+                  {voted[a.id] !== undefined ? <Typography variant="caption" color="text.secondary">Thank you for telling us.</Typography> : (
+                    <>
+                      <Typography variant="caption" color="text.secondary">Did this help?</Typography>
+                      <Button size="small" variant="outlined" startIcon={<ThumbUpIcon />} sx={{ borderRadius: 5 }} onClick={() => vote.mutate({ id: a.id, helpful: true })}>Yes</Button>
+                      <Button size="small" variant="outlined" color="inherit" startIcon={<ThumbDownIcon />} sx={{ borderRadius: 5 }} onClick={() => vote.mutate({ id: a.id, helpful: false })}>No</Button>
+                    </>
+                  )}
+                </Stack>
+              </AccordionDetails>
+            </Accordion>
+          ))}
+        </Stack>
       </CardContent>
     </Card>
   );
@@ -126,12 +174,10 @@ function Answers({ base, auth }: { base: string; auth: { realm?: Realm } }) {
 function MyRequests({ realm, onOpen, onAsk }: { realm: Realm; onOpen: (id: number) => void; onAsk: () => void }) {
   const q = useQuery({ queryKey: ['help', realm, 'mine'], queryFn: () => api<TicketRow[]>('/api/help/tickets', { realm }) });
   return (
-    <Card>
-      <CardContent>
-        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }} spacing={1}>
-          <Typography variant="h6">My requests</Typography>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={onAsk}>Ask for help</Button>
-        </Stack>
+    <Card sx={cardSx}>
+      <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+        <SectionHead icon={<ForumOutlinedIcon />} title="My requests" sub="What you asked, and the college's replies."
+          right={<Button variant="contained" startIcon={<AddIcon />} onClick={onAsk} sx={{ borderRadius: 2.5, flexShrink: 0 }}>Ask for help</Button>} />
         {q.isLoading ? <Loading /> : !q.data?.length ? (
           <Typography color="text.secondary">You have not asked for help yet. If the answers above do not help, ask us and the right office will reply.</Typography>
         ) : (
@@ -221,13 +267,11 @@ function AskForm({ mode, base, realm, onDone, onCancel }: {
     );
   }
   return (
-    <Card>
-      <CardContent>
-        <Typography variant="h6" sx={{ mb: 0.5 }}>Ask for help</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          {mode === 'public' ? 'No account yet, or cannot sign in? Tell us what is wrong. We reply by SMS and on this page.'
-            : 'Choose what it is about, so it goes straight to the office that can answer.'}
-        </Typography>
+    <Card sx={{ ...cardSx, height: '100%' }}>
+      <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+        <SectionHead icon={<SupportAgentOutlinedIcon />} title="Ask for help"
+          sub={mode === 'public' ? 'No account yet, or cannot sign in? Tell us what is wrong. We reply by SMS and on this page.'
+            : 'Choose what it is about, so it goes straight to the office that can answer.'} />
         <Stack spacing={2}>
           {mode === 'public' && (
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
@@ -250,7 +294,7 @@ function AskForm({ mode, base, realm, onDone, onCancel }: {
           <ErrorAlert error={send.error ?? categories.error} />
           <Stack direction="row" spacing={1} justifyContent="flex-end">
             {onCancel && <Button onClick={onCancel}>Cancel</Button>}
-            <Button variant="contained" disabled={!ready || send.isPending} onClick={() => send.mutate()}>Send request</Button>
+            <Button variant="contained" size="large" endIcon={<SendOutlinedIcon />} disabled={!ready || send.isPending} onClick={() => send.mutate()} sx={{ borderRadius: 2.5, fontWeight: 700 }}>Send request</Button>
           </Stack>
         </Stack>
       </CardContent>
@@ -346,14 +390,14 @@ function FollowForm({ onOpen }: { onOpen: (a: { ticketNo: string; code: string }
   const [ticketNo, setTicketNo] = useState('');
   const [code, setCode] = useState('');
   return (
-    <Card sx={{ height: '100%' }}>
-      <CardContent>
-        <Typography variant="h6" sx={{ mb: 0.5 }}>Follow a request</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Enter the request number and the code from the SMS we sent you.</Typography>
+    <Card sx={cardSx}>
+      <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+        <SectionHead icon={<ManageSearchOutlinedIcon />} title="Follow a request" sub="Enter the request number and the code from the SMS we sent you." />
         <Stack spacing={2}>
           <TextField label="Request number" value={ticketNo} onChange={(e) => setTicketNo(e.target.value)} placeholder="HD-2026-00042" />
           <TextField label="Your code" value={code} onChange={(e) => setCode(e.target.value)} inputProps={{ maxLength: 8, style: { fontFamily: 'monospace', letterSpacing: 2 } }} />
-          <Box><Button variant="outlined" disabled={!ticketNo.trim() || code.trim().length < 6} onClick={() => onOpen({ ticketNo: ticketNo.trim(), code: code.trim() })}>Open my request</Button></Box>
+          <Button variant="outlined" size="large" fullWidth sx={{ borderRadius: 2.5, fontWeight: 700 }} disabled={!ticketNo.trim() || code.trim().length < 6}
+            onClick={() => onOpen({ ticketNo: ticketNo.trim(), code: code.trim() })}>Open my request</Button>
         </Stack>
       </CardContent>
     </Card>

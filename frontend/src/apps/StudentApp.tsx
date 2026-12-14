@@ -2,6 +2,9 @@
 import { ManualDownloads } from '../components/ManualDownloads';
 import { PublishedAlmanac, TraineeDocuments } from '../pages/portal/PublishedPages';
 import HelpCentre from '../components/helpdesk/HelpCentre';
+import HelpHero from '../components/helpdesk/HelpHero';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { MANAGEMENT_CATEGORIES, SuggestionsBox } from '../components/SuggestionsBox';
 import { Typography } from '@mui/material';
 import { Navigate, Route, Routes } from 'react-router-dom';
@@ -16,6 +19,19 @@ import StudentTimetablePage from '../pages/student/StudentTimetablePage';
 
 import { StudentLibraryPage, StudentModulePage, StudentModulesPage } from '../pages/student/StudentStudyPages';
 import { StudentEvaluationsPage, StudentWelfarePage } from '../pages/student/StudentWelfarePages';
+/** b361: the student's Help: the same page as the portal's, with the student's manual and requests. */
+function StudentHelp() {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState('');
+  return (
+    <>
+      <HelpHero query={query} onQuery={setQuery} subtitle={t('helpPage.subStudent')} />
+      <ManualDownloads kinds={['student']} realm="student" />
+      <HelpCentre mode="student" query={query} />
+    </>
+  );
+}
+
 export default function StudentApp() {
   return (
     <Routes>
@@ -43,7 +59,7 @@ export default function StudentApp() {
             to="the college's management"
             intro="Suggest how the college could do better: teaching, rooms, services, hostels, anything. Management reads every suggestion and answers here. Tick the box if you prefer your name not to be shown." />
         </>} />
-        <Route path="help" element={<><ManualDownloads kinds={['student']} realm="student" /><HelpCentre mode="student" intro="Find an answer, or ask the office that can help and follow the reply here." /></>} />
+        <Route path="help" element={<StudentHelp />} />
       </Route>
       <Route path="*" element={<Navigate to="/student" replace />} />
     </Routes>
