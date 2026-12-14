@@ -69,7 +69,7 @@ export const OTHER_LEVEL_LABEL: Record<string, string> = { CERTIFICATE: 'Certifi
 export type Reading = {
   available: boolean; note?: string; name: 'MATCH' | 'PARTIAL' | 'NOT_FOUND'; namesFound: string[]; namesMissing: string[];
   award?: string; country?: string; institution?: string; numberFound: boolean;
-  modules: { code?: string; name: string; credits?: number; grade?: string | null }[];
+  modules: { code?: string; name: string; credits?: number; grade?: string | null; gradePoint?: number | null }[];
   /** b363: a teacher certificate's division read on it (DISTINCTION, CREDIT, PASS) */
   division?: string | null;
 };
@@ -236,10 +236,13 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone, applicant }: { q: Q
   const [fromScan, setFromScan] = useState(false);
   const readModules = () => {
     if (!r?.modules.length) return;
-    // a B+ on the transcript means the award is graded on 5 points
-    if (r.modules.some((x) => (x.grade ?? '').toUpperCase() === 'B+')) setScaleChosen(5);
+    // a B+ (or a grade point of 5) on the transcript means the award is graded on 5 points
+    const five = r.modules.some((x) => (x.grade ?? '').toUpperCase() === 'B+' || x.gradePoint === 5);
+    if (five) setScaleChosen(5);
+    // b365: a grade the scan did not show, named from its grade points (credits × grade point) on the award's scale
+    const named = (gp?: number | null) => (gp == null ? '' : (five || scale === 5 ? ['F', 'D', 'C', 'B', 'B+', 'A'] : ['F', 'D', 'C', 'B', 'A'])[gp] ?? '');
     setModules(r.modules.map((x, i) => ({ code: x.code ?? moduleCode(x.name, i), name: x.name,
-      credits: x.credits ? String(x.credits) : '', grade: (x.grade ?? '').replace(/-$/, ''), points: '', codeTouched: !!x.code })));
+      credits: x.credits ? String(x.credits) : '', grade: (x.grade ?? named(x.gradePoint)).replace(/-$/, ''), points: '', codeTouched: !!x.code })));
     setFromScan(true);
   };
   // b343: the award's grading scale: 4 points up to NTA Level 5, 5 points from Level 6, unless the officer chooses
@@ -412,8 +415,10 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone, applicant }: { q: Q
                       onChange={(e) => set(i, { credits: e.target.value.replace(/\D/g, '').slice(0, 2) })} /></TableCell>
                     <TableCell>
                       <TextField select size="small" variant="standard" fullWidth value={grades.includes(x.grade) ? x.grade : ''}
+                        // b365: a row read from the scan without its grade is marked, for the officer to fill in from the transcript
+                        error={fromScan && !!x.name.trim() && !grades.includes(x.grade)}
                         onChange={(e) => set(i, { grade: e.target.value })} slotProps={{ select: { displayEmpty: true } }}>
-                        <MenuItem value="" disabled><em>—</em></MenuItem>
+                        <MenuItem value="" disabled><em>{fromScan && x.name.trim() ? 'Grade?' : '—'}</em></MenuItem>
                         {grades.map((g) => <MenuItem key={g} value={g}>{g}</MenuItem>)}
                       </TextField>
                     </TableCell>

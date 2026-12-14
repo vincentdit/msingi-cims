@@ -27,7 +27,24 @@ class FaintReadingTest {
                 "Principles of Animal Disease Treatment and Control");
         assertThat(m).extracting(OtherAwardReading.ModuleRow::code).contains("GAT04209", "GST08108");
         assertThat(m.get(0).credits()).isEqualTo(10);
+        // b365: its grade faded away, its grade points (20 for 10 credits) give the grade point: 2, a C on 4 points
+        assertThat(m.get(0).grade()).isNull();
+        assertThat(m.get(0).gradePoint()).isEqualTo(2);
+        // a grade read beside the credits is kept
+        assertThat(m.get(4).grade()).isEqualTo("B");
         assertThat(m).hasSize(5);
+    }
+
+    @Test
+    void readingsOfOneTranscriptArePutTogetherRowByRow() {
+        // two readings of one faded transcript: each misses or misreads what the other has
+        var scan = new OtherAwardReading.Scan("", List.of(
+                "1 GAT 04105 | Principles of Crop Production 18 B 54\n2 GAT 04106 | Basic Crop Pretection 10 . 20\n",
+                "2 GAT 04106 | Basic Crop Protection a 10 C 20\n3 GAT 04107 | Animal Power 5 B 15\nHeading row with A\n"));
+        List<OtherAwardReading.ModuleRow> m = OtherAwardReading.bestModules(scan);
+        assertThat(m).extracting(OtherAwardReading.ModuleRow::name).containsExactly("Principles of Crop Production", "Basic Crop Protection", "Animal Power");
+        assertThat(m.get(1).grade()).isEqualTo("C");
+        assertThat(m.get(1).credits()).isEqualTo(10);
     }
 
     @Test

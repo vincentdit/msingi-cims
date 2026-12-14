@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
@@ -37,7 +38,14 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class OtherAwardReading {
 
-    public record ModuleRow(String code, String name, Integer credits, String grade) {
+    /**
+     * {@code gradePoint} (b365): when the grade itself could not be read on a faint scan, the grade point the transcript's "grade points"
+     * column gives (credits × grade point, e.g. 20 for 10 credits of a C on 4 points), for the officer's grading scale to name the grade.
+     */
+    public record ModuleRow(String code, String name, Integer credits, String grade, Integer gradePoint) {
+        public ModuleRow(String code, String name, Integer credits, String grade) {
+            this(code, name, credits, grade, null);
+        }
     }
 
     /**
@@ -195,7 +203,7 @@ public class OtherAwardReading {
     /** b361: the letters of a module code, then its digits as a blurred scan reads them (O for 0, l or t for 1, S for 5...). */
     private static final Pattern LOOSE_LETTERS = Pattern.compile("[A-Z]{2,4}");
     private static final Pattern LOOSE_DIGITS = Pattern.compile("[0-9OoQDIilt|SsBZzGT]{4,6}");
-    private static final Pattern GRADE_LOOSE = Pattern.compile("(A|B\\+|B|C\\+|C|D|E|F)[.,]?");
+    private static final Pattern GRADE_LOOSE = Pattern.compile("(A|B\\+|B|C\\+|C|D|E|F)(?:[.,]|[a-z])?");
 
     /**
      * b361: a transcript row OCR read badly: it starts (after a serial number and table marks) with a module code (letters, then at
@@ -207,8 +215,17 @@ public class OtherAwardReading {
         List<String> t = tokens.stream().map(x -> x.replaceAll("^[^A-Za-z0-9+]+|[^A-Za-z0-9+]+$", "")).filter(x -> !x.isEmpty()).toList();
         int i = 0;
         while (i < t.size() && i < 4 && !(LOOSE_LETTERS.matcher(t.get(i)).matches() && i + 1 < t.size() && looksLikeDigits(t.get(i + 1)))) i++;
-        if (i >= 4 || i + 1 >= t.size()) return null;
-        String code = t.get(i) + digits(t.get(i + 1));
+        String code;
+        if (i >= 4 || i + 1 >= t.size()) {
+            // b365: the code's number not read (GAT OSrut): the row still counts when its name is plainly a module's (two module words)
+            i = 0;
+            while (i < t.size() && i < 4 && !(LOOSE_LETTERS.matcher(t.get(i)).matches() && t.get(i).length() == 3 && i + 1 < t.size()
+                    && t.get(i + 1).matches("[A-Za-z0-9]{3,6}"))) i++;
+            if (i >= 4 || i + 1 >= t.size()) return null;
+            code = null;
+        } else {
+            code = t.get(i) + digits(t.get(i + 1));
+        }
         int j = i + 2;
         List<String> name = new ArrayList<>();
         while (j < t.size() && !t.get(j).matches(".*\\d.*") && name.size() < 12) name.add(t.get(j++));
@@ -237,21 +254,32 @@ public class OtherAwardReading {
             fixed.remove(fixed.size() - 1);
         }
         while (!fixed.isEmpty() && List.of("AND", "OF", "IN", "TO", "FOR", "THE", "WITH").contains(fixed.get(fixed.size() - 1))) fixed.remove(fixed.size() - 1);
-        if (words < 2 || known < 1 || known * 3 < words) return null;
-        // after the name: credits, then the grade
-        Integer credits = null;
+        if (words < 2 || known < 1 || known * 3 < words || (code == null && known < 2)) return null;
+        // after the name: credits, then the grade; b365: else the grade points (credits × grade point), which faded scans keep more often
+        Integer credits = null, gradePoint = null;
         String grade = null;
-        for (int k = j; k < t.size() && k < j + 4; k++) {
+        for (int k = j; k < t.size() && k < j + 7; k++) {
             String x = t.get(k);
-            if (credits == null && x.matches("\\d{1,2}")) {
-                int c = Integer.parseInt(x);
-                if (c > 0 && c <= 60) credits = c;
-            } else if (credits != null && GRADE_LOOSE.matcher(x).matches()) {
-                grade = x.replaceAll("[.,]", "");
-                break;
+            if (credits == null) {
+                if (x.matches("\\d{1,2}")) {
+                    int c = Integer.parseInt(x);
+                    if (c > 0 && c <= 60) credits = c;
+                }
+                continue;
+            }
+            if (grade == null && GRADE_LOOSE.matcher(x).matches()) {
+                java.util.regex.Matcher gm = GRADE_LOOSE.matcher(x);
+                gm.matches();
+                // TVET grades have no E: on a faint scan an E is a C or an F misread, so it is left for the officer
+                grade = "E".equals(gm.group(1)) ? null : gm.group(1);
+                continue;
+            }
+            if (gradePoint == null && x.matches("\\d{1,3}")) {
+                int p = Integer.parseInt(x);
+                if (p % credits == 0 && p / credits <= 5) gradePoint = p / credits;
             }
         }
-        return new ModuleRow(code.toUpperCase(Locale.ROOT), title(String.join(" ", fixed)), credits, grade);
+        return new ModuleRow(code == null ? null : code.toUpperCase(Locale.ROOT), title(String.join(" ", fixed)), credits, grade, grade == null ? gradePoint : null);
     }
 
     private static boolean looksLikeDigits(String raw) {
@@ -539,23 +567,76 @@ public class OtherAwardReading {
     }
 
     /**
-     * b361: the modules of the reading that gives the most (those with a code, credits and a grade count most), with the rows only
-     * other readings made out added (a code not near one already there, and a name not near one already there).
+     * b361: the modules the readings of a transcript make out. b365: put together row by row: the rows of every reading that are the
+     * same module (a code one or two characters apart, or a name close enough) are one, with the name that has most module words, and the
+     * code, credits, grade and grade point most readings agree on; in the order they come on the transcript. When most rows have a code,
+     * a row without one and with fewer than two module words (a heading read as a row) is left out.
      */
     static List<ModuleRow> bestModules(Scan scan) {
-        List<List<ModuleRow>> all = new ArrayList<>();
-        for (String pass : scan.passes().isEmpty() ? List.of(scan.text()) : scan.passes()) all.add(modules(pass));
-        all.sort((a, b) -> Integer.compare(score(b), score(a)));
-        List<ModuleRow> out = new ArrayList<>(all.isEmpty() ? List.of() : all.get(0));
-        for (int k = 1; k < all.size(); k++) {
-            for (ModuleRow r : all.get(k)) {
-                boolean known = out.stream().anyMatch(o -> (o.code() != null && r.code() != null && distance(o.code(), r.code()) <= 1)
-                        || distance(o.name().toUpperCase(Locale.ROOT), r.name().toUpperCase(Locale.ROOT)) <= Math.max(3, r.name().length() / 3));
-                boolean likely = r.code() != null || java.util.Arrays.stream(r.name().split(" ")).anyMatch(w -> w.length() >= 4 && moduleWord(w) != null);
-                if (!known && likely && out.size() < 40) out.add(r);
+        List<String> passes = scan.passes().isEmpty() ? List.of(scan.text()) : scan.passes();
+        record Seen(ModuleRow row, double at, int pass) {
+        }
+        List<List<Seen>> clusters = new ArrayList<>();
+        for (int p = 0; p < passes.size(); p++) {
+            List<ModuleRow> rows = modules(passes.get(p));
+            for (int i = 0; i < rows.size(); i++) {
+                ModuleRow r = rows.get(i);
+                Seen seen = new Seen(r, rows.size() == 1 ? 0 : i / (double) (rows.size() - 1), p);
+                final int pass = p;
+                List<Seen> home = null;
+                for (List<Seen> c : clusters) {
+                    // two rows of one reading are two modules
+                    if (c.stream().noneMatch(o -> o.pass() == pass) && c.stream().anyMatch(o -> same(o.row(), r))) {
+                        home = c;
+                        break;
+                    }
+                }
+                if (home == null) clusters.add(home = new ArrayList<>());
+                home.add(seen);
             }
         }
+        long coded = clusters.stream().filter(c -> c.stream().anyMatch(x -> x.row().code() != null)).count();
+        List<ModuleRow> out = new ArrayList<>();
+        clusters.stream()
+                .filter(c -> coded < 3 || coded * 2 < clusters.size() || c.stream().anyMatch(x -> x.row().code() != null || knownWords(x.row().name()) >= 2))
+                .sorted(java.util.Comparator.comparingDouble(c -> c.stream().mapToDouble(Seen::at).average().orElse(0)))
+                .limit(40)
+                .forEach(c -> {
+                    List<ModuleRow> rows = c.stream().map(Seen::row).toList();
+                    // the name with most module words, then fewest others (a stray letter read at its end)
+                    ModuleRow named = rows.stream().max(java.util.Comparator.<ModuleRow>comparingInt(x -> knownWords(x.name()))
+                            .thenComparingInt(x -> knownWords(x.name()) - x.name().split(" ").length)).orElseThrow();
+                    String grade = vote(rows.stream().map(ModuleRow::grade).toList());
+                    out.add(new ModuleRow(vote(rows.stream().map(ModuleRow::code).toList()), named.name(),
+                            vote(rows.stream().map(ModuleRow::credits).toList()), grade,
+                            grade == null ? vote(rows.stream().map(ModuleRow::gradePoint).toList()) : null));
+                });
         return out;
+    }
+
+    /** The value most readings give (null when none gives one); on a tie, the first read. */
+    private static <T> T vote(List<T> values) {
+        Map<T, Integer> n = new java.util.LinkedHashMap<>();
+        for (T v : values) if (v != null) n.merge(v, 1, Integer::sum);
+        return n.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(null);
+    }
+
+    /**
+     * Two readings of one transcript row: names close enough, or the same code (one character apart, as modules' codes often are only
+     * when the names are not far apart either: AGR101 and AGR102 are two modules).
+     */
+    private static boolean same(ModuleRow a, ModuleRow b) {
+        String x = a.name().toUpperCase(Locale.ROOT), y = b.name().toUpperCase(Locale.ROOT);
+        int d = distance(x, y), shorter = Math.min(x.length(), y.length());
+        if (d <= Math.max(3, shorter / 4)) return true;
+        if (a.code() == null || b.code() == null || a.code().length() < 5) return false;
+        return a.code().equals(b.code()) ? d <= shorter * 2 / 3 : distance(a.code(), b.code()) <= 1 && d <= shorter / 2;
+    }
+
+    private static int knownWords(String name) {
+        int n = 0;
+        for (String w : name.split(" ")) if (w.length() >= 4 && MODULE_WORDS.contains(w.toUpperCase(Locale.ROOT))) n++;
+        return n;
     }
 
     private static int score(List<ModuleRow> m) {
@@ -576,7 +657,9 @@ public class OtherAwardReading {
         g.dispose();
         BufferedImage ink = ink(img), faint = faint(img);
         // the four readings at once (Tesseract runs as a separate process each)
-        List<java.util.concurrent.CompletableFuture<String>> reads = List.of(read(gray, "6"), read(ink, "4"), read(ink, "11"), read(faint, "6"));
+        // b365: and the faint page made larger: small faded print in a table reads better bigger
+        List<java.util.concurrent.CompletableFuture<String>> reads = List.of(read(gray, "6"), read(ink, "4"), read(ink, "11"), read(faint, "6"),
+                read(larger(faint, 1.5), "6"));
         List<String> out = new ArrayList<>();
         for (var r : reads) out.add(r.get(90, TimeUnit.SECONDS));
         return out;
@@ -590,6 +673,17 @@ public class OtherAwardReading {
                 return "";
             }
         });
+    }
+
+    /** A page made larger, smoothly (bicubic). */
+    static BufferedImage larger(BufferedImage img, double scale) {
+        int w = (int) Math.round(img.getWidth() * scale), h = (int) Math.round(img.getHeight() * scale);
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_BYTE_GRAY);
+        java.awt.Graphics2D g = out.createGraphics();
+        g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.drawImage(img, 0, 0, w, h, null);
+        g.dispose();
+        return out;
     }
 
     /**
