@@ -8,6 +8,7 @@ import {
   StepContent, Stepper, TextField, Typography, useMediaQuery, useTheme,
   Link,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -171,25 +172,55 @@ function Submitted({ app, onEdit }: { app: Application; onEdit: (step?: number) 
   // b179: NACTVET's verification is the offices' matter: the applicant sees "Selected", then "Accepted"
   const placeTaken = !!app.provisionallyAcceptedAt && (AWAITING_NACTVET.includes(s) || s === 'NACTVET_REJECTED');
   const chipLabel = placeTaken ? t('provisional.chipAccepted') : AWAITING_NACTVET.includes(s) ? t('provisional.chipSelected') : humanise(s);
+  // b352: the choices the applicant must act on (an award not accepted, or qualifications that changed) are marked in the list
+  const out = new Set((app.todo ?? []).filter((x) => x.code === 'CHANGE_CHOICE').map((x) => x.items[0].toLowerCase()));
+  const needsAction = (c: Application['choices'][number]) => out.has(c.programmeName.toLowerCase()) || out.has((c.displayName ?? '').toLowerCase());
+  const chipColour = AWAITING_NACTVET.includes(s) || placeTaken ? 'success' : statusColour(s);
   return (
-    <Card sx={{ borderRadius: 3, textAlign: 'center' }}>
-      <CardContent sx={{ p: { xs: 3, sm: 5 } }}>
+    <Card sx={{ borderRadius: 4, overflow: 'hidden', boxShadow: '0 12px 40px rgba(15,27,45,.08)' }}>
+      <Box sx={{ textAlign: 'center', px: { xs: 3, sm: 5 }, pt: { xs: 4, sm: 5 }, pb: 3,
+        background: (th) => `linear-gradient(180deg, ${alpha(th.palette.success.main, 0.07)} 0%, transparent 100%)` }}>
         {icon}
         {s === 'OFFERED' && app.offer ? <OfferPanel app={app} /> : <Outcome app={app} />}
-        <Typography variant="overline" display="block" sx={{ mt: 3 }} color="text.secondary">{t('app.reference')}</Typography>
-        <Typography sx={{ fontFamily: 'Sora', fontWeight: 700, fontSize: 26 }}>{app.referenceNo}</Typography>
-        <Typography variant="body2" color="text.secondary">{formatDateTime(app.submittedAt)}</Typography>
-        <Stack spacing={1} sx={{ mt: 3, textAlign: 'left', maxWidth: 480, mx: 'auto' }}>
-          {app.choices.map((c) => (
-            <Typography key={c.id}><strong>{t('app.choice', { n: c.order })}:</strong> {c.displayName ?? c.programmeName}
-              {c.years ? ` (${t('app.diplomaYears', { level: c.joinsAtLevel, count: c.years })})` : ''}</Typography>
-          ))}
+      </Box>
+      <CardContent sx={{ px: { xs: 2.5, sm: 5 }, pb: { xs: 3, sm: 5 }, pt: 0 }}>
+        {/* the reference, the day and the status in one band */}
+        <Stack direction={{ xs: 'column', sm: 'row' }} alignItems="center" justifyContent="space-between" spacing={1.5}
+          sx={{ p: 2, px: { sm: 3 }, borderRadius: 3, bgcolor: 'action.hover', border: 1, borderColor: 'divider', textAlign: { xs: 'center', sm: 'left' } }}>
+          <Box>
+            <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1.4 }}>{t('app.reference')}</Typography>
+            <Typography sx={{ fontFamily: 'Sora', fontWeight: 700, fontSize: { xs: 20, sm: 24 }, letterSpacing: 0.3, lineHeight: 1.2 }}>{app.referenceNo}</Typography>
+            <Typography variant="caption" color="text.secondary">{t('app.submittedOn', { date: formatDateTime(app.submittedAt) })}</Typography>
+          </Box>
+          <Chip color={chipColour} label={chipLabel} sx={{ fontWeight: 700, px: 1 }} />
         </Stack>
-        <Chip sx={{ mt: 3 }} color={AWAITING_NACTVET.includes(s) || placeTaken ? 'success' : statusColour(s)} label={chipLabel} />
-        <Box sx={{ mt: 3, textAlign: 'left' }}><ActionNeeded app={app} onFix={app.amendable ? onEdit : undefined} /></Box>
+
+        {/* the choices, in order */}
+        <Typography variant="subtitle2" sx={{ mt: 3, mb: 1, fontWeight: 700 }}>
+          {t('app.yourChoices')} <Typography component="span" variant="caption" color="text.secondary">({app.choices.length})</Typography>
+        </Typography>
+        <Stack spacing={1}>
+          {app.choices.map((c) => {
+            const act = needsAction(c);
+            return (
+              <Stack key={c.id} direction="row" spacing={1.5} alignItems="center"
+                sx={{ p: 1.25, pr: 1.5, borderRadius: 2, border: 1, borderColor: act ? 'error.light' : 'divider', bgcolor: act ? (th) => alpha(th.palette.error.main, 0.04) : 'background.paper' }}>
+                <Box sx={{ width: 30, height: 30, borderRadius: '50%', display: 'grid', placeItems: 'center', flexShrink: 0, fontWeight: 700, fontSize: 14,
+                  bgcolor: act ? 'error.main' : 'primary.main', color: '#fff' }}>{c.order}</Box>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.35 }}>{c.displayName ?? c.programmeName}</Typography>
+                  {!!c.years && <Typography variant="caption" color="text.secondary">{t('app.diplomaYears', { level: c.joinsAtLevel, count: c.years })}</Typography>}
+                </Box>
+                {act && <Chip size="small" color="error" variant="outlined" label={t('action.needsAction')} sx={{ flexShrink: 0, fontWeight: 600 }} />}
+              </Stack>
+            );
+          })}
+        </Stack>
+
+        <Box sx={{ mt: 3 }}><ActionNeeded app={app} onFix={app.amendable ? onEdit : undefined} compact /></Box>
         {app.amendable && (
-          <Alert severity="info" sx={{ mt: 3, textAlign: 'left' }}
-            action={<Button color="inherit" size="small" variant="outlined" startIcon={<EditIcon />} onClick={() => onEdit()}>{t('amend.edit')}</Button>}>
+          <Alert severity="info" sx={{ mt: 1, borderRadius: 2 }}
+            action={<Button color="inherit" size="small" variant="outlined" startIcon={<EditIcon />} onClick={() => onEdit()} sx={{ whiteSpace: 'nowrap' }}>{t('amend.edit')}</Button>}>
             {t('amend.canEdit', { date: formatDateTime(app.windowClosesAt) })}
             {app.amendedAt && <Typography variant="caption" sx={{ display: 'block' }}>{t('amend.lastChanged', { date: formatDateTime(app.amendedAt) })}</Typography>}
           </Alert>
@@ -216,7 +247,7 @@ function useEntryLevelWords() {
  * b349 (b329): what the applicant has to do after submitting: an award the Admissions Office did not accept (its reason, and the two ways
  * on: correct it so it is checked again, or choose programmes the other results allow), and the choices that are out of reach.
  */
-function ActionNeeded({ app, onFix }: { app: Application; onFix?: (step: number) => void }) {
+function ActionNeeded({ app, onFix, compact }: { app: Application; onFix?: (step: number) => void; compact?: boolean }) {
   const { t } = useTranslation();
   const words = useEntryLevelWords();
   const rejected = (app.todo ?? []).filter((x) => x.code === 'AWARD_NOT_ACCEPTED');
@@ -236,9 +267,16 @@ function ActionNeeded({ app, onFix }: { app: Application; onFix?: (step: number)
               <Typography variant="body2" sx={{ fontStyle: 'italic' }}>{x.items[2]}</Typography>
             </Box>
           )}
-          {programmes.length > 0 && (
-            <Typography variant="body2" sx={{ mt: 1 }}>{t('action.choicesNeedIt', { count: programmes.length, programmes: programmes.join(', ') })}</Typography>
-          )}
+          {programmes.length > 0 && (compact ? (
+            <Typography variant="body2" sx={{ mt: 1 }}>{t('action.choicesMarked', { count: programmes.length })}</Typography>
+          ) : (
+            <>
+              <Typography variant="body2" sx={{ mt: 1 }}>{t('action.choicesListed', { count: programmes.length })}</Typography>
+              <Stack direction="row" useFlexGap flexWrap="wrap" spacing={0.75} sx={{ mt: 0.75 }}>
+                {programmes.map((p) => <Chip key={p} size="small" variant="outlined" color="error" label={p} />)}
+              </Stack>
+            </>
+          ))}
           {onFix ? (
             <>
               <Typography variant="body2" sx={{ mt: 1.5, fontWeight: 700 }}>{t('action.whatToDo', { date: deadline })}</Typography>
