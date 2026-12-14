@@ -25,7 +25,7 @@ export function PasswordField(props: Omit<TextFieldProps, 'type'>) {
   const [show, setShow] = useState(false);
   return (
     <TextField {...props} type={show ? 'text' : 'password'}
-      slotProps={{ ...props.slotProps, input: { endAdornment: (
+      slotProps={{ ...props.slotProps, input: { ...(props.slotProps?.input as object | undefined), endAdornment: (
         <InputAdornment position="end">
           <IconButton size="small" onClick={() => setShow(!show)} onMouseDown={(e) => e.preventDefault()}
             aria-label={show ? t('auth.hidePassword') : t('auth.showPassword')} aria-pressed={show} edge="end">

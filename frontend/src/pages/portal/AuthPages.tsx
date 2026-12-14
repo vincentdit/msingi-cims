@@ -1,4 +1,14 @@
-import { Alert, Box, Button, Card, CardContent, Checkbox, Container, FormControlLabel, Link, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Card, CardContent, Checkbox, Container, Divider, FormControlLabel, InputAdornment, Link, Stack, TextField, Typography, alpha, useTheme } from '@mui/material';
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+import PersonAddAltIcon from '@mui/icons-material/PersonAddAlt';
+import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
+import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
+import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined';
+import TimelineOutlinedIcon from '@mui/icons-material/TimelineOutlined';
+import { InstitutionMark } from '../../components/InstitutionMark';
+import { useInstitution } from '../../components/InstitutionContext';
+import { usePublicImage } from '../../components/usePublicImage';
 import { useMutation } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -244,22 +254,88 @@ export function LoginPage() {
   });
 
   return (
-    <AuthCard title={t('auth.loginTitle')}>
-      {new URLSearchParams(window.location.search).get('idle') === '1' && <Alert severity="info" sx={{ mb: 2 }}>{t('idle.signedOut')}</Alert>}
-      <SignInMessage sx={{ mb: 2 }} />
-      <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
-        <Stack spacing={2}>
-          <TextField label={t('auth.login')} value={login} onChange={(e) => setLogin(e.target.value)} required autoComplete="username" />
-          <PasswordField label={t('auth.password')} value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
-          <ErrorAlert error={m.error} />
-          <Button type="submit" variant="contained" size="large" disabled={m.isPending}>{t('auth.signIn')}</Button>
-          <Stack direction="row" justifyContent="space-between">
-            <Link component={RouterLink} to="/register">{t('auth.noAccount')}</Link>
-            <Link component={RouterLink} to="/forgot-password">{t('auth.forgot')}</Link>
+    <Container maxWidth="md" sx={{ py: { xs: 3, md: 7 } }}>
+      <Card sx={{ borderRadius: 4, overflow: 'hidden', boxShadow: '0 18px 50px rgba(15,27,45,.12)', display: 'grid', gridTemplateColumns: { xs: '1fr', md: '5fr 6fr' } }}>
+        <LoginBrandPanel />
+        <CardContent sx={{ p: { xs: 3, sm: 5 }, '&:last-child': { pb: { xs: 3, sm: 5 } } }}>
+          <Typography variant="h4" component="h1" sx={{ fontWeight: 700, fontSize: { xs: 26, sm: 30 } }}>{t('auth.loginWelcome')}</Typography>
+          <Typography color="text.secondary" sx={{ mt: 0.75, mb: 3 }}>{t('auth.loginSub')}</Typography>
+          {new URLSearchParams(window.location.search).get('idle') === '1' && <Alert severity="info" sx={{ mb: 2 }}>{t('idle.signedOut')}</Alert>}
+          <SignInMessage sx={{ mb: 2 }} />
+          <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
+            <Stack spacing={2.25} sx={{
+              // the browser's autofill paints fields light blue: keep them white
+              '& input:-webkit-autofill': { WebkitBoxShadow: '0 0 0 100px #fff inset', WebkitTextFillColor: 'inherit' },
+              '& .MuiOutlinedInput-root': { borderRadius: 2.5 },
+            }}>
+              <TextField label={t('auth.login')} value={login} onChange={(e) => setLogin(e.target.value)} required autoComplete="username" autoFocus
+                helperText={t('auth.loginHint')}
+                slotProps={{ input: { startAdornment: <InputAdornment position="start"><PersonOutlineIcon color="action" /></InputAdornment> } }} />
+              <Box>
+                <PasswordField label={t('auth.password')} value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" fullWidth
+                  slotProps={{ input: { startAdornment: <InputAdornment position="start"><LockOutlinedIcon color="action" /></InputAdornment> } }} />
+                <Box sx={{ textAlign: 'right', mt: 0.75 }}>
+                  <Link component={RouterLink} to="/forgot-password" underline="hover" variant="body2" sx={{ fontWeight: 600 }}>{t('auth.forgot')}</Link>
+                </Box>
+              </Box>
+              <ErrorAlert error={m.error} />
+              <Button type="submit" variant="contained" size="large" disabled={m.isPending} endIcon={!m.isPending && <ArrowForwardIcon />}
+                sx={{ py: 1.4, borderRadius: 2.5, fontSize: 16, fontWeight: 700 }}>
+                {m.isPending ? t('auth.signingIn') : t('auth.signIn')}
+              </Button>
+              <Divider sx={{ color: 'text.secondary', fontSize: 14 }}>{t('auth.newHere')}</Divider>
+              <Button component={RouterLink} to="/register" variant="outlined" size="large" startIcon={<PersonAddAltIcon />}
+                sx={{ py: 1.2, borderRadius: 2.5, fontWeight: 700 }}>{t('auth.createAccount')}</Button>
+            </Stack>
+          </form>
+        </CardContent>
+      </Card>
+      <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ mt: 2.5 }}>
+        <Link component={RouterLink} to="/help">{t('auth.needHelp')}</Link>
+      </Typography>
+    </Container>
+  );
+}
+
+/** b347: the institution's side of the sign-in card: its mark and name on its colour (or campus photo), and what the portal is for. */
+function LoginBrandPanel() {
+  const { t } = useTranslation();
+  const inst = useInstitution();
+  const photo = usePublicImage(inst.campusPhoto?.url);
+  const theme = useTheme();
+  const colour = inst.branding.primaryColor && /^#[0-9A-Fa-f]{6}$/.test(inst.branding.primaryColor) ? inst.branding.primaryColor : theme.palette.primary.main;
+  const perks = [
+    { icon: <SchoolOutlinedIcon fontSize="small" />, text: t('auth.perkApply') },
+    { icon: <TimelineOutlinedIcon fontSize="small" />, text: t('auth.perkTrack') },
+    { icon: <ReceiptLongOutlinedIcon fontSize="small" />, text: t('auth.perkLetter') },
+  ];
+  return (
+    <Box sx={{ position: 'relative', color: '#fff', p: { xs: 3, sm: 4.5 }, display: 'flex', flexDirection: 'column', gap: 3, minHeight: { md: 480 },
+      background: photo
+        ? `linear-gradient(160deg, ${alpha(colour, 0.92)} 0%, ${alpha('#0F1B2D', 0.88)} 100%), url(${photo}) center / cover no-repeat`
+        : `linear-gradient(160deg, ${colour} 0%, #0F1B2D 100%)` }}>
+      {/* soft rings for depth */}
+      <Box aria-hidden sx={{ position: 'absolute', width: 260, height: 260, borderRadius: '50%', border: '40px solid rgba(255,255,255,.06)', right: -90, bottom: -90 }} />
+      <Box aria-hidden sx={{ position: 'absolute', width: 120, height: 120, borderRadius: '50%', bgcolor: 'rgba(255,255,255,.05)', right: 40, top: -40 }} />
+      <Stack direction="row" spacing={1.5} alignItems="center" sx={{ position: 'relative' }}>
+        <InstitutionMark size={56} framed />
+        <Box sx={{ minWidth: 0 }}>
+          <Typography sx={{ fontFamily: 'Sora', fontWeight: 700, fontSize: 20, lineHeight: 1.2 }}>{inst.shortName ?? inst.name}</Typography>
+          <Typography variant="caption" sx={{ opacity: 0.85, letterSpacing: 1, textTransform: 'uppercase' }}>{t('auth.portalName')}</Typography>
+        </Box>
+      </Stack>
+      <Typography sx={{ position: 'relative', fontSize: { xs: 16, md: 19 }, fontWeight: 600, lineHeight: 1.4, opacity: 0.95, display: { xs: 'none', sm: 'block' } }}>
+        {inst.branding.tagline || inst.name}
+      </Typography>
+      <Stack spacing={1.75} sx={{ position: 'relative', mt: { md: 'auto' }, display: { xs: 'none', md: 'flex' } }}>
+        {perks.map((p) => (
+          <Stack key={p.text} direction="row" spacing={1.5} alignItems="center">
+            <Box sx={{ width: 36, height: 36, borderRadius: 2, bgcolor: 'rgba(255,255,255,.14)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>{p.icon}</Box>
+            <Typography variant="body2" sx={{ opacity: 0.95 }}>{p.text}</Typography>
           </Stack>
-        </Stack>
-      </form>
-    </AuthCard>
+        ))}
+      </Stack>
+    </Box>
   );
 }
 

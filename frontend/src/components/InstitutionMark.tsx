@@ -23,7 +23,7 @@ export function InstitutionMark({ size = 40, framed }: { size?: number; framed?:
     );
   }
   return (
-    <Avatar sx={{ bgcolor: 'primary.main', color: '#fff', fontFamily: 'Sora', fontWeight: 700, width: size, height: size, fontSize: size * 0.37, flexShrink: 0 }}>
+    <Avatar sx={{ bgcolor: 'primary.main', color: '#fff', ...(framed ? { boxShadow: '0 0 0 3px rgba(255,255,255,.85)' } : {}), fontFamily: 'Sora', fontWeight: 700, width: size, height: size, fontSize: size * 0.37, flexShrink: 0 }}>
       {initials(inst.shortName && inst.shortName.length <= 4 ? inst.shortName : inst.name) || (inst.shortName ?? inst.name).slice(0, 2)}
     </Avatar>
   );
