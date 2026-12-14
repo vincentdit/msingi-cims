@@ -1,4 +1,11 @@
-import { Alert, Box, Button, Card, CardContent, Container, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Card, CardContent, Container, InputAdornment, Stack, TextField, Typography } from '@mui/material';
+import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined';
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+import MonitorHeartOutlinedIcon from '@mui/icons-material/MonitorHeartOutlined';
+import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
+import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
+import { BrandPanel, SignInCard, SignInPage, signInButtonSx, signInFieldsSx, type Perk } from '../../components/SignInShell';
 import { useMutation } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
@@ -20,29 +27,33 @@ export function PlatformLoginPage() {
   });
   if (me) return <Navigate to="/platform" replace />;
   const submit = (e: FormEvent) => { e.preventDefault(); if (username && password) m.mutate(); };
+  const perks: Perk[] = [
+    { icon: <ApartmentOutlinedIcon fontSize="small" />, text: 'Every college on CIMS, from one console' },
+    { icon: <ReceiptLongOutlinedIcon fontSize="small" />, text: 'Billing, SMS and the integrations of each college' },
+    { icon: <MonitorHeartOutlinedIcon fontSize="small" />, text: 'Health, backups and support at a glance' },
+  ];
+  const mark = (
+    <Box sx={{ width: 56, height: 56, borderRadius: 2, bgcolor: '#fff', color: MSINGI_PRIMARY, display: 'grid', placeItems: 'center', boxShadow: 1,
+      fontFamily: 'Sora', fontWeight: 800, fontSize: 26, flexShrink: 0 }}>M</Box>
+  );
   return (
-    <Box sx={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', p: 2,
-      background: `radial-gradient(1200px 600px at 10% -10%, ${MSINGI_PRIMARY}22, transparent), radial-gradient(900px 500px at 110% 110%, ${MSINGI_ACCENT}1f, transparent)` }}>
-      <Card sx={{ width: '100%', maxWidth: 420, borderRadius: 3 }}>
-        <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
-          <Typography sx={{ fontFamily: 'Sora', fontWeight: 700, fontSize: 22 }}>
-            Msingi <Box component="span" sx={{ color: MSINGI_ACCENT }}>CIMS</Box>
-          </Typography>
-          <Typography color="text.secondary" sx={{ mb: 3 }}>Platform console for Msingi Technologies staff</Typography>
-          <Box component="form" onSubmit={submit}>
-            <Stack spacing={2}>
-              <TextField label="Username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus required fullWidth />
-              <PasswordField label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required fullWidth />
-              <ErrorAlert error={m.error} />
-              <Button type="submit" variant="contained" size="large" disabled={!username || !password || m.isPending}>Sign in</Button>
-            </Stack>
-          </Box>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 3 }}>
-            College staff: sign in at your college's own CIMS address.
-          </Typography>
-        </CardContent>
-      </Card>
-    </Box>
+    <SignInPage colour={MSINGI_PRIMARY} accent={MSINGI_ACCENT}
+      below={<Typography variant="body2" color="inherit">College staff: sign in at your college's own CIMS address.</Typography>}>
+      <SignInCard panel={<BrandPanel mark={mark} name="Msingi CIMS" portal="Platform console" tagline="For Msingi Technologies staff" colour={MSINGI_PRIMARY} perks={perks} />}
+        title="Sign in" subtitle="Use your Msingi platform username and password.">
+        <Box component="form" onSubmit={submit}>
+          <Stack spacing={2.25} sx={signInFieldsSx}>
+            <TextField label="Username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus required fullWidth
+              slotProps={{ input: { startAdornment: <InputAdornment position="start"><PersonOutlineIcon color="action" /></InputAdornment> } }} />
+            <PasswordField label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required fullWidth
+              slotProps={{ input: { startAdornment: <InputAdornment position="start"><LockOutlinedIcon color="action" /></InputAdornment> } }} />
+            <ErrorAlert error={m.error} />
+            <Button type="submit" variant="contained" size="large" disabled={!username || !password || m.isPending} endIcon={!m.isPending && <ArrowForwardIcon />}
+              sx={signInButtonSx}>{m.isPending ? 'Signing in…' : 'Sign in'}</Button>
+          </Stack>
+        </Box>
+      </SignInCard>
+    </SignInPage>
   );
 }
 

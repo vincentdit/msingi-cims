@@ -6,8 +6,8 @@ import EditIcon from '@mui/icons-material/EditOutlined';
 import PushPinIcon from '@mui/icons-material/PushPinOutlined';
 import ScheduleIcon from '@mui/icons-material/Schedule';
 import {
-  Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Card, CardActionArea, CardContent, Chip, Container, Dialog,
-  DialogActions, DialogContent, DialogTitle, Divider, LinearProgress, Link, Stack, TextField, Typography, useMediaQuery, useTheme,
+  Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Card, CardActionArea, CardContent, Chip, Dialog,
+  DialogActions, DialogContent, DialogTitle, Divider, InputAdornment, LinearProgress, Link, Stack, TextField, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import Grid from '@mui/material/Grid2';
@@ -24,8 +24,14 @@ import StudentAttendanceCard from './StudentAttendanceCard';
 import StudentClearanceCard from './StudentClearanceCard';
 import StudentHostelCard from './StudentHostelCard';
 import StudentIptCard from './StudentIptCard';
-import { useInstitution, useSimulatePayments } from '../../components/InstitutionContext';
-import { SignInMessage, useSignInLook } from '../../components/SignInLook';
+import { useSimulatePayments } from '../../components/InstitutionContext';
+import { SignInMessage } from '../../components/SignInLook';
+import { InstitutionBrandPanel, InstitutionSignInPage, LanguageToggle, SignInCard, signInButtonSx, signInFieldsSx, type Perk } from '../../components/SignInShell';
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
+import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
+import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined';
 import { HowToPay, usePayWords } from '../../components/HowToPay';
 import StudentTransferCard from './StudentTransferCard';
 import PrivacyCard from '../../components/PrivacyCard';
@@ -46,8 +52,6 @@ const student = { realm: 'student' as const };
 
 export function StudentLoginPage() {
   const { t } = useTranslation();
-  const inst = useInstitution();
-  const look = useSignInLook();
   const navigate = useNavigate();
   const { signIn } = useSession();
   const from = (useLocation().state as { from?: string } | null)?.from ?? '/student';
@@ -57,44 +61,44 @@ export function StudentLoginPage() {
     mutationFn: () => api<TokenResponse>('/api/student-auth/login', { method: 'POST', body: { login, password } }),
     onSuccess: (tok) => { signIn('student', tok); navigate(from.startsWith('/student') ? from : '/student'); },
   });
+  const perks: Perk[] = [
+    { icon: <ReceiptLongOutlinedIcon fontSize="small" />, text: t('student.perkFees') },
+    { icon: <SchoolOutlinedIcon fontSize="small" />, text: t('student.perkStudy') },
+    { icon: <CampaignIcon fontSize="small" />, text: t('student.perkNotices') },
+  ];
   return (
-    <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', background: look.background ?? undefined, display: 'flex', alignItems: { sm: 'center' } }}>
-      <Container maxWidth="xs" sx={{ py: 4 }}>
-        <Stack spacing={1} alignItems="center" sx={{ mb: 3, textAlign: 'center', color: look.background ? '#fff' : undefined }}>
-          <Box sx={{ width: 56, height: 56, borderRadius: '50%', bgcolor: 'primary.main', color: '#fff', display: 'grid', placeItems: 'center',
-            fontFamily: 'Sora', fontWeight: 700, fontSize: 14 }}>{(inst.shortName ?? inst.name).slice(0, 4)}</Box>
-          <Typography variant="h5" component="h1">{t('student.signInTitle')}</Typography>
-          <Typography variant="body2" color={look.background ? 'inherit' : 'text.secondary'}>{look.title}</Typography>
-        </Stack>
-        <Card sx={{ borderRadius: 3 }}>
-          <CardContent sx={{ p: 3 }}>
-            <SignInMessage sx={{ mb: 2 }} />
-            {new URLSearchParams(window.location.search).get('idle') === '1' && <Alert severity="info" sx={{ mb: 2 }}>{t('idle.signedOut')}</Alert>}
-            {!navigator.onLine && savedCopyAt() !== null && (
-              <Alert severity="warning" sx={{ mb: 2 }}>
-                {t('student.offlineNoNetwork')}
-                <Button size="small" sx={{ display: 'block', mt: 1, px: 0 }} onClick={() => { startOfflineView(); navigate('/student'); }}>
-                  {t('student.offlineOpen', { when: new Date(savedCopyAt()!).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })}
-                </Button>
-              </Alert>
-            )}
-            <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
-              <Stack spacing={2}>
-                <Typography variant="body2" color="text.secondary">{t('student.signInHint')}</Typography>
-                <TextField label={t('student.login')} value={login} onChange={(e) => setLogin(e.target.value)} required autoComplete="username" />
-                <PasswordField label={t('auth.password')} value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
-                <ErrorAlert error={m.error} />
-                <Button type="submit" variant="contained" size="large" disabled={m.isPending}>{t('auth.signIn')}</Button>
-                <Link component={RouterLink} to="/forgot-password" sx={{ alignSelf: 'center' }}>{t('auth.forgot')}</Link>
-              </Stack>
-            </form>
-          </CardContent>
-        </Card>
-        <Typography variant="body2" color={look.background ? '#fff' : 'text.secondary'} sx={{ mt: 2, textAlign: 'center', '& a': look.background ? { color: '#fff' } : {} }}>
-          {t('student.notStudentYet')} <Link component={RouterLink} to="/login">{t('student.toAdmission')}</Link>
-        </Typography>
-      </Container>
-    </Box>
+    <InstitutionSignInPage below={<Typography variant="body2" color="inherit">{t('student.notStudentYet')} <Link component={RouterLink} to="/login">{t('student.toAdmission')}</Link></Typography>}>
+      <SignInCard panel={<InstitutionBrandPanel portal={t('student.portal')} perks={perks} />} title={t('student.signInTitle')} subtitle={t('student.signInHint')}
+        corner={<LanguageToggle />}>
+        <SignInMessage sx={{ mb: 2 }} />
+        {new URLSearchParams(window.location.search).get('idle') === '1' && <Alert severity="info" sx={{ mb: 2 }}>{t('idle.signedOut')}</Alert>}
+        {!navigator.onLine && savedCopyAt() !== null && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            {t('student.offlineNoNetwork')}
+            <Button size="small" sx={{ display: 'block', mt: 1, px: 0 }} onClick={() => { startOfflineView(); navigate('/student'); }}>
+              {t('student.offlineOpen', { when: new Date(savedCopyAt()!).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })}
+            </Button>
+          </Alert>
+        )}
+        <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
+          <Stack spacing={2.25} sx={signInFieldsSx}>
+            <TextField label={t('student.login')} value={login} onChange={(e) => setLogin(e.target.value)} required autoComplete="username" autoFocus
+              slotProps={{ input: { startAdornment: <InputAdornment position="start"><PersonOutlineIcon color="action" /></InputAdornment> } }} />
+            <Box>
+              <PasswordField label={t('auth.password')} value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" fullWidth
+                slotProps={{ input: { startAdornment: <InputAdornment position="start"><LockOutlinedIcon color="action" /></InputAdornment> } }} />
+              <Box sx={{ textAlign: 'right', mt: 0.75 }}>
+                <Link component={RouterLink} to="/forgot-password" underline="hover" variant="body2" sx={{ fontWeight: 600 }}>{t('auth.forgot')}</Link>
+              </Box>
+            </Box>
+            <ErrorAlert error={m.error} />
+            <Button type="submit" variant="contained" size="large" disabled={m.isPending} endIcon={!m.isPending && <ArrowForwardIcon />} sx={signInButtonSx}>
+              {m.isPending ? t('auth.signingIn') : t('auth.signIn')}
+            </Button>
+          </Stack>
+        </form>
+      </SignInCard>
+    </InstitutionSignInPage>
   );
 }
 

@@ -7710,5 +7710,12 @@
 "Nothing waiting for you": "Hakuna kinachokusubiri",
 "{0} decision(s) waiting for you": "Maamuzi {0} yanakusubiri",
 "{0} help request(s) waiting": "Maombi {0} ya msaada yanasubiri",
-"Open in a new tab": "Fungua kwenye kichupo kipya"
+"Open in a new tab": "Fungua kwenye kichupo kipya",
+"Admissions, students, teaching and examinations in one place": "Udahili, wanafunzi, ufundishaji na mitihani mahali pamoja",
+"Fees, payments, hostels and reports": "Ada, malipo, mabweni na ripoti",
+"Forgot it? Ask the Institution Administrator to reset it.": "Umelisahau? Muombe Msimamizi wa Taasisi alibadilishe.",
+"Sign in with the username and password the Institution Administrator gave you.": "Ingia kwa jina la mtumiaji na nenosiri ulilopewa na Msimamizi wa Taasisi.",
+"Signing in…": "Inaingia…",
+"Staff sign-in": "Kuingia kwa watumishi",
+"You see only the menus of your roles": "Unaona menyu za majukumu yako tu"
 }

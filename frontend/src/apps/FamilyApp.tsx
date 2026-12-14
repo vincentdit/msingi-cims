@@ -8,7 +8,7 @@ import { MANAGEMENT_CATEGORIES, SuggestionsBox } from '../components/Suggestions
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import LockIcon from '@mui/icons-material/LockOutlined';
 import {
-  Alert, AppBar, Avatar, Box, Button, Card, CardActionArea, CardContent, Chip, Container, Divider, IconButton, LinearProgress, Stack, Tab, Tabs, TextField,
+  Alert, AppBar, Box, Button, Card, CardActionArea, CardContent, Chip, Container, Divider, IconButton, LinearProgress, Stack, Tab, Tabs, InputAdornment, TextField,
   ToggleButton, ToggleButtonGroup, Toolbar, Tooltip, Typography,
 } from '@mui/material';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -23,6 +23,13 @@ import { programmeLabel } from '../components/programmeCodes';
 import { HowToPay, usePayWords } from '../components/HowToPay';
 import { useInstitution } from '../components/InstitutionContext';
 import { setLanguage } from '../i18n';
+import { InstitutionMark } from '../components/InstitutionMark';
+import { InstitutionBrandPanel, InstitutionSignInPage, LanguageToggle, SignInCard, signInButtonSx, signInFieldsSx, type Perk } from '../components/SignInShell';
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
+import PhoneIphoneOutlinedIcon from '@mui/icons-material/PhoneIphoneOutlined';
+import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined';
+import SmsOutlinedIcon from '@mui/icons-material/SmsOutlined';
 
 const family = { realm: 'family' as const };
 
@@ -50,14 +57,6 @@ export default function FamilyApp() {
   );
 }
 
-function Brand() {
-  const inst = useInstitution();
-  return (
-    <Box sx={{ width: 56, height: 56, borderRadius: '50%', bgcolor: 'primary.main', color: '#fff', display: 'grid', placeItems: 'center',
-      fontFamily: 'Sora', fontWeight: 700, fontSize: 14 }}>{(inst.shortName ?? inst.name).slice(0, 4)}</Box>
-  );
-}
-
 function Language() {
   const { i18n } = useTranslation();
   return (
@@ -72,7 +71,6 @@ function Language() {
 
 function FamilyLoginPage() {
   const { t } = useTranslation();
-  const inst = useInstitution();
   const navigate = useNavigate();
   const { signIn } = useSession();
   const [phone, setPhone] = useState('');
@@ -86,44 +84,40 @@ function FamilyLoginPage() {
     mutationFn: () => api<TokenResponse>('/api/family-auth/verify', { method: 'POST', body: { phone, code } }),
     onSuccess: (tok) => { signIn('family', tok); navigate('/family'); },
   });
+  const perks: Perk[] = [
+    { icon: <PaymentsOutlinedIcon fontSize="small" />, text: t('family.perkFees') },
+    { icon: <SchoolOutlinedIcon fontSize="small" />, text: t('family.perkResults') },
+    { icon: <SmsOutlinedIcon fontSize="small" />, text: t('family.perkCode') },
+  ];
   return (
-    <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', display: 'flex', alignItems: { sm: 'center' } }}>
-      <Container maxWidth="xs" sx={{ py: 4 }}>
-        <Stack spacing={1} alignItems="center" sx={{ mb: 3, textAlign: 'center' }}>
-          <Brand />
-          <Typography variant="h5" component="h1">{t('family.title')}</Typography>
-          <Typography variant="body2" color="text.secondary">{inst.name}</Typography>
-          <Language />
-        </Stack>
-        <Card sx={{ borderRadius: 3 }}>
-          <CardContent sx={{ p: 3 }}>
-            {!sent ? (
-              <form onSubmit={(e) => { e.preventDefault(); ask.mutate(); }}>
-                <Stack spacing={2}>
-                  <Typography variant="body2" color="text.secondary">{t('family.phoneHint')}</Typography>
-                  <TextField label={t('family.phone')} value={phone} onChange={(e) => setPhone(e.target.value)} required inputMode="tel" autoComplete="tel"
-                    placeholder="07XX XXX XXX" />
-                  <ErrorAlert error={ask.error} />
-                  <Button type="submit" variant="contained" size="large" disabled={ask.isPending || phone.trim().length < 9}>{t('family.sendCode')}</Button>
-                </Stack>
-              </form>
-            ) : (
-              <form onSubmit={(e) => { e.preventDefault(); verify.mutate(); }}>
-                <Stack spacing={2}>
-                  <Alert severity="info">{t('family.codeSent')}</Alert>
-                  <TextField label={t('family.code')} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required inputMode="numeric"
-                    autoComplete="one-time-code" slotProps={{ htmlInput: { maxLength: 6 } }} />
-                  <ErrorAlert error={verify.error} />
-                  <Button type="submit" variant="contained" size="large" disabled={verify.isPending || code.length < 6}>{t('family.signIn')}</Button>
-                  <Button onClick={() => { setSent(null); setCode(''); verify.reset(); }}>{t('family.otherNumber')}</Button>
-                </Stack>
-              </form>
-            )}
-          </CardContent>
-        </Card>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 2, textAlign: 'center' }}>{t('family.notListed')}</Typography>
-      </Container>
-    </Box>
+    <InstitutionSignInPage below={<Typography variant="body2" color="inherit">{t('family.notListed')}</Typography>}>
+      <SignInCard panel={<InstitutionBrandPanel portal={t('family.title')} perks={perks} />} corner={<LanguageToggle />}
+        title={t('family.signInTitle')} subtitle={!sent ? t('family.phoneHint') : undefined}>
+        {!sent ? (
+          <form onSubmit={(e) => { e.preventDefault(); ask.mutate(); }}>
+            <Stack spacing={2.25} sx={signInFieldsSx}>
+              <TextField label={t('family.phone')} value={phone} onChange={(e) => setPhone(e.target.value)} required inputMode="tel" autoComplete="tel" autoFocus
+                placeholder="07XX XXX XXX"
+                slotProps={{ input: { startAdornment: <InputAdornment position="start"><PhoneIphoneOutlinedIcon color="action" /></InputAdornment> } }} />
+              <ErrorAlert error={ask.error} />
+              <Button type="submit" variant="contained" size="large" disabled={ask.isPending || phone.trim().length < 9} endIcon={<ArrowForwardIcon />}
+                sx={signInButtonSx}>{t('family.sendCode')}</Button>
+            </Stack>
+          </form>
+        ) : (
+          <form onSubmit={(e) => { e.preventDefault(); verify.mutate(); }}>
+            <Stack spacing={2.25} sx={signInFieldsSx}>
+              <Alert severity="info">{t('family.codeSent')}</Alert>
+              <TextField label={t('family.code')} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required inputMode="numeric" autoFocus
+                autoComplete="one-time-code" slotProps={{ htmlInput: { maxLength: 6, style: { letterSpacing: 6, fontSize: 22 } } }} />
+              <ErrorAlert error={verify.error} />
+              <Button type="submit" variant="contained" size="large" disabled={verify.isPending || code.length < 6} sx={signInButtonSx}>{t('family.signIn')}</Button>
+              <Button onClick={() => { setSent(null); setCode(''); verify.reset(); }}>{t('family.otherNumber')}</Button>
+            </Stack>
+          </form>
+        )}
+      </SignInCard>
+    </InstitutionSignInPage>
   );
 }
 
@@ -138,7 +132,7 @@ function FamilyLayout() {
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', pb: 4 }}>
       <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: '1px solid', borderColor: 'divider' }}>
         <Toolbar sx={{ gap: 1.5 }}>
-          <Avatar sx={{ bgcolor: 'primary.main', fontFamily: 'Sora', fontWeight: 700, width: 36, height: 36, fontSize: 11 }}>{(inst.shortName ?? inst.name).slice(0, 4)}</Avatar>
+          <InstitutionMark size={36} />
           <Box sx={{ minWidth: 0, flexGrow: 1, cursor: 'pointer' }} onClick={() => navigate('/family')}>
             <Typography variant="subtitle1" noWrap sx={{ fontFamily: 'Sora', fontWeight: 700, lineHeight: 1.2 }}>{inst.shortName ?? inst.name}</Typography>
             <Typography variant="caption" color="text.secondary" noWrap display="block">{t('family.title')} · {user('family')?.fullName}</Typography>

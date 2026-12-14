@@ -17,9 +17,6 @@ import { homeFor } from '../../components/StaffLayout';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import ToggleButton from '@mui/material/ToggleButton';
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
-import { setLanguage } from '../../i18n';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, download, formatDate, formatDateTime, formatTzs } from '../../api/client';
 import type {
@@ -28,7 +25,14 @@ import type {
 import { useSession } from '../../auth/session';
 import { Clamp, ErrorAlert, Loading, PageTitle, humanise, statusColour, snStart } from '../../components/common';
 import { useInstitution } from '../../components/InstitutionContext';
-import { SignInMessage, useSignInLook } from '../../components/SignInLook';
+import { SignInMessage } from '../../components/SignInLook';
+import { InstitutionBrandPanel, InstitutionSignInPage, LanguageToggle, SignInCard, signInButtonSx, signInFieldsSx, type Perk } from '../../components/SignInShell';
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import HowToRegOutlinedIcon from '@mui/icons-material/HowToRegOutlined';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
+import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
+import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import { EligibilityDetail } from '../applicant/steps';
 import JoiningInstructionsCard from './JoiningInstructionsCard';
 import ProgrammeOfferDialog from './ProgrammeOfferDialog';
@@ -48,7 +52,6 @@ const staff = { realm: 'staff' as const };
 
 // ---------------------------------------------------------------- Login
 export function StaffLoginPage() {
-  const look = useSignInLook();
   const { signIn } = useSession();
   const navigate = useNavigate();
   const { i18n } = useTranslation();   // re-renders the page in the chosen language
@@ -75,48 +78,48 @@ export function StaffLoginPage() {
     mutationFn: () => api('/api/auth/mfa/sms', { method: 'POST', body: { challenge: mfa!.challenge } }),
     onSuccess: () => setSmsSent(true),
   });
+  const perks: Perk[] = [
+    { icon: <HowToRegOutlinedIcon fontSize="small" />, text: 'Admissions, students, teaching and examinations in one place' },
+    { icon: <PaymentsOutlinedIcon fontSize="small" />, text: 'Fees, payments, hostels and reports' },
+    { icon: <ShieldOutlinedIcon fontSize="small" />, text: 'You see only the menus of your roles' },
+  ];
+  void i18n;
   return (
-    <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: look.background ?? '#0F1B2D', p: 2 }}>
-      <Card sx={{ width: '100%', maxWidth: 420, borderRadius: 3 }}>
-        <CardContent sx={{ p: 4 }}>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Typography variant="overline" color="text.secondary">CIMS back-office</Typography>
-            <ToggleButtonGroup size="small" exclusive value={i18n.language === 'sw' ? 'sw' : 'en'} onChange={(_, v) => v && setLanguage(v)} aria-label="Language">
-              <ToggleButton value="en" sx={{ px: 1, py: 0.25 }}>EN</ToggleButton>
-              <ToggleButton value="sw" sx={{ px: 1, py: 0.25 }}>SW</ToggleButton>
-            </ToggleButtonGroup>
-          </Stack>
-          <Typography variant="h5">{look.title}</Typography>
-          {!mfa && <SignInMessage sx={{ mt: 2 }} />}
-          {idleOut && !mfa && <Alert severity="info" sx={{ mt: 2 }}>You were signed out after a time with no activity.</Alert>}
-          {!mfa ? (
-            <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
-              <Stack spacing={2} sx={{ mt: 3 }}>
-                <TextField label="Username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
-                <PasswordField label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
-                <ErrorAlert error={m.error} />
-                <Button type="submit" variant="contained" size="large" disabled={m.isPending}>Sign in</Button>
-                <Button component={StaffLink} to="/">Back to admission portal</Button>
-              </Stack>
-            </form>
-          ) : (
-            <form onSubmit={(e) => { e.preventDefault(); verify.mutate(); }}>
-              <Stack spacing={2} sx={{ mt: 3 }}>
-                <Typography variant="body2">
-                  {smsSent ? 'We sent a code by SMS to the phone on your account. Type it here.' : 'Open your authenticator app and type the 6-digit code for CIMS.'}
-                </Typography>
-                <TextField label="Code" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" autoFocus required
-                  inputProps={{ maxLength: 9 }} helperText="Lost your phone? Type one of your recovery codes." />
-                <ErrorAlert error={verify.error ?? sms.error} />
-                <Button type="submit" variant="contained" size="large" disabled={verify.isPending || code.trim().length < 6}>Continue</Button>
-                {mfa.smsAvailable && <Button onClick={() => sms.mutate()} disabled={sms.isPending}>{smsSent ? 'Send the SMS again' : 'Send me a code by SMS instead'}</Button>}
-                <Button onClick={() => { setMfa(null); setPassword(''); }}>Back</Button>
-              </Stack>
-            </form>
-          )}
-        </CardContent>
-      </Card>
-    </Box>
+    <InstitutionSignInPage below={<Button component={StaffLink} to="/" sx={{ color: 'inherit' }}>Back to admission portal</Button>}>
+      <SignInCard panel={<InstitutionBrandPanel portal="CIMS back-office" perks={perks} />} corner={<LanguageToggle />}
+        title={mfa ? 'Two-step sign-in' : 'Staff sign-in'}
+        subtitle={mfa ? (smsSent ? 'We sent a code by SMS to the phone on your account. Type it here.' : 'Open your authenticator app and type the 6-digit code for CIMS.')
+          : 'Sign in with the username and password the Institution Administrator gave you.'}>
+        {!mfa && <SignInMessage sx={{ mb: 2 }} />}
+        {idleOut && !mfa && <Alert severity="info" sx={{ mb: 2 }}>You were signed out after a time with no activity.</Alert>}
+        {!mfa ? (
+          <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
+            <Stack spacing={2.25} sx={signInFieldsSx}>
+              <TextField label="Username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required autoFocus
+                slotProps={{ input: { startAdornment: <InputAdornment position="start"><PersonOutlineIcon color="action" /></InputAdornment> } }} />
+              <PasswordField label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required fullWidth
+                helperText="Forgot it? Ask the Institution Administrator to reset it."
+                slotProps={{ input: { startAdornment: <InputAdornment position="start"><LockOutlinedIcon color="action" /></InputAdornment> } }} />
+              <ErrorAlert error={m.error} />
+              <Button type="submit" variant="contained" size="large" disabled={m.isPending} endIcon={!m.isPending && <ArrowForwardIcon />} sx={signInButtonSx}>
+                {m.isPending ? 'Signing in…' : 'Sign in'}
+              </Button>
+            </Stack>
+          </form>
+        ) : (
+          <form onSubmit={(e) => { e.preventDefault(); verify.mutate(); }}>
+            <Stack spacing={2.25} sx={signInFieldsSx}>
+              <TextField label="Code" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" autoFocus required
+                slotProps={{ htmlInput: { maxLength: 9, style: { letterSpacing: 6, fontSize: 22 } } }} helperText="Lost your phone? Type one of your recovery codes." />
+              <ErrorAlert error={verify.error ?? sms.error} />
+              <Button type="submit" variant="contained" size="large" disabled={verify.isPending || code.trim().length < 6} sx={signInButtonSx}>Continue</Button>
+              {mfa.smsAvailable && <Button onClick={() => sms.mutate()} disabled={sms.isPending}>{smsSent ? 'Send the SMS again' : 'Send me a code by SMS instead'}</Button>}
+              <Button onClick={() => { setMfa(null); setPassword(''); }}>Back</Button>
+            </Stack>
+          </form>
+        )}
+      </SignInCard>
+    </InstitutionSignInPage>
   );
 }
 
