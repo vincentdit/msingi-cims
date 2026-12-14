@@ -69,7 +69,7 @@ export const OTHER_LEVEL_LABEL: Record<string, string> = { CERTIFICATE: 'Certifi
 export type Reading = {
   available: boolean; note?: string; name: 'MATCH' | 'PARTIAL' | 'NOT_FOUND'; namesFound: string[]; namesMissing: string[];
   award?: string; country?: string; institution?: string; numberFound: boolean;
-  modules: { code?: string; name: string; credits?: number; grade: string }[];
+  modules: { code?: string; name: string; credits?: number; grade?: string | null }[];
 };
 
 export function useReading(id: number) {
@@ -235,9 +235,9 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone, applicant }: { q: Q
   const readModules = () => {
     if (!r?.modules.length) return;
     // a B+ on the transcript means the award is graded on 5 points
-    if (r.modules.some((x) => x.grade.toUpperCase() === 'B+')) setScaleChosen(5);
+    if (r.modules.some((x) => (x.grade ?? '').toUpperCase() === 'B+')) setScaleChosen(5);
     setModules(r.modules.map((x, i) => ({ code: x.code ?? moduleCode(x.name, i), name: x.name,
-      credits: x.credits ? String(x.credits) : '', grade: x.grade.replace(/-$/, ''), points: '', codeTouched: !!x.code })));
+      credits: x.credits ? String(x.credits) : '', grade: (x.grade ?? '').replace(/-$/, ''), points: '', codeTouched: !!x.code })));
     setFromScan(true);
   };
   // b343: the award's grading scale: 4 points up to NTA Level 5, 5 points from Level 6, unless the officer chooses
@@ -424,7 +424,7 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone, applicant }: { q: Q
           </Table>
         </Box>
       {fromScan && r && (
-        <Alert severity="info" sx={{ mt: 1.5, py: 0 }}>Filled in from the transcript: {r.modules.length} module{r.modules.length === 1 ? '' : 's'}. Check each row against the scan and correct what CIMS misread.</Alert>
+        <Alert severity="info" sx={{ mt: 1.5, py: 0 }}>Filled in from the transcript: {r.modules.length} module{r.modules.length === 1 ? '' : 's'}. Check each row against the scan and correct what CIMS misread{r.modules.some((x) => !x.grade) ? '; on a faint scan some grades and rows could not be read: add them from the scan' : ''}.</Alert>
       )}
       {r?.available && !r.modules.length && modules.every((m) => !m.name.trim()) && (
         <Alert severity="warning" sx={{ mt: 1.5, py: 0 }}>CIMS could not read the modules on the transcript. Type them from the scan.</Alert>

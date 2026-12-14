@@ -10,7 +10,7 @@ import { fetchPrivateFile, type Realm } from '../api/client';
 import PdfPages from './PdfPages';
 
 type Shown = { title: string; path: string; realm: Realm; fileName?: string };
-type Loaded = { url: string; type: string; name: string };
+type Loaded = { url: string; type: string; name: string; blob: Blob };
 
 /**
  * b357: a document or scan shown in CIMS, not downloaded: a PDF drawn page by page, an image, both zoomable; Download (and Open in a
@@ -29,7 +29,9 @@ function FilePreviewDialog({ title, path, realm, fileName, onClose }: Shown & { 
   const [file, setFile] = useState<Loaded | null>(null);
   const [error, setError] = useState(false);
   const [zoom, setZoom] = useState(1);
-  const pdfFailed = useCallback(() => setError(true), []);
+  // b361: when pdf.js cannot draw a PDF, the browser's own viewer shows it (on a computer); a phone gets the message
+  const [native, setNative] = useState(false);
+  const pdfFailed = useCallback(() => (phone ? setError(true) : setNative(true)), [phone]);
   useEffect(() => {
     let url: string | null = null;
     let live = true;
@@ -72,7 +74,8 @@ function FilePreviewDialog({ title, path, realm, fileName, onClose }: Shown & { 
         ) : !file ? (
           <Box sx={{ display: 'grid', placeItems: 'center', width: '100%' }}><CircularProgress sx={{ color: '#fff' }} /></Box>
         ) : pdf ? (
-          <PdfPages url={file.url} zoom={zoom} onError={pdfFailed} />
+          native ? <Box component="iframe" src={file.url} title={title} sx={{ border: 0, width: '100%', height: '100%', bgcolor: '#fff' }} />
+            : <PdfPages data={file.blob} zoom={zoom} onError={pdfFailed} />
         ) : image ? (
           <Box sx={{ p: 2, width: '100%', textAlign: 'center' }}>
             <Box component="img" src={file.url} alt={title} sx={{ width: `${zoom * 100}%`, maxWidth: zoom === 1 ? '100%' : 'none', height: 'auto', bgcolor: '#fff', boxShadow: 3 }} />

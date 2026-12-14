@@ -7723,5 +7723,7 @@
 "{0} answer for “{1}”": "Jibu {0} kwa “{1}”",
 "{0} answers for “{1}”": "Majibu {0} kwa “{1}”",
 "No answer matches. Ask us below and the right office will reply.": "Hakuna jibu linalolingana. Tuulize hapa chini na ofisi husika itajibu.",
-"What you asked, and the college's replies.": "Ulichouliza, na majibu ya chuo."
+"What you asked, and the college's replies.": "Ulichouliza, na majibu ya chuo.",
+"; on a faint scan some grades and rows could not be read: add them from the scan": "; kwenye nakala hafifu baadhi ya alama na safu hazikusomeka: ziongeze kutoka kwenye nakala",
+"transcript: {0} credits (grade not read)": "nakala: krediti {0} (alama haikusomeka)"
 }

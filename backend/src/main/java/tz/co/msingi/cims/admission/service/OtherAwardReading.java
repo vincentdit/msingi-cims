@@ -57,8 +57,9 @@ public class OtherAwardReading {
     private final AwardInstitutionDirectory institutions;
 
     public Reading read(ApplicantQualification q, byte[] certificate, String certificateType, byte[] transcript, String transcriptType) {
-        String cert = certificate == null ? "" : text(certificate, certificateType);
-        String tran = transcript == null ? "" : text(transcript, transcriptType);
+        Scan certScan = certificate == null ? Scan.NONE : scan(certificate, certificateType);
+        Scan tranScan = transcript == null ? Scan.NONE : scan(transcript, transcriptType);
+        String cert = certScan.text(), tran = tranScan.text();
         String all = (cert + "\n" + tran).trim();
         if (all.length() < 20) {
             return new Reading(false, tesseract() ? "The scans have no text CIMS can read: check them by eye."
@@ -108,7 +109,8 @@ public class OtherAwardReading {
         String number = q.getIndexNumber() == null ? "" : q.getIndexNumber().replaceAll("[^A-Za-z0-9]", "").toUpperCase(Locale.ROOT);
         boolean numberFound = number.length() >= 3 && numberIn(number, all);
         // modules on the transcript (b354: as transcripts lay them out, with or without codes, credits and points)
-        List<ModuleRow> modules = modules(tran.isBlank() ? cert : tran);
+        // b361: each reading of the transcript on its own (a faded scan reads best one way, a clean one another): the one with most modules
+        List<ModuleRow> modules = bestModules(tran.isBlank() ? certScan : tranScan);
         return new Reading(true, null, name, found, missing, award, country, institution, numberFound, modules, cert.length(), tran.length());
     }
 
@@ -145,7 +147,13 @@ public class OtherAwardReading {
                     }
                 }
             }
-            if (g < 1) continue;
+            if (g < 1) {
+                // b361: a row a faded or blurred scan reads badly: a module code, a name, and the grade if it can be made out
+                ModuleRow lr = loose(t);
+                if (lr != null && seen.add((lr.code() == null ? "" : lr.code()) + "|" + lr.name().toLowerCase(Locale.ROOT))) out.add(lr);
+                if (out.size() >= 40) break;
+                continue;
+            }
             int start = 0, end = g;
             // the credits just before the grade (a decimal number such as 7.5 too)
             Integer credits = null;
@@ -179,6 +187,146 @@ public class OtherAwardReading {
             if (out.size() >= 40) break;
         }
         return out;
+    }
+
+    /** b361: the letters of a module code, then its digits as a blurred scan reads them (O for 0, l or t for 1, S for 5...). */
+    private static final Pattern LOOSE_LETTERS = Pattern.compile("[A-Z]{2,4}");
+    private static final Pattern LOOSE_DIGITS = Pattern.compile("[0-9OoQDIilt|SsBZzGT]{4,6}");
+    private static final Pattern GRADE_LOOSE = Pattern.compile("(A|B\\+|B|C\\+|C|D|E|F)[.,]?");
+
+    /**
+     * b361: a transcript row OCR read badly: it starts (after a serial number and table marks) with a module code (letters, then at
+     * least five characters that read as digits) followed by at least two words, of which one is a word modules are named with. The
+     * name's misread words are put right where they are close to those words; the credits and the grade are kept when they can be
+     * read (a number, then a grade, after the name); else the officer fills them in.
+     */
+    static ModuleRow loose(List<String> tokens) {
+        List<String> t = tokens.stream().map(x -> x.replaceAll("^[^A-Za-z0-9+]+|[^A-Za-z0-9+]+$", "")).filter(x -> !x.isEmpty()).toList();
+        int i = 0;
+        while (i < t.size() && i < 4 && !(LOOSE_LETTERS.matcher(t.get(i)).matches() && i + 1 < t.size() && looksLikeDigits(t.get(i + 1)))) i++;
+        if (i >= 4 || i + 1 >= t.size()) return null;
+        String code = t.get(i) + digits(t.get(i + 1));
+        int j = i + 2;
+        List<String> name = new ArrayList<>();
+        while (j < t.size() && !t.get(j).matches(".*\\d.*") && name.size() < 12) name.add(t.get(j++));
+        // trailing marks OCR leaves after the name (a, i, ee)
+        while (!name.isEmpty() && name.get(name.size() - 1).length() <= 2 && !List.of("of", "in", "to", "II", "IT").contains(name.get(name.size() - 1))) name.remove(name.size() - 1);
+        List<String> fixed = new ArrayList<>();
+        List<Boolean> isKnown = new ArrayList<>();
+        int known = 0, words = 0;
+        for (int k = 0; k < name.size(); k++) {
+            String w = name.get(k);
+            // a word OCR broke in two ("Tech Ology")
+            if (k + 1 < name.size() && moduleWord(w) == null && moduleWord(name.get(k + 1)) == null && moduleWord(w + name.get(k + 1)) != null) {
+                w = w + name.get(++k);
+            }
+            String c = w.length() <= 3 ? connector(w) : null;
+            if (c == null) c = moduleWord(w);
+            if (c != null) known++;
+            if (w.length() >= 3) words++;
+            fixed.add(c != null ? c : w);
+            isKnown.add(c != null);
+        }
+        // what is left after the name that is not a word of it (marks of the table read as letters)
+        while (!fixed.isEmpty() && !isKnown.get(fixed.size() - 1)) {
+            if (fixed.get(fixed.size() - 1).length() >= 3) words--;
+            isKnown.remove(fixed.size() - 1);
+            fixed.remove(fixed.size() - 1);
+        }
+        while (!fixed.isEmpty() && List.of("AND", "OF", "IN", "TO", "FOR", "THE", "WITH").contains(fixed.get(fixed.size() - 1))) fixed.remove(fixed.size() - 1);
+        if (words < 2 || known < 1 || known * 3 < words) return null;
+        // after the name: credits, then the grade
+        Integer credits = null;
+        String grade = null;
+        for (int k = j; k < t.size() && k < j + 4; k++) {
+            String x = t.get(k);
+            if (credits == null && x.matches("\\d{1,2}")) {
+                int c = Integer.parseInt(x);
+                if (c > 0 && c <= 60) credits = c;
+            } else if (credits != null && GRADE_LOOSE.matcher(x).matches()) {
+                grade = x.replaceAll("[.,]", "");
+                break;
+            }
+        }
+        return new ModuleRow(code.toUpperCase(Locale.ROOT), title(String.join(" ", fixed)), credits, grade);
+    }
+
+    private static boolean looksLikeDigits(String raw) {
+        String s = raw.replaceAll("[:.,'`]", "");
+        int d = 0;
+        for (char c : s.toCharArray()) if (Character.isDigit(c)) d++;
+        // all of it reads as digits (with one at least), or two digits at least in a word of the length of a code's number
+        return LOOSE_DIGITS.matcher(s).matches() ? d >= 1 && d * 3 >= s.length() : d >= 2 && s.matches("[A-Za-z0-9]{4,6}");
+    }
+
+    private static String digits(String raw) {
+        String s = raw.replaceAll("[:.,'`]", "");
+        StringBuilder b = new StringBuilder();
+        for (char c : s.toCharArray()) {
+            b.append(switch (c) {
+                case 'O', 'o', 'Q', 'D' -> '0';
+                case 'I', 'i', 'l', 't', '|' -> '1';
+                case 'S', 's' -> '5';
+                case 'B' -> '8';
+                case 'Z', 'z' -> '2';
+                case 'G' -> '6';
+                case 'T' -> '7';
+                default -> Character.toUpperCase(c);
+            });
+        }
+        return b.toString();
+    }
+
+    /** b361: the words module names are made of, to put right a misread one. */
+    private static final List<String> MODULE_WORDS = List.of("INTRODUCTION", "PRINCIPLES", "BASIC", "BASICS", "FUNDAMENTALS", "ELEMENTARY",
+            "APPLIED", "ADVANCED", "GENERAL", "PRACTICAL", "PRACTICE", "PRACTICES", "THEORY", "MANAGEMENT", "PRODUCTION", "PROTECTION", "HEALTH",
+            "ANIMAL", "ANIMALS", "LIVESTOCK", "POULTRY", "DAIRY", "FEEDS", "FEEDING", "NUTRITION", "BREEDING", "CROP", "CROPS", "PLANT", "PLANTS",
+            "SOIL", "SOILS", "WATER", "IRRIGATION", "FARM", "FARMING", "STRUCTURES", "MACHINERY", "MECHANIZATION", "POWER", "TOOLS", "EQUIPMENT",
+            "HORTICULTURE", "HORTICULTURAL", "AGRONOMY", "AGRICULTURE", "AGRICULTURAL", "AGRIBUSINESS", "ENTREPRENEURSHIP", "BUSINESS", "MARKETING",
+            "ECONOMICS", "EXTENSION", "TECHNOLOGY", "DISSEMINATION", "COMMUNICATION", "SKILLS", "RECORDS", "RECORD", "KEEPING", "COMPUTER",
+            "COMPUTING", "APPLICATIONS", "INFORMATION", "SYSTEMS", "HARVESTING", "POST", "TECHNIQUES", "STORAGE", "PROCESSING", "PRESERVATION",
+            "DISEASE", "DISEASES", "PESTS", "PEST", "WEEDS", "TREATMENT", "CONTROL", "PREVENTION", "ANATOMY", "PHYSIOLOGY", "BIOLOGY", "CHEMISTRY",
+            "PHYSICS", "MATHEMATICS", "STATISTICS", "ENGLISH", "LAND", "RESOURCE", "RESOURCES", "PLANNING", "ENVIRONMENTAL", "ENVIRONMENT",
+            "CONSERVATION", "FORESTRY", "AGROFORESTRY", "FISHERIES", "AQUACULTURE", "BEEKEEPING", "VETERINARY", "PHARMACOLOGY", "MICROBIOLOGY",
+            "PARASITOLOGY", "PATHOLOGY", "REPRODUCTION", "SURVEYING", "ENGINEERING", "DRAWING", "WORKSHOP", "SAFETY", "OCCUPATIONAL", "ETHICS",
+            "LAW", "LAWS", "POLICY", "GOVERNANCE", "LEADERSHIP", "DEVELOPMENT", "COMMUNITY", "SOCIAL", "STUDIES", "RESEARCH", "METHODS",
+            "PROJECT", "PROJECTS", "FIELD", "ATTACHMENT", "INDUSTRIAL", "TRAINING", "ACCOUNTING", "ACCOUNTS", "BOOKKEEPING", "FINANCIAL",
+            "FINANCE", "COSTING", "AUDITING", "TAXATION", "PROCUREMENT", "SUPPLY", "LOGISTICS", "STORES", "OFFICE", "ADMINISTRATION", "HUMAN",
+            "CUSTOMER", "CARE", "SERVICE", "SERVICES", "QUALITY", "ASSURANCE", "FOOD", "SECURITY", "SAFETY", "HYGIENE", "NURSING", "MIDWIFERY",
+            "CLINICAL", "MEDICINE", "COMMUNICABLE", "DISEASES", "PRIMARY", "CARE", "LABORATORY", "PHARMACY", "ELECTRICAL", "ELECTRONICS",
+            "INSTALLATION", "MAINTENANCE", "REPAIR", "MOTOR", "VEHICLE", "WELDING", "FABRICATION", "CARPENTRY", "MASONRY", "PLUMBING",
+            "TOURISM", "HOSPITALITY", "HOTEL", "FRONT", "HOUSEKEEPING", "COOKERY", "PROGRAMMING", "DATABASE", "NETWORKING", "NETWORKS", "WEB",
+            "DESIGN", "GRAPHICS", "MULTIMEDIA", "SECRETARIAL", "TYPING", "SHORTHAND", "ARCHIVES", "LIBRARY", "VALUE", "CHAIN", "CHAINS",
+            "AND", "OF", "IN", "TO", "FOR", "THE", "WITH");
+
+    /** b361: a short word misread ("Te", "Af", "ard") that stands for to, of, in, and or the. */
+    static String connector(String word) {
+        String w = word.toUpperCase(Locale.ROOT).replaceAll("[^A-Z]", "");
+        if (w.isEmpty()) return null;
+        for (String c : List.of("OF", "TO", "IN", "AND", "THE", "FOR")) if (w.equals(c)) return c;
+        if (w.length() == 2) for (String c : List.of("OF", "TO", "IN")) if (distance(w, c) == 1 && (w.charAt(1) == c.charAt(1) || w.charAt(0) == c.charAt(0))) return c;
+        if (w.length() == 3) for (String c : List.of("AND", "THE", "FOR")) if (distance(w, c) == 1) return c;
+        return null;
+    }
+
+    /** b361: the module word a misread word stands for (a third of its letters off at most), or null. */
+    static String moduleWord(String word) {
+        String w = word.toUpperCase(Locale.ROOT).replaceAll("[^A-Z]", "");
+        if (w.length() < 2) return null;
+        if (MODULE_WORDS.contains(w)) return w;
+        if (w.length() < 4) return null;
+        int allowed = Math.max(1, w.length() / 3);
+        String best = null;
+        int bd = Integer.MAX_VALUE;
+        for (String v : MODULE_WORDS) {
+            if (v.length() < 4 || Math.abs(v.length() - w.length()) > allowed) continue;
+            int d = distance(w, v);
+            if (d <= allowed && d < bd) {
+                bd = d;
+                best = v;
+            }
+        }
+        return best;
     }
 
     private static final Pattern NOT_NAME = Pattern.compile(".*\\b(awarded|conferred|this|is|was|has|having|to|certify|that|on|date|given|signed|registrar|"
@@ -340,48 +488,156 @@ public class OtherAwardReading {
         return " " + s.toUpperCase(Locale.ROOT).replaceAll("[^A-Z]+", " ").trim() + " ";
     }
 
+    /** A scan's text, and each of the readings it was put together from (one for a PDF's own text). */
+    record Scan(String text, List<String> passes) {
+        static final Scan NONE = new Scan("", List.of());
+    }
+
     /** The text of a scan: a PDF's own text, else the words Tesseract reads in its pages (or in the image). */
     String text(byte[] data, String type) {
+        return scan(data, type).text();
+    }
+
+    Scan scan(byte[] data, String type) {
         try {
+            List<BufferedImage> pages = new ArrayList<>();
             if ("application/pdf".equals(type)) {
                 try (PDDocument doc = PDDocument.load(data)) {
                     PDFTextStripper stripper = new PDFTextStripper();
                     stripper.setEndPage(MAX_PAGES);
                     String t = stripper.getText(doc);
-                    if (t != null && t.replaceAll("\\s", "").length() >= 40) return t;
-                    StringBuilder b = new StringBuilder();
+                    if (t != null && t.replaceAll("\\s", "").length() >= 40) return new Scan(t, List.of(t));
                     PDFRenderer r = new PDFRenderer(doc);
-                    for (int i = 0; i < Math.min(doc.getNumberOfPages(), MAX_PAGES); i++) {
-                        b.append(ocrAll(r.renderImageWithDPI(i, 300, ImageType.RGB))).append('\n');
-                    }
-                    return b.toString();
+                    for (int i = 0; i < Math.min(doc.getNumberOfPages(), MAX_PAGES); i++) pages.add(r.renderImageWithDPI(i, 300, ImageType.RGB));
+                }
+            } else {
+                BufferedImage img = ImageIO.read(new ByteArrayInputStream(data));
+                if (img != null) pages.add(img);
+            }
+            if (pages.isEmpty() || !tesseract()) return Scan.NONE;
+            // each way of reading, over all the pages
+            List<StringBuilder> passes = new ArrayList<>();
+            for (BufferedImage page : pages) {
+                List<String> read = ocrAll(page);
+                for (int k = 0; k < read.size(); k++) {
+                    if (passes.size() <= k) passes.add(new StringBuilder());
+                    passes.get(k).append(read.get(k)).append('\n');
                 }
             }
-            BufferedImage img = ImageIO.read(new ByteArrayInputStream(data));
-            return img == null ? "" : ocrAll(img);
+            Set<String> lines = new LinkedHashSet<>();
+            for (StringBuilder p : passes) {
+                for (String l : p.toString().split("\\R")) if (l.replaceAll("[^A-Za-z0-9]", "").length() >= 2) lines.add(l.strip());
+            }
+            return new Scan(String.join("\n", lines), passes.stream().map(StringBuilder::toString).toList());
         } catch (Exception e) {
             log.warn("A scan could not be read: {}", e.getMessage());
-            return "";
+            return Scan.NONE;
         }
     }
 
     /**
-     * b360: a scanned page read three ways and the readings put together: as it is (printed text), and cleaned for handwriting (the
-     * paper's colour, seals and borders taken away, the ink made black) read as a page and as words scattered on it: handwritten
-     * names and numbers on a printed form come out of the cleaned reads.
+     * b361: the modules of the reading that gives the most (those with a code, credits and a grade count most), with the rows only
+     * other readings made out added (a code not near one already there, and a name not near one already there).
      */
-    private String ocrAll(BufferedImage img) throws Exception {
-        if (!tesseract()) return "";
+    static List<ModuleRow> bestModules(Scan scan) {
+        List<List<ModuleRow>> all = new ArrayList<>();
+        for (String pass : scan.passes().isEmpty() ? List.of(scan.text()) : scan.passes()) all.add(modules(pass));
+        all.sort((a, b) -> Integer.compare(score(b), score(a)));
+        List<ModuleRow> out = new ArrayList<>(all.isEmpty() ? List.of() : all.get(0));
+        for (int k = 1; k < all.size(); k++) {
+            for (ModuleRow r : all.get(k)) {
+                boolean known = out.stream().anyMatch(o -> (o.code() != null && r.code() != null && distance(o.code(), r.code()) <= 1)
+                        || distance(o.name().toUpperCase(Locale.ROOT), r.name().toUpperCase(Locale.ROOT)) <= Math.max(3, r.name().length() / 3));
+                boolean likely = r.code() != null || java.util.Arrays.stream(r.name().split(" ")).anyMatch(w -> w.length() >= 4 && moduleWord(w) != null);
+                if (!known && likely && out.size() < 40) out.add(r);
+            }
+        }
+        return out;
+    }
+
+    private static int score(List<ModuleRow> m) {
+        int sc = 0;
+        for (ModuleRow r : m) sc += 1 + (r.code() != null ? 1 : 0) + (r.grade() != null ? 1 : 0) + (r.credits() != null ? 1 : 0);
+        return sc;
+    }
+
+    /**
+     * b360: a scanned page read three ways: as it is (printed text), and cleaned for handwriting (the paper's colour, seals and borders
+     * taken away, the ink made black) read as a page and as words scattered on it. b361: and a fourth for faint or blurred print (a
+     * faded transcript photographed in poor light): the page's light evened out and its contrast stretched, grey kept, made larger.
+     */
+    private List<String> ocrAll(BufferedImage img) throws Exception {
         BufferedImage gray = new BufferedImage(img.getWidth(), img.getHeight(), BufferedImage.TYPE_BYTE_GRAY);
         java.awt.Graphics2D g = gray.createGraphics();
         g.drawImage(img, 0, 0, null);
         g.dispose();
-        BufferedImage ink = ink(img);
-        Set<String> lines = new LinkedHashSet<>();
-        for (String t : new String[]{ocr(gray, "6"), ocr(ink, "4"), ocr(ink, "11")}) {
-            for (String l : t.split("\\R")) if (l.replaceAll("[^A-Za-z0-9]", "").length() >= 2) lines.add(l.strip());
+        BufferedImage ink = ink(img), faint = faint(img);
+        // the four readings at once (Tesseract runs as a separate process each)
+        List<java.util.concurrent.CompletableFuture<String>> reads = List.of(read(gray, "6"), read(ink, "4"), read(ink, "11"), read(faint, "6"));
+        List<String> out = new ArrayList<>();
+        for (var r : reads) out.add(r.get(90, TimeUnit.SECONDS));
+        return out;
+    }
+
+    private java.util.concurrent.CompletableFuture<String> read(BufferedImage img, String psm) {
+        return java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+            try {
+                return ocr(img, psm);
+            } catch (Exception e) {
+                return "";
+            }
+        });
+    }
+
+    /**
+     * b361: faint print made readable: the grey of each pixel divided by the page's local brightness (uneven light and the paper's
+     * tone go), then the darkest part of what is left stretched to the full range; kept in grey, which reads better than black and white
+     * when letters are thin or blurred.
+     */
+    static BufferedImage faint(BufferedImage img) {
+        int w = img.getWidth(), h = img.getHeight();
+        int[] m = new int[w * h];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int p = img.getRGB(x, y);
+                m[y * w + x] = (((p >> 16) & 0xff) + ((p >> 8) & 0xff) + (p & 0xff)) / 3;
+            }
         }
-        return String.join("\n", lines);
+        double[] n = evened(m, w, h);
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_BYTE_GRAY);
+        int[] line = new int[w];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int v = (int) Math.max(0, Math.min(255, Math.round((n[y * w + x] * 255 - 140) * 255 / 105.0)));
+                line[x] = (v << 16) | (v << 8) | v;
+            }
+            out.setRGB(0, y, w, 1, line, 0, w);
+        }
+        return out;
+    }
+
+    /** Each value divided by the mean around it (a box about 1/60 of the page wide): 1 is the paper, less is ink. */
+    private static double[] evened(int[] m, int w, int h) {
+        int r = Math.max(8, Math.max(w, h) / 60);
+        long[] sum = new long[(w + 1) * (h + 1)];
+        for (int y = 0; y < h; y++) {
+            long row = 0;
+            for (int x = 0; x < w; x++) {
+                row += m[y * w + x];
+                sum[(y + 1) * (w + 1) + x + 1] = sum[y * (w + 1) + x + 1] + row;
+            }
+        }
+        double[] out = new double[w * h];
+        for (int y = 0; y < h; y++) {
+            int y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+            for (int x = 0; x < w; x++) {
+                int x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1);
+                long s = sum[y1 * (w + 1) + x1] - sum[y0 * (w + 1) + x1] - sum[y1 * (w + 1) + x0] + sum[y0 * (w + 1) + x0];
+                double bg = Math.max(1, s / (double) ((x1 - x0) * (y1 - y0)));
+                out[y * w + x] = Math.min(1, m[y * w + x] / bg);
+            }
+        }
+        return out;
     }
 
     /**
@@ -397,26 +653,12 @@ public class OtherAwardReading {
                 m[y * w + x] = Math.max((p >> 16) & 0xff, Math.max((p >> 8) & 0xff, p & 0xff));
             }
         }
-        // the local brightness: a box blur of radius about 1/60 of the page (an integral image)
-        int r = Math.max(8, Math.max(w, h) / 60);
-        long[] sum = new long[(w + 1) * (h + 1)];
-        for (int y = 0; y < h; y++) {
-            long row = 0;
-            for (int x = 0; x < w; x++) {
-                row += m[y * w + x];
-                sum[(y + 1) * (w + 1) + x + 1] = sum[y * (w + 1) + x + 1] + row;
-            }
-        }
+        double[] n = evened(m, w, h);
         BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_BYTE_GRAY);
         int[] line = new int[w];
         for (int y = 0; y < h; y++) {
-            int y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
             for (int x = 0; x < w; x++) {
-                int x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1);
-                long s = sum[y1 * (w + 1) + x1] - sum[y0 * (w + 1) + x1] - sum[y1 * (w + 1) + x0] + sum[y0 * (w + 1) + x0];
-                double bg = Math.max(1, s / (double) ((x1 - x0) * (y1 - y0)));
-                int v = m[y * w + x] * 255 / (int) Math.max(1, Math.round(bg));
-                int px = v < 175 ? 0 : 255;
+                int px = n[y * w + x] * 255 < 175 ? 0 : 255;
                 line[x] = (px << 16) | (px << 8) | px;
             }
             out.setRGB(0, y, w, 1, line, 0, w);
@@ -428,8 +670,10 @@ public class OtherAwardReading {
         Path in = Files.createTempFile("cims-scan", ".png");
         try {
             ImageIO.write(img, "png", in.toFile());
-            Process p = new ProcessBuilder("tesseract", in.toString(), "stdout", "-l", "eng", "--psm", psm)
-                    .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            ProcessBuilder pb = new ProcessBuilder("tesseract", in.toString(), "stdout", "-l", "eng", "--psm", psm)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD);
+            pb.environment().put("OMP_THREAD_LIMIT", "1");   // b361: the readings of a page run side by side, one thread each
+            Process p = pb.start();
             byte[] out = p.getInputStream().readAllBytes();
             if (!p.waitFor(60, TimeUnit.SECONDS)) {
                 p.destroyForcibly();

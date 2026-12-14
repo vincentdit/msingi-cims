@@ -194,6 +194,7 @@ function SignOffDialog({ c, onClose, onDone }: { c: QualificationCheck; onClose:
     const x = q.subjects[i]; const hit = r?.modules.find((y) => (y.code && x.code && y.code.toUpperCase() === x.code.toUpperCase()) || y.name.toLowerCase() === x.name.toLowerCase());
     if (!r?.modules.length) return null;
     if (!hit) return 'not read on the transcript';
+    if (!hit.grade) return hit.credits != null && hit.credits !== (x.credits ?? 1) ? `transcript: ${hit.credits} credits (grade not read)` : null;
     return hit.grade.toUpperCase() !== (x.grade ?? '').toUpperCase() || (hit.credits != null && hit.credits !== (x.credits ?? 1)) ? `transcript: ${hit.grade}${hit.credits != null ? `, ${hit.credits} credits` : ''}` : null;
   };
   const m = useMutation({

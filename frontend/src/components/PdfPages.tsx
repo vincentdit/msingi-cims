@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
  * b357: a PDF drawn page by page in the page itself (pdf.js, loaded only when a PDF is shown), so it shows the same on a computer and
  * on a phone, where browsers cannot show a PDF inside a page.
  */
-export default function PdfPages({ url, zoom, onError }: { url: string; zoom: number; onError: () => void }) {
+export default function PdfPages({ data, zoom, onError }: { data: Blob; zoom: number; onError: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(true);
   useEffect(() => {
@@ -19,7 +19,9 @@ export default function PdfPages({ url, zoom, onError }: { url: string; zoom: nu
           const PdfWorker = (await import('pdfjs-dist/build/pdf.worker.min.mjs?worker')).default;
           pdfjs.GlobalWorkerOptions.workerPort = new PdfWorker();
         }
-        const doc = await pdfjs.getDocument({ url }).promise;
+        // b361: the file's bytes, not its blob: address: the site's security policy lets pages fetch only from the site itself
+        // (connect-src 'self'), so pdf.js could not read a blob: address on the server; and no eval (script-src 'self')
+        const doc = await pdfjs.getDocument({ data: new Uint8Array(await data.arrayBuffer()), isEvalSupported: false }).promise;
         if (cancelled || !holder) return;
         holder.innerHTML = '';
         const width = Math.max(320, holder.clientWidth - 32) * zoom;
@@ -43,12 +45,13 @@ export default function PdfPages({ url, zoom, onError }: { url: string; zoom: nu
           if (i === 1) setBusy(false);
         }
         setBusy(false);
-      } catch {
+      } catch (e) {
+        console.warn('The PDF could not be drawn', e);
         if (!cancelled) onError();
       }
     })();
     return () => { cancelled = true; };
-  }, [url, zoom, onError]);
+  }, [data, zoom, onError]);
   return (
     <Box sx={{ width: '100%', p: 2, overflow: 'auto' }}>
       {busy && <Box sx={{ display: 'grid', placeItems: 'center', py: 6 }}><CircularProgress sx={{ color: '#fff' }} /></Box>}
