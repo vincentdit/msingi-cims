@@ -170,9 +170,9 @@ public final class AdmissionDtos {
                                             @Min(1) @Max(8) Short equivalentLevel,
                                             @Size(max = 20) String awardCode,
                                             @DecimalMin("0") @DecimalMax("5") java.math.BigDecimal gpa,
-                                            @Valid List<AwardModule> modules) {
+                                            @Valid List<AwardModule> modules, Short gradingScale) {
         public QualificationCheckRequest(boolean verified, String note) {
-            this(verified, note, null, null, null, null, null, null);
+            this(verified, note, null, null, null, null, null, null, null);
         }
     }
 
@@ -183,7 +183,13 @@ public final class AdmissionDtos {
 
     /** A declared qualification waiting for (or given) the office's check, with whose application it is on. */
     public record QualificationCheckView(QualificationView qualification, Long applicantId, String applicantName, String phone,
-                                         Long applicationId, String referenceNo, String applicationStatus) {
+                                         Long applicationId, String referenceNo, String applicationStatus,
+                                         Short gradingScale, String recordedByName, OffsetDateTime recordedAt, boolean recordedByMe,
+                                         String signedOffByName, OffsetDateTime signedOffAt) {
+    }
+
+    /** b343: another officer's sign-off of a recorded award: approved (it counts), or returned with the reason. */
+    public record SignOffRequest(boolean approve, @Size(max = 500) String note) {
     }
 
     /** An NTA award to look up at NACTVET, e.g. NS0816/0129/2015 graduating in 2018. */
@@ -205,7 +211,7 @@ public final class AdmissionDtos {
                                     String institution, java.math.BigDecimal gpa, String classAward, String otherLevel,
                                     String checkStatus, String checkNote, String checkedByName, OffsetDateTime checkedAt, String premNumber,
                                     String equivalentFamily, Short equivalentLevel, String awardCode, boolean hasCertificate, boolean hasTranscript,
-                                    boolean provisional, String country, boolean locked) {
+                                    boolean provisional, String country, boolean locked, Short gradingScale) {
         public static QualificationView of(ApplicantQualification q) {
             Applicant a = q.getApplicant();
             boolean registration = q.getType() == ApplicantQualification.Type.CSEE && a != null && q.getIndexNumber().equals(a.getNectaIndexNumber())
@@ -216,7 +222,7 @@ public final class AdmissionDtos {
                     q.getCandidateName(), registration, q.getAwardName(), q.getInstitution(), q.getGpa(), q.getClassAward(),
                     q.getOtherLevel() == null ? null : q.getOtherLevel().name(), q.getCheckStatus().name(), q.getCheckNote(),
                     q.getCheckedByName(), q.getVerifiedAt(), q.getPremNumber(), q.getEquivalentFamily(), q.getEquivalentLevel(), q.getAwardCode(),
-                    q.isHasCertificate(), q.isHasTranscript(), q.provisional(), q.getCountry(), q.lockedForApplicant());
+                    q.isHasCertificate(), q.isHasTranscript(), q.provisional(), q.getCountry(), q.lockedForApplicant(), q.getGradingScale());
         }
     }
 

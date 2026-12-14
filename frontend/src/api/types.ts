@@ -203,7 +203,7 @@ export interface Qualification {
   classAward?: string;
   otherLevel?: string;
   /** The Admissions Office's check of a declared qualification (NECTA / NACTVET results are VERIFIED at source). */
-  checkStatus: 'PENDING' | 'VERIFIED' | 'REJECTED';
+  checkStatus: 'PENDING' | 'RECORDED' | 'VERIFIED' | 'REJECTED';
   checkNote?: string;
   checkedByName?: string;
   checkedAt?: string;
@@ -221,6 +221,8 @@ export interface Qualification {
   country?: string;
   /** b341: the Admissions Office has verified it or started checking it: the applicant can no longer change it */
   locked?: boolean;
+  /** b343: the award's grading scale as the Admissions Office recorded it */
+  gradingScale?: 4 | 5;
 }
 
 export interface Choice {

@@ -17,19 +17,24 @@ const staff = { realm: 'staff' as const };
 type Module = { code: string; name: string; credits: string; grade: string; points: string; codeTouched?: boolean };
 const blank = (): Module => ({ code: '', name: '', credits: '', grade: '', points: '' });
 
-/** b342: the grades of another award's modules and their points, one scale whatever the level (as the college gives them). */
-export const GRADES = ['A', 'B+', 'B', 'C', 'D', 'E', 'F'] as const;
-const POINTS: Record<string, number> = { A: 5, 'B+': 4, B: 3, C: 3, D: 2, E: 1, F: 0 };
+/**
+ * b343: the grading scale of another award: 5 points (A 5, B+ 4, B 3, C 2, D 1, F 0) or 4 points (A 4, B 3, C 2, D 1, F 0), as on the award's
+ * transcript.
+ */
+export const SCALES: Record<4 | 5, Record<string, number>> = {
+  5: { A: 5, 'B+': 4, B: 3, C: 2, D: 1, F: 0 },
+  4: { A: 4, B: 3, C: 2, D: 1, F: 0 },
+};
 
-export function gradePoints(grade: string): number | null {
+export function gradePoints(grade: string, scale: 4 | 5): number | null {
   const g = grade.trim().toUpperCase();
-  return g in POINTS ? POINTS[g] : null;
+  return g in SCALES[scale] ? SCALES[scale][g] : null;
 }
 
 /** The GPA of the modules, weighted by credits (a module without credits counts as 1); one decimal. */
-export function workOutGpa(modules: Module[]): number | null {
+export function workOutGpa(modules: Module[], scale: 4 | 5): number | null {
   const rows = modules.filter((m) => m.name.trim() && m.grade.trim())
-    .map((m) => ({ p: gradePoints(m.grade), c: Number(m.credits) > 0 ? Number(m.credits) : 1 }))
+    .map((m) => ({ p: gradePoints(m.grade, scale), c: Number(m.credits) > 0 ? Number(m.credits) : 1 }))
     .filter((r) => r.p != null);
   if (!rows.length) return null;
   const total = rows.reduce((s, r) => s + (r.p as number) * r.c, 0);
@@ -39,14 +44,14 @@ export function workOutGpa(modules: Module[]): number | null {
 
 /**
  * b342: a module code made from the module's name and its place on the transcript: the initials of its words (the first three letters of
- * a one-word name) and 101, 102 …: "Financial Accounting" second on the list is "FA 102".
+ * a one-word name) and 101, 102 …, with no space (b343): "Financial Accounting" second on the list is "FA102".
  */
 export function moduleCode(name: string, index: number): string {
   const words = name.toUpperCase().replace(/[^A-Z ]+/g, ' ').split(' ')
     .filter((w) => w && !['AND', 'OF', 'IN', 'THE', 'TO', 'FOR', 'A', 'AN'].includes(w));
   if (!words.length) return '';
   const letters = words.length === 1 ? words[0].slice(0, 3) : words.slice(0, 4).map((w) => w[0]).join('');
-  return `${letters} ${101 + index}`;
+  return `${letters}${101 + index}`;
 }
 
 type AwardCode = { code: string; name?: string; level?: number };
@@ -70,7 +75,11 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone }: { q: Qualificatio
   const [modules, setModules] = useState<Module[]>(q.subjects.length
     ? q.subjects.map((s) => ({ code: s.code, name: s.name, credits: s.credits != null ? String(s.credits) : '', grade: s.grade, points: '', codeTouched: !!s.code }))
     : [blank(), blank(), blank()]);
-  const worked = workOutGpa(modules);
+  // b343: the award's grading scale: 4 points up to NTA Level 5, 5 points from Level 6, unless the officer chooses
+  const [scaleChosen, setScaleChosen] = useState<4 | 5 | null>(q.gradingScale ?? null);
+  const scale: 4 | 5 = scaleChosen ?? (family === 'NTA' && level <= 5 ? 4 : 5);
+  const grades = Object.keys(SCALES[scale]);
+  const worked = workOutGpa(modules, scale);
   // b342: NACTVET's award codes with their programmes, for the level chosen
   const [codeInput, setCodeInput] = useState(q.awardCode ?? '');
   const codes = useQuery({ queryKey: ['staff', 'nactvet-award-codes', codeInput, family === 'NTA' ? level : null], staleTime: 300_000,
@@ -80,7 +89,7 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone }: { q: Qualificatio
   const m = useMutation({
     mutationFn: () => api(`/api/admission/qualifications/${q.id}/check`, { ...staff, method: 'POST', body: {
       verified: true, note: null, awardName: awardName.trim() || null, equivalentFamily: family, equivalentLevel: level,
-      awardCode: code.trim() || null, gpa: ownGpa.trim() ? Number(ownGpa) : null,
+      awardCode: code.trim() || null, gpa: ownGpa.trim() ? Number(ownGpa) : null, gradingScale: scale,
       modules: filled.map((x) => ({ code: x.code.trim() || null, name: x.name.trim(), credits: x.credits ? Number(x.credits) : 1,
         grade: x.grade.trim().toUpperCase(), points: null })),
     } }),
@@ -96,11 +105,11 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone }: { q: Qualificatio
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="md">
-      <DialogTitle>Verify award · {q.awardName}</DialogTitle>
+      <DialogTitle>Record award · {q.awardName}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          Read the certificate and transcript, then record the award as they show it. Once verified, it counts for eligibility as the level you
-          choose; the applicant&apos;s programme choices are checked against it and the applicant is told by SMS how many they qualify for.
+          Read the certificate and transcript, then record the award as they show it. Another officer then signs it off: only then it counts for
+          eligibility as the level you choose, the applicant&apos;s programme choices are checked against it and the applicant is told by SMS.
           Once the application is submitted, opening a scan starts the check: the applicant can no longer change the award (until you do not accept it).
         </Typography>
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: 2 }}>
@@ -122,8 +131,8 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone }: { q: Qualificatio
               {levels.map((l) => <MenuItem key={l} value={l}>Level {l}</MenuItem>)}
             </TextField>
           </Grid>
-          {/* b342: NACTVET's award code on its own row, with the programme it stands for */}
-          <Grid size={12}>
+          {/* b342: NACTVET's award code on its own row, with the programme it stands for; b343: the grading scale beside it */}
+          <Grid size={{ xs: 12, md: 8 }}>
             <Autocomplete<AwardCode | string, false, false, true> freeSolo size="small" options={codes.data ?? []} filterOptions={(x) => x}
               value={code ? (picked ?? code) : null} inputValue={codeInput} loading={codes.isFetching}
               getOptionLabel={(o) => (typeof o === 'string' ? o : `${o.code}${o.name ? ` · ${o.name}` : ''}`)}
@@ -149,6 +158,13 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone }: { q: Qualificatio
                 helperText={code ? (picked?.name ? `${code} stands for ${picked.name}` : `${code}: not in NACTVET's catalogue as CIMS has it`) : 'Optional: the award NACTVET code this award matches'} />}
             />
           </Grid>
+          <Grid size={{ xs: 12, md: 4 }}>
+            <TextField select fullWidth size="small" label="Grading system" value={scale} onChange={(e) => setScaleChosen(Number(e.target.value) as 4 | 5)}
+              helperText={scale === 5 ? 'A 5, B+ 4, B 3, C 2, D 1, F 0' : 'A 4, B 3, C 2, D 1, F 0'}>
+              <MenuItem value={5}>5-point (A, B+, B, C, D, F)</MenuItem>
+              <MenuItem value={4}>4-point (A, B, C, D, F)</MenuItem>
+            </TextField>
+          </Grid>
         </Grid>
         <Divider textAlign="left" sx={{ my: 2 }}><Typography variant="caption" color="text.secondary">MODULES FROM THE TRANSCRIPT</Typography></Divider>
         <Box sx={{ overflowX: 'auto' }}>
@@ -159,7 +175,7 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone }: { q: Qualificatio
             </TableRow></TableHead>
             <TableBody>
               {modules.map((x, i) => {
-                const pts = gradePoints(x.grade);
+                const pts = gradePoints(x.grade, scale);
                 return (
                   <TableRow key={i}>
                     <TableCell><TextField size="small" variant="standard" value={x.code} placeholder="Auto"
@@ -169,10 +185,10 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone }: { q: Qualificatio
                     <TableCell><TextField size="small" variant="standard" value={x.credits} placeholder="1"
                       onChange={(e) => set(i, { credits: e.target.value.replace(/\D/g, '').slice(0, 2) })} /></TableCell>
                     <TableCell>
-                      <TextField select size="small" variant="standard" fullWidth value={GRADES.includes(x.grade as typeof GRADES[number]) ? x.grade : ''}
+                      <TextField select size="small" variant="standard" fullWidth value={grades.includes(x.grade) ? x.grade : ''}
                         onChange={(e) => set(i, { grade: e.target.value })} slotProps={{ select: { displayEmpty: true } }}>
                         <MenuItem value="" disabled><em>—</em></MenuItem>
-                        {GRADES.map((g) => <MenuItem key={g} value={g}>{g}</MenuItem>)}
+                        {grades.map((g) => <MenuItem key={g} value={g}>{g}</MenuItem>)}
                       </TextField>
                     </TableCell>
                     <TableCell><Typography variant="body2" sx={{ fontWeight: 600, color: pts == null ? 'text.disabled' : 'text.primary' }}>{pts ?? '—'}</Typography></TableCell>
@@ -192,15 +208,15 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone }: { q: Qualificatio
           </Stack>
         </Stack>
         <Typography variant="caption" color="text.secondary">
-          Points follow the grade: A 5, B+ 4, B 3, C 3, D 2, E 1, F 0. A module without credits counts as 1 credit; the GPA is weighted by credits.
+          Points follow the grade on the award&apos;s grading system. A module without credits counts as 1 credit; the GPA is weighted by credits.
           Module codes are made from the names (change one by typing it).
         </Typography>
         <ErrorAlert error={m.error} />
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Back</Button>
-        <Button variant="contained" color="success" disabled={m.isPending || !filled.length || !awardName.trim()} onClick={() => m.mutate()}>
-          Verify award ({filled.length} module{filled.length === 1 ? '' : 's'})
+        <Button variant="contained" color="success" disabled={m.isPending || !filled.length || !awardName.trim() || filled.some((x) => !grades.includes(x.grade))} onClick={() => m.mutate()}>
+          Record for sign-off ({filled.length} module{filled.length === 1 ? '' : 's'})
         </Button>
       </DialogActions>
     </Dialog>

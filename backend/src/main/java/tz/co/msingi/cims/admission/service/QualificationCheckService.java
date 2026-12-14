@@ -52,7 +52,25 @@ public class QualificationCheckService {
             throw new BusinessRuleException("REASON_REQUIRED", "Give the reason the qualification is not accepted; the applicant will see it");
         }
         boolean recorded = req.verified() && q.getType() == ApplicantQualification.Type.OTHER;
-        if (recorded) record(q, req);
+        if (recorded) {
+            // b343: one officer records another award; another signs it off before it counts
+            record(q, req);
+            q.setCheckStatus(ApplicantQualification.CheckStatus.RECORDED);
+            q.setRecordedById(CurrentUser.requireId());
+            q.setRecordedByName(CurrentUser.name());
+            q.setRecordedAt(OffsetDateTime.now());
+            q.setSignedOffByName(null);
+            q.setSignedOffAt(null);
+            q.setCheckNote(null);
+            Map<String, Object> d = new HashMap<>();
+            d.put("number", q.getIndexNumber());
+            d.put("equivalent", q.getEquivalentFamily() + " " + q.getEquivalentLevel());
+            if (q.getGpa() != null) d.put("gpa", q.getGpa().toPlainString());
+            if (q.getAwardCode() != null) d.put("awardCode", q.getAwardCode());
+            audit.record("OTHER_AWARD_RECORDED", "Applicant", q.getApplicant().getId(), d);
+            qualifications.saveAndFlush(q);
+            return view(q, windowOf(q));
+        }
         q.setCheckStatus(req.verified() ? ApplicantQualification.CheckStatus.VERIFIED : ApplicantQualification.CheckStatus.REJECTED);
         // b341: not accepted: the applicant can correct it again (and it is checked afresh)
         if (!req.verified()) q.setCheckStartedAt(null);
@@ -69,16 +87,53 @@ public class QualificationCheckService {
         if (!req.verified()) {
             messaging.event("QUALIFICATION_NOT_ACCEPTED", q.getApplicant().getPhone(), Map.of("award", label(q), "reason", note));
         }
-        if (recorded) {
-            if (q.getGpa() != null) details.put("gpa", q.getGpa().toPlainString());
-            details.put("equivalent", q.getEquivalentFamily() + " " + q.getEquivalentLevel());
-            if (q.getAwardCode() != null) details.put("awardCode", q.getAwardCode());
-            qualifications.saveAndFlush(q);
-            recheck(q);
+        return view(q, windowOf(q));
+    }
+
+    /**
+     * b343: another officer signs off an award recorded from its certificate and transcript: approved, it is verified, the applicant's
+     * choices are checked against it and the applicant is told; returned, it waits to be recorded again (the applicant is not told).
+     */
+    @Transactional
+    public QualificationCheckView signOff(Long id, AdmissionDtos.SignOffRequest req) {
+        ApplicantQualification q = qualifications.findById(id).orElseThrow(() -> new NotFoundException("Qualification", id));
+        if (q.getCheckStatus() != ApplicantQualification.CheckStatus.RECORDED) {
+            throw new BusinessRuleException("NOT_RECORDED", "This award is not waiting for a sign-off");
         }
-        Long windowId = applications.findByApplicantIdOrderByCreatedAtDesc(q.getApplicant().getId()).stream()
+        if (CurrentUser.requireId().equals(q.getRecordedById())) {
+            throw new BusinessRuleException("SAME_PERSON", "You recorded this award: another officer signs it off");
+        }
+        String note = req.note() == null || req.note().isBlank() ? null : req.note().trim();
+        Map<String, Object> details = new HashMap<>();
+        details.put("number", q.getIndexNumber());
+        details.put("recordedBy", q.getRecordedByName());
+        if (!req.approve()) {
+            if (note == null) throw new BusinessRuleException("REASON_REQUIRED", "Say what is to be corrected, for the officer who recorded it");
+            q.setCheckStatus(ApplicantQualification.CheckStatus.PENDING);
+            q.setCheckNote(note);
+            details.put("note", note);
+            audit.record("OTHER_AWARD_RETURNED", "Applicant", q.getApplicant().getId(), details);
+            qualifications.saveAndFlush(q);
+            return view(q, windowOf(q));
+        }
+        q.setCheckStatus(ApplicantQualification.CheckStatus.VERIFIED);
+        q.setVerified(true);
+        q.setVerifiedAt(OffsetDateTime.now());
+        q.setCheckNote(note);
+        q.setCheckedByName(q.getRecordedByName());
+        q.setSignedOffByName(CurrentUser.name());
+        q.setSignedOffAt(OffsetDateTime.now());
+        if (q.getGpa() != null) details.put("gpa", q.getGpa().toPlainString());
+        details.put("equivalent", q.getEquivalentFamily() + " " + q.getEquivalentLevel());
+        audit.record("QUALIFICATION_VERIFIED", "Applicant", q.getApplicant().getId(), details);
+        qualifications.saveAndFlush(q);
+        recheck(q);
+        return view(q, windowOf(q));
+    }
+
+    private Long windowOf(ApplicantQualification q) {
+        return applications.findByApplicantIdOrderByCreatedAtDesc(q.getApplicant().getId()).stream()
                 .findFirst().map(a -> a.getWindow().getId()).orElse(null);
-        return view(q, windowId);
     }
 
     /**
@@ -101,28 +156,37 @@ public class QualificationCheckService {
         q.setEquivalentFamily(req.equivalentFamily());
         q.setEquivalentLevel(req.equivalentLevel());
         q.setAwardCode(req.awardCode() == null || req.awardCode().isBlank() ? null : req.awardCode().trim().toUpperCase(java.util.Locale.ROOT));
+        // b343: the award's grading scale: as given, else 4 points up to NTA Level 5 and 5 points from Level 6
+        q.setGradingScale(req.gradingScale() != null && (req.gradingScale() == 4 || req.gradingScale() == 5) ? req.gradingScale()
+                : (short) (nta && req.equivalentLevel() <= 5 ? 4 : 5));
         q.getSubjects().clear();
         for (AdmissionDtos.AwardModule m : req.modules()) {
             String grade = m.grade().trim().toUpperCase(java.util.Locale.ROOT);
-            if (m.points() == null && !POINTS.containsKey(grade)) {
-                throw new BusinessRuleException("GRADE", "The grade of " + m.name().trim() + " is one of A, B+, B, C, D, E, F");
+            if (m.points() == null && !scale(q.getGradingScale()).containsKey(grade)) {
+                throw new BusinessRuleException("GRADE", "The grade of " + m.name().trim() + " is one of "
+                        + (q.getGradingScale() != null && q.getGradingScale() == 4 ? "A, B, C, D, F" : "A, B+, B, C, D, F"));
             }
             // b342: a module without credits counts as 1 credit
             q.addSubject(m.code() == null ? "" : m.code().trim().toUpperCase(java.util.Locale.ROOT), m.name().trim(), grade,
                     m.credits() == null || m.credits() < 1 ? (short) 1 : m.credits());
-            q.getSubjects().get(q.getSubjects().size() - 1).setPoints(m.points() != null ? m.points() : points(grade, req.equivalentLevel(), nta));
+            q.getSubjects().get(q.getSubjects().size() - 1).setPoints(m.points() != null ? m.points() : points(grade, q.getGradingScale()));
         }
         q.setGpa(req.gpa() != null ? req.gpa() : gpa(q));
     }
 
     /**
-     * b342: the grade points of another award's modules, one scale whatever the level: A 5, B+ 4, B 3, C 3, D 2, E 1, F 0 (as the
-     * college gives them). Null for a grade not on the scale.
+     * b343: the grade points of another award's modules by its grading scale: 5 points (A 5, B+ 4, B 3, C 2, D 1, F 0) or 4 points (A 4,
+     * B 3, C 2, D 1, F 0). Null for a grade not on the scale.
      */
-    static final Map<String, Integer> POINTS = Map.of("A", 5, "B+", 4, "B", 3, "C", 3, "D", 2, "E", 1, "F", 0);
+    static final Map<String, Integer> FIVE = Map.of("A", 5, "B+", 4, "B", 3, "C", 2, "D", 1, "F", 0);
+    static final Map<String, Integer> FOUR = Map.of("A", 4, "B", 3, "C", 2, "D", 1, "F", 0);
 
-    static java.math.BigDecimal points(String grade, int level, boolean nta) {
-        Integer p = POINTS.get(grade);
+    static Map<String, Integer> scale(Short gradingScale) {
+        return gradingScale != null && gradingScale == 4 ? FOUR : FIVE;
+    }
+
+    static java.math.BigDecimal points(String grade, Short gradingScale) {
+        Integer p = scale(gradingScale).get(grade);
         return p == null ? null : java.math.BigDecimal.valueOf(p);
     }
 
@@ -177,7 +241,10 @@ public class QualificationCheckService {
     private QualificationCheckView view(ApplicantQualification q, Long windowId) {
         Application app = applications.findByApplicantIdOrderByCreatedAtDesc(q.getApplicant().getId()).stream()
                 .filter(a -> windowId == null || a.getWindow().getId().equals(windowId)).findFirst().orElse(null);
+        Long me = CurrentUser.id().orElse(null);
         return new QualificationCheckView(QualificationView.of(q), q.getApplicant().getId(), q.getApplicant().fullName(), q.getApplicant().getPhone(),
-                app == null ? null : app.getId(), app == null ? null : app.getReferenceNo(), app == null ? null : app.getStatus().name());
+                app == null ? null : app.getId(), app == null ? null : app.getReferenceNo(), app == null ? null : app.getStatus().name(),
+                q.getGradingScale(), q.getRecordedByName(), q.getRecordedAt(), me != null && me.equals(q.getRecordedById()),
+                q.getSignedOffByName(), q.getSignedOffAt());
     }
 }

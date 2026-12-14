@@ -166,6 +166,14 @@ public class AdmissionAdminController {
         return awardCodes.search(q, level);
     }
 
+    @Operation(summary = "b343: another officer signs off a recorded award (approve: it counts), or returns it with the reason")
+    @PostMapping("/qualifications/{id}/sign-off")
+    @PreAuthorize(WRITE)
+    public tz.co.msingi.cims.admission.service.AdmissionDtos.QualificationCheckView signOffQualification(@PathVariable Long id,
+            @Valid @RequestBody tz.co.msingi.cims.admission.service.AdmissionDtos.SignOffRequest req) {
+        return qualificationChecks.signOff(id, req);
+    }
+
     @Operation(summary = "Verify a declared qualification, or record that it is not accepted (with the reason)")
     @PostMapping("/qualifications/{id}/check")
     @PreAuthorize(WRITE)

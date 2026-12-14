@@ -50,7 +50,8 @@ public class ApplicantQualification extends BaseEntity {
     public enum Source { NECTA, NACTVET, MANUAL }
 
     /** The Admissions Office's check of a declared qualification; results from NECTA / NACTVET are VERIFIED at source. */
-    public enum CheckStatus { PENDING, VERIFIED, REJECTED }
+    /** b343: RECORDED: another award recorded by one officer, waiting for another officer's sign-off. */
+    public enum CheckStatus { PENDING, RECORDED, VERIFIED, REJECTED }
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "applicant_id")
@@ -102,8 +103,17 @@ public class ApplicantQualification extends BaseEntity {
 
     /** b341: another award the applicant can no longer change: verified, or being checked. */
     public boolean lockedForApplicant() {
-        return type == Type.OTHER && (checkStatus == CheckStatus.VERIFIED || (checkStatus == CheckStatus.PENDING && checkStartedAt != null));
+        return type == Type.OTHER && (checkStatus == CheckStatus.VERIFIED || checkStatus == CheckStatus.RECORDED
+                || (checkStatus == CheckStatus.PENDING && checkStartedAt != null));
     }
+
+    /** b343: the award's grading scale (5: A 5, B+ 4, B 3, C 2, D 1, F 0; 4: A 4 … F 0), who recorded it and who signed it off. */
+    private Short gradingScale;
+    private Long recordedById;
+    private String recordedByName;
+    private OffsetDateTime recordedAt;
+    private String signedOffByName;
+    private OffsetDateTime signedOffAt;
 
     /** b336: the country that awarded another award. */
     private String country;
@@ -143,7 +153,7 @@ public class ApplicantQualification extends BaseEntity {
 
     /** b335: another award waiting for the Admissions Office, with its certificate and transcript: the applicant chooses provisionally. */
     public boolean provisional() {
-        return type == Type.OTHER && checkStatus == CheckStatus.PENDING && hasCertificate && hasTranscript;
+        return type == Type.OTHER && (checkStatus == CheckStatus.PENDING || checkStatus == CheckStatus.RECORDED) && hasCertificate && hasTranscript;
     }
 
     public EligibilityEngine.Qualification toEngine() {

@@ -143,18 +143,30 @@ class QualificationChecksIT {
         s.call(post("/api/admission/qualifications/" + other + "/check"), officer, "{\"verified\":true,\"equivalentFamily\":\"NTA\",\"equivalentLevel\":5}")
                 .andExpect(jsonPath("$.code").value("MODULES_REQUIRED"));
         JsonNode checked = s.body(s.call(post("/api/admission/qualifications/" + other + "/check"), officer, """
-                {"verified":true,"equivalentFamily":"NTA","equivalentLevel":5,"awardCode":"tc0012","modules":[
+                {"verified":true,"equivalentFamily":"NTA","equivalentLevel":5,"awardCode":"tc0012","gradingScale":4,"modules":[
                   {"code":"ACC101","name":"Financial Accounting","credits":10,"grade":"A"},
                   {"code":"ACC102","name":"Business Mathematics","credits":10,"grade":"B"},
                   {"name":"Communication Skills","credits":5,"grade":"C"},
-                  {"name":"Entrepreneurship","grade":"E"}]}""").andExpect(status().isOk()));
+                  {"name":"Entrepreneurship","grade":"F"}]}""").andExpect(status().isOk()));
+        // b343: recorded, it waits for another officer's sign-off; the one who recorded it cannot sign it off
+        assertThat(checked.at("/qualification/checkStatus").asString()).isEqualTo("RECORDED");
+        assertThat(checked.get("recordedByMe").asBoolean()).isTrue();
+        assertThat(checked.get("gradingScale").asInt()).isEqualTo(4);
+        s.call(post("/api/admission/qualifications/" + other + "/sign-off"), officer, "{\"approve\":true}").andExpect(jsonPath("$.code").value("SAME_PERSON"));
+        assertThat(s.body(s.call(get("/api/applicant/applications/" + appId), token, null)).at("/choices/0/eligible").asBoolean()).isTrue();
+        data.staff(s.inst.tenant(), "officer2", Role.ADMISSIONS_OFFICER);
+        String second = s.staffToken("officer2");
+        s.call(post("/api/admission/qualifications/" + other + "/sign-off"), second, "{\"approve\":false}").andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        checked = s.body(s.call(post("/api/admission/qualifications/" + other + "/sign-off"), second, "{\"approve\":true}").andExpect(status().isOk()));
+        assertThat(checked.get("recordedByMe").asBoolean()).isFalse();
+        assertThat(checked.get("signedOffByName").asString()).isNotBlank();
         assertThat(checked.at("/qualification/checkStatus").asString()).isEqualTo("VERIFIED");
-        // b342: A 5, B 3, C 3, E 1; a module without credits counts as 1: (50 + 30 + 15 + 1) / 26
-        assertThat(checked.at("/qualification/gpa").decimalValue()).isEqualByComparingTo("3.7");
+        // b343: on the 4-point scale A 4, B 3, C 2, F 0; a module without credits counts as 1: (40 + 30 + 10 + 0) / 26
+        assertThat(checked.at("/qualification/gpa").decimalValue()).isEqualByComparingTo("3.1");
         assertThat(checked.at("/qualification/awardCode").asString()).isEqualTo("TC0012");
         assertThat(checked.at("/qualification/subjects").size()).isEqualTo(4);
         assertThat(checked.at("/qualification/subjects/3/credits").asInt()).isEqualTo(1);
-        assertThat(checked.at("/qualification/subjects/0/points").decimalValue()).isEqualByComparingTo("5");
+        assertThat(checked.at("/qualification/subjects/0/points").decimalValue()).isEqualByComparingTo("4");
 
         // as an NTA Level 5 award the applicant now applies at NTA Level 6: the NTA 4 choice no longer fits, and they are told
         JsonNode app = s.body(s.call(get("/api/applicant/applications/" + appId), token, null));
