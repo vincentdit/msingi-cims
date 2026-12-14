@@ -2,11 +2,12 @@ import {
   Alert, Box, Button, Card, CardContent, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Stack, Tab, Table, TableBody,
   TableCell, TableHead, TableRow, Tabs, Tooltip, Typography,
 } from '@mui/material';
+import { useFilePreview } from '../../components/FilePreview';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
-import { api, formatDateTime, privateImageUrl } from '../../api/client';
+import { api, formatDateTime } from '../../api/client';
 import type { AdmissionWindow, Qualification } from '../../api/types';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle, humanise, statusColour } from '../../components/common';
@@ -39,7 +40,7 @@ export function describe(q: Qualification) {
 }
 
 /** Verify a declared qualification, or turn it down with the reason the applicant will see. */
-export function CheckButtons({ q, onDone, check }: { q: Qualification; onDone: () => void; check?: QualificationCheck }) {
+export function CheckButtons({ q, onDone, check, applicantName }: { q: Qualification; onDone: () => void; check?: QualificationCheck; applicantName?: string }) {
   const { user } = useSession();
   const can = !!user('staff')?.roles.some((r) => DECIDE.includes(r));
   const [rejecting, setRejecting] = useState(false);
@@ -64,7 +65,7 @@ export function CheckButtons({ q, onDone, check }: { q: Qualification; onDone: (
         {q.checkStatus !== 'REJECTED' && <Button size="small" color="error" disabled={m.isPending} onClick={() => setRejecting(true)}>Not accepted</Button>}
       </Stack>
       <ErrorAlert error={m.error} />
-      {verifying && <OtherAwardVerifyDialog q={q} applicant={check?.applicantName} onClose={() => setVerifying(false)} onDone={onDone} />}
+      {verifying && <OtherAwardVerifyDialog q={q} applicant={check?.applicantName ?? applicantName} onClose={() => setVerifying(false)} onDone={onDone} />}
       {signing && check && <SignOffDialog c={check} onClose={() => setSigning(false)} onDone={onDone} />}
       <Dialog open={rejecting} onClose={() => setRejecting(false)} fullWidth maxWidth="sm">
         <DialogTitle>Not accepted · {describe(q).head}</DialogTitle>
@@ -200,13 +201,13 @@ function SignOffDialog({ c, onClose, onDone }: { c: QualificationCheck; onClose:
       body: { approve, note: note.trim() || null, nameConfirmed: nameOk, detailsConfirmed: allTicked } }),
     onSuccess: () => { onDone(); onClose(); },
   });
-  const open = async (kind: 'certificate' | 'transcript') => {
-    const w = window.open('', '_blank');
-    const url = await privateImageUrl(`/api/admission/qualifications/${q.id}/files/${kind}`, 'staff');
-    if (w) w.location.href = url; else window.location.href = url;
-  };
+  // b357: the scan is shown beside the record, with Download for whoever needs the file
+  const [preview, showFile] = useFilePreview();
+  const open = (kind: 'certificate' | 'transcript') => showFile(`${kind === 'certificate' ? 'Certificate' : 'Transcript'} · ${q.awardName ?? ''}`,
+    `/api/admission/qualifications/${q.id}/files/${kind}`, 'staff');
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="md">
+      {preview}
       <DialogTitle>Sign off · {q.awardName}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>

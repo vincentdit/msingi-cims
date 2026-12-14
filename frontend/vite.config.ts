@@ -26,8 +26,9 @@ const swAssets: Plugin = {
   name: 'cims:sw-assets',
   apply: 'build',
   generateBundle(_, bundle) {
-    // the back-office, console and family apps (and the back-office's Kiswahili) are not the student's: left to load when used
-    const files = Object.keys(bundle).filter((f) => /\.(js|css|woff2|svg|png)$/.test(f) && !/^assets\/(StaffApp|PlatformApp|FamilyApp|staff-sw)-/.test(f))
+    // the back-office, console and family apps (and the back-office's Kiswahili) are not the student's: left to load when used;
+    // b357: nor the PDF viewer (1.6 MB), loaded the first time a PDF is shown
+    const files = Object.keys(bundle).filter((f) => /\.(js|css|woff2|svg|png)$/.test(f) && !/^assets\/(StaffApp|PlatformApp|FamilyApp|staff-sw)-/.test(f) && !/^assets\/pdf[-.]/.test(f))
       .sort().map((f) => `/${f}`);
     let h = 0;
     for (const f of files) for (let i = 0; i < f.length; i++) h = (h * 31 + f.charCodeAt(i)) | 0;

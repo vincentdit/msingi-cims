@@ -1,9 +1,10 @@
 import UploadIcon from '@mui/icons-material/UploadFile';
+import { useFilePreview } from '../../components/FilePreview';
 import { Alert, Box, Button, Chip, Stack, Typography } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, privateImageUrl, uploadForm } from '../../api/client';
+import { api, uploadForm } from '../../api/client';
 import { ErrorAlert } from '../../components/common';
 
 export interface AppDocument {
@@ -42,13 +43,12 @@ function DocumentRow({ appId, d }: { appId: number; d: AppDocument }) {
     onSuccess: refresh,
   });
   const rm = useMutation({ mutationFn: () => api(`/api/applicant/applications/${appId}/documents/${d.typeId}`, { realm: 'applicant', method: 'DELETE' }), onSuccess: refresh });
-  const view = async () => {
-    const w = window.open('', '_blank');
-    const url = await privateImageUrl(`/api/applicant/applications/${appId}/documents/${d.typeId}/file`, 'applicant');
-    if (w) w.location.href = url; else window.location.href = url;
-  };
+  // b357: the document is shown here, with Download for whoever needs the file
+  const [preview, showFile] = useFilePreview();
+  const view = () => showFile(d.name, `/api/applicant/applications/${appId}/documents/${d.typeId}/file`, 'applicant', d.fileName ?? undefined);
   return (
     <Box sx={{ p: 1.5, border: 1, borderColor: d.status === 'REJECTED' ? 'error.light' : 'divider', borderRadius: 2 }}>
+      {preview}
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>

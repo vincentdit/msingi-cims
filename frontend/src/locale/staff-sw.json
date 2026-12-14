@@ -7709,5 +7709,6 @@
 "{0} waiting for you": "{0} vinakusubiri",
 "Nothing waiting for you": "Hakuna kinachokusubiri",
 "{0} decision(s) waiting for you": "Maamuzi {0} yanakusubiri",
-"{0} help request(s) waiting": "Maombi {0} ya msaada yanasubiri"
+"{0} help request(s) waiting": "Maombi {0} ya msaada yanasubiri",
+"Open in a new tab": "Fungua kwenye kichupo kipya"
 }

@@ -1,4 +1,5 @@
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
+import { useFilePreview } from '../../components/FilePreview';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
@@ -18,7 +19,7 @@ import { alpha } from '@mui/material/styles';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, privateImageUrl, uploadForm } from '../../api/client';
+import { api, uploadForm } from '../../api/client';
 import type { Application, Qualification } from '../../api/types';
 import { ErrorAlert, Loading } from '../../components/common';
 import { Busy, Waiting } from '../../components/Progress';
@@ -531,11 +532,10 @@ function OtherAwardCard({ q, onChange, onEdit, onRemove, removing }: {
   const { t } = useTranslation();
   const [confirm, setConfirm] = useState(false);
   const locked = !!q.locked;
-  const view = async (kind: 'certificate' | 'transcript') => {
-    const w = window.open('', '_blank');
-    const url = await privateImageUrl(`/api/applicant/qualifications/${q.id}/files/${kind}`, 'applicant');
-    if (w) w.location.href = url; else window.location.href = url;
-  };
+  // b357: the scan is shown here, with Download for whoever needs the file
+  const [preview, showFile] = useFilePreview();
+  const view = (kind: 'certificate' | 'transcript') => showFile(`${t(kind === 'certificate' ? 'other.certificateScan' : 'other.transcriptScan')} · ${q.awardName ?? ''}`,
+    `/api/applicant/qualifications/${q.id}/files/${kind}`, 'applicant');
   const details: [string, string | undefined][] = [
     [t('app.level'), q.otherLevel ? t(`other.level_${q.otherLevel}`) : undefined],
     [t('other.reference'), q.indexNumber.startsWith('OTH-') ? undefined : q.indexNumber],
@@ -548,6 +548,7 @@ function OtherAwardCard({ q, onChange, onEdit, onRemove, removing }: {
     : locked ? { color: 'info' as const, label: t('other.beingChecked') } : { color: 'warning' as const, label: t('app.pending') };
   return (
     <Card variant="outlined" sx={{ borderRadius: 2 }}>
+      {preview}
       <CardContent sx={{ p: { xs: 2, sm: 2.5 }, '&:last-child': { pb: { xs: 2, sm: 2.5 } } }}>
         <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
           <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0 }}>

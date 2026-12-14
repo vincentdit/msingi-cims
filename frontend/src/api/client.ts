@@ -152,6 +152,22 @@ export async function publicImageUrl(path: string): Promise<string> {
 }
 
 /** An image the API serves only to signed-in users (e.g. a student's photo), as an address for an <img>. */
+/** b357: a file behind sign-in as an object URL, with its type and the name the server gives it (to show it, or save it). */
+export async function fetchPrivateFile(path: string, realm: Realm): Promise<{ url: string; type: string; name: string }> {
+  const headers: Record<string, string> = {};
+  if (TENANT) headers['X-Tenant'] = TENANT;
+  const token = getToken(realm);
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await trackBusy(fetch(`${API_BASE}${path}`, { headers }));
+  if (!res.ok) throw new Error('File not available');
+  const blob = await res.blob();
+  const cd = res.headers.get('Content-Disposition') ?? '';
+  const m = cd.match(/filename\*=UTF-8''([^;]+)/i) ?? cd.match(/filename="?([^";]+)"?/i);
+  const type = blob.type || res.headers.get('Content-Type') || '';
+  const ext = type.includes('pdf') ? '.pdf' : type.includes('png') ? '.png' : type.includes('jpeg') ? '.jpg' : '';
+  return { url: URL.createObjectURL(blob), type, name: m ? decodeURIComponent(m[1]) : `document${ext}` };
+}
+
 export async function privateImageUrl(path: string, realm: Realm): Promise<string> {
   const headers: Record<string, string> = {};
   if (TENANT) headers['X-Tenant'] = TENANT;

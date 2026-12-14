@@ -1,4 +1,5 @@
 import AddIcon from '@mui/icons-material/Add';
+import { useFilePreview } from '../../components/FilePreview';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import {
@@ -8,7 +9,7 @@ import {
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { api, privateImageUrl } from '../../api/client';
+import { api } from '../../api/client';
 import type { Qualification } from '../../api/types';
 import { ErrorAlert, humanise } from '../../components/common';
 
@@ -276,16 +277,16 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone, applicant }: { q: Q
     } }),
     onSuccess: () => { onDone(); onClose(); },
   });
-  const open = async (kind: 'certificate' | 'transcript') => {
-    const w = window.open('', '_blank');
-    const url = await privateImageUrl(`/api/admission/qualifications/${q.id}/files/${kind}`, 'staff');
-    if (w) w.location.href = url; else window.location.href = url;
-  };
+  // b357: the scan is shown beside the record, with Download for whoever needs the file
+  const [preview, showFile] = useFilePreview();
+  const open = (kind: 'certificate' | 'transcript') => showFile(`${kind === 'certificate' ? 'Certificate' : 'Transcript'} · ${q.awardName ?? ''}`,
+    `/api/admission/qualifications/${q.id}/files/${kind}`, 'staff');
   const set = (i: number, patch: Partial<Module>) => setModules(modules.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const levels = family === 'NTA' ? [4, 5, 6, 7, 8] : [1, 2, 3];
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="md">
+      {preview}
       <DialogTitle>Record award · {q.awardName}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>

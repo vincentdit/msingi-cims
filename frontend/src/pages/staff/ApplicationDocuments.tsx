@@ -1,4 +1,5 @@
 import AddIcon from '@mui/icons-material/Add';
+import { useFilePreview } from '../../components/FilePreview';
 import {
   Box, Button, Card, CardContent, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, MenuItem,
   Stack, Table, TableCell, TableHead, TableRow, TextField, Typography,
@@ -7,7 +8,7 @@ import { TableBody } from '../../components/PagedTableBody';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api, formatDateTime, privateImageUrl } from '../../api/client';
+import { api, formatDateTime } from '../../api/client';
 import { ErrorAlert } from '../../components/common';
 import { sizeLabel, type AppDocument } from '../applicant/DocumentsStep';
 import { RemarkField } from '../../components/RemarkField';
@@ -93,14 +94,13 @@ export function ApplicationDocumentsSection({ applicationId, onChange }: { appli
       api(`/api/admission/documents/${id}/review`, { ...staff, method: 'POST', body: { accept, note: n } }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['staff', 'app-docs', applicationId] }); setRejecting(null); setNote(''); onChange?.(); },
   });
-  const view = async (id: number) => {
-    const w = window.open('', '_blank');
-    const url = await privateImageUrl(`/api/admission/documents/${id}/file`, 'staff');
-    if (w) w.location.href = url; else window.location.href = url;
-  };
+  // b357: the document is shown here, with Download for whoever needs the file
+  const [preview, showFile] = useFilePreview();
+  const view = (id: number, title = 'Document') => showFile(title, `/api/admission/documents/${id}/file`, 'staff');
   if (!q.data?.length) return null;
   return (
     <Box>
+      {preview}
       <Typography variant="subtitle2" color="text.secondary">Documents</Typography>
       {q.data.map((d) => (
         <Stack key={d.typeId} direction="row" spacing={1} alignItems="center" sx={{ mt: 1 }} flexWrap="wrap" useFlexGap>
@@ -109,7 +109,7 @@ export function ApplicationDocumentsSection({ applicationId, onChange }: { appli
             <>
               <Chip size="small" color={d.status === 'ACCEPTED' ? 'success' : d.status === 'REJECTED' ? 'error' : 'warning'}
                 label={d.status === 'ACCEPTED' ? 'Accepted' : d.status === 'REJECTED' ? 'Not accepted' : 'To check'} />
-              <Button size="small" onClick={() => view(d.documentId!)}>Open</Button>
+              <Button size="small" onClick={() => view(d.documentId!, d.name)}>Open</Button>
               {d.status !== 'ACCEPTED' && <Button size="small" color="success" disabled={review.isPending} onClick={() => review.mutate({ id: d.documentId!, accept: true })}>Accept</Button>}
               {d.status === 'UPLOADED' && <Button size="small" color="error" onClick={() => setRejecting(d)}>Not accepted…</Button>}
             </>

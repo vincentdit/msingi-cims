@@ -374,7 +374,7 @@ function ApplicationDrawer({ id, onClose }: { id: number | null; onClose: () => 
                 </Typography>
                 {q.subjects.length > 0 && <Typography variant="caption" color="text.secondary">{q.subjects.map((s) => `${s.name} ${s.grade}`).join(', ')}</Typography>}
                 {q.checkNote && <Typography variant="caption" color="error.main" sx={{ display: 'block' }}>{q.checkNote}</Typography>}
-                <Box sx={{ mt: 0.5 }}><CheckButtons q={q} onDone={() => d.refetch()} /></Box>
+                <Box sx={{ mt: 0.5 }}><CheckButtons q={q} applicantName={a.applicant.fullName} onDone={() => d.refetch()} /></Box>
               </Box>
             ))}
           </Box>

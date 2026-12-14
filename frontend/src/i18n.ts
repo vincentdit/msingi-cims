@@ -430,6 +430,11 @@ const en = {
     awardName: 'Award name', awardNameHint: 'e.g. Certificate in Computer Applications', institution: 'Awarding institution', reference: 'Certificate number',
     level_CERTIFICATE: 'Certificate (one year)', level_CERTIFICATE_2_YEARS: 'Certificate (two years)', level_DIPLOMA: 'Diploma', level_ADVANCED_DIPLOMA: 'Advanced diploma', level_DEGREE: 'Degree', level_MASTERS: "Master's", level_OTHER: 'Other',
   },
+  preview: {
+    download: 'Download', close: 'Close', newTab: 'Open in a new tab', open: 'Open', zoomIn: 'Zoom in', zoomOut: 'Zoom out',
+    failed: 'The file could not be shown. Try again, or ask the office.', phonePdf: 'A PDF opens in your phone\'s viewer: choose Open, or Download to keep it.',
+    noPreview: 'This kind of file cannot be shown here: open it or download it.',
+  },
   manual: {
     title: 'User manuals', intro: 'Step-by-step guides with screenshots, to read on your phone or print (PDF).',
     applicant: 'Applicant manual', student: 'Student manual', preparing: 'Preparing…',
@@ -1085,6 +1090,11 @@ const sw: typeof en = {
     country: 'Nchi iliyotoa tuzo', countrySuggested: 'Kutoka kwa taasisi', countryHint: 'Andika jina la nchi kisha uichague kwenye orodha', partAward: 'Tuzo', partBody: 'Imetolewa na', partScans: 'Nakala za cheti na matokeo (transcript)', scansReady: 'Nakala zote mbili ziko tayari.', addAward: 'Ongeza tuzo', saveAward: 'Hifadhi mabadiliko', cancel: 'Ghairi', finishFirst: 'Ongeza tuzo uliyoanza, au ighairi, kabla ya kuendelea.', editing: 'Sahihisha {{name}}: badilisha kilichokosewa kisha hifadhi. Chagua nakala ikiwa tu unataka kuibadilisha.', scanKept: 'Imepakiwa; chagua faili ikiwa tu unataka kuibadilisha.', edit: 'Hariri', view: 'Tazama {{what}}', beingChecked: 'Inahakikiwa', lockedNote: 'Ofisi ya Udahili inahakiki tuzo hii, hivyo haiwezi kubadilishwa tena. Kwa marekebisho, wasiliana na Ofisi ya Udahili.', notAcceptedFix: 'Ofisi ya Udahili haikukubali tuzo hii: {{reason}}. Ihariri au badilisha nakala zake, nayo itahakikiwa upya.', removeConfirm: 'Ondoa {{name}} pamoja na nakala zake kwenye maombi yako?', countryNone: 'Hakuna nchi inayolingana', institutionHint: 'Andika angalau herufi 2 kisha chagua; iandike yote kama haipo kwenye orodha',
     awardName: 'Jina la tuzo', awardNameHint: 'k.m. Cheti cha Matumizi ya Kompyuta', institution: 'Taasisi iliyotoa', reference: 'Namba ya cheti',
     level_CERTIFICATE: 'Cheti (mwaka mmoja)', level_CERTIFICATE_2_YEARS: 'Cheti (miaka miwili)', level_DIPLOMA: 'Stashahada', level_ADVANCED_DIPLOMA: 'Stashahada ya juu', level_DEGREE: 'Shahada', level_MASTERS: 'Uzamili', level_OTHER: 'Nyingine',
+  },
+  preview: {
+    download: 'Pakua', close: 'Funga', newTab: 'Fungua kwenye kichupo kipya', open: 'Fungua', zoomIn: 'Kuza', zoomOut: 'Punguza',
+    failed: 'Faili haikuweza kuonyeshwa. Jaribu tena, au uliza ofisi.', phonePdf: 'PDF hufunguka kwenye kisomaji cha simu yako: chagua Fungua, au Pakua kuihifadhi.',
+    noPreview: 'Aina hii ya faili haiwezi kuonyeshwa hapa: ifungue au ipakue.',
   },
   manual: {
     title: 'Miongozo ya watumiaji', intro: 'Maelekezo hatua kwa hatua pamoja na picha, kusoma kwenye simu au kuchapisha (PDF).',
