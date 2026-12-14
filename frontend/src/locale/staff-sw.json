@@ -7717,5 +7717,6 @@
 "Sign in with the username and password the Institution Administrator gave you.": "Ingia kwa jina la mtumiaji na nenosiri ulilopewa na Msimamizi wa Taasisi.",
 "Signing in…": "Inaingia…",
 "Staff sign-in": "Kuingia kwa watumishi",
-"You see only the menus of your roles": "Unaona menyu za majukumu yako tu"
+"You see only the menus of your roles": "Unaona menyu za majukumu yako tu",
+"Certificate number {0} was not read on the scans: small handwriting is not always read, so look for it by eye.": "Namba ya cheti {0} haikusomeka kwenye nakala: mwandiko mdogo hausomeki kila mara, hivyo itafute kwa macho."
 }

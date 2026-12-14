@@ -3,6 +3,7 @@ import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import PersonAddAltIcon from '@mui/icons-material/PersonAddAlt';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
+import PhoneIphoneOutlinedIcon from '@mui/icons-material/PhoneIphoneOutlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined';
 import TimelineOutlinedIcon from '@mui/icons-material/TimelineOutlined';
@@ -296,6 +297,8 @@ export function LoginPage() {
 export function ForgotPasswordPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  // b360: a student comes from the student sign-in and goes back there
+  const back = (useLocation().state as { back?: string } | null)?.back ?? '/login';
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
@@ -307,25 +310,49 @@ export function ForgotPasswordPage() {
   });
   const reset = useMutation({
     mutationFn: () => api('/api/applicant-auth/reset-password', { method: 'POST', body: { phone, code, newPassword: password } }),
-    onSuccess: () => navigate('/login'),
+    onSuccess: () => navigate(back),
   });
 
   return (
-    <AuthCard title={t('auth.forgotTitle')}>
-      <Stack spacing={2}>
-        <TextField label={t('auth.phone')} value={phone} onChange={(e) => setPhone(e.target.value)} disabled={!!sent} />
+    <AuthCard title={t('auth.forgotTitle')} subtitle={!sent ? t('auth.forgotSub') : t('auth.forgotSub2')}>
+      <Stack spacing={2.25}>
+        {/* the two steps: the code to the phone, then the new password */}
+        <Stack direction="row" spacing={1} alignItems="center">
+          {[t('auth.forgotStep1'), t('auth.forgotStep2')].map((label, i) => {
+            const done = i === 0 && !!sent, current = i === (sent ? 1 : 0);
+            return (
+              <Stack key={label} direction="row" spacing={1} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
+                <Box sx={{ width: 26, height: 26, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 700, flexShrink: 0,
+                  bgcolor: done || current ? 'primary.main' : 'action.selected', color: done || current ? '#fff' : 'text.secondary' }}>{done ? '✓' : i + 1}</Box>
+                <Typography variant="body2" noWrap sx={{ fontWeight: current ? 700 : 500, color: current ? 'text.primary' : 'text.secondary' }}>{label}</Typography>
+                {i === 0 && <Box sx={{ flex: 1, height: 2, bgcolor: sent ? 'primary.main' : 'divider', borderRadius: 1, minWidth: 16 }} />}
+              </Stack>
+            );
+          })}
+        </Stack>
+        <TextField label={t('auth.phone')} value={phone} onChange={(e) => setPhone(e.target.value)} disabled={!!sent} inputMode="tel" autoComplete="tel" autoFocus
+          slotProps={{ input: { startAdornment: <InputAdornment position="start"><PhoneIphoneOutlinedIcon color="action" /></InputAdornment> } }} />
         {!sent ? (
-          <Button variant="contained" onClick={() => send.mutate()} disabled={send.isPending || !phone}>{t('auth.sendCode')}</Button>
+          <Button variant="contained" size="large" onClick={() => send.mutate()} disabled={send.isPending || !phone} endIcon={!send.isPending && <ArrowForwardIcon />}
+            sx={signInButtonSx}>{t('auth.sendCode')}</Button>
         ) : (
           <>
             <Alert severity="info">{sent.message}</Alert>
             <DevCode code={sent.devOtp} />
-            <TextField label={t('auth.code')} value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" />
+            <TextField label={t('auth.code')} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} inputMode="numeric" autoComplete="one-time-code"
+              slotProps={{ htmlInput: { maxLength: 8, style: { letterSpacing: 6, fontSize: 22 } } }} />
             <NewPasswordFields label={t('auth.newPassword')} password={password} confirm={confirm} onPassword={setPassword} onConfirm={setConfirm} />
-            <Button variant="contained" onClick={() => reset.mutate()} disabled={reset.isPending || !code || !passwordOk(password) || confirm !== password}>{t('auth.reset')}</Button>
+            <Button variant="contained" size="large" onClick={() => reset.mutate()} disabled={reset.isPending || !code || !passwordOk(password) || confirm !== password}
+              sx={signInButtonSx}>{t('auth.reset')}</Button>
+            <Button onClick={() => { setSent(null); setCode(''); send.reset(); reset.reset(); }}>{t('auth.otherNumber')}</Button>
           </>
         )}
         <ErrorAlert error={send.error ?? reset.error} />
+        <Divider />
+        <Stack direction="row" justifyContent="center" spacing={0.75} sx={{ flexWrap: 'wrap' }}>
+          <Typography variant="body2" color="text.secondary">{t('auth.remembered')}</Typography>
+          <Link component={RouterLink} to={back} variant="body2" sx={{ fontWeight: 600 }}>{t('auth.signIn')}</Link>
+        </Stack>
       </Stack>
     </AuthCard>
   );

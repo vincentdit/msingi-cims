@@ -88,7 +88,7 @@ export function StudentLoginPage() {
               <PasswordField label={t('auth.password')} value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" fullWidth
                 slotProps={{ input: { startAdornment: <InputAdornment position="start"><LockOutlinedIcon color="action" /></InputAdornment> } }} />
               <Box sx={{ textAlign: 'right', mt: 0.75 }}>
-                <Link component={RouterLink} to="/forgot-password" underline="hover" variant="body2" sx={{ fontWeight: 600 }}>{t('auth.forgot')}</Link>
+                <Link component={RouterLink} to="/forgot-password" state={{ back: '/student/login' }} underline="hover" variant="body2" sx={{ fontWeight: 600 }}>{t('auth.forgot')}</Link>
               </Box>
             </Box>
             <ErrorAlert error={m.error} />

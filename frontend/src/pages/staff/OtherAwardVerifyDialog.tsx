@@ -308,7 +308,7 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone, applicant }: { q: Q
           </Stack>
           <Box sx={{ pl: 4 }}><NameReading r={r} loading={reading.isLoading} />
             {r?.available && <Typography variant="caption" color={r.numberFound ? 'success.main' : 'text.secondary'} sx={{ display: 'block' }}>
-              {r.numberFound ? `✓ Certificate number ${q.indexNumber} is on the scans.` : `Certificate number ${q.indexNumber} was not found on the scans.`}</Typography>}
+              {r.numberFound ? `✓ Certificate number ${q.indexNumber} is on the scans.` : `Certificate number ${q.indexNumber} was not read on the scans: small handwriting is not always read, so look for it by eye.`}</Typography>}
           </Box>
         </Box>
         <Box sx={{ opacity: nameOk ? 1 : 0.45, pointerEvents: nameOk ? 'auto' : 'none', transition: 'opacity .2s' }} aria-disabled={!nameOk}>
