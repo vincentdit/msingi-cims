@@ -5,6 +5,8 @@ import { useNavigate } from 'react-router-dom';
 
 export interface AttentionItem {
   key: string; count: number; text: string; to: string;
+  /** b374: how urgent (error for what is broken); warning when not given. */
+  severity?: 'error' | 'warning' | 'info';
 }
 
 /**
@@ -32,7 +34,7 @@ export default function AttentionBell({ items, light }: { items: AttentionItem[]
           <Box sx={{ px: 2, py: 2 }}><Typography variant="body2" color="text.secondary">Nothing waits for you now.</Typography></Box>
         ) : items.map((i) => (
           <MenuItem key={i.key} onClick={() => { setAnchor(null); navigate(i.to); }} sx={{ alignItems: 'flex-start', gap: 1.5, py: 1.25, whiteSpace: 'normal' }}>
-            <Chip size="small" color="warning" label={i.count} sx={{ fontWeight: 700, minWidth: 34, mt: 0.25 }} />
+            <Chip size="small" color={i.severity ?? 'warning'} label={i.count} sx={{ fontWeight: 700, minWidth: 34, mt: 0.25 }} />
             <ListItemText primary={i.text} slotProps={{ primary: { variant: 'body2' } }} />
           </MenuItem>
         ))}

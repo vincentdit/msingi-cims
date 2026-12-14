@@ -24,6 +24,7 @@ import { MSINGI_ACCENT } from '../../components/InstitutionContext';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/client';
 import { platform, usePlatformSession } from './shared';
+import AttentionBell, { type AttentionItem } from '../../components/AttentionBell';
 
 const WIDTH = 248;
 const BG = '#0B2B2A';
@@ -58,6 +59,9 @@ export default function PlatformLayout() {
   const counts = useQuery({ queryKey: ['platform', 'support', 'counts'], enabled: !!me && !me.mustChangePassword, refetchInterval: 60_000,
     queryFn: () => api<{ mine: number; unassigned: number }>('/api/platform/support/counts', platform) }).data;
   const waiting = (counts?.mine ?? 0) + (counts?.unassigned ?? 0);
+  // b374: the bell: what waits for the Msingi team across all institutions
+  const attention = useQuery({ queryKey: ['platform', 'attention'], enabled: !!me && !me.mustChangePassword, refetchInterval: 60_000,
+    queryFn: () => api<AttentionItem[]>('/api/platform/attention', platform) }).data ?? [];
   const navigate = useNavigate();
   const location = useLocation();
   const onPassword = location.pathname.startsWith('/platform/password');
@@ -112,6 +116,7 @@ export default function PlatformLayout() {
           <Toolbar>
             <IconButton edge="start" color="inherit" onClick={() => setOpen(true)} aria-label="menu"><MenuIcon /></IconButton>
             <Box sx={{ ml: 1 }}>{brand}</Box>
+            <Box sx={{ ml: 'auto' }}><AttentionBell items={attention} light /></Box>
           </Toolbar>
         </AppBar>
       )}
@@ -120,6 +125,7 @@ export default function PlatformLayout() {
         {drawer}
       </Drawer>
       <Box component="main" sx={{ flexGrow: 1, p: { xs: 2, md: 4 }, mt: { xs: 8, md: 0 }, minWidth: 0 }}>
+        {desktop && <Box sx={{ position: 'fixed', top: 12, right: 20, zIndex: (t) => t.zIndex.appBar, bgcolor: 'background.paper', borderRadius: '50%', boxShadow: 2 }}><AttentionBell items={attention} /></Box>}
         {disk.data?.warning && (
           <Alert severity={disk.data.usedPercent >= 90 ? 'error' : 'warning'} sx={{ mb: 2 }}>
             {`The server's disk is ${disk.data.usedPercent}% full (${disk.data.freeGb} GB free of ${disk.data.totalGb} GB). Free space before it fills: run free-space.sh on the server.`}

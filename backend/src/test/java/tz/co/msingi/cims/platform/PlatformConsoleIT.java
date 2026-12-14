@@ -334,6 +334,11 @@ class PlatformConsoleIT {
         assertThat(refused).isIn(401, 403);
         call(get("/api/platform/institutions"), null, null, null).andExpect(status().isUnauthorized());
         call(get("/api/platform/auth/me"), platform, null, null).andExpect(jsonPath("$.username").value("ops" + suffix));
+        // b374: the console's bell, for the Msingi team only: each line with how many, what and where it is dealt with
+        String bell = call(get("/api/platform/attention"), platform, null, null).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(bell).startsWith("[");
+        if (!bell.equals("[]")) assertThat(bell).contains("\"count\"").contains("\"to\":\"/platform/");
+        assertThat(call(get("/api/platform/attention"), staff, code, null).andReturn().getResponse().getStatus()).isIn(401, 403);
 
         // wrong password, and a temporary password allows only the password change
         call(post("/api/platform/auth/login"), null, null, "{\"username\":\"ops" + suffix + "\",\"password\":\"nope\"}").andExpect(status().isUnauthorized());
