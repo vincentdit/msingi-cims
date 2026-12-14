@@ -328,7 +328,21 @@ public class OtherAwardReading {
             "INSTALLATION", "MAINTENANCE", "REPAIR", "MOTOR", "VEHICLE", "WELDING", "FABRICATION", "CARPENTRY", "MASONRY", "PLUMBING",
             "TOURISM", "HOSPITALITY", "HOTEL", "FRONT", "HOUSEKEEPING", "COOKERY", "PROGRAMMING", "DATABASE", "NETWORKING", "NETWORKS", "WEB",
             "DESIGN", "GRAPHICS", "MULTIMEDIA", "SECRETARIAL", "TYPING", "SHORTHAND", "ARCHIVES", "LIBRARY", "VALUE", "CHAIN", "CHAINS",
+            "PSYCHOLOGY", "SOCIOLOGY", "SOCIOLOGICAL", "WORKERS", "VALUES", "ETHICS", "WELFARE", "RIGHTS", "GENDER", "EMPOWERMENT", "INSTRUCTIONS",
+            "BLOCK", "PRACTICE", "HEALTH", "FUNDAMENTALS", "BASICS", "COUNSELLING", "GUIDANCE", "CHILD", "CHILDREN", "YOUTH", "FAMILY",
             "AND", "OF", "IN", "TO", "FOR", "THE", "WITH");
+
+    /** b366: a word of a module's name read a letter off (Socioloay), put right when it is that close to a word modules are named with. */
+    static String fixWord(String word) {
+        String w = word.toUpperCase(Locale.ROOT);
+        if (w.length() < 5 || !w.matches("[A-Z]+") || MODULE_WORDS.contains(w)) return word;
+        for (String v : MODULE_WORDS) {
+            if (v.length() >= 5 && Math.abs(v.length() - w.length()) <= 1 && distance(w, v) <= Math.max(1, w.length() / 6)) {
+                return Character.isUpperCase(word.charAt(0)) ? v.charAt(0) + v.substring(1).toLowerCase(Locale.ROOT) : v.toLowerCase(Locale.ROOT);
+            }
+        }
+        return word;
+    }
 
     /** b361: a short word misread ("Te", "Af", "ard") that stands for to, of, in, and or the. */
     static String connector(String word) {
@@ -520,8 +534,12 @@ public class OtherAwardReading {
     }
 
     /** A scan's text, and each of the readings it was put together from (one for a PDF's own text). */
-    record Scan(String text, List<String> passes) {
-        static final Scan NONE = new Scan("", List.of());
+    record Scan(String text, List<String> passes, List<ModuleRow> table) {
+        static final Scan NONE = new Scan("", List.of(), List.of());
+
+        Scan(String text, List<String> passes) {
+            this(text, passes, List.of());
+        }
     }
 
     /** The text of a scan: a PDF's own text, else the words Tesseract reads in its pages (or in the image). */
@@ -548,7 +566,20 @@ public class OtherAwardReading {
             if (pages.isEmpty() || !tesseract()) return Scan.NONE;
             // each way of reading, over all the pages
             List<StringBuilder> passes = new ArrayList<>();
+            List<ModuleRow> table = new ArrayList<>();
             for (BufferedImage page : pages) {
+                // b366: a ruled table read cell by cell
+                try {
+                    table.addAll(TranscriptTable.read(page, (img, psm) -> {
+                        try {
+                            return ocr(img, psm, true);
+                        } catch (Exception e) {
+                            return "";
+                        }
+                    }));
+                } catch (RuntimeException e) {
+                    log.debug("The ruled table could not be read: {}", e.getMessage());
+                }
                 List<String> read = ocrAll(page);
                 for (int k = 0; k < read.size(); k++) {
                     if (passes.size() <= k) passes.add(new StringBuilder());
@@ -559,7 +590,7 @@ public class OtherAwardReading {
             for (StringBuilder p : passes) {
                 for (String l : p.toString().split("\\R")) if (l.replaceAll("[^A-Za-z0-9]", "").length() >= 2) lines.add(l.strip());
             }
-            return new Scan(String.join("\n", lines), passes.stream().map(StringBuilder::toString).toList());
+            return new Scan(String.join("\n", lines), passes.stream().map(StringBuilder::toString).toList(), table);
         } catch (Exception e) {
             log.warn("A scan could not be read: {}", e.getMessage());
             return Scan.NONE;
@@ -573,6 +604,21 @@ public class OtherAwardReading {
      * a row without one and with fewer than two module words (a heading read as a row) is left out.
      */
     static List<ModuleRow> bestModules(Scan scan) {
+        List<ModuleRow> fromLines = fromLines(scan);
+        // b366: a ruled table read cell by cell is the surest; what it misses (a grade, credits) the other readings may have
+        if (scan.table().size() >= 3) {
+            List<ModuleRow> out = new ArrayList<>();
+            for (ModuleRow t : scan.table()) {
+                ModuleRow o = fromLines.stream().filter(x -> same(x, t)).findFirst().orElse(null);
+                out.add(o == null ? t : new ModuleRow(t.code() != null ? t.code() : o.code(), t.name(), t.credits() != null ? t.credits() : o.credits(),
+                        t.grade() != null ? t.grade() : o.grade(), t.grade() != null ? null : t.gradePoint() != null ? t.gradePoint() : o.gradePoint()));
+            }
+            return out;
+        }
+        return fromLines;
+    }
+
+    private static List<ModuleRow> fromLines(Scan scan) {
         List<String> passes = scan.passes().isEmpty() ? List.of(scan.text()) : scan.passes();
         record Seen(ModuleRow row, double at, int pass) {
         }
@@ -764,10 +810,16 @@ public class OtherAwardReading {
     }
 
     private String ocr(BufferedImage img, String psm) throws Exception {
+        return ocr(img, psm, false);
+    }
+
+    private String ocr(BufferedImage img, String psm, boolean tsv) throws Exception {
         Path in = Files.createTempFile("cims-scan", ".png");
         try {
             ImageIO.write(img, "png", in.toFile());
-            ProcessBuilder pb = new ProcessBuilder("tesseract", in.toString(), "stdout", "-l", "eng", "--psm", psm)
+            List<String> cmd = new ArrayList<>(List.of("tesseract", in.toString(), "stdout", "-l", "eng", "--psm", psm));
+            if (tsv) cmd.add("tsv");
+            ProcessBuilder pb = new ProcessBuilder(cmd)
                     .redirectError(ProcessBuilder.Redirect.DISCARD);
             pb.environment().put("OMP_THREAD_LIMIT", "1");   // b361: the readings of a page run side by side, one thread each
             Process p = pb.start();
@@ -795,6 +847,11 @@ public class OtherAwardReading {
             }
         }
         return tesseract;
+    }
+
+    /** A name in title case (small words in lower case). */
+    static String titleOf(String s) {
+        return title(s);
     }
 
     private static String title(String s) {
