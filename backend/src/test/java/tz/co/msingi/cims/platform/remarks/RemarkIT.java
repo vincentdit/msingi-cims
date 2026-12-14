@@ -88,4 +88,20 @@ class RemarkIT {
         assertThat(texts(s, registrar, "field=hostel.move")).contains("Room under repair.");
         s.call(get("/api/remarks/suggestions").param("field", "Bad Field"), registrar, null).andExpect(jsonPath("$.code").value("INVALID_FIELD"));
     }
+
+    @Test
+    void textBoxesRememberShortValuesButNoContactDetails() throws Exception {
+        // b370: a text box (auto.*) remembers short values like a venue or a code, never an e-mail or a link
+        String used = "{\"items\":[{\"field\":\"auto.joining-instructions.reporting-venue\",\"text\":\"Hall B\"},"
+                + "{\"field\":\"auto.joining-instructions.reporting-venue\",\"text\":\"admissions@college.ac.tz\"},"
+                + "{\"field\":\"auto.joining-instructions.reporting-venue\",\"text\":\"See www.college.ac.tz\"}]}";
+        s.call(post("/api/remarks/used"), registrar, used).andExpect(jsonPath("$.remembered").value(1));
+        s.call(post("/api/remarks/used"), registrar, used).andExpect(status().isOk());
+        assertThat(texts(s, registrar, "field=auto.joining-instructions.reporting-venue")).containsExactly("Hall B");
+        // a box's common values come in full, for the box to filter as one types
+        assertThat(texts(s, registrar, "field=auto.ask-for-a-document.name")).contains("Birth certificate", "Medical examination form").hasSizeGreaterThan(6);
+        // a remark still needs four letters
+        s.call(post("/api/remarks/used"), registrar, "{\"items\":[{\"field\":\"registry.first-registration\",\"text\":\"OK\"}]}")
+                .andExpect(jsonPath("$.remembered").value(0));
+    }
 }

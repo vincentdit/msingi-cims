@@ -12,6 +12,7 @@ import { SessionProvider } from './auth/session';
 import { InstitutionProvider } from './components/InstitutionContext';
 import { GlobalProgress, UploadProgress } from './components/Progress';
 import { BackgroundJobs } from './components/JobProgress';
+import { FieldPredictor } from './components/FieldPredictor';
 import i18n from './i18n';
 import { loadUiDictionary } from './locale/dictionary';
 import { captureInstallPrompt } from './components/AppInstall';
@@ -38,6 +39,7 @@ ready.then(() => ReactDOM.createRoot(document.getElementById('root')!).render(
             <TopNotices />
             <BackgroundJobs />
             <UploadProgress />
+            <FieldPredictor />
           </InstitutionProvider>
         </BrowserRouter>
       </SessionProvider>

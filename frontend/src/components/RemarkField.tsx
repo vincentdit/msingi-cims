@@ -51,7 +51,7 @@ export function RemarkField({ field, context, ...props }: TextFieldProps & { fie
   };
   const list = (s.data ?? []).filter((x) => !value.toLowerCase().includes(x.text.trim().toLowerCase()));
   return (
-    <Box sx={props.fullWidth === false ? undefined : { width: '100%' }}>
+    <Box data-no-predict sx={props.fullWidth === false ? undefined : { width: '100%' }}>
       <TextField {...props} />
       {!props.disabled && list.length > 0 && (
         <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap" alignItems="center" sx={{ mt: 0.75 }}>

@@ -21,6 +21,15 @@ final class RemarkTemplates {
     }
 
     static final Map<String, List<String>> COMMON = Map.ofEntries(
+            // b370: common values of a few text boxes (FieldPredictor), before the college has saved its own
+            Map.entry("auto.ask-for-a-document.name", List.of(
+                    "Birth certificate", "Form Four (CSEE) certificate or result slip", "Form Six (ACSEE) certificate", "NTA Level 4 certificate and transcript",
+                    "Passport-size photograph", "National ID (NIDA) card", "Medical examination form", "Sponsorship letter", "Recommendation letter")),
+            Map.entry("auto.ask-for-a-document.guidance-for-applicants-optional", List.of(
+                    "Upload a clear scan or photo of the original, showing all four corners.",
+                    "Upload both sides on one page, as a PDF.",
+                    "A recent colour photo with a plain white or light-blue background, face straight to the camera.",
+                    "The form must be filled in, signed and stamped by a registered medical officer.")),
             Map.entry("registry.first-registration", List.of(
                     "All original documents seen and verified.",
                     "Originals seen; copies kept in the student's file.")),

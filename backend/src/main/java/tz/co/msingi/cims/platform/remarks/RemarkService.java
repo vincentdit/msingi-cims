@@ -53,12 +53,14 @@ public class RemarkService {
                 String.class, tenant, field).stream().collect(Collectors.toSet());
         RemarkTemplates.fromContext(field, ctx).forEach(t -> out.putIfAbsent(key(t), new Suggestion(t, "RECORD", 0)));
         jdbc.query("SELECT text, uses FROM remark_phrases WHERE tenant_id = ? AND field_key = ? AND NOT hidden AND uses >= ? "
-                        + "ORDER BY uses DESC, last_used_at DESC LIMIT 10",
+                        + "ORDER BY uses DESC, last_used_at DESC LIMIT 15",
                 (rs, i) -> new Suggestion(rs.getString(1), "USED", rs.getInt(2)), tenant, field, MIN_USES)
                 .forEach(s -> out.putIfAbsent(key(s.text()), s));
         RemarkTemplates.common(field).stream().filter(t -> !hidden.contains(key(t)))
                 .forEach(t -> out.putIfAbsent(key(t), new Suggestion(t, "COMMON", 0)));
-        return new ArrayList<>(out.values()).subList(0, Math.min(MAX, out.size()));
+        // b370: a text box filters them as one types, so it gets more to choose from
+        int max = field.startsWith("auto.") ? 15 : MAX;
+        return new ArrayList<>(out.values()).subList(0, Math.min(max, out.size()));
     }
 
     /** Remarks that went out with a saved form: each use counts. */
@@ -70,7 +72,10 @@ public class RemarkService {
         for (Used u : items == null ? List.<Used>of() : items.stream().limit(10).toList()) {
             if (u == null || u.field() == null || !FIELD.matcher(u.field()).matches() || u.text() == null) continue;
             String t = u.text().trim().replaceAll("\\s+", " ");
-            if (t.length() < 4 || t.length() > 500 || LONG_NUMBER.matcher(t).find()) continue;
+            // b370: the text boxes' values (auto.*) may be short (a code, a venue); never an e-mail, a link or a long number
+            boolean box = u.field().startsWith("auto.");
+            if (t.length() < (box ? 2 : 4) || t.length() > (box ? 300 : 500) || LONG_NUMBER.matcher(t).find()) continue;
+            if (box && (t.contains("@") || t.matches("(?i).*(https?://|www\\.).*"))) continue;
             n += jdbc.update("INSERT INTO remark_phrases (tenant_id, field_key, text) VALUES (?, ?, ?) "
                     + "ON CONFLICT (tenant_id, field_key, lower(text)) DO UPDATE SET uses = remark_phrases.uses + 1, hidden = FALSE, last_used_at = now()",
                     tenant, u.field(), t);
