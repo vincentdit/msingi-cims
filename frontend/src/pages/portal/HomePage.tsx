@@ -17,7 +17,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink } from 'react-router-dom';
-import { api, formatDate, formatDateTime, formatTzs } from '../../api/client';
+import { api, download, formatDate, formatDateTime, formatTzs } from '../../api/client';
+import DownloadIcon from '@mui/icons-material/Download';
 import type { AdmissionWindow, Application, Profile, Qualification, WindowProgramme } from '../../api/types';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading } from '../../components/common';
@@ -136,6 +137,11 @@ export default function HomePage() {
                 {!signedIn && <Button variant="outlined" color="inherit" component={RouterLink} to="/login" sx={{ flexShrink: 0, borderColor: 'rgba(255,255,255,0.5)' }}>
                   {t('home.resume')}
                 </Button>}
+                {/* b350: the admission brochure, written by CIMS from the window, programmes, fees and joining instructions */}
+                <Button variant="text" color="inherit" startIcon={<DownloadIcon />} sx={{ flexShrink: 0, textDecoration: 'underline', textUnderlineOffset: 3 }}
+                  onClick={() => { void download(`/api/public/brochure.pdf?lang=${i18n.language === 'sw' ? 'sw' : 'en'}`, 'applicant', 'brochure.pdf'); }}>
+                  {t('manual.brochure')}
+                </Button>
               </Stack>
             ) : (
               q.isSuccess && <Alert severity="info" sx={{ mt: 3, maxWidth: 560, textShadow: 'none' }}>

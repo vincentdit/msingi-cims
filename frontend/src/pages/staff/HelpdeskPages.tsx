@@ -1,4 +1,5 @@
 import AddIcon from '@mui/icons-material/Add';
+import { StaffManualCard } from '../../components/ManualDownloads';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesomeOutlined';
 import BookmarkAddIcon from '@mui/icons-material/BookmarkAddOutlined';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -39,6 +40,7 @@ export function StaffHelpPage() {
   return (
     <>
       <PageTitle title="Ask for help" subtitle="Problems with CIMS, your account or anything else: ask the office that can help, and follow the answer here." />
+      <StaffManualCard />
       <HelpCentre mode="staff" />
     </>
   );

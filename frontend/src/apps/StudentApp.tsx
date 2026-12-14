@@ -1,4 +1,5 @@
 /** The student part of CIMS, loaded only when someone opens it (keeps the admission portal small on phones). */
+import { ManualDownloads } from '../components/ManualDownloads';
 import { PublishedAlmanac, TraineeDocuments } from '../pages/portal/PublishedPages';
 import HelpCentre from '../components/helpdesk/HelpCentre';
 import { MANAGEMENT_CATEGORIES, SuggestionsBox } from '../components/SuggestionsBox';
@@ -42,7 +43,7 @@ export default function StudentApp() {
             to="the college's management"
             intro="Suggest how the college could do better: teaching, rooms, services, hostels, anything. Management reads every suggestion and answers here. Tick the box if you prefer your name not to be shown." />
         </>} />
-        <Route path="help" element={<HelpCentre mode="student" intro="Find an answer, or ask the office that can help and follow the reply here." />} />
+        <Route path="help" element={<><ManualDownloads kinds={['student']} realm="student" /><HelpCentre mode="student" intro="Find an answer, or ask the office that can help and follow the reply here." /></>} />
       </Route>
       <Route path="*" element={<Navigate to="/student" replace />} />
     </Routes>

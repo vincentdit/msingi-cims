@@ -33,6 +33,7 @@ import { EligibilityDetail } from '../applicant/steps';
 import JoiningInstructionsCard from './JoiningInstructionsCard';
 import ProgrammeOfferDialog from './ProgrammeOfferDialog';
 import AdvertDialog from './AdvertDialog';
+import BrochureDialog from './BrochureDialog';
 import ProgrammePhotoCard from './ProgrammePhotoCard';
 import HeslbPicker from './HeslbPicker';
 import { ApplicationDocumentsSection, WindowDocumentsCard } from './ApplicationDocuments';
@@ -673,6 +674,7 @@ export function WindowDetailPage() {
   // null: closed; 'new': offering another programme; otherwise the programme being edited
   const [offer, setOffer] = useState<WindowProgramme | 'new' | null>(null);
   const [advert, setAdvert] = useState<WindowProgramme | null>(null);
+  const [brochure, setBrochure] = useState(false);
   // b312: re-read the NACTVET programmes' requirements from NACTVET's published text
   const reread = useMutation({ mutationFn: () => api<{ changed: number }>(`/api/admission/windows/${id}/nactvet-rules/refresh`, { ...staff, method: 'POST' }),
     onSuccess: refresh });
@@ -688,6 +690,7 @@ export function WindowDetailPage() {
     <Container maxWidth="lg" disableGutters>
       <PageTitle title={win.name} subtitle={`${win.academicYear} · ${win.intake} · ${formatDateTime(win.opensAt)} → ${formatDateTime(win.closesAt)} · Fee ${formatTzs(win.applicationFee)} · Offers open ${win.offerAcceptanceDays} days`}
         action={<Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" justifyContent="flex-end" sx={{ '& .MuiButton-root': { whiteSpace: 'nowrap' } }}>
+          <Button variant="outlined" onClick={() => setBrochure(true)} disabled={!win.programmes?.length}>Brochure</Button>
           <Button variant="outlined" component={StaffLink} to={`/staff/windows/${id}/entry-test`}
             disabledReason={win.programmes?.length ? undefined : 'Add a programme to the window first.'}>Test entry rules</Button>
           <Button variant="outlined" component={StaffLink} to={`/staff/windows/${id}/qualification-checks`} disabledReason={notOpenYet}>Qualification checks</Button>
@@ -731,6 +734,7 @@ export function WindowDetailPage() {
       {editing && <WindowFormDialog win={win} onClose={() => setEditing(false)} onSaved={(x) => { setEditing(false); qc.setQueryData(['staff', 'window', id], x); refresh(); }} />}
       {offer && <ProgrammeOfferDialog win={win} offer={offer === 'new' ? null : offer} programmes={programmes.data ?? []}
         onClose={() => setOffer(null)} onSaved={() => { setOffer(null); refresh(); }} />}
+      {brochure && <BrochureDialog win={win} canEdit={canConfigure} onClose={() => setBrochure(false)} />}
       {advert && <AdvertDialog win={win} wp={win.programmes?.find((x) => x.id === advert.id) ?? advert} canEdit={canConfigure} onClose={() => setAdvert(null)} />}
     </Container>
   );

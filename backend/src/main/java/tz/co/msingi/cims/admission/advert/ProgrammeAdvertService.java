@@ -85,6 +85,20 @@ public class ProgrammeAdvertService {
         return out;
     }
 
+    /** b350: the programmes of one window as the public sees them (the brochure), Ordinary Diplomas with every way in. */
+    @Transactional(readOnly = true)
+    public List<Advert> forWindow(AdmissionWindow w) {
+        OffsetDateTime now = OffsetDateTime.now();
+        Map<Long, String> photoUrls = photos.urls();
+        List<Advert> out = new ArrayList<>();
+        for (List<WindowProgramme> path : DiplomaPaths.group(windowProgrammes.findByWindowIdOrderByIdAsc(w.getId()), WindowProgramme::getProgramme)) {
+            WindowProgramme wp = path.get(0);
+            Advert a = advert(w, wp, now, path.stream().map(x -> photoUrls.get(x.getProgramme().getId())).filter(java.util.Objects::nonNull).findFirst().orElse(null));
+            out.add(DiplomaPaths.clustered(path) ? diploma(a, w, path) : a);
+        }
+        return out;
+    }
+
     /**
      * The programme in the window open now (or, failing that, the next one to open), by the key of its link: its name as a link
      * (b99, e.g. basic-technician-certificate-in-agriculture-production), its window programme, or its code (links shared earlier).
