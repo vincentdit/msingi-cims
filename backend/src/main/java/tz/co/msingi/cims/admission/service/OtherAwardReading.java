@@ -76,10 +76,15 @@ public class OtherAwardReading {
         // the award as written
         String award = null;
         int best = 0;
-        for (String line : all.split("\\R")) {
+        // b355: a word broken at the end of a line ("Records Man-" / "agement") is joined again first
+        String[] awardLines = all.replaceAll("(?<=[A-Za-z])-\\s*\\R\\s*(?=[a-z])", "").split("\\R");
+        for (int li = 0; li < awardLines.length; li++) {
+            String line = awardLines[li];
             Matcher m = AWARD.matcher(line);
             while (m.find()) {
                 String s = m.group(1).replaceAll("\\s+", " ").trim();
+                // the award runs on to the next line: a word cut short, or a few more words of its name
+                if (m.end() >= line.stripTrailing().length() && li + 1 < awardLines.length) s = s + continuation(awardLines[li + 1], s);
                 s = s.replaceAll("(?i)\\s+(awarded|conferred|to|has|having|with|on|at|from|by)\\b.*$", "").trim();
                 if (s.length() > best) {
                     best = s.length();
@@ -166,6 +171,22 @@ public class OtherAwardReading {
             if (out.size() >= 40) break;
         }
         return out;
+    }
+
+    private static final Pattern NOT_NAME = Pattern.compile(".*\\b(awarded|conferred|this|is|was|has|having|to|certify|that|on|date|given|signed|registrar|"
+            + "principal|no|number|serial|gpa|class|with|the)\\b.*", Pattern.CASE_INSENSITIVE);
+
+    /** b355: what of the next line still belongs to an award's name: the rest of a word cut short, or up to four words of a name. */
+    public static String continuation(String next, String award) {
+        String n = next.strip();
+        if (n.isEmpty() || n.matches(".*\\d.*")) return "";
+        java.util.regex.Matcher frag = Pattern.compile("^([a-z]{2,15})\\b(.*)$").matcher(n);
+        if (frag.matches() && award.matches(".*[A-Za-z]$")) {
+            String rest = frag.group(2).strip();
+            return frag.group(1) + (rest.isEmpty() || NOT_NAME.matcher(rest).matches() || rest.split("\\s+").length > 4 ? "" : " " + rest);
+        }
+        if (n.split("\\s+").length <= 4 && n.matches("[A-Z][A-Za-z,&()' -]*") && !NOT_NAME.matcher(n).matches()) return " " + n;
+        return "";
     }
 
     /** The applicant's names as single words, in capitals. */

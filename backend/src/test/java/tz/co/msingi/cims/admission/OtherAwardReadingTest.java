@@ -133,4 +133,13 @@ class OtherAwardReadingTest {
         assertThat(m).extracting(OtherAwardReading.ModuleRow::credits).containsExactly(10, 12, 8, null, 9);
         assertThat(m).extracting(OtherAwardReading.ModuleRow::grade).containsExactly("B+", "A", "C", "B", "F");
     }
+
+    /** b355: an award's name broken at the end of a line is read whole. */
+    @Test
+    void anAwardBrokenAcrossLinesIsReadWhole() {
+        assertThat(OtherAwardReading.continuation("agement", "Technician Certificate in Records Man")).isEqualTo("agement");
+        assertThat(OtherAwardReading.continuation("Management", "Technician Certificate in Records")).isEqualTo(" Management");
+        assertThat(OtherAwardReading.continuation("awarded on 12 May 2013", "Technician Certificate in Records Management")).isEmpty();
+        assertThat(OtherAwardReading.continuation("This is to certify that", "Certificate in Records")).isEmpty();
+    }
 }

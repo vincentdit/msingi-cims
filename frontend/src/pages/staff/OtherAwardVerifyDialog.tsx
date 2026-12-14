@@ -144,6 +144,28 @@ function CountryPicker({ value, options, onChange }: { value: string; options: s
 }
 
 /** A suggestion of the NTA level an award stands for, from the level the applicant declared. */
+/**
+ * b355: the level an award's name stands for, as NACTVET names its awards (Basic Technician Certificate NTA 4, Technician Certificate
+ * NTA 5, Ordinary Diploma NTA 6, Higher Diploma NTA 7, Bachelor's degree NTA 8, NVA Level I to III); null when the name does not say.
+ */
+export function levelOfAward(name: string): { family: 'NTA' | 'NVA'; level: number } | null {
+  const n = name.toLowerCase();
+  const nva = n.match(/\b(?:nva|national vocational award)\s*(?:level\s*)?(\d|iii|ii|i)\b/);
+  if (nva) return { family: 'NVA', level: { i: 1, ii: 2, iii: 3 }[nva[1] as 'i' | 'ii' | 'iii'] ?? Number(nva[1]) };
+  if (/basic technician certificate/.test(n)) return { family: 'NTA', level: 4 };
+  if (/technician certificate/.test(n)) return { family: 'NTA', level: 5 };
+  if (/ordinary diploma/.test(n)) return { family: 'NTA', level: 6 };
+  if (/higher diploma|advanced diploma/.test(n)) return { family: 'NTA', level: 7 };
+  if (/bachelor|degree/.test(n)) return { family: 'NTA', level: 8 };
+  return null;
+}
+
+/** b355: the field of an award ("Technician Certificate in Records Management" → "Records Management"), to look its code up by. */
+export function fieldOfAward(name: string): string {
+  const m = name.match(/\b(?:in|of)\s+(.+)$/i);
+  return (m ? m[1] : '').replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 function suggestLevel(otherLevel?: string): number {
   // b353: a one-year certificate stands for NTA Level 4, a two-year one for NTA Level 5
   return otherLevel === 'CERTIFICATE' ? 4 : otherLevel === 'DIPLOMA' ? 6 : otherLevel === 'ADVANCED_DIPLOMA' || otherLevel === 'DEGREE' ? 8 : otherLevel === 'MASTERS' ? 8 : 5;
@@ -170,8 +192,31 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone, applicant }: { q: Q
       body: { verified: false, note: `The name on the certificate is not the applicant's (${applicant ?? q.candidateName ?? ''}).` } }),
     onSuccess: () => { onDone(); onClose(); },
   });
-  const [family, setFamily] = useState<'NTA' | 'NVA'>(q.equivalentFamily ?? 'NTA');
-  const [level, setLevel] = useState<number>(q.equivalentLevel ?? suggestLevel(q.otherLevel));
+  // b355: the level follows the award as on the certificate (until the officer chooses one)
+  const fromName = levelOfAward(q.awardName ?? '');
+  const [family, setFamily] = useState<'NTA' | 'NVA'>(q.equivalentFamily ?? fromName?.family ?? 'NTA');
+  const [level, setLevel] = useState<number>(q.equivalentLevel ?? fromName?.level ?? suggestLevel(q.otherLevel));
+  const [levelChosen, setLevelChosen] = useState(q.equivalentLevel != null);
+  const applyAward = (name: string) => {
+    setAwardName(name);
+    setAwardOk(false);
+    const l = levelOfAward(name);
+    if (l && !levelChosen && (l.family !== family || l.level !== level)) {
+      setFamily(l.family);
+      setLevel(l.level);
+      setCode('');
+      setCodeInput('');
+    }
+  };
+  // b355: the award as the certificate shows it takes the place of the one the applicant typed, once the scans are read
+  const [awardFromScan, setAwardFromScan] = useState(false);
+  useEffect(() => {
+    if (r?.award && !awardFromScan && q.checkStatus !== 'RECORDED' && r.award.trim().toLowerCase() !== awardName.trim().toLowerCase()) {
+      applyAward(r.award);
+      setAwardFromScan(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r?.award]);
   const [code, setCode] = useState(q.awardCode ?? '');
   const [ownGpa, setOwnGpa] = useState('');
   const [modules, setModules] = useState<Module[]>(q.subjects.length
@@ -199,11 +244,18 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone, applicant }: { q: Q
   // b342: NACTVET's award codes with their programmes, for the level chosen
   const [codeInput, setCodeInput] = useState(q.awardCode ?? '');
   // b344: searched by code, category or programme; b346: only the codes of the NTA level chosen (none for an NVA level)
+  // b355: with nothing typed, the codes of the award's field come first (e.g. Records Management), then the level's others
+  const field = fieldOfAward(awardName);
   const search = codeIn(codeInput) || codeInput.trim();
-  const codes = useQuery({ queryKey: ['staff', 'nactvet-award-codes', search, family, level], staleTime: 300_000,
-    queryFn: () => (family === 'NTA'
-      ? api<AwardCode[]>(`/api/admission/nactvet-award-codes?q=${encodeURIComponent(search)}&level=${level}`, staff)
-      : Promise.resolve([] as AwardCode[])) });
+  const codes = useQuery({ queryKey: ['staff', 'nactvet-award-codes', search, family, level, search ? '' : field], staleTime: 300_000,
+    queryFn: async () => {
+      if (family !== 'NTA') return [] as AwardCode[];
+      const get = (q: string) => api<AwardCode[]>(`/api/admission/nactvet-award-codes?q=${encodeURIComponent(q)}&level=${level}`, staff);
+      if (search || !field) return get(search);
+      const [mine, all] = await Promise.all([get(field), get('')]);
+      return [...mine, ...all.filter((a) => !mine.some((b) => b.code === a.code))];
+    } });
+  const fieldCodes = !search && field ? (codes.data ?? []).filter((c) => [c.category, c.name, ...(c.programmes ?? [])].some((x) => x?.toLowerCase().includes(field.toLowerCase()))).length : 0;
   const clearCode = () => { setCode(''); setCodeInput(''); };
   const picked = codes.data?.find((c) => c.code === code);
   const filled = modules.filter((m) => m.name.trim() && m.grade.trim());
@@ -254,19 +306,21 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone, applicant }: { q: Q
         <Box sx={{ opacity: nameOk ? 1 : 0.45, pointerEvents: nameOk ? 'auto' : 'none', transition: 'opacity .2s' }} aria-disabled={!nameOk}>
         <Grid container spacing={2}>
           <Grid size={{ xs: 12, md: 6 }}>
-            <TextField fullWidth size="small" label="Award, as on the certificate" value={awardName} onChange={(e) => { setAwardName(e.target.value); setAwardOk(false); }} />
-            <Suggest read={r?.award} current={awardName} onUse={(v) => { setAwardName(v); setAwardOk(false); }} />
+            <TextField fullWidth size="small" label="Award, as on the certificate" value={awardName} onChange={(e) => applyAward(e.target.value)}
+              helperText={awardFromScan && q.awardName && q.awardName.trim().toLowerCase() !== awardName.trim().toLowerCase()
+                ? `From the certificate scan (the applicant typed “${q.awardName}”): complete it if the scan cut it short` : undefined} />
+            <Suggest read={r?.award} current={awardName} onUse={applyAward} />
             <FormControlLabel sx={{ display: 'flex', mt: -0.5 }} control={<Checkbox size="small" checked={awardOk} onChange={(e) => setAwardOk(e.target.checked)} />}
               label={<Typography variant="body2">The award matches the certificate</Typography>} />
           </Grid>
           <Grid size={{ xs: 6, md: 3 }}>
             <TextField select fullWidth size="small" label="Stands for" value={family}
-              onChange={(e) => { const f = e.target.value as 'NTA' | 'NVA'; setFamily(f); setLevel(f === 'NTA' ? 5 : 3); clearCode(); }}>
+              onChange={(e) => { const f = e.target.value as 'NTA' | 'NVA'; setFamily(f); setLevel(f === 'NTA' ? 5 : 3); setLevelChosen(true); clearCode(); }}>
               <MenuItem value="NTA">NTA</MenuItem><MenuItem value="NVA">NVA</MenuItem>
             </TextField>
           </Grid>
           <Grid size={{ xs: 6, md: 3 }}>
-            <TextField select fullWidth size="small" label="Level" value={level} onChange={(e) => { const l = Number(e.target.value); if (l !== level) clearCode(); setLevel(l); }}>
+            <TextField select fullWidth size="small" label="Level" value={level} onChange={(e) => { const l = Number(e.target.value); if (l !== level) clearCode(); setLevel(l); setLevelChosen(true); }}>
               {levels.map((l) => <MenuItem key={l} value={l}>Level {l}</MenuItem>)}
             </TextField>
           </Grid>
@@ -303,7 +357,7 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone, applicant }: { q: Q
               }}
               renderInput={(p) => <TextField {...p} label="NACTVET award code" placeholder="Type a code, category or programme, e.g. BT0011, Information Technology"
                 helperText={code ? (picked ? `${code}: ${[picked.category, picked.level ? `NTA Level ${picked.level}` : null, picked.programmes?.[0] ?? picked.name].filter(Boolean).join(' · ')}`
-                  : `${code}: not in NACTVET's catalogue as CIMS has it`) : (family === 'NTA' ? `Optional: NACTVET's award codes at NTA Level ${level}; programmes whose entry names the code take it` : 'NACTVET award codes are for NTA levels')} />}
+                  : `${code}: not in NACTVET's catalogue as CIMS has it`) : (family === 'NTA' ? (fieldCodes ? `${fieldCodes} code(s) at NTA Level ${level} for ${field} come first; programmes whose entry names the code take it` : `Optional: NACTVET's award codes at NTA Level ${level}; programmes whose entry names the code take it`) : 'NACTVET award codes are for NTA levels')} />}
             />
           </Grid>
           <Grid size={{ xs: 12, md: 4 }}>
