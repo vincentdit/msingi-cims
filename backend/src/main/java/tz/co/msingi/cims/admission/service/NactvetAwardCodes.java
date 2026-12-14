@@ -20,7 +20,11 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class NactvetAwardCodes {
 
-    public record AwardCode(String code, String name, Integer level) {
+    /**
+     * b344: a code with NACTVET's category name for it (e.g. BT0011, INFORMATION TECHNOLOGY (IT)) and the catalogue's programmes in that
+     * category (e.g. Basic Technician Certificate In Information Technology).
+     */
+    public record AwardCode(String code, String name, Integer level, String category, List<String> programmes) {
     }
 
     private final JdbcTemplate jdbc;
@@ -29,22 +33,28 @@ public class NactvetAwardCodes {
     public List<AwardCode> search(String q, Integer level) {
         String like = "%" + (q == null ? "" : q.trim().toLowerCase(Locale.ROOT)) + "%";
         Map<String, AwardCode> out = new LinkedHashMap<>();
-        // the catalogue: a code's most common name
+        // the catalogue: a code's category name and its programmes; searched by code, category or programme
         jdbc.query("""
-                select upper(category_code) code, mode() within group (order by name) as name, max(nta_level) lvl
+                select upper(category_code) code, mode() within group (order by category_name) as category,
+                       mode() within group (order by name) as name, max(nta_level) lvl,
+                       (array_agg(distinct name order by name))[1:3] as programmes
                 from nactvet_programmes where category_code ~* '^[A-Z]{2}[0-9]{3,5}$'
-                group by 1 having lower(upper(category_code) || ' ' || mode() within group (order by name)) like ?""", rs -> {
+                group by 1
+                having bool_or(lower(upper(category_code) || ' ' || coalesce(category_name, '') || ' ' || coalesce(name, '')) like ?)""", rs -> {
             String code = rs.getString("code");
-            out.put(code, new AwardCode(code, rs.getString("name"), level(code, (Integer) rs.getObject("lvl", Integer.class))));
+            java.sql.Array a = rs.getArray("programmes");
+            List<String> programmes = a == null ? List.of() : java.util.Arrays.stream((Object[]) a.getArray()).map(String::valueOf).toList();
+            out.put(code, new AwardCode(code, rs.getString("name"), level(code, (Integer) rs.getObject("lvl", Integer.class)),
+                    rs.getString("category"), programmes));
         }, like);
-        // the NTA routes into programmes: codes the catalogue does not have
+        // the NTA routes into programmes: codes the catalogue does not have (their names are NACTVET's category names)
         jdbc.query("""
                 select upper(r->>'programme_dip_code') code, mode() within group (order by r->>'programme_dip_name') as name
                 from nactvet_programmes, jsonb_array_elements(case when jsonb_typeof(nta_routes) = 'array' then nta_routes else '[]'::jsonb end) r
                 where r->>'programme_dip_code' ~* '^[A-Z]{2}[0-9]{3,5}$'
-                group by 1 having lower(upper(r->>'programme_dip_code') || ' ' || coalesce(mode() within group (order by r->>'programme_dip_name'), '')) like ?""", rs -> {
+                group by 1 having bool_or(lower(upper(r->>'programme_dip_code') || ' ' || coalesce(r->>'programme_dip_name', '')) like ?)""", rs -> {
             String code = rs.getString("code");
-            out.putIfAbsent(code, new AwardCode(code, title(rs.getString("name")), level(code, null)));
+            out.putIfAbsent(code, new AwardCode(code, null, level(code, null), rs.getString("name"), List.of()));
         }, like);
         List<AwardCode> list = new ArrayList<>(out.values());
         if (level != null) list.removeIf(c -> c.level() != null && !c.level().equals(level));
@@ -60,11 +70,4 @@ public class NactvetAwardCodes {
         return catalogue;
     }
 
-    private static String title(String s) {
-        if (s == null || s.isBlank()) return null;
-        String t = s.trim().toLowerCase(Locale.ROOT);
-        StringBuilder b = new StringBuilder();
-        for (String w : t.split("\\s+")) b.append(b.isEmpty() ? "" : " ").append(Character.toUpperCase(w.charAt(0))).append(w.substring(1));
-        return b.toString();
-    }
 }

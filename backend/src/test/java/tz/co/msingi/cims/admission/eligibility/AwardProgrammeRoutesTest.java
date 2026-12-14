@@ -74,4 +74,15 @@ class AwardProgrammeRoutesTest {
     void anAwardWithNoProgrammeDoesNotCount() {
         assertThat(eligible(AGRICULTURE, award(5, null, "3.0"))).isFalse();
     }
+
+    /** b344: another award the office gave NACTVET's code (BT0011, INFORMATION TECHNOLOGY (IT)) matches a route naming that code. */
+    @Test
+    void anAwardCodeMatchesTheRouteThatNamesIt() {
+        EntryRules ict = rules("Holders of Basic Technician Certificate (NTA Level 4) in Information Technology",
+                "[{\"minimum_GPA\": \"2.0\", \"programme_dip_code\": \"BT0011\", \"programme_dip_name\": \"INFORMATION TECHNOLOGY (IT)\"}]");
+        var byCode = new EligibilityEngine.Qualification("NTA", 4, true, List.of(), null, "Certificate in Computer Studies", new BigDecimal("3.0"), "BT0011");
+        var otherCode = new EligibilityEngine.Qualification("NTA", 4, true, List.of(), null, "Certificate in Computer Studies", new BigDecimal("3.0"), "BT0017");
+        assertThat(engine.evaluate("NTA", 5, ict, List.of(byCode)).eligible()).isTrue();
+        assertThat(engine.evaluate("NTA", 5, ict, List.of(otherCode)).eligible()).isFalse();
+    }
 }

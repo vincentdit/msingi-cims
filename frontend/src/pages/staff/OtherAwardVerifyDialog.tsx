@@ -54,7 +54,11 @@ export function moduleCode(name: string, index: number): string {
   return `${letters}${101 + index}`;
 }
 
-type AwardCode = { code: string; name?: string; level?: number };
+/** b344: a NACTVET award (category) code with its category name and the catalogue's programmes in it. */
+type AwardCode = { code: string; name?: string; level?: number; category?: string; programmes?: string[] };
+/** The code in what is typed or shown ("INFORMATION TECHNOLOGY (IT) · BT0011", "bt0011"), or ''. */
+const codeIn = (v: string) => (v.toUpperCase().match(/\b[A-Z]{2}\d{3,5}\b/) ?? [''])[0];
+const codeLabel = (o: AwardCode) => (o.category ? `${o.category} · ${o.code}` : o.name ? `${o.code} · ${o.name}` : o.code);
 
 /** A suggestion of the NTA level an award stands for, from the level the applicant declared. */
 function suggestLevel(otherLevel?: string): number {
@@ -82,8 +86,11 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone }: { q: Qualificatio
   const worked = workOutGpa(modules, scale);
   // b342: NACTVET's award codes with their programmes, for the level chosen
   const [codeInput, setCodeInput] = useState(q.awardCode ?? '');
-  const codes = useQuery({ queryKey: ['staff', 'nactvet-award-codes', codeInput, family === 'NTA' ? level : null], staleTime: 300_000,
-    queryFn: () => api<AwardCode[]>(`/api/admission/nactvet-award-codes?q=${encodeURIComponent(codeInput.split(' · ')[0])}${family === 'NTA' ? `&level=${level}` : ''}`, staff) });
+  // b344: searched by code, category or programme at every level (the level follows the code chosen); this level's codes first
+  const search = codeIn(codeInput) || codeInput.trim();
+  const codes = useQuery({ queryKey: ['staff', 'nactvet-award-codes', search], staleTime: 300_000,
+    queryFn: () => api<AwardCode[]>(`/api/admission/nactvet-award-codes?q=${encodeURIComponent(search)}`, staff),
+    select: (list) => [...list].sort((a, b) => Number(b.level === level) - Number(a.level === level)) });
   const picked = codes.data?.find((c) => c.code === code);
   const filled = modules.filter((m) => m.name.trim() && m.grade.trim());
   const m = useMutation({
@@ -135,27 +142,36 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone }: { q: Qualificatio
           <Grid size={{ xs: 12, md: 8 }}>
             <Autocomplete<AwardCode | string, false, false, true> freeSolo size="small" options={codes.data ?? []} filterOptions={(x) => x}
               value={code ? (picked ?? code) : null} inputValue={codeInput} loading={codes.isFetching}
-              getOptionLabel={(o) => (typeof o === 'string' ? o : `${o.code}${o.name ? ` · ${o.name}` : ''}`)}
+              getOptionLabel={(o) => (typeof o === 'string' ? o : codeLabel(o))}
               isOptionEqualToValue={(o, v) => (typeof o === 'string' ? o : o.code) === (typeof v === 'string' ? v : v.code)}
               onInputChange={(_, v, reason) => {
                 setCodeInput(v);
                 // a typed code counts only when it looks like NACTVET's (two letters, then digits); a search word does not
-                if (reason === 'input') { const c = v.split(' · ')[0].trim().toUpperCase(); setCode(/^[A-Z]{2}\d{3,5}$/.test(c) ? c : ''); }
+                if (reason === 'input') setCode(codeIn(v));
                 if (reason === 'clear') setCode('');
               }}
-              onChange={(_, v) => { const c = v == null ? '' : typeof v === 'string' ? (/^[A-Z]{2}\d{3,5}$/i.test(v.trim()) ? v.trim().toUpperCase() : '') : v.code; setCode(c);
-                setCodeInput(v == null ? '' : typeof v === 'string' ? c : `${v.code}${v.name ? ` · ${v.name}` : ''}`); }}
+              onChange={(_, v) => {
+                const c = v == null ? '' : typeof v === 'string' ? codeIn(v) : v.code;
+                setCode(c);
+                setCodeInput(v == null ? '' : typeof v === 'string' ? c : codeLabel(v));
+                // the code tells the level: BT NTA 4, TC NTA 5, OD NTA 6
+                if (v && typeof v !== 'string' && v.level) { setFamily('NTA'); setLevel(v.level); }
+              }}
               renderOption={(props, o) => {
                 const { key, ...rest } = props as typeof props & { key: string };
                 return typeof o === 'string' ? <li key={key} {...rest}>{o}</li> : (
-                  <Box component="li" key={key} {...rest} sx={{ gap: 1.5 }}>
-                    <Chip size="small" variant="outlined" color="primary" label={o.code} sx={{ fontFamily: 'monospace', fontWeight: 700, minWidth: 74 }} />
-                    <Typography variant="body2">{o.name ?? ''}</Typography>
+                  <Box component="li" key={key} {...rest} sx={{ gap: 1.5, alignItems: 'flex-start !important' }}>
+                    <Chip size="small" variant="outlined" color="primary" label={o.code} sx={{ fontFamily: 'monospace', fontWeight: 700, minWidth: 74, mt: '2px' }} />
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>{o.category ?? o.name ?? ''}{o.level ? <Typography component="span" variant="caption" color="text.secondary"> · NTA Level {o.level}</Typography> : null}</Typography>
+                      {!!o.programmes?.length && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{o.programmes.join(' · ')}</Typography>}
+                    </Box>
                   </Box>
                 );
               }}
-              renderInput={(p) => <TextField {...p} label="NACTVET award code" placeholder="Type a code or a programme, e.g. TC0017 or Agriculture"
-                helperText={code ? (picked?.name ? `${code} stands for ${picked.name}` : `${code}: not in NACTVET's catalogue as CIMS has it`) : 'Optional: the award NACTVET code this award matches'} />}
+              renderInput={(p) => <TextField {...p} label="NACTVET award code" placeholder="Type a code, category or programme, e.g. BT0011, Information Technology"
+                helperText={code ? (picked ? `${code}: ${[picked.category, picked.level ? `NTA Level ${picked.level}` : null, picked.programmes?.[0] ?? picked.name].filter(Boolean).join(' · ')}`
+                  : `${code}: not in NACTVET's catalogue as CIMS has it`) : 'Optional: the NACTVET award code this award matches; programmes whose entry names the code take it'} />}
             />
           </Grid>
           <Grid size={{ xs: 12, md: 4 }}>
