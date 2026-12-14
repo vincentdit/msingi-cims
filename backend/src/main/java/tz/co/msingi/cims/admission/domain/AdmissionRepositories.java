@@ -64,7 +64,8 @@ public final class AdmissionRepositories {
 
         /** Declared qualifications of applicants with an application in the window, in a given check state. */
         @EntityGraph(attributePaths = {"subjects", "applicant"})
-        @Query("select q from ApplicantQualification q where q.checkStatus = :status and q.source = 'MANUAL' and exists "
+        // b363: with those NECTA verified when asked again (checked by "NECTA"), on the Verified tab
+        @Query("select q from ApplicantQualification q where q.checkStatus = :status and (q.source = 'MANUAL' or q.checkedByName = 'NECTA') and exists "
                 + "(select a.id from Application a where a.applicant = q.applicant and a.window.id = :windowId) order by q.createdAt")
         List<ApplicantQualification> findForCheck(Long windowId, ApplicantQualification.CheckStatus status);
     }

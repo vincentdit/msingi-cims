@@ -52,10 +52,14 @@ public class QualificationCheckService {
         if (!req.verified() && note == null) {
             throw new BusinessRuleException("REASON_REQUIRED", "Give the reason the qualification is not accepted; the applicant will see it");
         }
-        boolean recorded = req.verified() && q.getType() == ApplicantQualification.Type.OTHER;
+        // b363: a teacher certificate NECTA does not have is recorded from its certificate (which carries the results) and signed off,
+        // as another award is; it is not verified with one click
+        boolean teacher = q.getType().nectaTeacher();
+        boolean recorded = req.verified() && (q.getType() == ApplicantQualification.Type.OTHER || teacher);
         if (recorded) {
             // b343: one officer records another award; another signs it off before it counts
-            record(q, req);
+            if (teacher) recordTeacher(q, req);
+            else record(q, req);
             q.setCheckStatus(ApplicantQualification.CheckStatus.RECORDED);
             q.setRecordedById(CurrentUser.requireId());
             q.setRecordedByName(CurrentUser.name());
@@ -66,11 +70,16 @@ public class QualificationCheckService {
             Map<String, Object> d = new HashMap<>();
             d.put("number", q.getIndexNumber());
             d.put("nameConfirmed", true);
-            d.put("country", String.valueOf(q.getCountry()));
-            d.put("equivalent", q.getEquivalentFamily() + " " + q.getEquivalentLevel());
+            if (teacher) {
+                d.put("type", q.getType().name());
+                d.put("division", String.valueOf(q.getDivision()));
+            } else {
+                d.put("country", String.valueOf(q.getCountry()));
+                d.put("equivalent", q.getEquivalentFamily() + " " + q.getEquivalentLevel());
+            }
             if (q.getGpa() != null) d.put("gpa", q.getGpa().toPlainString());
             if (q.getAwardCode() != null) d.put("awardCode", q.getAwardCode());
-            audit.record("OTHER_AWARD_RECORDED", "Applicant", q.getApplicant().getId(), d);
+            audit.record(teacher ? "TEACHER_AWARD_RECORDED" : "OTHER_AWARD_RECORDED", "Applicant", q.getApplicant().getId(), d);
             qualifications.saveAndFlush(q);
             return view(q, windowOf(q));
         }
@@ -132,7 +141,8 @@ public class QualificationCheckService {
         q.setSignedOffByName(CurrentUser.name());
         q.setSignedOffAt(OffsetDateTime.now());
         if (q.getGpa() != null) details.put("gpa", q.getGpa().toPlainString());
-        details.put("equivalent", q.getEquivalentFamily() + " " + q.getEquivalentLevel());
+        if (q.getType().nectaTeacher()) details.put("division", String.valueOf(q.getDivision()));
+        else details.put("equivalent", q.getEquivalentFamily() + " " + q.getEquivalentLevel());
         audit.record("QUALIFICATION_VERIFIED", "Applicant", q.getApplicant().getId(), details);
         qualifications.saveAndFlush(q);
         recheck(q);
@@ -196,6 +206,41 @@ public class QualificationCheckService {
             q.getSubjects().get(q.getSubjects().size() - 1).setPoints(m.points() != null ? m.points() : points(grade, q.getGradingScale()));
         }
         q.setGpa(req.gpa() != null ? req.gpa() : gpa(q));
+    }
+
+    /**
+     * b363: a teacher certificate or diploma as the office reads it from the certificate, which carries its results: the name on it is
+     * the applicant's, the examination, number and year are those declared, the division (Distinction, Credit or Pass, which is what
+     * entry asks of it), the college, and the subjects with their grades when the certificate lists them.
+     */
+    private void recordTeacher(ApplicantQualification q, QualificationCheckRequest req) {
+        if (!q.isHasCertificate()) {
+            throw new BusinessRuleException("CERTIFICATE_REQUIRED", "Upload the certificate first (Check at NECTA again did not find it), then record it from the certificate");
+        }
+        if (!Boolean.TRUE.equals(req.nameConfirmed())) {
+            throw new BusinessRuleException("NAME_NOT_CONFIRMED", "First confirm that the name on the certificate is the applicant's; if it is not, do not accept the award");
+        }
+        if (!Boolean.TRUE.equals(req.awardConfirmed())) {
+            throw new BusinessRuleException("DETAILS_NOT_CONFIRMED", "Confirm the examination, the number and the year against the certificate");
+        }
+        if (req.division() == null) {
+            throw new BusinessRuleException("DIVISION_REQUIRED", "Give the division on the certificate: Distinction, Credit or Pass");
+        }
+        q.setDivision(req.division());
+        q.setClassAward(req.division());
+        if (req.institution() != null && !req.institution().isBlank()) {
+            String college = req.institution().trim().replaceAll("\\s+", " ");
+            q.setInstitution(college);
+            q.setCentreName(college);
+        }
+        q.setGpa(req.gpa());
+        q.getSubjects().clear();
+        if (req.modules() != null) {
+            for (AdmissionDtos.AwardModule m : req.modules()) {
+                q.addSubject(m.code() == null ? "" : m.code().trim().toUpperCase(java.util.Locale.ROOT), m.name().trim(),
+                        m.grade().trim().toUpperCase(java.util.Locale.ROOT));
+            }
+        }
     }
 
     /**

@@ -70,6 +70,8 @@ export type Reading = {
   available: boolean; note?: string; name: 'MATCH' | 'PARTIAL' | 'NOT_FOUND'; namesFound: string[]; namesMissing: string[];
   award?: string; country?: string; institution?: string; numberFound: boolean;
   modules: { code?: string; name: string; credits?: number; grade?: string | null }[];
+  /** b363: a teacher certificate's division read on it (DISTINCTION, CREDIT, PASS) */
+  division?: string | null;
 };
 
 export function useReading(id: number) {

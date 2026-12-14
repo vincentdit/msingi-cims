@@ -78,6 +78,49 @@ public class OtherAwardFiles {
         return AdmissionDtos.QualificationView.of(q);
     }
 
+    /**
+     * b363: the Admissions Office uploads the certificate of a teacher certificate or diploma NECTA does not have (it carries the results,
+     * so no transcript); it is then recorded from it and signed off. A new certificate after it was not accepted sends it back to be checked.
+     */
+    @Transactional
+    public AdmissionDtos.QualificationView uploadByOffice(Long qualificationId, String kind, String fileName, byte[] data) {
+        Kind k = kind(kind);
+        ApplicantQualification q = qualifications.findById(qualificationId).orElseThrow(() -> new NotFoundException("Qualification", qualificationId));
+        if (!q.getType().nectaTeacher() || k != Kind.CERTIFICATE) {
+            throw new BusinessRuleException("NOT_TEACHER_CERTIFICATE", "The office uploads the certificate of a teacher certificate or diploma; other awards' scans come from the applicant.");
+        }
+        if (q.getSource() != ApplicantQualification.Source.MANUAL || q.getCheckStatus() == ApplicantQualification.CheckStatus.VERIFIED) {
+            throw new BusinessRuleException("AWARD_CHECKED", "This qualification is verified; its certificate can no longer change.");
+        }
+        if (q.getCheckStatus() == ApplicantQualification.CheckStatus.RECORDED) {
+            throw new BusinessRuleException("AWARD_RECORDED", "This certificate is recorded and waiting for sign-off; return it at sign-off to change the scan.");
+        }
+        if (data == null || data.length == 0) throw new BusinessRuleException("EMPTY_FILE", "The file is empty.");
+        if (data.length > MAX_BYTES) {
+            throw new BusinessRuleException("FILE_TOO_LARGE", "The file is larger than 5 MB. Scan at a lower resolution or compress it.");
+        }
+        String type = ApplicationDocumentService.sniff(data);
+        if (type == null) throw new BusinessRuleException("FILE_TYPE", "Upload a clear scan as a PDF, JPEG or PNG file.");
+        String name = ApplicationDocumentService.cleanName(fileName, type);
+        String hash = ApplicationDocumentService.sha256(data);
+        int n = jdbc.update("update qualification_files set file_name = ?, content_type = ?, data = ?, size_bytes = ?, sha256 = ?, uploaded_at = now() "
+                + "where qualification_id = ? and kind = ?", name, type, data, data.length, hash, q.getId(), k.name());
+        if (n == 0) {
+            jdbc.update("insert into qualification_files (tenant_id, qualification_id, kind, file_name, content_type, data, size_bytes, sha256) "
+                    + "values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?)", q.getId(), k.name(), name, type, data, data.length, hash);
+        }
+        q.setHasCertificate(true);
+        if (q.getCheckStatus() == ApplicantQualification.CheckStatus.REJECTED) {
+            q.setCheckStatus(ApplicantQualification.CheckStatus.PENDING);
+            q.setVerified(false);
+            q.setVerifiedAt(null);
+        }
+        qualifications.save(q);
+        audit.record("TEACHER_CERTIFICATE_UPLOADED", "Applicant", q.getApplicant().getId(),
+                Map.of("type", q.getType().name(), "number", q.getIndexNumber(), "bytes", data.length));
+        return AdmissionDtos.QualificationView.of(q);
+    }
+
     @Transactional(readOnly = true)
     public ApplicationDocumentService.FileContent mine(Long qualificationId, String kind) {
         ApplicantQualification q = own(profiles.currentApplicant(), qualificationId);

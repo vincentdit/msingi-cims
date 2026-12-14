@@ -7,7 +7,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
-import { api, formatDateTime } from '../../api/client';
+import { api, formatDateTime, uploadForm } from '../../api/client';
+import UploadFileIcon from '@mui/icons-material/UploadFileOutlined';
+import TravelExploreIcon from '@mui/icons-material/TravelExploreOutlined';
+import TeacherRecordDialog, { DIVISIONS } from './TeacherRecordDialog';
 import type { AdmissionWindow, Qualification } from '../../api/types';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle, humanise, statusColour } from '../../components/common';
@@ -51,6 +54,12 @@ export function CheckButtons({ q, onDone, check, applicantName }: { q: Qualifica
     mutationFn: (verified: boolean) => api(`/api/admission/qualifications/${q.id}/check`, { ...staff, method: 'POST', body: { verified, note: note.trim() || null } }),
     onSuccess: () => { setRejecting(false); setNote(''); onDone(); },
   });
+  const teacher = isTeacher(q.type);
+  const [recording, setRecording] = useState(false);
+  const upload = useMutation({
+    mutationFn: (f: File) => { const form = new FormData(); form.append('file', f); return uploadForm(`/api/admission/qualifications/${q.id}/files/certificate`, 'staff', form, 'PUT'); },
+    onSuccess: onDone,
+  });
   if (!can || q.source !== 'MANUAL') return null;
   return (
     <>
@@ -60,11 +69,21 @@ export function CheckButtons({ q, onDone, check, applicantName }: { q: Qualifica
           : check.recordedByMe
             ? <Tooltip title="You recorded this award: another officer signs it off"><span><Button size="small" variant="contained" disabled>Sign off</Button></span></Tooltip>
             : <Button size="small" variant="contained" color="success" onClick={() => setSigning(true)}>Sign off</Button>
-        ) : q.checkStatus !== 'VERIFIED' && <Button size="small" variant="contained" color="success" disabled={m.isPending}
-          onClick={() => (q.type === 'OTHER' ? setVerifying(true) : m.mutate(true))}>{q.type === 'OTHER' ? 'Record' : 'Verify'}</Button>}
+        ) : q.checkStatus !== 'VERIFIED' && (teacher ? (
+          // b363: a teacher certificate NECTA does not have: its certificate uploaded, recorded from it, signed off by another officer
+          <>
+            <Button size="small" variant={q.hasCertificate ? 'outlined' : 'contained'} component="label" startIcon={<UploadFileIcon />} disabled={upload.isPending}>
+              {upload.isPending ? 'Uploading…' : q.hasCertificate ? 'Replace certificate' : 'Upload certificate'}
+              <input hidden type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload.mutate(f); e.target.value = ''; }} />
+            </Button>
+            {q.hasCertificate && <Button size="small" variant="contained" color="success" onClick={() => setRecording(true)}>Record</Button>}
+          </>
+        ) : <Button size="small" variant="contained" color="success" disabled={m.isPending}
+          onClick={() => (q.type === 'OTHER' ? setVerifying(true) : m.mutate(true))}>{q.type === 'OTHER' ? 'Record' : 'Verify'}</Button>)}
         {q.checkStatus !== 'REJECTED' && <Button size="small" color="error" disabled={m.isPending} onClick={() => setRejecting(true)}>Not accepted</Button>}
       </Stack>
-      <ErrorAlert error={m.error} />
+      <ErrorAlert error={m.error ?? upload.error} />
+      {recording && <TeacherRecordDialog q={q} applicant={check?.applicantName ?? applicantName} onClose={() => setRecording(false)} onDone={onDone} />}
       {verifying && <OtherAwardVerifyDialog q={q} applicant={check?.applicantName ?? applicantName} onClose={() => setVerifying(false)} onDone={onDone} />}
       {signing && check && <SignOffDialog c={check} onClose={() => setSigning(false)} onDone={onDone} />}
       <Dialog open={rejecting} onClose={() => setRejecting(false)} fullWidth maxWidth="sm">
@@ -107,6 +126,8 @@ export function QualificationChecksPage() {
         <Tab value="VERIFIED" label="Verified" />
         <Tab value="REJECTED" label="Not accepted" />
       </Tabs>
+      {(tab === 'PENDING' || tab === 'RECORDED') && <NectaRecheck windowId={Number(id)} onDone={refresh}
+        waiting={(list.data ?? []).filter((c) => isTeacher(c.qualification.type) && c.qualification.source === 'MANUAL').length} />}
       <ErrorAlert error={list.error} />
       {list.isLoading && <Loading />}
       {list.data && !list.data.length && <Alert severity="info">{tab === 'PENDING' ? 'Nothing is waiting to be checked.' : 'None.'}</Alert>}
@@ -133,12 +154,18 @@ export function QualificationChecksPage() {
                         {q.equivalentLevel != null && <Chip size="small" label={`As ${q.equivalentFamily} Level ${q.equivalentLevel}${q.awardCode ? ` · ${q.awardCode}` : ''}${q.gpa != null ? ` · GPA ${q.gpa}` : ''} · ${q.subjects.length} modules`} />}
                       </Stack>
                     )}
+                    {isTeacher(q.type) && q.source === 'MANUAL' && (
+                      <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 0.75, flexWrap: 'wrap' }}>
+                        <Chip size="small" variant="outlined" color={q.hasCertificate ? 'success' : 'warning'} label={q.hasCertificate ? 'Certificate scan' : q.checkNote?.startsWith('NECTA has') ? 'No certificate yet' : 'Not at NECTA · no certificate yet'} />
+                        {q.checkNote && q.checkStatus === 'PENDING' && q.checkNote.startsWith('NECTA has') && <Chip size="small" color="error" variant="outlined" label={q.checkNote} />}
+                      </Stack>
+                    )}
                     {q.checkStatus === 'RECORDED' && (
                       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
                         Recorded by {c.recordedByName} · {formatDateTime(c.recordedAt)} — waiting for another officer&apos;s sign-off
                       </Typography>
                     )}
-                    {q.checkStatus === 'PENDING' && q.checkNote && (
+                    {q.checkStatus === 'PENDING' && q.checkNote && !q.checkNote.startsWith('NECTA has') && (
                       <Typography variant="caption" color="warning.main" sx={{ display: 'block', mt: 0.5 }}>Returned at sign-off: {q.checkNote}</Typography>
                     )}
                     {q.checkStatus === 'VERIFIED' && c.signedOffByName && (
@@ -161,6 +188,45 @@ export function QualificationChecksPage() {
   );
 }
 
+type RecheckResult = { asked: number; verified: number; notAtNecta: number; otherName: number; remaining: number; nectaUnavailable: boolean; otherNames: string[] };
+
+/** b363: teacher certificates NECTA did not return, asked of NECTA again; those it now has under the applicant's name are verified. */
+function NectaRecheck({ windowId, waiting, onDone }: { windowId: number; waiting: number; onDone: () => void }) {
+  const run = useMutation({
+    mutationFn: () => api<RecheckResult>(`/api/admission/windows/${windowId}/qualification-checks/necta-recheck`, { ...staff, method: 'POST' }),
+    onSuccess: onDone,
+  });
+  const r = run.data;
+  if (!waiting && !r) return null;
+  return (
+    <Card variant="outlined" sx={{ mb: 2, borderRadius: 3 }}>
+      <CardContent>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }} justifyContent="space-between">
+          <Box>
+            <Typography fontWeight={700}>Teacher certificates NECTA did not return: {waiting}</Typography>
+            <Typography variant="body2" color="text.secondary">
+              Ask NECTA again: those it now has under the applicant&apos;s name are verified with NECTA&apos;s results. For the rest, upload the
+              certificate (it carries the results), record it from it, and another officer signs it off.
+            </Typography>
+          </Box>
+          <Button variant="contained" startIcon={<TravelExploreIcon />} disabled={run.isPending || !waiting} onClick={() => run.mutate()} sx={{ flexShrink: 0 }}>
+            {run.isPending ? 'Asking NECTA…' : 'Check at NECTA again'}
+          </Button>
+        </Stack>
+        <ErrorAlert error={run.error} />
+        {r && (
+          <Alert severity={r.nectaUnavailable ? 'warning' : r.verified ? 'success' : 'info'} sx={{ mt: 1.5 }}>
+            {`Asked NECTA for ${r.asked}: ${r.verified} verified, ${r.notAtNecta} not at NECTA${r.otherName ? `, ${r.otherName} under another name` : ''}.`}
+            {r.remaining > 0 && ` ${r.remaining} still to ask: click again.`}
+            {r.nectaUnavailable && ' NECTA did not answer: try again later.'}
+            {r.otherNames.map((n) => <Typography key={n} variant="caption" display="block">{n}</Typography>)}
+          </Alert>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 /**
  * b343: the second officer's sign-off of an award another officer recorded: the record as entered (level, award code, grading system,
  * modules, GPA) beside the scans; approve it (it counts, the applicant is told) or return it with what is to be corrected.
@@ -176,7 +242,16 @@ function SignOffDialog({ c, onClose, onDone }: { c: QualificationCheck; onClose:
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
   // b356: the award code with its NACTVET name and the programmes it stands for
   const codeName = useAwardCodeName(q.awardCode);
-  const details: { key: string; label: string; value?: string | number | null; read?: string | null; sub?: string | null }[] = [
+  // b363: a teacher certificate recorded from its certificate: the examination, number, year, division and college
+  const teacher = isTeacher(q.type);
+  const divisionName = (v?: string | null) => DIVISIONS.find((x) => x.value === (v ?? '').toUpperCase())?.label ?? v ?? null;
+  const details: { key: string; label: string; value?: string | number | null; read?: string | null; sub?: string | null }[] = teacher ? [
+    { key: 'award', label: 'Examination', value: teacherLabel(q.type) },
+    { key: 'number', label: 'Number', value: q.indexNumber, read: r?.available && !r.numberFound ? 'not read on the certificate' : null },
+    { key: 'year', label: 'Year', value: q.examYear },
+    { key: 'division', label: 'Division', value: divisionName(q.division), read: divisionName(r?.division) },
+    { key: 'institution', label: 'College', value: q.institution ?? q.centreName, read: r?.institution },
+  ] : [
     { key: 'award', label: 'Award', value: q.awardName, read: r?.award },
     { key: 'institution', label: 'Institution', value: q.institution, read: r?.institution },
     { key: 'country', label: 'Country', value: q.country, read: r?.country },
@@ -204,21 +279,21 @@ function SignOffDialog({ c, onClose, onDone }: { c: QualificationCheck; onClose:
   });
   // b357: the scan is shown beside the record, with Download for whoever needs the file
   const [preview, showFile] = useFilePreview();
-  const open = (kind: 'certificate' | 'transcript') => showFile(`${kind === 'certificate' ? 'Certificate' : 'Transcript'} · ${q.awardName ?? ''}`,
+  const open = (kind: 'certificate' | 'transcript') => showFile(`${kind === 'certificate' ? 'Certificate' : 'Transcript'} · ${teacher ? teacherLabel(q.type) : q.awardName ?? ''}`,
     `/api/admission/qualifications/${q.id}/files/${kind}`, 'staff');
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="md">
       {preview}
-      <DialogTitle>Sign off · {q.awardName}</DialogTitle>
+      <DialogTitle>Sign off · {teacher ? teacherLabel(q.type) : q.awardName}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          {c.recordedByName} recorded this award from its certificate and transcript. Tick the applicant&apos;s name and then every detail as you check it
+          {c.recordedByName} recorded this award from its certificate{teacher ? '' : ' and transcript'}. Tick the applicant&apos;s name and then every detail as you check it
           against the scans: approved, it counts for eligibility, the applicant&apos;s choices are checked against it and the applicant is told by SMS;
           returned, it goes back to be recorded again.
         </Typography>
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: 2 }}>
           <Button size="small" variant="outlined" startIcon={<OpenInNewIcon />} disabled={!q.hasCertificate} onClick={() => open('certificate')}>Certificate</Button>
-          <Button size="small" variant="outlined" startIcon={<OpenInNewIcon />} disabled={!q.hasTranscript} onClick={() => open('transcript')}>Transcript</Button>
+          {!teacher && <Button size="small" variant="outlined" startIcon={<OpenInNewIcon />} disabled={!q.hasTranscript} onClick={() => open('transcript')}>Transcript</Button>}
           {c.referenceNo && <Chip size="small" label={c.referenceNo} />}
         </Stack>
         <Box sx={{ p: 1.5, mb: 2, borderRadius: 2, border: 1, borderColor: nameOk ? 'success.main' : 'divider', bgcolor: 'action.hover' }}>
@@ -246,23 +321,23 @@ function SignOffDialog({ c, onClose, onDone }: { c: QualificationCheck; onClose:
               ))}
             </TableBody>
           </Table>
-          <Table size="small">
-            <TableHead><TableRow><TableCell padding="checkbox" /><TableCell>Code</TableCell><TableCell>Module / subject</TableCell><TableCell align="right">Credits</TableCell>
-              <TableCell>Grade</TableCell><TableCell align="right">Points</TableCell></TableRow></TableHead>
+          {(!teacher || q.subjects.length > 0) && <Table size="small">
+            <TableHead><TableRow><TableCell padding="checkbox" />{!teacher && <TableCell>Code</TableCell>}<TableCell>{teacher ? 'Subject' : 'Module / subject'}</TableCell>
+              {!teacher && <TableCell align="right">Credits</TableCell>}<TableCell>Grade</TableCell>{!teacher && <TableCell align="right">Points</TableCell>}</TableRow></TableHead>
             <TableBody>
               {q.subjects.map((x, i) => {
                 const diff = readModule(i);
                 return (
                   <TableRow key={i}>
                     <TableCell padding="checkbox"><Checkbox size="small" checked={!!ticked[`m${i}`]} onChange={(e) => tick(`m${i}`, e.target.checked)} /></TableCell>
-                    <TableCell sx={{ fontFamily: 'monospace' }}>{x.code}</TableCell>
-                    <TableCell>{x.name}{diff && <Typography variant="caption" color="warning.main" sx={{ display: 'block', fontWeight: 600 }}>{diff}</Typography>}</TableCell>
-                    <TableCell align="right">{x.credits ?? 1}</TableCell><TableCell>{x.grade}</TableCell><TableCell align="right">{x.points ?? '—'}</TableCell>
+                    {!teacher && <TableCell sx={{ fontFamily: 'monospace' }}>{x.code}</TableCell>}
+                    <TableCell>{x.name}{diff && !teacher && <Typography variant="caption" color="warning.main" sx={{ display: 'block', fontWeight: 600 }}>{diff}</Typography>}</TableCell>
+                    {!teacher && <TableCell align="right">{x.credits ?? 1}</TableCell>}<TableCell>{x.grade}</TableCell>{!teacher && <TableCell align="right">{x.points ?? '—'}</TableCell>}
                   </TableRow>
                 );
               })}
             </TableBody>
-          </Table>
+          </Table>}
         </Box>
         {returning && (
           <RemarkField field="admission.qualification.return" autoFocus fullWidth multiline minRows={2} sx={{ mt: 2 }} label="What is to be corrected"

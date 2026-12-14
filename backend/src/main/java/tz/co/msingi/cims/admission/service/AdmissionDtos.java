@@ -173,9 +173,11 @@ public final class AdmissionDtos {
                                             @Valid List<AwardModule> modules, Short gradingScale,
                                             @Size(max = 80) String country, Boolean nameConfirmed, Boolean awardConfirmed, Boolean countryConfirmed,
                                             /* b346: the awarding institution as on the certificate (corrected by the office) */
-                                            @Size(max = 200) String institution) {
+                                            @Size(max = 200) String institution,
+                                            /* b363: a teacher certificate's or diploma's division as on the certificate */
+                                            @Pattern(regexp = "DISTINCTION|CREDIT|PASS", message = "The division is Distinction, Credit or Pass") String division) {
         public QualificationCheckRequest(boolean verified, String note) {
-            this(verified, note, null, null, null, null, null, null, null, null, null, null, null, null);
+            this(verified, note, null, null, null, null, null, null, null, null, null, null, null, null, null);
         }
     }
 

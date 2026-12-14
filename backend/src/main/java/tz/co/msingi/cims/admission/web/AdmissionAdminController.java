@@ -46,6 +46,7 @@ public class AdmissionAdminController {
 
     private final AdmissionWindowService windows;
     private final tz.co.msingi.cims.admission.service.QualificationCheckService qualificationChecks;
+    private final tz.co.msingi.cims.admission.service.TeacherAwardRecheck teacherRecheck;
     private final tz.co.msingi.cims.admission.service.NactvetAwardCodes awardCodes;
     private final ApplicationService applications;
     private final tz.co.msingi.cims.admission.service.ApplicantFileService files;
@@ -172,6 +173,13 @@ public class AdmissionAdminController {
     public tz.co.msingi.cims.admission.service.AdmissionDtos.QualificationCheckView signOffQualification(@PathVariable Long id,
             @Valid @RequestBody tz.co.msingi.cims.admission.service.AdmissionDtos.SignOffRequest req) {
         return qualificationChecks.signOff(id, req);
+    }
+
+    @Operation(summary = "b363: ask NECTA again for the teacher certificates and diplomas waiting to be checked in a window; those it has under the applicant's name are verified")
+    @PostMapping("/windows/{windowId}/qualification-checks/necta-recheck")
+    @PreAuthorize(WRITE)
+    public tz.co.msingi.cims.admission.service.TeacherAwardRecheck.Result recheckTeacherAwards(@PathVariable Long windowId) {
+        return teacherRecheck.recheck(windowId);
     }
 
     @Operation(summary = "Verify a declared qualification, or record that it is not accepted (with the reason)")

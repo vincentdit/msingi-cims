@@ -42,6 +42,13 @@ public class OtherAwardFilesController {
         return send(files.mine(id, kind));
     }
 
+    @Operation(summary = "b363: the office uploads the certificate of a teacher certificate or diploma NECTA does not have (kind CERTIFICATE)")
+    @PutMapping(value = "/api/admission/qualifications/{id}/files/{kind}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER')")
+    public AdmissionDtos.QualificationView uploadByOffice(@PathVariable Long id, @PathVariable String kind, @RequestPart("file") MultipartFile file) throws IOException {
+        return files.uploadByOffice(id, kind, file.getOriginalFilename(), file.getBytes());
+    }
+
     @Operation(summary = "Open the certificate or transcript scan of an applicant's other award")
     @GetMapping("/api/admission/qualifications/{id}/files/{kind}")
     @PreAuthorize(READ)

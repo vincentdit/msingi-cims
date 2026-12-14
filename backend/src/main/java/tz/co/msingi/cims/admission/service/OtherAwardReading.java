@@ -46,7 +46,7 @@ public class OtherAwardReading {
      */
     public record Reading(boolean available, String note, String name, List<String> namesFound, List<String> namesMissing,
                           String award, String country, String institution, boolean numberFound, List<ModuleRow> modules,
-                          int certificateCharacters, int transcriptCharacters) {
+                          int certificateCharacters, int transcriptCharacters, String division) {
     }
 
     private static final int MAX_PAGES = 3;
@@ -64,7 +64,7 @@ public class OtherAwardReading {
         if (all.length() < 20) {
             return new Reading(false, tesseract() ? "The scans have no text CIMS can read: check them by eye."
                     : "CIMS cannot read scanned pages on this server (Tesseract is not installed): check them by eye.",
-                    "NOT_FOUND", List.of(), List.of(), null, null, null, false, List.of(), cert.length(), tran.length());
+                    "NOT_FOUND", List.of(), List.of(), null, null, null, false, List.of(), cert.length(), tran.length(), null);
         }
         String upper = norm(all);
         // the applicant's names on the certificate (or the transcript)
@@ -111,7 +111,10 @@ public class OtherAwardReading {
         // modules on the transcript (b354: as transcripts lay them out, with or without codes, credits and points)
         // b361: each reading of the transcript on its own (a faded scan reads best one way, a clean one another): the one with most modules
         List<ModuleRow> modules = bestModules(tran.isBlank() ? certScan : tranScan);
-        return new Reading(true, null, name, found, missing, award, country, institution, numberFound, modules, cert.length(), tran.length());
+        // b363: a teacher certificate's division (Distinction, Credit or Pass), printed or written in
+        Matcher dv = Pattern.compile("\\b(DISTINCTION|CREDIT|PASS)\\b").matcher(all.toUpperCase(Locale.ROOT).replaceAll("[^A-Z]+", " "));
+        String division = dv.find() ? dv.group(1) : null;
+        return new Reading(true, null, name, found, missing, award, country, institution, numberFound, modules, cert.length(), tran.length(), division);
     }
 
     private static final Pattern GRADE = Pattern.compile("A|A-|B\\+|B|B-|C\\+|C|C-|D\\+|D|E|F");
