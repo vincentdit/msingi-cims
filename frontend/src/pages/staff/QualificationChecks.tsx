@@ -11,6 +11,9 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { api, formatDateTime, uploadForm } from '../../api/client';
 import UploadFileIcon from '@mui/icons-material/UploadFileOutlined';
 import TravelExploreIcon from '@mui/icons-material/TravelExploreOutlined';
+import UndoIcon from '@mui/icons-material/Undo';
+import BlockIcon from '@mui/icons-material/Block';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import TeacherRecordDialog, { DIVISIONS } from './TeacherRecordDialog';
 import type { AdmissionWindow, Qualification } from '../../api/types';
 import { useSession } from '../../auth/session';
@@ -62,6 +65,7 @@ export function CheckButtons({ q, onDone, check, applicantName }: { q: Qualifica
     onSuccess: onDone,
   });
   if (!can || q.source !== 'MANUAL') return null;
+  const verified = q.checkStatus === 'VERIFIED';
   return (
     <>
       <Stack direction="row" spacing={1}>
@@ -81,22 +85,34 @@ export function CheckButtons({ q, onDone, check, applicantName }: { q: Qualifica
           </>
         ) : <Button size="small" variant="contained" color="success" disabled={m.isPending}
           onClick={() => (q.type === 'OTHER' ? setVerifying(true) : m.mutate(true))}>{q.type === 'OTHER' ? 'Record' : 'Verify'}</Button>)}
-        {q.checkStatus !== 'REJECTED' && <Button size="small" color="error" disabled={m.isPending} onClick={() => setRejecting(true)}>Not accepted</Button>}
+        {/* b368: a verified certificate verified before certificates were required has its certificate filed; the verification stays */}
+        {q.checkStatus === 'VERIFIED' && teacher && !q.hasCertificate && (
+          <Button size="small" variant="outlined" component="label" startIcon={<UploadFileIcon />} disabled={upload.isPending}>
+            {upload.isPending ? 'Uploading…' : 'File certificate'}
+            <input hidden type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload.mutate(f); e.target.value = ''; }} />
+          </Button>
+        )}
+        {/* b368: an action (outlined, with its icon), not the status: the status is the chip beside it */}
+        {q.checkStatus !== 'REJECTED' && (
+          <Button size="small" variant="outlined" color="error" startIcon={verified ? <UndoIcon /> : <BlockIcon />} disabled={m.isPending}
+            onClick={() => setRejecting(true)} sx={{ whiteSpace: 'nowrap' }}>{verified ? 'Withdraw…' : 'Turn down…'}</Button>
+        )}
       </Stack>
       <ErrorAlert error={m.error ?? upload.error} />
       {recording && <TeacherRecordDialog q={q} applicant={check?.applicantName ?? applicantName} onClose={() => setRecording(false)} onDone={onDone} />}
       {verifying && <OtherAwardVerifyDialog q={q} applicant={check?.applicantName ?? applicantName} onClose={() => setVerifying(false)} onDone={onDone} />}
       {signing && check && <SignOffDialog c={check} onClose={() => setSigning(false)} onDone={onDone} />}
       <Dialog open={rejecting} onClose={() => setRejecting(false)} fullWidth maxWidth="sm">
-        <DialogTitle>Not accepted · {describe(q).head}</DialogTitle>
+        <DialogTitle>{verified ? 'Withdraw the verification' : 'Turn down'} · {describe(q).head}</DialogTitle>
         <DialogContent>
+          {verified && <Alert severity="warning" sx={{ mb: 1.5 }}>This qualification is verified. Withdrawing it marks it Not accepted: it stops counting for eligibility.</Alert>}
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>The applicant sees this reason on their application and gets it by SMS. The qualification will not count for eligibility.</Typography>
           <RemarkField field="admission.qualification" autoFocus fullWidth multiline minRows={2} label="Reason" value={note} onChange={(e) => setNote(e.target.value)}
             placeholder="e.g. The certificate number does not match the awarding body's records" />
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setRejecting(false)}>Back</Button>
-          <Button variant="contained" color="error" disabled={!note.trim() || m.isPending} onClick={() => m.mutate(false)}>Not accepted</Button>
+          <Button variant="contained" color="error" disabled={!note.trim() || m.isPending} onClick={() => m.mutate(false)}>{verified ? 'Withdraw: not accepted' : 'Not accepted'}</Button>
         </DialogActions>
       </Dialog>
     </>
@@ -157,7 +173,7 @@ export function QualificationChecksPage() {
                     )}
                     {isTeacher(q.type) && q.source === 'MANUAL' && (
                       <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 0.75, flexWrap: 'wrap' }}>
-                        <Chip size="small" variant="outlined" color={q.hasCertificate ? 'success' : 'warning'} label={q.hasCertificate ? 'Certificate scan' : q.checkNote?.startsWith('NECTA has') ? 'No certificate yet' : 'Not at NECTA · no certificate yet'} />
+                        <Chip size="small" variant="outlined" color={q.hasCertificate ? 'success' : 'warning'} label={q.hasCertificate ? 'Certificate scan' : q.checkStatus === 'VERIFIED' ? 'No certificate on file' : q.checkNote?.startsWith('NECTA has') ? 'No certificate yet' : 'Not at NECTA · no certificate yet'} />
                         {q.checkNote && q.checkStatus === 'PENDING' && q.checkNote.startsWith('NECTA has') && <Chip size="small" color="error" variant="outlined" label={q.checkNote} />}
                       </Stack>
                     )}
@@ -178,7 +194,12 @@ export function QualificationChecksPage() {
                       </Typography>
                     )}
                   </Box>
-                  <CheckButtons q={q} check={c} onDone={refresh} />
+                  <Stack spacing={1} alignItems={{ md: 'flex-end' }} sx={{ flexShrink: 0 }}>
+                    {/* b368: the status, so the action beside it is not read as one */}
+                    <Chip size="small" color={CHECK_COLOUR[q.checkStatus]} label={CHECK_LABEL[q.checkStatus]}
+                      icon={q.checkStatus === 'VERIFIED' ? <CheckCircleIcon /> : undefined} />
+                    <CheckButtons q={q} check={c} onDone={refresh} />
+                  </Stack>
                 </Stack>
               </CardContent>
             </Card>

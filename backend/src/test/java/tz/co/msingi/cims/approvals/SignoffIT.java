@@ -70,6 +70,9 @@ class SignoffIT {
         p = s.body(s.call(get(path), registrar, null));
         assertThat(stage(p, "SELECTION")).isNull();
         assertThat(stage(p, "SUBMIT").get("count").asLong()).isEqualTo(2);
+        // b368: the college's view (no window chosen) links to the window the applicants are in, never /staff/windows/verification
+        JsonNode all = s.body(s.call(get("/api/signoffs/admissions"), registrar, null).andExpect(status().isOk()));
+        assertThat(stage(all, "SUBMIT").get("link").asString()).isEqualTo("/staff/windows/" + inst.windowId() + "/verification");
 
         // verified and one accepted: Registry hands it over
         long batch = s.body(s.call(post("/api/admission/windows/" + inst.windowId() + "/nactvet-submissions"), officer,
@@ -81,6 +84,8 @@ class SignoffIT {
         assertThat(hand.get("count").asLong()).isEqualTo(1);
         assertThat(hand.get("people").toString()).contains("Registrar").doesNotContain("Staff registrar");
         assertThat(hand.get("link").asString()).endsWith("/handover");
+        assertThat(stage(s.body(s.call(get("/api/signoffs/admissions"), registrar, null)), "OFFER").get("link").asString())
+                .isEqualTo("/staff/windows/" + inst.windowId() + "/verification");
         assertThat(stage(p, "OFFER").get("external").asBoolean()).isTrue();
 
         // b161: no import file waiting for a second person

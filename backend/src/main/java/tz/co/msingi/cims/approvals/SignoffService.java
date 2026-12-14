@@ -86,13 +86,13 @@ public class SignoffService {
         add(out, "NOT_ELIGIBLE", "Selected by other bodies, not eligible", notEligible, "The Admissions Office to correct their qualifications and check again",
                 "Admissions Office", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN), false, "/staff/external-selections");
 
-        Object[] take = one("select count(*), min(a.updated_at), null from applications a where a.status = 'SELECTED' and " + VERIFIED + win, w);
+        Object[] take = one("select count(*), min(a.updated_at), min(a.window_id) from applications a where a.status = 'SELECTED' and " + VERIFIED + win, w);
         add(out, "TAKE", "Verified by NACTVET already", take, "The Admissions Office to take NACTVET's verification (no new submission)",
-                "Admissions Office", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN), false, link + "/verification");
+                "Admissions Office", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN), false, at(windowId, take, "/verification"));
 
         // b170: sorted as the Ready to submit tab sorts them, so the strip agrees with what Submit sends
         Object[] eligible = one("""
-                select count(*), min(a.updated_at), null from applications a where a.status = 'SELECTED'
+                select count(*), min(a.updated_at), min(a.window_id) from applications a where a.status = 'SELECTED'
                 and coalesce(a.eligibility_check, 'ELIGIBLE') <> 'NOT_ELIGIBLE' and not """ + VERIFIED + win, w);
         long readyN = 0, fixN = 0;
         List<Long> windows = windowId != null ? List.of(windowId)
@@ -104,31 +104,41 @@ public class SignoffService {
         }
         add(out, "FIX", "To fix before NACTVET", new Object[]{fixN, eligible[1], null},
                 "The Admissions Office to complete what NACTVET would query (shown on each row of Ready to submit)",
-                "Admissions Office", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN), false, link + "/verification");
+                "Admissions Office", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN), false, at(windowId, eligible, "/verification"));
         add(out, "SUBMIT", "To submit to NACTVET", new Object[]{readyN, eligible[1], null}, "The Admissions Office to submit them to NACTVET for verification",
-                "Admissions Office", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN), false, link + "/verification");
+                "Admissions Office", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN), false, at(windowId, eligible, "/verification"));
 
-        Object[] queried = one("select count(*), min(a.updated_at), null from applications a where a.status = 'QUERIED'" + win, w);
+        Object[] queried = one("select count(*), min(a.updated_at), min(a.window_id) from applications a where a.status = 'QUERIED'" + win, w);
         add(out, "QUERIED", "Queried by NACTVET", queried, "The Admissions Office to answer NACTVET's query and submit again",
-                "Admissions Office", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN), false, link + "/verification");
+                "Admissions Office", List.of(Role.ADMISSIONS_OFFICER, Role.INSTITUTION_ADMIN), false, at(windowId, queried, "/verification"));
 
-        Object[] atNactvet = one("select count(*), min(a.updated_at), null from applications a where a.status = 'PENDING_VERIFICATION'" + win, w);
+        Object[] atNactvet = one("select count(*), min(a.updated_at), min(a.window_id) from applications a where a.status = 'PENDING_VERIFICATION'" + win, w);
         add(out, "NACTVET", "At NACTVET", atNactvet, "NACTVET to verify them; the Admissions Office fetches the outcomes",
-                "NACTVET (followed up by the Admissions Office)", List.of(Role.ADMISSIONS_OFFICER), true, link + "/verification");
+                "NACTVET (followed up by the Admissions Office)", List.of(Role.ADMISSIONS_OFFICER), true, at(windowId, atNactvet, "/verification"));
 
-        Object[] offered = one("select count(*), min(a.updated_at), null from applications a where a.status = 'OFFERED'" + win, w);
+        Object[] offered = one("select count(*), min(a.updated_at), min(a.window_id) from applications a where a.status = 'OFFERED'" + win, w);
         add(out, "OFFER", "Offer open", offered, "The applicant to accept the offer in the applicant portal", "The applicants", List.of(), true,
-                link + "/verification");
+                at(windowId, offered, "/verification"));
 
         Object[] handover = one("""
-                select count(*), min(coalesce(a.offer_responded_at, a.provisionally_accepted_at)), null from applications a
+                select count(*), min(coalesce(a.offer_responded_at, a.provisionally_accepted_at)), min(a.window_id) from applications a
                 where (a.status = 'ACCEPTED' or (a.provisionally_accepted_at is not null and a.status in ('SELECTED', 'PENDING_VERIFICATION', 'QUERIED')))
                 and not exists (select 1 from students s where s.application_id = a.id)""" + win, w);
         add(out, "HANDOVER", "Accepted, to hand over to Registry", handover, "Registry to hand them over: each becomes a student with a registration number",
                 "Registry (Registrar or the administrator)", List.of(Role.REGISTRAR, Role.INSTITUTION_ADMIN), false,
-                windowId == null ? "/staff/windows" : link + "/handover");
+                at(windowId, handover, "/handover"));
 
         return new Pipeline(out, out.stream().mapToLong(Stage::count).sum());
+    }
+
+    /**
+     * b368: where a stage's link goes: the window's page in that window's view; in the college's view the page of the window its
+     * applicants are in (the earliest, when several), never "/staff/windows/verification" (a window page without a window).
+     */
+    private static String at(Long windowId, Object[] row, String page) {
+        if (windowId != null) return "/staff/windows/" + windowId + page;
+        if (row != null && row.length > 2 && row[2] instanceof Number n) return "/staff/windows/" + n.longValue() + page;
+        return "/staff/windows";
     }
 
     // ------------------------------------------------------------------ students: semester registration

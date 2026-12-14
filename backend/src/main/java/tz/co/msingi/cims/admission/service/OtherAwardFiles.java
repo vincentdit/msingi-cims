@@ -89,7 +89,9 @@ public class OtherAwardFiles {
         if (!q.getType().nectaTeacher() || k != Kind.CERTIFICATE) {
             throw new BusinessRuleException("NOT_TEACHER_CERTIFICATE", "The office uploads the certificate of a teacher certificate or diploma; other awards' scans come from the applicant.");
         }
-        if (q.getSource() != ApplicantQualification.Source.MANUAL || q.getCheckStatus() == ApplicantQualification.CheckStatus.VERIFIED) {
+        // b368: one verified before certificates were required (b363) may have its certificate filed once; the verification stays as it is
+        boolean filing = q.getCheckStatus() == ApplicantQualification.CheckStatus.VERIFIED && !q.isHasCertificate();
+        if (q.getSource() != ApplicantQualification.Source.MANUAL || (q.getCheckStatus() == ApplicantQualification.CheckStatus.VERIFIED && !filing)) {
             throw new BusinessRuleException("AWARD_CHECKED", "This qualification is verified; its certificate can no longer change.");
         }
         if (q.getCheckStatus() == ApplicantQualification.CheckStatus.RECORDED) {
@@ -116,7 +118,7 @@ public class OtherAwardFiles {
             q.setVerifiedAt(null);
         }
         qualifications.save(q);
-        audit.record("TEACHER_CERTIFICATE_UPLOADED", "Applicant", q.getApplicant().getId(),
+        audit.record(filing ? "VERIFIED_TEACHER_CERTIFICATE_FILED" : "TEACHER_CERTIFICATE_UPLOADED", "Applicant", q.getApplicant().getId(),
                 Map.of("type", q.getType().name(), "number", q.getIndexNumber(), "bytes", data.length));
         return AdmissionDtos.QualificationView.of(q);
     }

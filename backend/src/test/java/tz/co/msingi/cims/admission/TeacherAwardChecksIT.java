@@ -129,4 +129,25 @@ class TeacherAwardChecksIT {
         assertThat(s.body(s.call(get(url), officer, null)).findValuesAsString("id")).isNotNull();
         assertThat(other).isPositive();
     }
+
+    @Test
+    void aCertificateVerifiedBeforeCertificatesWereRequiredHasItsCertificateFiledOnce() throws Exception {
+        String token = s.applicantToken("S0101/0001");
+        s.body(s.call(post("/api/applicant/applications"), token, "{\"windowId\":" + s.inst.windowId() + "}"));
+        long applicant = s.body(s.call(get("/api/applicant/profile"), token, null)).get("id").asLong();
+        long old = declared(applicant, "E0545/0077");
+        // verified with one click before b363, no certificate on file
+        TenantContext.runAs(s.inst.info(), () -> tx.executeWithoutResult(x -> jdbc.update(
+                "update applicant_qualifications set check_status = 'VERIFIED', verified = true, verified_at = now() where id = ?", old)));
+        var file = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(org.springframework.http.HttpMethod.PUT,
+                "/api/admission/qualifications/" + old + "/files/certificate")
+                .file(new org.springframework.mock.web.MockMultipartFile("file", "gatce.pdf", "application/pdf", QualificationChecksIT.PDF));
+        s.call(file, officer, null).andExpect(status().isOk()).andExpect(jsonPath("$.hasCertificate").value(true))
+                .andExpect(jsonPath("$.checkStatus").value("VERIFIED"));
+        // once filed, it no longer changes
+        var again = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(org.springframework.http.HttpMethod.PUT,
+                "/api/admission/qualifications/" + old + "/files/certificate")
+                .file(new org.springframework.mock.web.MockMultipartFile("file", "gatce.pdf", "application/pdf", QualificationChecksIT.PDF));
+        s.call(again, officer, null).andExpect(jsonPath("$.code").value("AWARD_CHECKED"));
+    }
 }
