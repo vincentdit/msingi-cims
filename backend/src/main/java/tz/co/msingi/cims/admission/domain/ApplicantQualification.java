@@ -45,7 +45,8 @@ public class ApplicantQualification extends BaseEntity {
     }
 
     /** Level of an award that is not NTA or NVA (declared by the applicant). */
-    public enum OtherLevel { CERTIFICATE, DIPLOMA, ADVANCED_DIPLOMA, DEGREE, MASTERS, OTHER }
+    /** b353: CERTIFICATE is a one-year certificate (NTA Level 4), CERTIFICATE_2_YEARS a two-year one (NTA Level 5). */
+    public enum OtherLevel { CERTIFICATE, CERTIFICATE_2_YEARS, DIPLOMA, ADVANCED_DIPLOMA, DEGREE, MASTERS, OTHER }
 
     public enum Source { NECTA, NACTVET, MANUAL }
 

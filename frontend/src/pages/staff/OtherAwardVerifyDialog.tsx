@@ -60,6 +60,10 @@ type AwardCode = { code: string; name?: string; level?: number; category?: strin
 const codeIn = (v: string) => (v.toUpperCase().match(/\b[A-Z]{2}\d{3,5}\b/) ?? [''])[0];
 const codeLabel = (o: AwardCode) => (o.category ? `${o.category} · ${o.code}` : o.name ? `${o.code} · ${o.name}` : o.code);
 
+/** b353: the levels of another award as the applicant chose them. */
+export const OTHER_LEVEL_LABEL: Record<string, string> = { CERTIFICATE: 'Certificate, one year', CERTIFICATE_2_YEARS: 'Certificate, two years', DIPLOMA: 'Diploma',
+  ADVANCED_DIPLOMA: 'Advanced diploma', DEGREE: 'Degree', MASTERS: "Master's", OTHER: 'Other' };
+
 /** b345: what CIMS reads in the scans: suggestions for the officers, never decisions. */
 export type Reading = {
   available: boolean; note?: string; name: 'MATCH' | 'PARTIAL' | 'NOT_FOUND'; namesFound: string[]; namesMissing: string[];
@@ -141,7 +145,8 @@ function CountryPicker({ value, options, onChange }: { value: string; options: s
 
 /** A suggestion of the NTA level an award stands for, from the level the applicant declared. */
 function suggestLevel(otherLevel?: string): number {
-  return otherLevel === 'DIPLOMA' ? 6 : otherLevel === 'ADVANCED_DIPLOMA' || otherLevel === 'DEGREE' ? 8 : otherLevel === 'MASTERS' ? 8 : 5;
+  // b353: a one-year certificate stands for NTA Level 4, a two-year one for NTA Level 5
+  return otherLevel === 'CERTIFICATE' ? 4 : otherLevel === 'DIPLOMA' ? 6 : otherLevel === 'ADVANCED_DIPLOMA' || otherLevel === 'DEGREE' ? 8 : otherLevel === 'MASTERS' ? 8 : 5;
 }
 
 /**
@@ -218,7 +223,7 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone, applicant }: { q: Q
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: 2 }}>
           <Button size="small" variant="outlined" startIcon={<OpenInNewIcon />} disabled={!q.hasCertificate} onClick={() => open('certificate')}>Certificate</Button>
           <Button size="small" variant="outlined" startIcon={<OpenInNewIcon />} disabled={!q.hasTranscript} onClick={() => open('transcript')}>Transcript</Button>
-          <Chip size="small" label={`Declared: ${humanise(q.otherLevel ?? 'OTHER')} · ${q.institution ?? ''}${q.country ? `, ${q.country}` : ''} · ${q.examYear ?? ''} · No. ${q.indexNumber}`} />
+          <Chip size="small" label={`Declared: ${OTHER_LEVEL_LABEL[q.otherLevel ?? 'OTHER'] ?? humanise(q.otherLevel ?? 'OTHER')} · ${q.institution ?? ''}${q.country ? `, ${q.country}` : ''} · ${q.examYear ?? ''} · No. ${q.indexNumber}`} />
         </Stack>
         {(!q.hasCertificate || !q.hasTranscript) && <Alert severity="warning" sx={{ mb: 2 }}>The applicant has not uploaded both scans yet.</Alert>}
         <Box sx={{ p: 1.5, mb: 2, borderRadius: 2, border: 1, borderColor: nameOk ? 'success.main' : 'divider', bgcolor: 'action.hover' }}>

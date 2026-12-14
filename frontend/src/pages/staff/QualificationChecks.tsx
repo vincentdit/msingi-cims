@@ -13,7 +13,7 @@ import { ErrorAlert, Loading, PageTitle, humanise, statusColour } from '../../co
 import { StaffLink } from '../../components/StaffLink';
 import { isTeacher, teacherDetails, teacherLabel } from '../../components/teacherQualifications';
 import { RemarkField } from '../../components/RemarkField';
-import { NameReading, OtherAwardVerifyDialog, Suggest, useReading } from './OtherAwardVerifyDialog';
+import { NameReading, OTHER_LEVEL_LABEL, OtherAwardVerifyDialog, Suggest, useReading } from './OtherAwardVerifyDialog';
 
 const staff = { realm: 'staff' as const };
 const DECIDE = ['INSTITUTION_ADMIN', 'ADMISSIONS_OFFICER'];
@@ -31,7 +31,7 @@ export const CHECK_LABEL = { PENDING: 'Waiting for check', RECORDED: 'Waiting fo
 /** One line describing a qualification: type, level, award, number, institution, year. */
 export function describe(q: Qualification) {
   if (isTeacher(q.type)) return { head: teacherLabel(q.type), rest: teacherDetails(q) };
-  const head = q.type === 'OTHER' ? `${q.awardName} (${humanise(q.otherLevel ?? 'OTHER')})`
+  const head = q.type === 'OTHER' ? `${q.awardName} (${OTHER_LEVEL_LABEL[q.otherLevel ?? 'OTHER'] ?? humanise(q.otherLevel ?? 'OTHER')})`
     : q.type === 'NTA' || q.type === 'NVA' ? `${q.type} Level ${q.awardLevel}${q.awardName ? ` · ${q.awardName}` : ''}` : `${q.type} · ${q.indexNumber}`;
   const rest = [q.indexNumber.startsWith('OTH-') || q.type === 'CSEE' || q.type === 'ACSEE' ? null : q.indexNumber, q.institution ?? q.centreName,
     q.country, q.examYear].filter(Boolean).join(' · ');

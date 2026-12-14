@@ -99,11 +99,12 @@ class OtherQualificationsIT {
         assertThat(a3.at("/0/country").asString()).isEqualTo("Tanzania");
         assertThat(a3.size()).isBetween(1, 25);
         JsonNode other = s.body(s.call(post("/api/applicant/qualifications/other"), token, """
-                {"country":"Tanzania","awardName":"Certificate in Computer Applications","institution":"VETA Dodoma","year":2021,"reference":"cca/2021/77","level":"CERTIFICATE"}""")
+                {"country":"Tanzania","awardName":"Certificate in Computer Applications","institution":"VETA Dodoma","year":2021,"reference":"cca/2021/77","level":"CERTIFICATE_2_YEARS"}""")
                 .andExpect(status().isCreated()));
+        // b353: a two-year certificate (NTA Level 5) is told apart from a one-year one (NTA Level 4)
+        assertThat(other.get("otherLevel").asString()).isEqualTo("CERTIFICATE_2_YEARS");
         assertThat(other.get("type").asString()).isEqualTo("OTHER");
         assertThat(other.get("indexNumber").asString()).isEqualTo("CCA/2021/77");
-        assertThat(other.get("otherLevel").asString()).isEqualTo("CERTIFICATE");
         assertThat(other.get("verified").asBoolean()).isFalse();
         assertThat(other.get("source").asString()).isEqualTo("MANUAL");
 

@@ -30,7 +30,7 @@ import {
 import { useChecks } from '../../components/useChecks';
 
 type Path = 'necta' | 'nta' | 'nva' | 'other' | 'none';
-const OTHER_LEVELS = ['CERTIFICATE', 'DIPLOMA', 'ADVANCED_DIPLOMA', 'DEGREE', 'MASTERS', 'OTHER'] as const;
+const OTHER_LEVELS = ['CERTIFICATE', 'CERTIFICATE_2_YEARS', 'DIPLOMA', 'ADVANCED_DIPLOMA', 'DEGREE', 'MASTERS', 'OTHER'] as const;
 const applicant = { realm: 'applicant' as const };
 const thisYear = new Date().getFullYear();
 
