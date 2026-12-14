@@ -47,6 +47,7 @@ export function OtherQualificationsStep({ app, onNext }: { app: Application; onN
   const done = () => { qc.invalidateQueries({ queryKey: ['applicant'] }); };
   const remove = useMutation({ mutationFn: (id: number) => api(`/api/applicant/qualifications/${id}`, { ...applicant, method: 'DELETE' }), onSuccess: done });
   const extra = (quals.data ?? []).filter((q) => !q.registration);
+  const formOpen = path === 'necta' || path === 'nva' || path === 'other';
 
   if (!app.feePaid) return <Alert severity="info">{t('other.payFirst')}</Alert>;
   return (
@@ -77,9 +78,9 @@ export function OtherQualificationsStep({ app, onNext }: { app: Application; onN
         })}
       </Grid>
 
-      {path === 'necta' && <NectaSitting onAdded={done} />}
+      {path === 'necta' && <NectaSitting onAdded={() => { done(); setPath(null); }} onCancel={() => setPath(null)} />}
       {path === 'nta' && <NtaAward onAdded={done} />}
-      {path === 'nva' && <NvaAward onAdded={done} />}
+      {path === 'nva' && <NvaAward onAdded={() => { done(); setPath(null); }} onCancel={() => setPath(null)} />}
       {path === 'other' && <OtherAward key={editing?.id ?? 'new'} editing={editing ?? undefined}
         onAdded={() => { done(); setPath(null); setEditing(null); }} onCancel={() => { setPath(null); setEditing(null); }} />}
       {path === 'none' && <Alert severity="success" icon={false}>{t('other.noneText')}</Alert>}
@@ -125,7 +126,11 @@ export function OtherQualificationsStep({ app, onNext }: { app: Application; onN
         </Stack>
       )}
 
-      <Box><Button variant="contained" onClick={onNext}>{t('app.next')}</Button></Box>
+      {/* b351: an award form open (anything but NTA, which is fetched from NACTVET) is added or cancelled before going on */}
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
+        <Box><Button variant="contained" onClick={onNext} disabled={formOpen}>{t('app.next')}</Button></Box>
+        {formOpen && <Typography variant="body2" color="warning.main" sx={{ fontWeight: 600 }}>{t('other.finishFirst')}</Typography>}
+      </Stack>
     </Stack>
   );
 }
@@ -161,7 +166,7 @@ function Action({ children }: { children: React.ReactNode }) {
 const field = { fullWidth: true, size: 'small' as const, sx: { '& .MuiInputBase-root': { bgcolor: 'background.paper' } } };
 
 
-function NectaSitting({ onAdded }: { onAdded: () => void }) {
+function NectaSitting({ onAdded, onCancel }: { onAdded: () => void; onCancel: () => void }) {
   const { t } = useTranslation();
   const [f, setF] = useState({ type: 'ACSEE', index: '', year: String(thisYear - 1) });
   const c = useChecks({ index: indexError(f.type, f.index), year: yearError(f.year, NECTA_FIRST_YEAR) });
@@ -194,6 +199,7 @@ function NectaSitting({ onAdded }: { onAdded: () => void }) {
               slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 4 } }} {...c.props('year')} />
           </Grid>
           <Action>
+            <Button onClick={onCancel} disabled={m.isPending} sx={{ mr: 1 }}>{t('other.cancel')}</Button>
             <Button type="submit" variant="contained" disabled={m.isPending || !c.ok}>{m.isPending ? <Busy label={t('common.fetching')} /> : t('other.fetchNecta')}</Button>
           </Action>
         </Grid>
@@ -236,7 +242,7 @@ function NtaAward({ onAdded }: { onAdded: () => void }) {
   );
 }
 
-function NvaAward({ onAdded }: { onAdded: () => void }) {
+function NvaAward({ onAdded, onCancel }: { onAdded: () => void; onCancel: () => void }) {
   const { t } = useTranslation();
   const [f, setF] = useState({ number: '', level: '3', year: String(thisYear - 1) });
   const c = useChecks({ number: certificateError(f.number), year: yearError(f.year, 1990) });
@@ -261,7 +267,10 @@ function NvaAward({ onAdded }: { onAdded: () => void }) {
             <TextField {...field} label={t('app.year')} value={f.year} onChange={(e) => setF({ ...f, year: maskYear(e.target.value) })} required
               slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 4 } }} {...c.props('year')} />
           </Grid>
-          <Action><Button type="submit" variant="contained" disabled={m.isPending || !c.ok}>{t('app.add')}</Button></Action>
+          <Action>
+            <Button onClick={onCancel} disabled={m.isPending} sx={{ mr: 1 }}>{t('other.cancel')}</Button>
+            <Button type="submit" variant="contained" disabled={m.isPending || !c.ok}>{t('app.add')}</Button>
+          </Action>
         </Grid>
         <ErrorAlert error={m.error} />
       </form>

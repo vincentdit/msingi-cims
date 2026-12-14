@@ -58,9 +58,22 @@ public final class Countries {
 
     /** The country as the list spells it (ignoring case), or empty. */
     /** Other names for countries on the list (b337: as the worldwide directory writes them). */
-    private static final Map<String, String> ALIASES = Map.of("TURKIYE", "Turkey", "TÜRKIYE", "Turkey", "CZECHIA", "Czech Republic",
-            "DEMOCRATIC REPUBLIC OF THE CONGO", "DR Congo", "CÔTE D'IVOIRE", "Ivory Coast", "COTE D'IVOIRE", "Ivory Coast", "CABO VERDE", "Cape Verde",
-            "CONGO", "Congo (Republic)", "UNITED STATES OF AMERICA", "United States", "UNITED REPUBLIC OF TANZANIA", "Tanzania");
+    private static final Map<String, String> ALIASES = Map.ofEntries(
+            Map.entry("TURKIYE", "Turkey"),
+            Map.entry("TÜRKIYE", "Turkey"),
+            Map.entry("CZECHIA", "Czech Republic"),
+            Map.entry("DEMOCRATIC REPUBLIC OF THE CONGO", "DR Congo"),
+            Map.entry("CÔTE D'IVOIRE", "Ivory Coast"),
+            Map.entry("COTE D'IVOIRE", "Ivory Coast"),
+            Map.entry("CABO VERDE", "Cape Verde"),
+            Map.entry("CONGO", "Congo (Republic)"),
+            Map.entry("UNITED STATES OF AMERICA", "United States"),
+            Map.entry("UNITED REPUBLIC OF TANZANIA", "Tanzania"),
+            Map.entry("HOLY SEE (VATICAN CITY STATE)", "Vatican City"),
+            Map.entry("HOLY SEE", "Vatican City"),
+            Map.entry("SINT MAARTEN (DUTCH PART)", "Sint Maarten"),
+            Map.entry("VIRGIN ISLANDS, BRITISH", "British Virgin Islands"),
+            Map.entry("VIRGIN ISLANDS, U.S.", "U.S. Virgin Islands"));
 
     public static Optional<String> match(String value) {
         if (value == null || value.isBlank()) return Optional.empty();

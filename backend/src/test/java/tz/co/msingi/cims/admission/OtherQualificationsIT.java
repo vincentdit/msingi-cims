@@ -86,6 +86,9 @@ class OtherQualificationsIT {
         assertThat(s.body(s.call(get("/api/public/award-institutions/country?name={n}", "Nairobi Institute of Business Studies"), null, null)).get("country").asString())
                 .isEqualTo("Kenya");
         assertThat(s.body(s.call(get("/api/public/countries"), null, null)).get(0).asString()).isEqualTo("Tanzania");
+        // b351: the updated list names countries as ISO does (Türkiye, Czechia, Holy See ...): they are CIMS's countries
+        assertThat(s.body(s.call(get("/api/public/award-institutions?q=piri reis"), null, null)).at("/0/country").asString()).isEqualTo("Turkey");
+        assertThat(s.body(s.call(get("/api/public/award-institutions?q=livestock training agency madaba"), null, null)).at("/0/country").asString()).isEqualTo("Tanzania");
         // b340: a listed institution typed in any case: its country and the list's spelling
         JsonNode typed = s.body(s.call(get("/api/public/award-institutions/country?name={n}", "SOKOINE university of AGRICULTURE"), null, null));
         assertThat(typed.get("country").asString()).isEqualTo("Tanzania");
