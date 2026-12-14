@@ -2,7 +2,7 @@ import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import {
-  Alert, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, MenuItem, Stack, Table, TableBody,
+  Alert, Autocomplete, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, FormControlLabel, IconButton, MenuItem, Stack, Table, TableBody,
   TableCell, TableHead, TableRow, TextField, Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
@@ -60,6 +60,42 @@ type AwardCode = { code: string; name?: string; level?: number; category?: strin
 const codeIn = (v: string) => (v.toUpperCase().match(/\b[A-Z]{2}\d{3,5}\b/) ?? [''])[0];
 const codeLabel = (o: AwardCode) => (o.category ? `${o.category} · ${o.code}` : o.name ? `${o.code} · ${o.name}` : o.code);
 
+/** b345: what CIMS reads in the scans: suggestions for the officers, never decisions. */
+export type Reading = {
+  available: boolean; note?: string; name: 'MATCH' | 'PARTIAL' | 'NOT_FOUND'; namesFound: string[]; namesMissing: string[];
+  award?: string; country?: string; institution?: string; numberFound: boolean;
+  modules: { code?: string; name: string; credits?: number; grade: string }[];
+};
+
+export function useReading(id: number) {
+  return useQuery({ queryKey: ['staff', 'award-reading', id], staleTime: 600_000, retry: false,
+    queryFn: () => api<Reading>(`/api/admission/qualifications/${id}/reading`, staff) });
+}
+
+const same = (a?: string | null, b?: string | null) => (a ?? '').trim().toLowerCase().replace(/\s+/g, ' ') === (b ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+/** What the scans say about the applicant's name, as a coloured line. */
+export function NameReading({ r, loading }: { r?: Reading; loading: boolean }) {
+  if (loading) return <Typography variant="caption" color="text.secondary">Reading the scans…</Typography>;
+  if (!r) return null;
+  if (!r.available) return <Typography variant="caption" color="text.secondary">{r.note}</Typography>;
+  const text = r.name === 'MATCH' ? `The scans show the applicant's name (${r.namesFound.join(' ')}).`
+    : r.name === 'PARTIAL' ? `The scans show only part of the name: ${r.namesFound.join(' ')}; not found: ${r.namesMissing.join(' ')}. Look closely.`
+      : `The applicant's name was not found on the scans (${r.namesMissing.join(' ')}). Check whose certificate it is.`;
+  return <Typography variant="caption" sx={{ color: r.name === 'MATCH' ? 'success.main' : r.name === 'PARTIAL' ? 'warning.main' : 'error.main', fontWeight: 600 }}>{text}</Typography>;
+}
+
+/** A suggestion from the scans beside a field: what was read, and (when it differs) a button to use it. */
+export function Suggest({ read, current, onUse }: { read?: string | null; current?: string | null; onUse?: (v: string) => void }) {
+  if (!read) return null;
+  if (same(read, current)) return <Typography variant="caption" color="success.main" sx={{ fontWeight: 600 }}>✓ The scans agree: {read}</Typography>;
+  return (
+    <Typography variant="caption" color="warning.main" sx={{ fontWeight: 600 }}>
+      The scans read: {read}{onUse && <Button size="small" sx={{ ml: 1, py: 0, minWidth: 0 }} onClick={() => onUse(read)}>Use</Button>}
+    </Typography>
+  );
+}
+
 /** A suggestion of the NTA level an award stands for, from the level the applicant declared. */
 function suggestLevel(otherLevel?: string): number {
   return otherLevel === 'DIPLOMA' ? 6 : otherLevel === 'ADVANCED_DIPLOMA' || otherLevel === 'DEGREE' ? 8 : otherLevel === 'MASTERS' ? 8 : 5;
@@ -70,8 +106,21 @@ function suggestLevel(otherLevel?: string): number {
  * level it stands for, NACTVET's award code, and its modules with their grades, from which CIMS works out the GPA. The applicant's choices
  * are then checked against the award, and the applicant is told.
  */
-export function OtherAwardVerifyDialog({ q, onClose, onDone }: { q: Qualification; onClose: () => void; onDone: () => void }) {
+export function OtherAwardVerifyDialog({ q, onClose, onDone, applicant }: { q: Qualification; onClose: () => void; onDone: () => void; applicant?: string }) {
   const [awardName, setAwardName] = useState(q.awardName ?? '');
+  // b345: the name on the certificate first; then the award and the country, corrected from the scans where they differ
+  const reading = useReading(q.id);
+  const r = reading.data;
+  const [nameOk, setNameOk] = useState(false);
+  const [awardOk, setAwardOk] = useState(false);
+  const [country, setCountry] = useState(q.country ?? '');
+  const [countryOk, setCountryOk] = useState(false);
+  const countries = useQuery({ queryKey: ['countries'], staleTime: Infinity, queryFn: () => api<string[]>('/api/public/countries') });
+  const reject = useMutation({
+    mutationFn: () => api(`/api/admission/qualifications/${q.id}/check`, { ...staff, method: 'POST',
+      body: { verified: false, note: `The name on the certificate is not the applicant's (${applicant ?? q.candidateName ?? ''}).` } }),
+    onSuccess: () => { onDone(); onClose(); },
+  });
   const [family, setFamily] = useState<'NTA' | 'NVA'>(q.equivalentFamily ?? 'NTA');
   const [level, setLevel] = useState<number>(q.equivalentLevel ?? suggestLevel(q.otherLevel));
   const [code, setCode] = useState(q.awardCode ?? '');
@@ -96,6 +145,7 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone }: { q: Qualificatio
   const m = useMutation({
     mutationFn: () => api(`/api/admission/qualifications/${q.id}/check`, { ...staff, method: 'POST', body: {
       verified: true, note: null, awardName: awardName.trim() || null, equivalentFamily: family, equivalentLevel: level,
+      country: country || null, nameConfirmed: nameOk, awardConfirmed: awardOk, countryConfirmed: countryOk,
       awardCode: code.trim() || null, gpa: ownGpa.trim() ? Number(ownGpa) : null, gradingScale: scale,
       modules: filled.map((x) => ({ code: x.code.trim() || null, name: x.name.trim(), credits: x.credits ? Number(x.credits) : 1,
         grade: x.grade.trim().toUpperCase(), points: null })),
@@ -125,8 +175,25 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone }: { q: Qualificatio
           <Chip size="small" label={`Declared: ${humanise(q.otherLevel ?? 'OTHER')} · ${q.institution ?? ''}${q.country ? `, ${q.country}` : ''} · ${q.examYear ?? ''} · No. ${q.indexNumber}`} />
         </Stack>
         {(!q.hasCertificate || !q.hasTranscript) && <Alert severity="warning" sx={{ mb: 2 }}>The applicant has not uploaded both scans yet.</Alert>}
+        <Box sx={{ p: 1.5, mb: 2, borderRadius: 2, border: 1, borderColor: nameOk ? 'success.main' : 'divider', bgcolor: 'action.hover' }}>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }} justifyContent="space-between">
+            <FormControlLabel control={<Checkbox checked={nameOk} onChange={(e) => setNameOk(e.target.checked)} />}
+              label={<span>The name on the certificate is the applicant&apos;s: <strong>{applicant ?? q.candidateName ?? '—'}</strong></span>} />
+            {!nameOk && <Button size="small" color="error" disabled={reject.isPending} onClick={() => reject.mutate()}>It is not: do not accept</Button>}
+          </Stack>
+          <Box sx={{ pl: 4 }}><NameReading r={r} loading={reading.isLoading} />
+            {r?.available && <Typography variant="caption" color={r.numberFound ? 'success.main' : 'text.secondary'} sx={{ display: 'block' }}>
+              {r.numberFound ? `✓ Certificate number ${q.indexNumber} is on the scans.` : `Certificate number ${q.indexNumber} was not found on the scans.`}</Typography>}
+          </Box>
+        </Box>
+        <Box sx={{ opacity: nameOk ? 1 : 0.45, pointerEvents: nameOk ? 'auto' : 'none', transition: 'opacity .2s' }} aria-disabled={!nameOk}>
         <Grid container spacing={2}>
-          <Grid size={{ xs: 12, md: 6 }}><TextField fullWidth size="small" label="Award, as on the certificate" value={awardName} onChange={(e) => setAwardName(e.target.value)} /></Grid>
+          <Grid size={{ xs: 12, md: 6 }}>
+            <TextField fullWidth size="small" label="Award, as on the certificate" value={awardName} onChange={(e) => { setAwardName(e.target.value); setAwardOk(false); }} />
+            <Suggest read={r?.award} current={awardName} onUse={(v) => { setAwardName(v); setAwardOk(false); }} />
+            <FormControlLabel sx={{ display: 'flex', mt: -0.5 }} control={<Checkbox size="small" checked={awardOk} onChange={(e) => setAwardOk(e.target.checked)} />}
+              label={<Typography variant="body2">The award matches the certificate</Typography>} />
+          </Grid>
           <Grid size={{ xs: 6, md: 3 }}>
             <TextField select fullWidth size="small" label="Stands for" value={family}
               onChange={(e) => { const f = e.target.value as 'NTA' | 'NVA'; setFamily(f); setLevel(f === 'NTA' ? 5 : 3); }}>
@@ -181,6 +248,18 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone }: { q: Qualificatio
               <MenuItem value={4}>4-point (A, B, C, D, F)</MenuItem>
             </TextField>
           </Grid>
+          <Grid size={{ xs: 12, md: 6 }}>
+            <Autocomplete size="small" options={countries.data ?? []} value={country || null} autoHighlight
+              onChange={(_, v) => { setCountry(v ?? ''); setCountryOk(false); }}
+              renderInput={(p) => <TextField {...p} label="Awarding country" />} />
+            <Suggest read={r?.country} current={country} onUse={(v) => { setCountry(v); setCountryOk(false); }} />
+            <FormControlLabel sx={{ display: 'flex', mt: -0.5 }} control={<Checkbox size="small" checked={countryOk} disabled={!country} onChange={(e) => setCountryOk(e.target.checked)} />}
+              label={<Typography variant="body2">The country matches the certificate</Typography>} />
+          </Grid>
+          <Grid size={{ xs: 12, md: 6 }}>
+            <TextField fullWidth size="small" label="Awarding institution (as the applicant gave it)" value={q.institution ?? ''} disabled />
+            <Suggest read={r?.institution} current={q.institution} />
+          </Grid>
         </Grid>
         <Divider textAlign="left" sx={{ my: 2 }}><Typography variant="caption" color="text.secondary">MODULES FROM THE TRANSCRIPT</Typography></Divider>
         <Box sx={{ overflowX: 'auto' }}>
@@ -216,7 +295,19 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone }: { q: Qualificatio
           </Table>
         </Box>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }} justifyContent="space-between" sx={{ mt: 1.5 }}>
-          <Button size="small" startIcon={<AddIcon />} onClick={() => setModules([...modules, blank()])}>Add module</Button>
+          <Stack direction="row" spacing={1}>
+            <Button size="small" startIcon={<AddIcon />} onClick={() => setModules([...modules, blank()])}>Add module</Button>
+            {!!r?.modules.length && (
+              <Button size="small" variant="outlined" onClick={() => {
+                // a B+ on the transcript means the award is graded on 5 points
+                if (r.modules.some((x) => x.grade.toUpperCase() === 'B+')) setScaleChosen(5);
+                setModules(r.modules.map((x, i) => ({ code: x.code ?? moduleCode(x.name, i), name: x.name,
+                credits: x.credits ? String(x.credits) : '', grade: x.grade, points: '', codeTouched: !!x.code })));
+              }}>
+                Use the {r.modules.length} module{r.modules.length === 1 ? '' : 's'} read from the transcript
+              </Button>
+            )}
+          </Stack>
           <Stack direction="row" spacing={2} alignItems="center">
             <Typography variant="body2">GPA worked out: <strong>{worked ?? '—'}</strong></Typography>
             <TextField size="small" label="GPA on the transcript" value={ownGpa} onChange={(e) => setOwnGpa(e.target.value.replace(/[^\d.]/g, ''))}
@@ -227,11 +318,12 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone }: { q: Qualificatio
           Points follow the grade on the award&apos;s grading system. A module without credits counts as 1 credit; the GPA is weighted by credits.
           Module codes are made from the names (change one by typing it).
         </Typography>
-        <ErrorAlert error={m.error} />
+        </Box>
+        <ErrorAlert error={m.error ?? reject.error} />
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Back</Button>
-        <Button variant="contained" color="success" disabled={m.isPending || !filled.length || !awardName.trim() || filled.some((x) => !grades.includes(x.grade))} onClick={() => m.mutate()}>
+        <Button variant="contained" color="success" disabled={m.isPending || !nameOk || !awardOk || !countryOk || !filled.length || !awardName.trim() || filled.some((x) => !grades.includes(x.grade))} onClick={() => m.mutate()}>
           Record for sign-off ({filled.length} module{filled.length === 1 ? '' : 's'})
         </Button>
       </DialogActions>

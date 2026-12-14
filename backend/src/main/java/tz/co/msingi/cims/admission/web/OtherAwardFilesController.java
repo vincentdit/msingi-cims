@@ -49,6 +49,13 @@ public class OtherAwardFilesController {
         return send(files.forOffice(id, kind));
     }
 
+    @Operation(summary = "b345: what CIMS reads in the scans of another award (name, award, country, institution, number, modules): suggestions to check")
+    @GetMapping("/api/admission/qualifications/{id}/reading")
+    @PreAuthorize(READ)
+    public tz.co.msingi.cims.admission.service.OtherAwardReading.Reading reading(@PathVariable Long id) {
+        return files.reading(id);
+    }
+
     private static ResponseEntity<byte[]> send(ApplicationDocumentService.FileContent f) {
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(f.contentType()))
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(f.fileName(), StandardCharsets.UTF_8).build().toString())

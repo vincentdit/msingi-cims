@@ -1,5 +1,5 @@
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Tab, Table, TableBody,
+  Alert, Box, Button, Card, CardContent, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Stack, Tab, Table, TableBody,
   TableCell, TableHead, TableRow, Tabs, Tooltip, Typography,
 } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,7 +13,7 @@ import { ErrorAlert, Loading, PageTitle, humanise, statusColour } from '../../co
 import { StaffLink } from '../../components/StaffLink';
 import { isTeacher, teacherDetails, teacherLabel } from '../../components/teacherQualifications';
 import { RemarkField } from '../../components/RemarkField';
-import { OtherAwardVerifyDialog } from './OtherAwardVerifyDialog';
+import { NameReading, OtherAwardVerifyDialog, Suggest, useReading } from './OtherAwardVerifyDialog';
 
 const staff = { realm: 'staff' as const };
 const DECIDE = ['INSTITUTION_ADMIN', 'ADMISSIONS_OFFICER'];
@@ -64,7 +64,7 @@ export function CheckButtons({ q, onDone, check }: { q: Qualification; onDone: (
         {q.checkStatus !== 'REJECTED' && <Button size="small" color="error" disabled={m.isPending} onClick={() => setRejecting(true)}>Not accepted</Button>}
       </Stack>
       <ErrorAlert error={m.error} />
-      {verifying && <OtherAwardVerifyDialog q={q} onClose={() => setVerifying(false)} onDone={onDone} />}
+      {verifying && <OtherAwardVerifyDialog q={q} applicant={check?.applicantName} onClose={() => setVerifying(false)} onDone={onDone} />}
       {signing && check && <SignOffDialog c={check} onClose={() => setSigning(false)} onDone={onDone} />}
       <Dialog open={rejecting} onClose={() => setRejecting(false)} fullWidth maxWidth="sm">
         <DialogTitle>Not accepted · {describe(q).head}</DialogTitle>
@@ -163,8 +163,33 @@ function SignOffDialog({ c, onClose, onDone }: { c: QualificationCheck; onClose:
   const q = c.qualification;
   const [returning, setReturning] = useState(false);
   const [note, setNote] = useState('');
+  // b345: the name on the certificate first, then every detail ticked against the scans; the scans' reading suggests where they differ
+  const reading = useReading(q.id);
+  const r = reading.data;
+  const [nameOk, setNameOk] = useState(false);
+  const [ticked, setTicked] = useState<Record<string, boolean>>({});
+  const details: { key: string; label: string; value?: string | number | null; read?: string | null }[] = [
+    { key: 'award', label: 'Award', value: q.awardName, read: r?.award },
+    { key: 'institution', label: 'Institution', value: q.institution, read: r?.institution },
+    { key: 'country', label: 'Country', value: q.country, read: r?.country },
+    { key: 'number', label: 'Certificate number', value: q.indexNumber, read: r?.available && !r.numberFound ? 'not found on the scans' : null },
+    { key: 'level', label: 'Stands for', value: q.equivalentFamily && q.equivalentLevel ? `${q.equivalentFamily} Level ${q.equivalentLevel}` : null },
+    { key: 'code', label: 'NACTVET award code', value: q.awardCode },
+    { key: 'scale', label: 'Grading system', value: c.gradingScale ? `${c.gradingScale}-point` : null },
+    { key: 'gpa', label: 'GPA', value: q.gpa },
+  ];
+  const keys = [...details.map((d) => d.key), ...q.subjects.map((_, i) => `m${i}`)];
+  const allTicked = nameOk && keys.every((k) => ticked[k]);
+  const tick = (k: string, v: boolean) => setTicked((t) => ({ ...t, [k]: v }));
+  const readModule = (i: number) => {
+    const x = q.subjects[i]; const hit = r?.modules.find((y) => (y.code && x.code && y.code.toUpperCase() === x.code.toUpperCase()) || y.name.toLowerCase() === x.name.toLowerCase());
+    if (!r?.modules.length) return null;
+    if (!hit) return 'not read on the transcript';
+    return hit.grade.toUpperCase() !== (x.grade ?? '').toUpperCase() || (hit.credits != null && hit.credits !== (x.credits ?? 1)) ? `transcript: ${hit.grade}${hit.credits != null ? `, ${hit.credits} credits` : ''}` : null;
+  };
   const m = useMutation({
-    mutationFn: (approve: boolean) => api(`/api/admission/qualifications/${q.id}/sign-off`, { ...staff, method: 'POST', body: { approve, note: note.trim() || null } }),
+    mutationFn: (approve: boolean) => api(`/api/admission/qualifications/${q.id}/sign-off`, { ...staff, method: 'POST',
+      body: { approve, note: note.trim() || null, nameConfirmed: nameOk, detailsConfirmed: allTicked } }),
     onSuccess: () => { onDone(); onClose(); },
   });
   const open = async (kind: 'certificate' | 'transcript') => {
@@ -172,43 +197,62 @@ function SignOffDialog({ c, onClose, onDone }: { c: QualificationCheck; onClose:
     const url = await privateImageUrl(`/api/admission/qualifications/${q.id}/files/${kind}`, 'staff');
     if (w) w.location.href = url; else window.location.href = url;
   };
-  const row = (k: string, v?: string | number | null) => (
-    <Box sx={{ minWidth: 140 }}>
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{k}</Typography>
-      <Typography variant="body2" sx={{ fontWeight: 600 }}>{v ?? '—'}</Typography>
-    </Box>
-  );
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="md">
       <DialogTitle>Sign off · {q.awardName}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          {c.recordedByName} recorded this award from its certificate and transcript. Check the record against the scans: approved, it counts for
-          eligibility, the applicant&apos;s choices are checked against it and the applicant is told by SMS; returned, it goes back to be recorded again.
+          {c.recordedByName} recorded this award from its certificate and transcript. Tick the applicant&apos;s name and then every detail as you check it
+          against the scans: approved, it counts for eligibility, the applicant&apos;s choices are checked against it and the applicant is told by SMS;
+          returned, it goes back to be recorded again.
         </Typography>
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: 2 }}>
           <Button size="small" variant="outlined" startIcon={<OpenInNewIcon />} disabled={!q.hasCertificate} onClick={() => open('certificate')}>Certificate</Button>
           <Button size="small" variant="outlined" startIcon={<OpenInNewIcon />} disabled={!q.hasTranscript} onClick={() => open('transcript')}>Transcript</Button>
-          <Chip size="small" label={`${c.applicantName}${c.referenceNo ? ` · ${c.referenceNo}` : ''}`} />
+          {c.referenceNo && <Chip size="small" label={c.referenceNo} />}
         </Stack>
-        <Stack direction="row" spacing={3} useFlexGap sx={{ flexWrap: 'wrap', mb: 2 }}>
-          {row('Award', q.awardName)}
-          {row('Stands for', q.equivalentFamily && q.equivalentLevel ? `${q.equivalentFamily} Level ${q.equivalentLevel}` : null)}
-          {row('NACTVET award code', q.awardCode)}
-          {row('Grading system', c.gradingScale ? `${c.gradingScale}-point` : null)}
-          {row('GPA', q.gpa)}
-          {row('Institution', [q.institution, q.country].filter(Boolean).join(', '))}
-        </Stack>
-        <Table size="small">
-          <TableHead><TableRow><TableCell>Code</TableCell><TableCell>Module / subject</TableCell><TableCell align="right">Credits</TableCell>
-            <TableCell>Grade</TableCell><TableCell align="right">Points</TableCell></TableRow></TableHead>
-          <TableBody>
-            {q.subjects.map((x, i) => (
-              <TableRow key={i}><TableCell sx={{ fontFamily: 'monospace' }}>{x.code}</TableCell><TableCell>{x.name}</TableCell>
-                <TableCell align="right">{x.credits ?? 1}</TableCell><TableCell>{x.grade}</TableCell><TableCell align="right">{x.points ?? '—'}</TableCell></TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <Box sx={{ p: 1.5, mb: 2, borderRadius: 2, border: 1, borderColor: nameOk ? 'success.main' : 'divider', bgcolor: 'action.hover' }}>
+          <FormControlLabel control={<Checkbox checked={nameOk} onChange={(e) => setNameOk(e.target.checked)} />}
+            label={<span>The name on the certificate is the applicant&apos;s: <strong>{c.applicantName}</strong></span>} />
+          <Box sx={{ pl: 4 }}><NameReading r={r} loading={reading.isLoading} /></Box>
+        </Box>
+        <Box sx={{ opacity: nameOk ? 1 : 0.45, pointerEvents: nameOk ? 'auto' : 'none', transition: 'opacity .2s' }} aria-disabled={!nameOk}>
+          <Stack direction="row" justifyContent="space-between" alignItems="center">
+            <Typography variant="subtitle2">Details as recorded</Typography>
+            <Button size="small" onClick={() => setTicked(Object.fromEntries(keys.map((k) => [k, true])))}>Tick all</Button>
+          </Stack>
+          <Table size="small" sx={{ mb: 2 }}>
+            <TableBody>
+              {details.map((d) => (
+                <TableRow key={d.key}>
+                  <TableCell padding="checkbox"><Checkbox size="small" checked={!!ticked[d.key]} onChange={(e) => tick(d.key, e.target.checked)} /></TableCell>
+                  <TableCell sx={{ color: 'text.secondary', width: 180 }}>{d.label}</TableCell>
+                  <TableCell sx={{ fontWeight: 600 }}>{d.value ?? '—'}
+                    {d.read && <Box>{d.key === 'number' ? <Typography variant="caption" color="warning.main" sx={{ fontWeight: 600 }}>The number was {d.read}.</Typography>
+                      : <Suggest read={d.read} current={d.value == null ? null : String(d.value)} />}</Box>}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <Table size="small">
+            <TableHead><TableRow><TableCell padding="checkbox" /><TableCell>Code</TableCell><TableCell>Module / subject</TableCell><TableCell align="right">Credits</TableCell>
+              <TableCell>Grade</TableCell><TableCell align="right">Points</TableCell></TableRow></TableHead>
+            <TableBody>
+              {q.subjects.map((x, i) => {
+                const diff = readModule(i);
+                return (
+                  <TableRow key={i}>
+                    <TableCell padding="checkbox"><Checkbox size="small" checked={!!ticked[`m${i}`]} onChange={(e) => tick(`m${i}`, e.target.checked)} /></TableCell>
+                    <TableCell sx={{ fontFamily: 'monospace' }}>{x.code}</TableCell>
+                    <TableCell>{x.name}{diff && <Typography variant="caption" color="warning.main" sx={{ display: 'block', fontWeight: 600 }}>{diff}</Typography>}</TableCell>
+                    <TableCell align="right">{x.credits ?? 1}</TableCell><TableCell>{x.grade}</TableCell><TableCell align="right">{x.points ?? '—'}</TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </Box>
         {returning && (
           <RemarkField field="admission.qualification.return" autoFocus fullWidth multiline minRows={2} sx={{ mt: 2 }} label="What is to be corrected"
             value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Module 3's grade is B on the transcript, not C" />
@@ -220,7 +264,7 @@ function SignOffDialog({ c, onClose, onDone }: { c: QualificationCheck; onClose:
         {returning
           ? <Button color="warning" variant="contained" disabled={!note.trim() || m.isPending} onClick={() => m.mutate(false)}>Return for correction</Button>
           : <Button color="warning" onClick={() => setReturning(true)}>Return…</Button>}
-        {!returning && <Button variant="contained" color="success" disabled={m.isPending} onClick={() => m.mutate(true)}>Approve and verify</Button>}
+        {!returning && <Button variant="contained" color="success" disabled={m.isPending || !allTicked} onClick={() => m.mutate(true)}>Approve and verify</Button>}
       </DialogActions>
     </Dialog>
   );

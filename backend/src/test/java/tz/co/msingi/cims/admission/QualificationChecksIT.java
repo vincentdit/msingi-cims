@@ -138,12 +138,22 @@ class QualificationChecksIT {
                 .header("Authorization", "Bearer " + officer)).andExpect(status().isOk());
         // b342: NACTVET's award codes for the office (from its catalogue; none in this test database)
         s.call(get("/api/admission/nactvet-award-codes?q=tc&level=5"), officer, null).andExpect(status().isOk());
+        // b345: the name on the certificate first, then the award and the country
         s.call(post("/api/admission/qualifications/" + other + "/check"), officer, "{\"verified\":true}")
+                .andExpect(jsonPath("$.code").value("NAME_NOT_CONFIRMED"));
+        s.call(post("/api/admission/qualifications/" + other + "/check"), officer, "{\"verified\":true,\"nameConfirmed\":true}")
+                .andExpect(jsonPath("$.code").value("DETAILS_NOT_CONFIRMED"));
+        String ticks = "\"nameConfirmed\":true,\"awardConfirmed\":true,\"countryConfirmed\":true";
+        s.call(post("/api/admission/qualifications/" + other + "/check"), officer, "{\"verified\":true," + ticks + "}")
                 .andExpect(jsonPath("$.code").value("EQUIVALENCE_REQUIRED"));
-        s.call(post("/api/admission/qualifications/" + other + "/check"), officer, "{\"verified\":true,\"equivalentFamily\":\"NTA\",\"equivalentLevel\":5}")
+        s.call(post("/api/admission/qualifications/" + other + "/check"), officer, "{\"verified\":true," + ticks + ",\"equivalentFamily\":\"NTA\",\"equivalentLevel\":5}")
                 .andExpect(jsonPath("$.code").value("MODULES_REQUIRED"));
+        // what CIMS reads in the scans (these test scans have no text)
+        s.call(get("/api/admission/qualifications/" + other + "/reading"), officer, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.available").value(false));
         JsonNode checked = s.body(s.call(post("/api/admission/qualifications/" + other + "/check"), officer, """
-                {"verified":true,"equivalentFamily":"NTA","equivalentLevel":5,"awardCode":"tc0012","gradingScale":4,"modules":[
+                {"verified":true,"nameConfirmed":true,"awardConfirmed":true,"countryConfirmed":true,"country":"Kenya",
+                 "equivalentFamily":"NTA","equivalentLevel":5,"awardCode":"tc0012","gradingScale":4,"modules":[
                   {"code":"ACC101","name":"Financial Accounting","credits":10,"grade":"A"},
                   {"code":"ACC102","name":"Business Mathematics","credits":10,"grade":"B"},
                   {"name":"Communication Skills","credits":5,"grade":"C"},
@@ -152,12 +162,17 @@ class QualificationChecksIT {
         assertThat(checked.at("/qualification/checkStatus").asString()).isEqualTo("RECORDED");
         assertThat(checked.get("recordedByMe").asBoolean()).isTrue();
         assertThat(checked.get("gradingScale").asInt()).isEqualTo(4);
-        s.call(post("/api/admission/qualifications/" + other + "/sign-off"), officer, "{\"approve\":true}").andExpect(jsonPath("$.code").value("SAME_PERSON"));
+        s.call(post("/api/admission/qualifications/" + other + "/sign-off"), officer, "{\"approve\":true,\"nameConfirmed\":true,\"detailsConfirmed\":true}")
+                .andExpect(jsonPath("$.code").value("SAME_PERSON"));
         assertThat(s.body(s.call(get("/api/applicant/applications/" + appId), token, null)).at("/choices/0/eligible").asBoolean()).isTrue();
         data.staff(s.inst.tenant(), "officer2", Role.ADMISSIONS_OFFICER);
         String second = s.staffToken("officer2");
         s.call(post("/api/admission/qualifications/" + other + "/sign-off"), second, "{\"approve\":false}").andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
-        checked = s.body(s.call(post("/api/admission/qualifications/" + other + "/sign-off"), second, "{\"approve\":true}").andExpect(status().isOk()));
+        s.call(post("/api/admission/qualifications/" + other + "/sign-off"), second, "{\"approve\":true,\"nameConfirmed\":true}")
+                .andExpect(jsonPath("$.code").value("DETAILS_NOT_CONFIRMED"));
+        checked = s.body(s.call(post("/api/admission/qualifications/" + other + "/sign-off"), second, "{\"approve\":true,\"nameConfirmed\":true,\"detailsConfirmed\":true}")
+                .andExpect(status().isOk()));
+        assertThat(checked.at("/qualification/country").asString()).isEqualTo("Kenya");
         assertThat(checked.get("recordedByMe").asBoolean()).isFalse();
         assertThat(checked.get("signedOffByName").asString()).isNotBlank();
         assertThat(checked.at("/qualification/checkStatus").asString()).isEqualTo("VERIFIED");

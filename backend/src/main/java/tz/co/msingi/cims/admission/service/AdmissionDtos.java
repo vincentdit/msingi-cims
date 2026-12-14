@@ -170,9 +170,10 @@ public final class AdmissionDtos {
                                             @Min(1) @Max(8) Short equivalentLevel,
                                             @Size(max = 20) String awardCode,
                                             @DecimalMin("0") @DecimalMax("5") java.math.BigDecimal gpa,
-                                            @Valid List<AwardModule> modules, Short gradingScale) {
+                                            @Valid List<AwardModule> modules, Short gradingScale,
+                                            @Size(max = 80) String country, Boolean nameConfirmed, Boolean awardConfirmed, Boolean countryConfirmed) {
         public QualificationCheckRequest(boolean verified, String note) {
-            this(verified, note, null, null, null, null, null, null, null);
+            this(verified, note, null, null, null, null, null, null, null, null, null, null, null);
         }
     }
 
@@ -189,7 +190,10 @@ public final class AdmissionDtos {
     }
 
     /** b343: another officer's sign-off of a recorded award: approved (it counts), or returned with the reason. */
-    public record SignOffRequest(boolean approve, @Size(max = 500) String note) {
+    public record SignOffRequest(boolean approve, @Size(max = 500) String note, Boolean nameConfirmed, Boolean detailsConfirmed) {
+        public SignOffRequest(boolean approve, String note) {
+            this(approve, note, null, null);
+        }
     }
 
     /** An NTA award to look up at NACTVET, e.g. NS0816/0129/2015 graduating in 2018. */

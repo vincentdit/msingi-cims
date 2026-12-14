@@ -64,6 +64,8 @@ public class QualificationCheckService {
             q.setCheckNote(null);
             Map<String, Object> d = new HashMap<>();
             d.put("number", q.getIndexNumber());
+            d.put("nameConfirmed", true);
+            d.put("country", String.valueOf(q.getCountry()));
             d.put("equivalent", q.getEquivalentFamily() + " " + q.getEquivalentLevel());
             if (q.getGpa() != null) d.put("gpa", q.getGpa().toPlainString());
             if (q.getAwardCode() != null) d.put("awardCode", q.getAwardCode());
@@ -104,9 +106,14 @@ public class QualificationCheckService {
             throw new BusinessRuleException("SAME_PERSON", "You recorded this award: another officer signs it off");
         }
         String note = req.note() == null || req.note().isBlank() ? null : req.note().trim();
+        // b345: approved only after the name on the certificate, then every recorded detail, is ticked as checked
+        if (req.approve() && (!Boolean.TRUE.equals(req.nameConfirmed()) || !Boolean.TRUE.equals(req.detailsConfirmed()))) {
+            throw new BusinessRuleException("DETAILS_NOT_CONFIRMED", "Tick the applicant's name on the certificate and every detail recorded before approving");
+        }
         Map<String, Object> details = new HashMap<>();
         details.put("number", q.getIndexNumber());
         details.put("recordedBy", q.getRecordedByName());
+        details.put("nameConfirmed", Boolean.TRUE.equals(req.nameConfirmed()));
         if (!req.approve()) {
             if (note == null) throw new BusinessRuleException("REASON_REQUIRED", "Say what is to be corrected, for the officer who recorded it");
             q.setCheckStatus(ApplicantQualification.CheckStatus.PENDING);
@@ -142,6 +149,17 @@ public class QualificationCheckService {
      * transcript's own GPA is given).
      */
     private void record(ApplicantQualification q, QualificationCheckRequest req) {
+        // b345: the officer has matched the certificate to the applicant's name first, then the award and the country
+        if (!Boolean.TRUE.equals(req.nameConfirmed())) {
+            throw new BusinessRuleException("NAME_NOT_CONFIRMED", "First confirm that the name on the certificate is the applicant's; if it is not, do not accept the award");
+        }
+        if (!Boolean.TRUE.equals(req.awardConfirmed()) || !Boolean.TRUE.equals(req.countryConfirmed())) {
+            throw new BusinessRuleException("DETAILS_NOT_CONFIRMED", "Confirm the award and the country against the certificate (correct them first if they differ)");
+        }
+        if (req.country() != null && !req.country().isBlank()) {
+            q.setCountry(tz.co.msingi.cims.reference.Countries.match(req.country())
+                    .orElseThrow(() -> new BusinessRuleException("INVALID_COUNTRY", "Choose the country from the list")));
+        }
         if (req.equivalentFamily() == null || req.equivalentLevel() == null) {
             throw new BusinessRuleException("EQUIVALENCE_REQUIRED", "Give the NTA (or NVA) level this award stands for, so it can count for eligibility");
         }

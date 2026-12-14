@@ -78,6 +78,19 @@ public class AwardInstitutionDirectory {
         return hits.stream().limit(MAX_RESULTS).map(Hit::institution).toList();
     }
 
+    /** b345: the longest listed institution named in a text (a scanned certificate), whatever its case and spacing. */
+    public Optional<String> named(String text) {
+        if (text == null || text.isBlank()) return Optional.empty();
+        String t = " " + text.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim() + " ";
+        String best = null;
+        for (Entry e : list) {
+            if (e.lower().length() < 10 || (best != null && e.lower().length() <= best.length())) continue;
+            String n = " " + e.lower().replaceAll("[^a-z0-9]+", " ").trim() + " ";
+            if (t.contains(n)) best = e.institution().name();
+        }
+        return Optional.ofNullable(best);
+    }
+
     /** b340: the listed institution of this name, whatever its upper and lower case. */
     public Optional<Institution> find(String name) {
         if (name == null || name.isBlank()) return Optional.empty();

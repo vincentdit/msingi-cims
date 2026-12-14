@@ -35,6 +35,7 @@ public class OtherAwardFiles {
     private final ApplicantProfileService profiles;
     private final ApplicationEditGuard editGuard;
     private final AuditService audit;
+    private final OtherAwardReading reader;
     private final tz.co.msingi.cims.admission.domain.AdmissionRepositories.ApplicationRepository applications;
 
     @Transactional
@@ -88,7 +89,13 @@ public class OtherAwardFiles {
     public ApplicationDocumentService.FileContent forOffice(Long qualificationId, String kind) {
         ApplicantQualification q = qualifications.findById(qualificationId).orElseThrow(() -> new NotFoundException("Qualification", qualificationId));
         ApplicationDocumentService.FileContent f = file(q.getId(), kind(kind));
-        // b341: the office has started checking a submitted application's award: the applicant's changes stop
+        markStarted(q);
+        audit.record("OTHER_AWARD_FILE_VIEWED", "Applicant", q.getApplicant().getId(), Map.of("qualificationId", q.getId(), "file", kind.toUpperCase(Locale.ROOT)));
+        return f;
+    }
+
+    /** b341: the office has started checking a submitted application's award: the applicant's changes stop. */
+    private void markStarted(ApplicantQualification q) {
         if (q.getCheckStatus() == ApplicantQualification.CheckStatus.PENDING && q.getCheckStartedAt() == null
                 && applications.findByApplicantIdOrderByCreatedAtDesc(q.getApplicant().getId()).stream()
                 .anyMatch(app -> app.getStatus() != Application.Status.DRAFT && app.getStatus() != Application.Status.WITHDRAWN
@@ -96,8 +103,16 @@ public class OtherAwardFiles {
             q.setCheckStartedAt(java.time.OffsetDateTime.now());
             qualifications.save(q);
         }
-        audit.record("OTHER_AWARD_FILE_VIEWED", "Applicant", q.getApplicant().getId(), Map.of("qualificationId", q.getId(), "file", kind.toUpperCase(Locale.ROOT)));
-        return f;
+    }
+
+    /** b345: what CIMS reads in the scans, for the officer recording the award and the one signing it off. */
+    @Transactional
+    public OtherAwardReading.Reading reading(Long qualificationId) {
+        ApplicantQualification q = qualifications.findById(qualificationId).orElseThrow(() -> new NotFoundException("Qualification", qualificationId));
+        ApplicationDocumentService.FileContent c = q.isHasCertificate() ? file(q.getId(), Kind.CERTIFICATE) : null;
+        ApplicationDocumentService.FileContent t = q.isHasTranscript() ? file(q.getId(), Kind.TRANSCRIPT) : null;
+        markStarted(q);
+        return reader.read(q, c == null ? null : c.data(), c == null ? null : c.contentType(), t == null ? null : t.data(), t == null ? null : t.contentType());
     }
 
     private ApplicationDocumentService.FileContent file(Long qualificationId, Kind k) {
