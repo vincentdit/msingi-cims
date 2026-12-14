@@ -177,8 +177,22 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone, applicant }: { q: Q
   const [modules, setModules] = useState<Module[]>(q.subjects.length
     ? q.subjects.map((s) => ({ code: s.code, name: s.name, credits: s.credits != null ? String(s.credits) : '', grade: s.grade, points: '', codeTouched: !!s.code }))
     : [blank(), blank(), blank()]);
+  // b354: the modules CIMS reads on the transcript fill the table by themselves when it is empty, to be checked row by row
+  const [fromScan, setFromScan] = useState(false);
+  const readModules = () => {
+    if (!r?.modules.length) return;
+    // a B+ on the transcript means the award is graded on 5 points
+    if (r.modules.some((x) => x.grade.toUpperCase() === 'B+')) setScaleChosen(5);
+    setModules(r.modules.map((x, i) => ({ code: x.code ?? moduleCode(x.name, i), name: x.name,
+      credits: x.credits ? String(x.credits) : '', grade: x.grade.replace(/-$/, ''), points: '', codeTouched: !!x.code })));
+    setFromScan(true);
+  };
   // b343: the award's grading scale: 4 points up to NTA Level 5, 5 points from Level 6, unless the officer chooses
   const [scaleChosen, setScaleChosen] = useState<4 | 5 | null>(q.gradingScale ?? null);
+  useEffect(() => {
+    if (!fromScan && r?.modules.length && modules.every((m) => !m.name.trim())) readModules();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r]);
   const scale: 4 | 5 = scaleChosen ?? (family === 'NTA' && level <= 5 ? 4 : 5);
   const grades = Object.keys(SCALES[scale]);
   const worked = workOutGpa(modules, scale);
@@ -347,17 +361,18 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone, applicant }: { q: Q
             </TableBody>
           </Table>
         </Box>
+      {fromScan && r && (
+        <Alert severity="info" sx={{ mt: 1.5, py: 0 }}>Filled in from the transcript: {r.modules.length} module{r.modules.length === 1 ? '' : 's'}. Check each row against the scan and correct what CIMS misread.</Alert>
+      )}
+      {r?.available && !r.modules.length && modules.every((m) => !m.name.trim()) && (
+        <Alert severity="warning" sx={{ mt: 1.5, py: 0 }}>CIMS could not read the modules on the transcript. Type them from the scan.</Alert>
+      )}
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }} justifyContent="space-between" sx={{ mt: 1.5 }}>
           <Stack direction="row" spacing={1}>
             <Button size="small" startIcon={<AddIcon />} onClick={() => setModules([...modules, blank()])}>Add module</Button>
             {!!r?.modules.length && (
-              <Button size="small" variant="outlined" onClick={() => {
-                // a B+ on the transcript means the award is graded on 5 points
-                if (r.modules.some((x) => x.grade.toUpperCase() === 'B+')) setScaleChosen(5);
-                setModules(r.modules.map((x, i) => ({ code: x.code ?? moduleCode(x.name, i), name: x.name,
-                credits: x.credits ? String(x.credits) : '', grade: x.grade, points: '', codeTouched: !!x.code })));
-              }}>
-                Use the {r.modules.length} module{r.modules.length === 1 ? '' : 's'} read from the transcript
+              <Button size="small" variant="outlined" onClick={readModules}>
+                {fromScan ? 'Read the transcript again' : `Use the ${r.modules.length} module${r.modules.length === 1 ? '' : 's'} read from the transcript`}
               </Button>
             )}
           </Stack>

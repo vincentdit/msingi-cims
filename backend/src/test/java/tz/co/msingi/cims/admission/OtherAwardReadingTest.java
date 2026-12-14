@@ -109,4 +109,28 @@ class OtherAwardReadingTest {
         assertThat(r.name()).isEqualTo("MATCH");
         assertThat(r.country()).isEqualTo("Tanzania");
     }
+
+    /** b354: modules as transcripts lay them out: codes apart or joined, serials, credits, points and remarks after the grade, table marks. */
+    @Test
+    void modulesAreReadInTheLayoutsTranscriptsUse() {
+        String text = """
+                ACADEMIC TRANSCRIPT
+                Name of Candidate: ALLY HASSAN SHIRIMA      Registration No: NS0816/0129/2015
+                Code | Module Name | Credits | Grade | Points
+                1. AGT 04101 | Introduction to Agriculture | 10 | B+ | 40
+                2 AGT04102 Soil Science and Fertility 12 A 60
+                CMT-103 Communication Skills 7.5 C PASS
+                Crop Protection   B
+                | GST 04105 | Development Studies | 9 | F | 0 | FAIL |
+                Total credits 38.5
+                GPA 3.4
+                Key to grades: A 5, B+ 4, B 3
+                """;
+        var m = OtherAwardReading.modules(text);
+        assertThat(m).extracting(OtherAwardReading.ModuleRow::code).containsExactly("AGT04101", "AGT04102", "CMT103", null, "GST04105");
+        assertThat(m).extracting(OtherAwardReading.ModuleRow::name)
+                .containsExactly("Introduction to Agriculture", "Soil Science and Fertility", "Communication Skills", "Crop Protection", "Development Studies");
+        assertThat(m).extracting(OtherAwardReading.ModuleRow::credits).containsExactly(10, 12, 8, null, 9);
+        assertThat(m).extracting(OtherAwardReading.ModuleRow::grade).containsExactly("B+", "A", "C", "B", "F");
+    }
 }

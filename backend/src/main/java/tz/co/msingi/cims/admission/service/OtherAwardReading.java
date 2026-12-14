@@ -53,8 +53,6 @@ public class OtherAwardReading {
     private static final Pattern AWARD = Pattern.compile(
             "\\b((?:basic\\s+|advanced\\s+|higher\\s+|national\\s+|ordinary\\s+)?(?:technician\\s+)?(?:certificate|diploma|degree|bachelor(?:'s)?(?:\\s+degree)?)"
                     + "\\s+(?:in|of)\\s+[a-z][a-z ,&()'-]{2,80})", Pattern.CASE_INSENSITIVE);
-    private static final Pattern MODULE = Pattern.compile(
-            "^\\s*(?:\\d{1,2}[.)]?\\s+)?(?:([A-Z]{2,5}\\s?-?\\d{3,4}[A-Z]?)\\s+)?([A-Za-z][A-Za-z ,&()'/.-]{2,80}?)\\s+(?:(\\d{1,2}(?:\\.\\d)?)\\s+)?(A|B\\+|B|C|D|E|F)\\s*$");
 
     private final AwardInstitutionDirectory institutions;
 
@@ -96,19 +94,78 @@ public class OtherAwardReading {
         // the certificate number
         String number = q.getIndexNumber() == null ? "" : q.getIndexNumber().replaceAll("[^A-Za-z0-9]", "").toUpperCase(Locale.ROOT);
         boolean numberFound = number.length() >= 3 && all.replaceAll("[^A-Za-z0-9]", "").toUpperCase(Locale.ROOT).contains(number);
-        // modules on the transcript: lines ending with a grade
-        List<ModuleRow> modules = new ArrayList<>();
-        for (String line : (tran.isBlank() ? cert : tran).split("\\R")) {
-            Matcher mm = MODULE.matcher(line.replaceAll("\\s{2,}", "  ").trim());
-            if (!mm.matches()) continue;
-            String nm = mm.group(2).trim();
-            if (nm.split("\\s+").length > 8 || nm.toLowerCase(Locale.ROOT).matches(".*\\b(gpa|grade|total|average|key|class)\\b.*")) continue;
-            Integer credits = mm.group(3) == null ? null : (int) Math.round(Double.parseDouble(mm.group(3)));
-            modules.add(new ModuleRow(mm.group(1) == null ? null : mm.group(1).replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT), title(nm), credits,
-                    mm.group(4).toUpperCase(Locale.ROOT)));
-            if (modules.size() >= 40) break;
-        }
+        // modules on the transcript (b354: as transcripts lay them out, with or without codes, credits and points)
+        List<ModuleRow> modules = modules(tran.isBlank() ? cert : tran);
         return new Reading(true, null, name, found, missing, award, country, institution, numberFound, modules, cert.length(), tran.length());
+    }
+
+    private static final Pattern GRADE = Pattern.compile("A|A-|B\\+|B|B-|C\\+|C|C-|D\\+|D|E|F");
+    private static final Pattern NUMBER = Pattern.compile("\\d{1,3}(?:[.,]\\d{1,2})?");
+    private static final Pattern CODE = Pattern.compile("[A-Z]{2,6}-?\\d{2,6}[A-Z]?");
+    private static final Pattern LETTERS = Pattern.compile("[A-Z]{2,6}");
+    private static final Pattern DIGITS = Pattern.compile("\\d{3,6}[A-Z]?");
+    private static final Set<String> AFTER = Set.of("PASS", "PASSED", "FAIL", "FAILED", "P", "CREDIT", "DISTINCTION", "MERIT", "SUPP", "REF");
+    private static final Pattern NOT_A_MODULE = Pattern.compile(".*\\b(gpa|grade point|total|average|key to|classification|candidate|registration|"
+            + "reg\\.? ?no|date of birth|signature|registrar|page)\\b.*", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * b354: the modules on a transcript: each line with a module's name and a grade (A, B+, B ... F), and before the grade, if any, the
+     * credits; the module code at the start (AGT 04101, ACC101, CMT-102), a serial number before it, and points or a remark after
+     * the grade are allowed. Table borders and the column marks OCR leaves (| : ;) are ignored. Heading and total lines are skipped.
+     */
+    public static List<ModuleRow> modules(String text) {
+        List<ModuleRow> out = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        for (String raw : text.split("\\R")) {
+            String line = raw.replaceAll("[|¦:;_\\t\\[\\]]", " ").replace('\u2013', '-').replaceAll("\\s+", " ").trim();
+            if (line.length() < 5 || NOT_A_MODULE.matcher(line).matches()) continue;
+            List<String> t = new ArrayList<>(List.of(line.split(" ")));
+            // the grade: the last grade token, with only numbers or a remark after it
+            int g = -1;
+            for (int i = t.size() - 1; i >= 1 && i >= t.size() - 5; i--) {
+                if (GRADE.matcher(t.get(i)).matches()) {
+                    boolean tail = true;
+                    for (int k = i + 1; k < t.size(); k++) tail &= NUMBER.matcher(t.get(k)).matches() || AFTER.contains(t.get(k).toUpperCase(Locale.ROOT));
+                    if (tail) {
+                        g = i;
+                        break;
+                    }
+                }
+            }
+            if (g < 1) continue;
+            int start = 0, end = g;
+            // the credits just before the grade (a decimal number such as 7.5 too)
+            Integer credits = null;
+            if (end - 1 > start && NUMBER.matcher(t.get(end - 1)).matches()) {
+                double c = Double.parseDouble(t.get(end - 1).replace(',', '.'));
+                if (c > 0 && c <= 60) credits = (int) Math.round(c);
+                end--;
+                // a second number (hours, or credits then hours): keep the first
+                if (end - 1 > start && NUMBER.matcher(t.get(end - 1)).matches()) {
+                    double c2 = Double.parseDouble(t.get(end - 1).replace(',', '.'));
+                    if (c2 > 0 && c2 <= 60) credits = (int) Math.round(c2);
+                    end--;
+                }
+            }
+            // a serial number, then the code (one word, or letters and digits apart)
+            if (start < end && t.get(start).matches("\\d{1,2}[.)]?")) start++;
+            String code = null;
+            if (start < end && CODE.matcher(t.get(start)).matches()) {
+                code = t.get(start++);
+            } else if (start + 1 < end && LETTERS.matcher(t.get(start)).matches() && DIGITS.matcher(t.get(start + 1)).matches()) {
+                code = t.get(start) + t.get(start + 1);
+                start += 2;
+            }
+            if (start >= end) continue;
+            String name = String.join(" ", t.subList(start, end)).replaceAll("^[^A-Za-z]+|[^A-Za-z)]+$", "").trim();
+            long words = java.util.Arrays.stream(name.split(" ")).filter(w -> w.replaceAll("[^A-Za-z]", "").length() >= 2).count();
+            if (words < 1 || name.length() < 4 || name.split(" ").length > 10 || name.replaceAll("[^A-Za-z]", "").length() < name.replace(" ", "").length() * 0.6) continue;
+            String key = (code == null ? "" : code) + "|" + name.toLowerCase(Locale.ROOT);
+            if (!seen.add(key)) continue;
+            out.add(new ModuleRow(code == null ? null : code.replace("-", "").toUpperCase(Locale.ROOT), title(name), credits, t.get(g).toUpperCase(Locale.ROOT)));
+            if (out.size() >= 40) break;
+        }
+        return out;
     }
 
     /** The applicant's names as single words, in capitals. */
@@ -184,7 +241,7 @@ public class OtherAwardReading {
     }
 
     private static String title(String s) {
-        List<String> small = List.of("in", "of", "and", "the", "for");
+        List<String> small = List.of("in", "of", "and", "the", "for", "to", "on", "with", "at", "by");
         StringBuilder b = new StringBuilder();
         for (String w : s.toLowerCase(Locale.ROOT).split("\\s+")) {
             if (w.isEmpty()) continue;
