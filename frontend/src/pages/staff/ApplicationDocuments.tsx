@@ -12,34 +12,10 @@ import { api, formatDateTime } from '../../api/client';
 import { ErrorAlert } from '../../components/common';
 import { sizeLabel, type AppDocument } from '../applicant/DocumentsStep';
 import { RemarkField } from '../../components/RemarkField';
-import { codeFrom } from '../../api/fieldMemory';
+import { fromName } from './documentPredict';
 
 const staff = { realm: 'staff' as const };
 interface DocType { id: number; code: string; name: string; description?: string; required: boolean; maxKb: number; sortOrder: number; uploads: number }
-
-/** b370: documents colleges usually ask for, with their code, guidance and size: picking one by its name fills the rest. */
-const KNOWN_DOCUMENTS: { match: RegExp; code: string; description: string; maxKb: number }[] = [
-  { match: /birth/i, code: 'BIRTH_CERT', description: 'Upload a clear scan or photo of the original birth certificate, showing all four corners.', maxKb: 1024 },
-  { match: /csee|form four/i, code: 'CSEE_CERT', description: 'Upload the Form Four (CSEE) certificate, or the result slip if the certificate is not out yet.', maxKb: 1024 },
-  { match: /acsee|form six/i, code: 'ACSEE_CERT', description: 'Upload the Form Six (ACSEE) certificate, or the result slip if the certificate is not out yet.', maxKb: 1024 },
-  { match: /nta|transcript|diploma|certificate and/i, code: 'AWARD_CERT', description: 'Upload the certificate and the transcript together, as one PDF.', maxKb: 2048 },
-  { match: /photo/i, code: 'PHOTO', description: 'A recent colour photo with a plain white or light-blue background, face straight to the camera.', maxKb: 500 },
-  { match: /nida|national id/i, code: 'NIDA', description: 'Upload both sides of the National ID card on one page, or the NIDA number slip.', maxKb: 1024 },
-  { match: /medical/i, code: 'MEDICAL_FORM', description: 'The form must be filled in, signed and stamped by a registered medical officer.', maxKb: 2048 },
-  { match: /sponsor/i, code: 'SPONSOR_LETTER', description: 'A signed letter from the sponsor, on its letterhead, confirming the fees it will pay.', maxKb: 1024 },
-  { match: /recommend/i, code: 'RECOMMENDATION', description: 'A signed letter of recommendation from your school, employer or local leader.', maxKb: 1024 },
-];
-
-/** b370: the rest of the document filled in from its name: the code (until someone types their own), and the guidance and size if empty. */
-function fromName<T extends { name: string; code: string; description: string; maxKb: number }>(f: T, name: string, codeTouched: boolean): T {
-  const known = KNOWN_DOCUMENTS.find((d) => d.match.test(name));
-  return {
-    ...f, name,
-    code: codeTouched ? f.code : (known?.code ?? codeFrom(name)),
-    description: f.description.trim() ? f.description : (known?.description ?? ''),
-    maxKb: known && !f.description.trim() ? known.maxKb : f.maxKb,
-  };
-}
 
 /** The documents an admission window asks applicants to upload (FR-ADM-07). */
 export function WindowDocumentsCard({ windowId, canEdit }: { windowId: number; canEdit: boolean }) {
@@ -48,6 +24,9 @@ export function WindowDocumentsCard({ windowId, canEdit }: { windowId: number; c
   const empty = { id: 0, code: '', name: '', description: '', required: true, maxKb: 2048, sortOrder: 0 };
   const [f, setF] = useState<typeof empty | null>(null);
   const [codeTouched, setCodeTouched] = useState(false);
+  // b373: the codes of the window's other documents: a new one is offered a free code, and a code taken is shown before saving
+  const otherCodes = (q.data ?? []).filter((t) => t.id !== f?.id).map((t) => t.code);
+  const codeTaken = !!f?.code && otherCodes.some((c) => c.toUpperCase() === f.code.toUpperCase());
   const done = () => { qc.invalidateQueries({ queryKey: ['staff', 'doc-types', windowId] }); setF(null); };
   const save = useMutation({
     mutationFn: () => f!.id
@@ -90,9 +69,9 @@ export function WindowDocumentsCard({ windowId, canEdit }: { windowId: number; c
         <DialogTitle>{f?.id ? 'Edit document' : 'Ask for a document'}</DialogTitle>
         {f && <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField label="Name" value={f.name} onChange={(e) => setF(fromName(f, e.target.value, codeTouched))} placeholder="e.g. Birth certificate" />
+            <TextField label="Name" value={f.name} onChange={(e) => setF(fromName(f, e.target.value, codeTouched, otherCodes))} placeholder="e.g. Birth certificate" />
             <TextField label="Code" value={f.code} onChange={(e) => { setCodeTouched(true); setF({ ...f, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_') }); }} placeholder="BIRTH_CERT"
-              helperText={!codeTouched && f.code ? 'Made from the name; type your own to change it' : undefined} />
+              error={codeTaken} helperText={codeTaken ? `This window already asks for a document with code ${f.code}` : !codeTouched && f.code ? 'Made from the name; type your own to change it' : undefined} />
             <TextField label="Guidance for applicants (optional)" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} multiline minRows={2} />
             <TextField select label="Size limit" value={f.maxKb} onChange={(e) => setF({ ...f, maxKb: Number(e.target.value) })}>
               {[200, 500, 1024, 2048, 5120].map((k) => <MenuItem key={k} value={k}>{sizeLabel(k)}</MenuItem>)}
@@ -103,7 +82,7 @@ export function WindowDocumentsCard({ windowId, canEdit }: { windowId: number; c
         </DialogContent>}
         <DialogActions>
           <Button onClick={() => setF(null)}>Cancel</Button>
-          <Button variant="contained" disabled={!f?.name.trim() || (f?.code.length ?? 0) < 2 || save.isPending} onClick={() => save.mutate()}>Save</Button>
+          <Button variant="contained" disabled={!f?.name.trim() || (f?.code.length ?? 0) < 2 || codeTaken || save.isPending} onClick={() => save.mutate()}>Save</Button>
         </DialogActions>
       </Dialog>
     </CardContent></Card>
