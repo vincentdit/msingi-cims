@@ -35,6 +35,7 @@ public class QualificationCheckService {
     private final Messaging messaging;
     private final AuditService audit;
     private final tz.co.msingi.cims.admission.eligibility.EligibilityEngine engine;
+    private final tz.co.msingi.cims.reference.AwardInstitutionDirectory institutions;
 
     @Transactional(readOnly = true)
     public List<QualificationCheckView> list(Long windowId, ApplicantQualification.CheckStatus status) {
@@ -159,6 +160,11 @@ public class QualificationCheckService {
         if (req.country() != null && !req.country().isBlank()) {
             q.setCountry(tz.co.msingi.cims.reference.Countries.match(req.country())
                     .orElseThrow(() -> new BusinessRuleException("INVALID_COUNTRY", "Choose the country from the list")));
+        }
+        if (req.institution() != null && !req.institution().isBlank()) {
+            // b346: the institution as on the certificate; a listed one in the list's spelling
+            String typed = req.institution().trim().replaceAll("\\s+", " ");
+            q.setInstitution(institutions.find(typed).map(tz.co.msingi.cims.reference.AwardInstitutionDirectory.Institution::name).orElse(typed));
         }
         if (req.equivalentFamily() == null || req.equivalentLevel() == null) {
             throw new BusinessRuleException("EQUIVALENCE_REQUIRED", "Give the NTA (or NVA) level this award stands for, so it can count for eligibility");

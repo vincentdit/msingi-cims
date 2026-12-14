@@ -57,7 +57,8 @@ public class NactvetAwardCodes {
             out.putIfAbsent(code, new AwardCode(code, null, level(code, null), rs.getString("name"), List.of()));
         }, like);
         List<AwardCode> list = new ArrayList<>(out.values());
-        if (level != null) list.removeIf(c -> c.level() != null && !c.level().equals(level));
+        // b346: a level chosen shows only that level's codes
+        if (level != null) list.removeIf(c -> !level.equals(c.level()));
         list.sort(Comparator.comparing(AwardCode::code));
         return list.size() > 50 ? list.subList(0, 50) : list;
     }

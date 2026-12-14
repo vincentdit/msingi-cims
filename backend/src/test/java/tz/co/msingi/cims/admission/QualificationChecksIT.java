@@ -152,7 +152,7 @@ class QualificationChecksIT {
         s.call(get("/api/admission/qualifications/" + other + "/reading"), officer, null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.available").value(false));
         JsonNode checked = s.body(s.call(post("/api/admission/qualifications/" + other + "/check"), officer, """
-                {"verified":true,"nameConfirmed":true,"awardConfirmed":true,"countryConfirmed":true,"country":"Kenya",
+                {"verified":true,"nameConfirmed":true,"awardConfirmed":true,"countryConfirmed":true,"country":"Kenya","institution":"  Kenya   Institute of Management ",
                  "equivalentFamily":"NTA","equivalentLevel":5,"awardCode":"tc0012","gradingScale":4,"modules":[
                   {"code":"ACC101","name":"Financial Accounting","credits":10,"grade":"A"},
                   {"code":"ACC102","name":"Business Mathematics","credits":10,"grade":"B"},
@@ -161,6 +161,8 @@ class QualificationChecksIT {
         // b343: recorded, it waits for another officer's sign-off; the one who recorded it cannot sign it off
         assertThat(checked.at("/qualification/checkStatus").asString()).isEqualTo("RECORDED");
         assertThat(checked.get("recordedByMe").asBoolean()).isTrue();
+        // b346: the institution as the office corrected it from the certificate
+        assertThat(checked.at("/qualification/institution").asString()).isEqualTo("Kenya Institute of Management");
         assertThat(checked.get("gradingScale").asInt()).isEqualTo(4);
         s.call(post("/api/admission/qualifications/" + other + "/sign-off"), officer, "{\"approve\":true,\"nameConfirmed\":true,\"detailsConfirmed\":true}")
                 .andExpect(jsonPath("$.code").value("SAME_PERSON"));

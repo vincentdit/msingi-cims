@@ -171,9 +171,11 @@ public final class AdmissionDtos {
                                             @Size(max = 20) String awardCode,
                                             @DecimalMin("0") @DecimalMax("5") java.math.BigDecimal gpa,
                                             @Valid List<AwardModule> modules, Short gradingScale,
-                                            @Size(max = 80) String country, Boolean nameConfirmed, Boolean awardConfirmed, Boolean countryConfirmed) {
+                                            @Size(max = 80) String country, Boolean nameConfirmed, Boolean awardConfirmed, Boolean countryConfirmed,
+                                            /* b346: the awarding institution as on the certificate (corrected by the office) */
+                                            @Size(max = 200) String institution) {
         public QualificationCheckRequest(boolean verified, String note) {
-            this(verified, note, null, null, null, null, null, null, null, null, null, null, null);
+            this(verified, note, null, null, null, null, null, null, null, null, null, null, null, null);
         }
     }
 

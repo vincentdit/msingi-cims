@@ -7,7 +7,7 @@ import {
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, privateImageUrl } from '../../api/client';
 import type { Qualification } from '../../api/types';
 import { ErrorAlert, humanise } from '../../components/common';
@@ -96,6 +96,49 @@ export function Suggest({ read, current, onUse }: { read?: string | null; curren
   );
 }
 
+type AwardInstitution = { name: string; country: string; city?: string; region?: string; nactvetRegistration?: string };
+
+/** b346: the awarding institution, searched in the list by name (any case); one not listed is typed in full. */
+function InstitutionPicker({ value, onType, onPick }: { value: string; onType: (v: string) => void; onPick: (name: string, country: string) => void }) {
+  const [query, setQuery] = useState('');
+  useEffect(() => { const h = setTimeout(() => setQuery(value.trim()), 300); return () => clearTimeout(h); }, [value]);
+  const search = useQuery({ queryKey: ['award-institutions', query], enabled: query.length >= 2, staleTime: 3600_000,
+    queryFn: () => api<AwardInstitution[]>(`/api/public/award-institutions?q=${encodeURIComponent(query)}`) });
+  return (
+    <Autocomplete<AwardInstitution | string, false, false, true> freeSolo size="small" options={search.data ?? []} inputValue={value}
+      filterOptions={(x) => x} loading={search.isFetching} getOptionLabel={(o) => (typeof o === 'string' ? o : o.name)}
+      onInputChange={(_, v, reason) => { if (reason === 'input' || reason === 'clear') onType(v); }}
+      onChange={(_, v) => { if (v && typeof v !== 'string') onPick(v.name, v.country); }}
+      renderOption={(props, o) => {
+        const { key, ...rest } = props as typeof props & { key: string };
+        return typeof o === 'string' ? <li key={key} {...rest}>{o}</li> : (
+          <Box component="li" key={key} {...rest} sx={{ flexDirection: 'column', alignItems: 'flex-start !important' }}>
+            <Typography variant="body2">{o.name}</Typography>
+            <Typography variant="caption" color="text.secondary">{[o.city, o.region, o.country, o.nactvetRegistration].filter(Boolean).join(' · ')}</Typography>
+          </Box>
+        );
+      }}
+      noOptionsText={query.length < 2 ? 'Type two letters or more' : 'Not in the list: type the name in full, as on the certificate'}
+      renderInput={(p) => <TextField {...p} label="Awarding institution" placeholder="Type to search the list" />} />
+  );
+}
+
+/** b346: the awarding country: type and choose; names starting with what is typed come first. */
+function CountryPicker({ value, options, onChange }: { value: string; options: string[]; onChange: (v: string) => void }) {
+  const [input, setInput] = useState(value);
+  useEffect(() => { setInput(value); }, [value]);
+  const t = input.trim().toLowerCase();
+  const list = !t || t === value.toLowerCase() ? options
+    : [...options.filter((c) => c.toLowerCase().startsWith(t)), ...options.filter((c) => !c.toLowerCase().startsWith(t) && c.toLowerCase().includes(t))];
+  return (
+    <Autocomplete size="small" options={list} value={value || null} inputValue={input} filterOptions={(x) => x} autoHighlight
+      onInputChange={(_, v, reason) => { if (reason === 'input' || reason === 'clear') setInput(v); }}
+      onChange={(_, v) => { onChange(v ?? ''); setInput(v ?? ''); }}
+      onBlur={() => { const typed = options.find((c) => c.toLowerCase() === input.trim().toLowerCase()); if (typed) onChange(typed); else setInput(value); }}
+      renderInput={(p) => <TextField {...p} label="Awarding country" placeholder="Type to search" />} />
+  );
+}
+
 /** A suggestion of the NTA level an award stands for, from the level the applicant declared. */
 function suggestLevel(otherLevel?: string): number {
   return otherLevel === 'DIPLOMA' ? 6 : otherLevel === 'ADVANCED_DIPLOMA' || otherLevel === 'DEGREE' ? 8 : otherLevel === 'MASTERS' ? 8 : 5;
@@ -114,6 +157,7 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone, applicant }: { q: Q
   const [nameOk, setNameOk] = useState(false);
   const [awardOk, setAwardOk] = useState(false);
   const [country, setCountry] = useState(q.country ?? '');
+  const [institution, setInstitution] = useState(q.institution ?? '');
   const [countryOk, setCountryOk] = useState(false);
   const countries = useQuery({ queryKey: ['countries'], staleTime: Infinity, queryFn: () => api<string[]>('/api/public/countries') });
   const reject = useMutation({
@@ -135,17 +179,19 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone, applicant }: { q: Q
   const worked = workOutGpa(modules, scale);
   // b342: NACTVET's award codes with their programmes, for the level chosen
   const [codeInput, setCodeInput] = useState(q.awardCode ?? '');
-  // b344: searched by code, category or programme at every level (the level follows the code chosen); this level's codes first
+  // b344: searched by code, category or programme; b346: only the codes of the NTA level chosen (none for an NVA level)
   const search = codeIn(codeInput) || codeInput.trim();
-  const codes = useQuery({ queryKey: ['staff', 'nactvet-award-codes', search], staleTime: 300_000,
-    queryFn: () => api<AwardCode[]>(`/api/admission/nactvet-award-codes?q=${encodeURIComponent(search)}`, staff),
-    select: (list) => [...list].sort((a, b) => Number(b.level === level) - Number(a.level === level)) });
+  const codes = useQuery({ queryKey: ['staff', 'nactvet-award-codes', search, family, level], staleTime: 300_000,
+    queryFn: () => (family === 'NTA'
+      ? api<AwardCode[]>(`/api/admission/nactvet-award-codes?q=${encodeURIComponent(search)}&level=${level}`, staff)
+      : Promise.resolve([] as AwardCode[])) });
+  const clearCode = () => { setCode(''); setCodeInput(''); };
   const picked = codes.data?.find((c) => c.code === code);
   const filled = modules.filter((m) => m.name.trim() && m.grade.trim());
   const m = useMutation({
     mutationFn: () => api(`/api/admission/qualifications/${q.id}/check`, { ...staff, method: 'POST', body: {
       verified: true, note: null, awardName: awardName.trim() || null, equivalentFamily: family, equivalentLevel: level,
-      country: country || null, nameConfirmed: nameOk, awardConfirmed: awardOk, countryConfirmed: countryOk,
+      country: country || null, institution: institution.trim() || null, nameConfirmed: nameOk, awardConfirmed: awardOk, countryConfirmed: countryOk,
       awardCode: code.trim() || null, gpa: ownGpa.trim() ? Number(ownGpa) : null, gradingScale: scale,
       modules: filled.map((x) => ({ code: x.code.trim() || null, name: x.name.trim(), credits: x.credits ? Number(x.credits) : 1,
         grade: x.grade.trim().toUpperCase(), points: null })),
@@ -196,12 +242,12 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone, applicant }: { q: Q
           </Grid>
           <Grid size={{ xs: 6, md: 3 }}>
             <TextField select fullWidth size="small" label="Stands for" value={family}
-              onChange={(e) => { const f = e.target.value as 'NTA' | 'NVA'; setFamily(f); setLevel(f === 'NTA' ? 5 : 3); }}>
+              onChange={(e) => { const f = e.target.value as 'NTA' | 'NVA'; setFamily(f); setLevel(f === 'NTA' ? 5 : 3); clearCode(); }}>
               <MenuItem value="NTA">NTA</MenuItem><MenuItem value="NVA">NVA</MenuItem>
             </TextField>
           </Grid>
           <Grid size={{ xs: 6, md: 3 }}>
-            <TextField select fullWidth size="small" label="Level" value={level} onChange={(e) => setLevel(Number(e.target.value))}>
+            <TextField select fullWidth size="small" label="Level" value={level} onChange={(e) => { const l = Number(e.target.value); if (l !== level) clearCode(); setLevel(l); }}>
               {levels.map((l) => <MenuItem key={l} value={l}>Level {l}</MenuItem>)}
             </TextField>
           </Grid>
@@ -238,7 +284,7 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone, applicant }: { q: Q
               }}
               renderInput={(p) => <TextField {...p} label="NACTVET award code" placeholder="Type a code, category or programme, e.g. BT0011, Information Technology"
                 helperText={code ? (picked ? `${code}: ${[picked.category, picked.level ? `NTA Level ${picked.level}` : null, picked.programmes?.[0] ?? picked.name].filter(Boolean).join(' · ')}`
-                  : `${code}: not in NACTVET's catalogue as CIMS has it`) : 'Optional: the NACTVET award code this award matches; programmes whose entry names the code take it'} />}
+                  : `${code}: not in NACTVET's catalogue as CIMS has it`) : (family === 'NTA' ? `Optional: NACTVET's award codes at NTA Level ${level}; programmes whose entry names the code take it` : 'NACTVET award codes are for NTA levels')} />}
             />
           </Grid>
           <Grid size={{ xs: 12, md: 4 }}>
@@ -248,17 +294,19 @@ export function OtherAwardVerifyDialog({ q, onClose, onDone, applicant }: { q: Q
               <MenuItem value={4}>4-point (A, B, C, D, F)</MenuItem>
             </TextField>
           </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <Autocomplete size="small" options={countries.data ?? []} value={country || null} autoHighlight
-              onChange={(_, v) => { setCountry(v ?? ''); setCountryOk(false); }}
-              renderInput={(p) => <TextField {...p} label="Awarding country" />} />
-            <Suggest read={r?.country} current={country} onUse={(v) => { setCountry(v); setCountryOk(false); }} />
-            <FormControlLabel sx={{ display: 'flex', mt: -0.5 }} control={<Checkbox size="small" checked={countryOk} disabled={!country} onChange={(e) => setCountryOk(e.target.checked)} />}
-              label={<Typography variant="body2">The country matches the certificate</Typography>} />
+          {/* b346: the institution and the country as on the certificate, searched in the list as the applicant does; picking an institution sets its country */}
+          <Grid size={{ xs: 12, md: 7 }}>
+            <InstitutionPicker value={institution} onType={(v) => { setInstitution(v); setCountryOk(false); }}
+              onPick={(name, c) => { setInstitution(name); if (c) setCountry(c); setCountryOk(false); }} />
+            <Suggest read={r?.institution} current={institution} onUse={(v) => { setInstitution(v); setCountryOk(false); }} />
           </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <TextField fullWidth size="small" label="Awarding institution (as the applicant gave it)" value={q.institution ?? ''} disabled />
-            <Suggest read={r?.institution} current={q.institution} />
+          <Grid size={{ xs: 12, md: 5 }}>
+            <CountryPicker value={country} options={countries.data ?? []} onChange={(v) => { setCountry(v); setCountryOk(false); }} />
+            <Suggest read={r?.country} current={country} onUse={(v) => { setCountry(v); setCountryOk(false); }} />
+          </Grid>
+          <Grid size={12} sx={{ mt: -1.5 }}>
+            <FormControlLabel control={<Checkbox size="small" checked={countryOk} disabled={!country || !institution.trim()} onChange={(e) => setCountryOk(e.target.checked)} />}
+              label={<Typography variant="body2">The institution and the country match the certificate</Typography>} />
           </Grid>
         </Grid>
         <Divider textAlign="left" sx={{ my: 2 }}><Typography variant="caption" color="text.secondary">MODULES FROM THE TRANSCRIPT</Typography></Divider>
