@@ -82,6 +82,8 @@ public class Applicant extends BaseEntity {
 
     @Column(nullable = false)
     private OffsetDateTime privacyConsentAt;
+    /** b349: the portal's bell: messages after this are unread. */
+    private OffsetDateTime noticesReadAt;
 
     @Column(nullable = false)
     private String privacyNoticeVersion;

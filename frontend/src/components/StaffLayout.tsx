@@ -50,6 +50,7 @@ import LeaveIcon from '@mui/icons-material/BeachAccessOutlined';
 import HrIcon from '@mui/icons-material/BadgeOutlined';
 import AssetsIcon from '@mui/icons-material/Inventory2Outlined';
 import { Badge } from '@mui/material';
+import AttentionBell, { type AttentionItem } from './AttentionBell';
 import KeyIcon from '@mui/icons-material/Key';
 import SecurityIcon from '@mui/icons-material/Security';
 import LetterIcon from '@mui/icons-material/HistoryEdu';
@@ -274,13 +275,23 @@ export default function StaffLayout() {
   const helpdeskWaiting = (helpdesk?.mine ?? 0) + (helpdesk?.unassigned ?? 0);
   // what waits for this person on the other menu items: decisions where they are made, files to sign off, work queues (b112)
   const pending = useQuery({ queryKey: ['staff', 'pending', location.pathname], staleTime: 15_000, placeholderData: (prev) => prev, enabled: !!me && !me.mustChangePassword, refetchInterval: 60_000,
-    queryFn: () => api<Record<string, { count: number; hint: string }>>('/api/staff/pending', { realm: 'staff' }) }).data ?? {};
+    queryFn: () => api<Record<string, { count: number; hint: string; link?: string }>>('/api/staff/pending', { realm: 'staff' }) }).data ?? {};
   const countOf = (page: PageKey) => (page === 'approvals' ? waiting : page === 'helpdesk' ? helpdeskWaiting : pending[page]?.count ?? 0);
   // parts of CIMS Msingi has turned off for the college leave the menu; their pages say why (FR-ADM-S10)
   const pagesOff = useQuery({ queryKey: ['staff', 'pages-off'], enabled: !!me && !me.mustChangePassword, staleTime: 120_000,
     queryFn: () => api<{ page: PageKey; label: string; reasonText: string; note?: string }[]>('/api/auth/pages-off', { realm: 'staff' }) }).data ?? [];
   const off = new Map(pagesOff.map((p) => [p.page, p]));
   const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => can(roles, i.page) && !off.has(i.page)) })).filter((g) => g.items.length);
+  // b349: the bell lists all of it, each item opening the page where it is done
+  const pathOf = (page: string) => groups.flatMap((g) => g.items).find((i) => i.page === page)?.to;
+  const attention: AttentionItem[] = [
+    ...(waiting > 0 && pathOf('approvals') ? [{ key: 'approvals', count: waiting, text: `${waiting} decision(s) waiting for you`, to: pathOf('approvals')! }] : []),
+    ...(helpdeskWaiting > 0 && pathOf('helpdesk') ? [{ key: 'helpdesk', count: helpdeskWaiting, text: `${helpdeskWaiting} help request(s) waiting`, to: pathOf('helpdesk')! }] : []),
+    ...Object.entries(pending).flatMap(([k, p]) => {
+      const to = p.link ?? pathOf(k);
+      return p.count > 0 && to ? [{ key: k, count: p.count, text: p.hint || `${p.count} waiting`, to }] : [];
+    }),
+  ];
   const idleOut = useCallback(() => { signOut('staff'); navigate('/staff/login?idle=1'); }, [signOut, navigate]);
   const onPassword = location.pathname.startsWith('/staff/password');
   const here = onPassword ? { group: undefined, item: { page: 'dashboard' as PageKey, to: '/staff/password', label: 'My account', icon: <KeyIcon /> } }
@@ -401,6 +412,7 @@ export default function StaffLayout() {
               <Typography noWrap sx={{ fontFamily: 'Sora', fontWeight: 700, lineHeight: 1.2 }}>{here?.item.label ?? inst.shortName ?? inst.name}</Typography>
               {here && <Typography noWrap variant="caption" color="text.secondary" display="block">{here.group ?? (inst.shortName ?? inst.name)}</Typography>}
             </Box>
+            <Box sx={{ ml: 'auto' }}><AttentionBell items={attention} /></Box>
           </Toolbar>
         </AppBar>
       )}
@@ -415,8 +427,10 @@ export default function StaffLayout() {
       <Box component="main" sx={{ flexGrow: 1, p: { xs: 2, md: 4 }, mt: { xs: 8, md: 0 }, minWidth: 0 }}>
         {/* a new language redraws the page in it (keyed), without reloading data */}
         {/* where you are: the menu section and page, with a way back to the list page from a record opened from it */}
-        {allowed && here && desktop && (
-          <Breadcrumbs separator={<NextIcon fontSize="small" />} aria-label="You are here" sx={{ mb: 2, fontSize: 14, color: 'text.secondary' }}>
+        {/* b349: the bell on the right of the breadcrumbs */}
+        {desktop && (
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, mb: 2, mt: -1.5 }}>
+            {allowed && here ? <Breadcrumbs separator={<NextIcon fontSize="small" />} aria-label="You are here" sx={{ fontSize: 14, color: 'text.secondary' }}>
             {here.group && <span>{here.group}</span>}
             {deeper ? (
               <MuiLink component={RouterLink} to={here.item.to} underline="hover" color="inherit" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -425,7 +439,9 @@ export default function StaffLayout() {
             ) : (
               <Typography component="span" aria-current="page" sx={{ fontSize: 14, fontWeight: 600, color: 'text.primary' }}>{here.item.label}</Typography>
             )}
-          </Breadcrumbs>
+          </Breadcrumbs> : <span />}
+            <AttentionBell items={attention} />
+          </Box>
         )}
         {allowed && turnedOff ? (
           <Alert severity="warning" sx={{ maxWidth: 640 }} action={<Button color="inherit" onClick={() => navigate('/staff')}>Dashboard</Button>}>

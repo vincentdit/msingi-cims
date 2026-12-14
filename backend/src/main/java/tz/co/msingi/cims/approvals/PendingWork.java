@@ -47,7 +47,11 @@ public class PendingWork {
         this.read.setReadOnly(true);
     }
 
-    public record Pending(int count, String hint) {
+    /** b349: link, when given, opens the exact page to act on (the back office's bell); otherwise the menu item's page. */
+    public record Pending(int count, String hint, String link) {
+        public Pending(int count, String hint) {
+            this(count, hint, null);
+        }
     }
 
     @Operation(summary = "How many things wait for me on each menu item, with a short hint")
@@ -118,12 +122,33 @@ public class PendingWork {
                         Integer.class);
                 if (n != null && n > 0) {
                     String hint = n + " accepted their place while NACTVET verified, then NACTVET queried or did not verify them: correct and resubmit, or decide with Registry";
-                    out.merge("windows", new Pending(n, hint), (x, y) -> new Pending(x.count() + y.count(), x.hint() + "; " + y.hint()));
+                    out.merge("windows", new Pending(n, hint), (x, y) -> new Pending(x.count() + y.count(), x.hint() + "; " + y.hint(), x.link()));
                 }
                 return null;
             });
         }
         if (any(roles, Role.INSTITUTION_ADMIN, Role.ADMISSIONS_OFFICER)) {
+            // b349: declared awards of submitted applications to record (with both scans), and those another officer recorded to sign off
+            safe("qualificationChecks", () -> {
+                jdbc.query("""
+                        select w.id, w.name,
+                               count(distinct q.id) filter (where q.check_status = 'PENDING'
+                                   and (q.type <> 'OTHER' or (q.has_certificate and q.has_transcript))) as to_record,
+                               count(distinct q.id) filter (where q.check_status = 'RECORDED' and q.recorded_by_id is distinct from ?) as to_sign
+                        from applicant_qualifications q
+                        join applications a on a.applicant_id = q.applicant_id
+                        join admission_windows w on w.id = a.window_id
+                        where q.source = 'MANUAL' and q.check_status in ('PENDING', 'RECORDED')
+                          and a.status not in ('DRAFT', 'PAYMENT_PENDING', 'WITHDRAWN')
+                        group by w.id, w.name order by w.id desc""", rs -> {
+                    long id = rs.getLong(1);
+                    int rec = rs.getInt(3), sign = rs.getInt(4);
+                    String base = "/staff/windows/" + id + "/qualification-checks";
+                    if (rec > 0) out.put("qualificationChecks:" + id, new Pending(rec, rec + " declared award(s) to check against the certificates · " + rs.getString(2), base));
+                    if (sign > 0) out.put("qualificationSignOff:" + id, new Pending(sign, sign + " recorded award(s) to sign off · " + rs.getString(2), base + "?tab=RECORDED"));
+                }, me);
+                return null;
+            });
             safe("externalSelections", () -> {
                 put(out, "externalSelections", jdbc.queryForObject("""
                         select count(*) from applications a where a.eligibility_check = 'NOT_ELIGIBLE' and a.status not in ('WITHDRAWN', 'NOT_SELECTED')

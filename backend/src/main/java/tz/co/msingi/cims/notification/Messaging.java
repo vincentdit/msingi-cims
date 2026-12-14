@@ -32,6 +32,7 @@ public class Messaging {
     private final MessageDispatcher dispatcher;
     private final SmsGateway gateway;
     private final tz.co.msingi.cims.notification.email.EmailService email;
+    private final PortalNotices notices;
 
     /** Queues the event message {@code code} for {@code phone}; nothing happens without a phone or when the institution switched it off. */
     @Transactional(propagation = Propagation.REQUIRED)
@@ -45,6 +46,10 @@ public class Messaging {
         Map<String, Object> v = withInstitution(values);
         String body = MessageRender.render(text, v, lang);
         if (settings().isEventSmsEnabled()) queue(phone, null, Message.Kind.EVENT, code, null, lang, body);   // b173: the college can switch them off
+        // b349: kept for the portal's bell, in both languages
+        String en = custom != null && custom.getBodyEn() != null ? custom.getBodyEn() : def.en();
+        String sw = custom != null && custom.getBodySw() != null ? custom.getBodySw() : def.sw();
+        notices.record(phone, code, MessageRender.render(en, v, "EN"), MessageRender.render(sw, v, "SW"));
         // the same news by email to the account's verified address (BR-33)
         email.verifiedEmailForPhone(phone).ifPresent(to -> email.queue(to, null, tz.co.msingi.cims.notification.email.EmailMessage.Kind.EVENT, code,
                 def.name() + " — " + v.get("institution"), SmsText.plain(body) + "\n\n— " + v.get("institution")

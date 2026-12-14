@@ -48,6 +48,15 @@ public class ApplicantProfileService {
     private final PrimarySchoolDirectory primarySchools;
     private final AuditService audit;
 
+    /** b349: the applicant opened the bell: everything sent until now is read. */
+    @Transactional
+    public java.util.Map<String, Object> noticesRead() {
+        Applicant a = currentApplicant();
+        a.setNoticesReadAt(OffsetDateTime.now());
+        applicants.save(a);
+        return java.util.Map.of("unread", 0);
+    }
+
     @Transactional(readOnly = true)
     public Applicant currentApplicant() {
         return applicants.findByUserId(CurrentUser.requireId())

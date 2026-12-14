@@ -360,7 +360,8 @@ public class ApplicationService {
 
     /** Steps still missing before submission, in plain English (the submit refusal; the portal shows {@link #todo} in the applicant's language). */
     List<String> blockers(Application app, Applicant a) {
-        return todo(app, a).stream().map(ApplicationService::english).toList();
+        // b349: an award not accepted is news, not a step: the choices that needed it are the blockers (CHANGE_CHOICE)
+        return todo(app, a).stream().filter(t -> !"AWARD_NOT_ACCEPTED".equals(t.code())).map(ApplicationService::english).toList();
     }
 
     /** Steps still missing before submission — shown to the applicant as a checklist; a code and its details, worded by the portal. */
@@ -368,7 +369,10 @@ public class ApplicationService {
         List<AdmissionDtos.Todo> b = new ArrayList<>();
         if (!app.isEditable()) {
             // b329: a submitted application the applicant can still change lists the choices a new qualification put out of reach
-            if (editGuard.amendable(app)) b.addAll(choicesOutOfReach(app, a));
+            if (editGuard.amendable(app)) {
+                b.addAll(awardsNotAccepted(a));
+                b.addAll(choicesOutOfReach(app, a));
+            }
             return b;
         }
         if (!app.getWindow().isOpen(OffsetDateTime.now())) b.add(new AdmissionDtos.Todo("WINDOW_CLOSED", List.of()));
@@ -386,8 +390,22 @@ public class ApplicationService {
         if (app.getChoices().isEmpty()) b.add(new AdmissionDtos.Todo("CHOICE", List.of()));
         List<String> docs = documents.missingRequired(app);
         if (!docs.isEmpty()) b.add(new AdmissionDtos.Todo("DOCUMENTS", docs));
+        b.addAll(awardsNotAccepted(a));
         b.addAll(choicesOutOfReach(app, a));
         return b;
+    }
+
+    /**
+     * b349: awards the Admissions Office did not accept (items: id, award, the office's reason). The applicant corrects the award (it
+     * is checked again) or chooses programmes the other results allow; until then the choices that needed it are out of reach.
+     */
+    private List<AdmissionDtos.Todo> awardsNotAccepted(Applicant a) {
+        return qualifications.findByApplicantIdOrderByIdAsc(a.getId()).stream()
+                .filter(q -> q.getType() == ApplicantQualification.Type.OTHER && q.getCheckStatus() == ApplicantQualification.CheckStatus.REJECTED)
+                .map(q -> new AdmissionDtos.Todo("AWARD_NOT_ACCEPTED", List.of(String.valueOf(q.getId()),
+                        q.getAwardName() + (q.getIndexNumber() == null || q.getIndexNumber().startsWith("OTH-") ? "" : " (" + q.getIndexNumber() + ")"),
+                        q.getCheckNote() == null ? "" : q.getCheckNote())))
+                .toList();
     }
 
     /** Qualifications added since choosing may have changed the entry level (as in NOAS): the choices the applicant no longer qualifies for. */
@@ -422,6 +440,8 @@ public class ApplicationService {
             case "CHOICE" -> "Choose at least one programme";
             case "DOCUMENTS" -> "Upload " + String.join(", ", t.items());
             case "CHANGE_CHOICE" -> "Change your choice of " + t.items().get(0) + ": " + t.items().get(1);
+            case "AWARD_NOT_ACCEPTED" -> "The Admissions Office did not accept " + t.items().get(1) + (t.items().get(2).isEmpty() ? "" : ": " + t.items().get(2))
+                    + ". Correct it, or choose programmes your other results allow";
             default -> t.code();
         };
     }
@@ -433,7 +453,8 @@ public class ApplicationService {
         StudentInfo student = students.findByApplicationId(app.getId())
                 .map(st -> new StudentInfo(st.getRegistrationNo(), st.getStatus().name())).orElse(null);
         List<AdmissionDtos.Todo> todo = todo(app, a);
-        return ApplicationView.of(app, todo.stream().map(ApplicationService::english).toList(), todo, devCode, letter, student, editGuard.amendable(app));
+        return ApplicationView.of(app, todo.stream().filter(t -> !"AWARD_NOT_ACCEPTED".equals(t.code())).map(ApplicationService::english).toList(), todo,
+                devCode, letter, student, editGuard.amendable(app));
     }
 
     private FeeView feeView(Application app) {

@@ -3,8 +3,8 @@ import {
   TableCell, TableHead, TableRow, Tabs, Tooltip, Typography,
 } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { api, formatDateTime, privateImageUrl } from '../../api/client';
 import type { AdmissionWindow, Qualification } from '../../api/types';
@@ -86,7 +86,12 @@ export function CheckButtons({ q, onDone, check }: { q: Qualification; onDone: (
 export function QualificationChecksPage() {
   const { id } = useParams();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<'PENDING' | 'RECORDED' | 'VERIFIED' | 'REJECTED'>('PENDING');
+  // b349: the bell opens the tab to act on (?tab=RECORDED for the awards to sign off)
+  const [params] = useSearchParams();
+  const asked = params.get('tab');
+  const [tab, setTab] = useState<'PENDING' | 'RECORDED' | 'VERIFIED' | 'REJECTED'>(
+    asked === 'RECORDED' || asked === 'VERIFIED' || asked === 'REJECTED' ? asked : 'PENDING');
+  useEffect(() => { if (asked === 'RECORDED' || asked === 'PENDING') setTab(asked); }, [asked]);
   const win = useQuery({ queryKey: ['staff', 'window', id], queryFn: () => api<AdmissionWindow>(`/api/admission/windows/${id}`, staff) });
   const list = useQuery({ queryKey: ['staff', 'qualification-checks', id, tab],
     queryFn: () => api<QualificationCheck[]>(`/api/admission/windows/${id}/qualification-checks?status=${tab}`, staff) });

@@ -4,7 +4,7 @@ import EditIcon from '@mui/icons-material/EditOutlined';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import SchoolIcon from '@mui/icons-material/School';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Step, StepButton,
+  Alert, AlertTitle, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Step, StepButton,
   StepContent, Stepper, TextField, Typography, useMediaQuery, useTheme,
   Link,
 } from '@mui/material';
@@ -16,7 +16,7 @@ import { api, download, formatDate, formatDateTime, formatTzs } from '../../api/
 import { useSimulatePayments } from '../../components/InstitutionContext';
 import type { AdmissionWindow, Application, Profile, Qualification, Statement } from '../../api/types';
 import { ErrorAlert, Loading, humanise, statusColour } from '../../components/common';
-import { DetailsStep, FeeStep, ProgrammesStep, ResultsStep, ReviewStep, todoText } from './steps';
+import { DetailsStep, FeeStep, ProgrammesStep, ResultsStep, ReviewStep } from './steps';
 import { OtherQualificationsStep } from './OtherQualificationsStep';
 import { DocumentsStep, useAppDocuments } from './DocumentsStep';
 import { HowToPay, usePayWords } from '../../components/HowToPay';
@@ -52,10 +52,11 @@ export default function ApplicationPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['applicant'] }),
   });
 
-  const [editing, setEditing] = useState(false);
+  // b349: editing opens at a step (the award to correct, or the programmes)
+  const [editing, setEditing] = useState<number | false>(false);
   if (apps.isLoading || windows.isLoading) return <Loading />;
   const current = apps.data?.[0];
-  const amending = !!current && editing && current.amendable;
+  const amending = !!current && editing !== false && current.amendable;
 
   return (
     <Container maxWidth="md" sx={{ py: { xs: 3, md: 5 } }}>
@@ -76,13 +77,13 @@ export default function ApplicationPage() {
         </>
       )}
       {current && (current.status === 'DRAFT' || current.status === 'PAYMENT_PENDING' || amending
-        ? <Wizard app={current} onDone={amending ? () => setEditing(false) : undefined} />
-        : <><Submitted app={current} onEdit={() => setEditing(true)} /><SubmittedDocuments appId={current.id} /></>)}
+        ? <Wizard app={current} onDone={amending ? () => setEditing(false) : undefined} startAt={amending ? (editing as number) : undefined} />
+        : <><Submitted app={current} onEdit={(step) => setEditing(step ?? 1)} /><SubmittedDocuments appId={current.id} /></>)}
     </Container>
   );
 }
 
-function Wizard({ app, onDone }: { app: Application; onDone?: () => void }) {
+function Wizard({ app, onDone, startAt }: { app: Application; onDone?: () => void; startAt?: number }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const mobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -101,7 +102,7 @@ function Wizard({ app, onDone }: { app: Application; onDone?: () => void }) {
     ...(hasDocs ? [docsDone] : []),
     false,
   ];
-  const firstOpen = onDone ? 1 : Math.max(0, done.findIndex((d) => !d)); // amending: start at the personal details
+  const firstOpen = startAt ?? (onDone ? 1 : Math.max(0, done.findIndex((d) => !d))); // amending: start at the personal details (or the step asked)
   const [active, setActive] = useState(firstOpen);
   useEffect(() => { setActive(firstOpen); }, [quals.isSuccess, profile.isSuccess, hasDocs]); // jump to first incomplete step on load
 
@@ -138,7 +139,7 @@ function Wizard({ app, onDone }: { app: Application; onDone?: () => void }) {
           {t('amend.editing', { ref: app.referenceNo, date: formatDateTime(app.windowClosesAt) })}
         </Alert>
       )}
-      {onDone && <ChoicesOutOfReach app={app} />}
+      {onDone && <ActionNeeded app={app} onFix={setActive} />}
       {(app.status === 'DRAFT' || app.status === 'PAYMENT_PENDING') && new Date(app.windowClosesAt) <= new Date() && (
         <Alert severity="warning" sx={{ mb: 2 }}>{t('home.windowClosed', { window: app.windowName, date: formatDateTime(app.windowClosesAt) })}</Alert>
       )}
@@ -161,7 +162,7 @@ function Wizard({ app, onDone }: { app: Application; onDone?: () => void }) {
 
 const AWAITING_NACTVET = ['SELECTED', 'PENDING_VERIFICATION', 'QUERIED'];
 
-function Submitted({ app, onEdit }: { app: Application; onEdit: () => void }) {
+function Submitted({ app, onEdit }: { app: Application; onEdit: (step?: number) => void }) {
   const { t } = useTranslation();
   const s = app.status;
   const icon = s === 'NACTVET_REJECTED' || s === 'OFFER_LAPSED' || s === 'DECLINED'
@@ -185,10 +186,10 @@ function Submitted({ app, onEdit }: { app: Application; onEdit: () => void }) {
           ))}
         </Stack>
         <Chip sx={{ mt: 3 }} color={AWAITING_NACTVET.includes(s) || placeTaken ? 'success' : statusColour(s)} label={chipLabel} />
-        {app.amendable && <Box sx={{ mt: 3, textAlign: 'left' }}><ChoicesOutOfReach app={app} /></Box>}
+        <Box sx={{ mt: 3, textAlign: 'left' }}><ActionNeeded app={app} onFix={app.amendable ? onEdit : undefined} /></Box>
         {app.amendable && (
           <Alert severity="info" sx={{ mt: 3, textAlign: 'left' }}
-            action={<Button color="inherit" size="small" variant="outlined" startIcon={<EditIcon />} onClick={onEdit}>{t('amend.edit')}</Button>}>
+            action={<Button color="inherit" size="small" variant="outlined" startIcon={<EditIcon />} onClick={() => onEdit()}>{t('amend.edit')}</Button>}>
             {t('amend.canEdit', { date: formatDateTime(app.windowClosesAt) })}
             {app.amendedAt && <Typography variant="caption" sx={{ display: 'block' }}>{t('amend.lastChanged', { date: formatDateTime(app.amendedAt) })}</Typography>}
           </Alert>
@@ -198,16 +199,85 @@ function Submitted({ app, onEdit }: { app: Application; onEdit: () => void }) {
   );
 }
 
-/** b329: on a submitted application, the choices a qualification added since put out of reach (selection skips them). */
-function ChoicesOutOfReach({ app }: { app: Application }) {
+type EntryLevel = { rule: 'NTA_NEXT_LEVEL' | 'ACSEE' | 'CSEE' | 'ANY'; ntaLevel?: number; label: string; basis: string };
+
+/** The level the applicant may apply at, in their language. */
+function useEntryLevelWords() {
   const { t } = useTranslation();
+  const level = useQuery({ queryKey: ['applicant', 'entry-level'], queryFn: () => api<EntryLevel>('/api/applicant/entry-level', { realm: 'applicant' }) }).data;
+  if (!level) return null;
+  return {
+    label: t(`level.label.${level.rule}`, { n: level.ntaLevel, defaultValue: level.label }),
+    basis: level.rule === 'CSEE' || level.rule === 'ACSEE' ? t(`level.basis.${level.rule}`) : level.basis,
+  };
+}
+
+/**
+ * b349 (b329): what the applicant has to do after submitting: an award the Admissions Office did not accept (its reason, and the two ways
+ * on: correct it so it is checked again, or choose programmes the other results allow), and the choices that are out of reach.
+ */
+function ActionNeeded({ app, onFix }: { app: Application; onFix?: (step: number) => void }) {
+  const { t } = useTranslation();
+  const words = useEntryLevelWords();
+  const rejected = (app.todo ?? []).filter((x) => x.code === 'AWARD_NOT_ACCEPTED');
   const out = (app.todo ?? []).filter((x) => x.code === 'CHANGE_CHOICE');
-  if (app.status !== 'SUBMITTED' || out.length === 0) return null;
+  if (!['SUBMITTED', 'UNDER_REVIEW', 'DRAFT', 'PAYMENT_PENDING'].includes(app.status) || (rejected.length === 0 && out.length === 0)) return null;
+  const programmes = out.map((x) => x.items[0]);
+  const canApply = words ? t('action.canApply', { basis: words.basis, label: words.label }) : '';
+  const deadline = formatDateTime(app.windowClosesAt);
   return (
-    <Alert severity="warning" sx={{ mb: 2 }}>
-      {t('amend.changeChoices')}
-      <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>{out.map((x, i) => <li key={i}>{todoText(x, t)}</li>)}</Box>
-    </Alert>
+    <Stack spacing={2} sx={{ mb: 2 }}>
+      {rejected.map((x) => (
+        <Alert key={x.items[0]} severity="error" variant="outlined" sx={{ bgcolor: 'background.paper', '& .MuiAlert-message': { width: '100%' } }}>
+          <AlertTitle sx={{ fontWeight: 700 }}>{t('action.awardTitle', { award: x.items[1] })}</AlertTitle>
+          {x.items[2] && (
+            <Box sx={{ borderLeft: 3, borderColor: 'error.light', pl: 1.5, py: 0.5, my: 1, bgcolor: 'action.hover', borderRadius: 1 }}>
+              <Typography variant="caption" color="text.secondary" display="block">{t('action.reason')}</Typography>
+              <Typography variant="body2" sx={{ fontStyle: 'italic' }}>{x.items[2]}</Typography>
+            </Box>
+          )}
+          {programmes.length > 0 && (
+            <Typography variant="body2" sx={{ mt: 1 }}>{t('action.choicesNeedIt', { count: programmes.length, programmes: programmes.join(', ') })}</Typography>
+          )}
+          {onFix ? (
+            <>
+              <Typography variant="body2" sx={{ mt: 1.5, fontWeight: 700 }}>{t('action.whatToDo', { date: deadline })}</Typography>
+              <Stack spacing={1.25} sx={{ mt: 1 }}>
+                <Option n={1} title={t('action.fixTitle')} text={t('action.fixText')} button={t('action.fixButton')} onClick={() => onFix(3)} primary />
+                <Option n={2} title={t('action.chooseTitle')} text={canApply} button={t('action.chooseButton')} onClick={() => onFix(4)} />
+              </Stack>
+            </>
+          ) : (
+            <Typography variant="body2" sx={{ mt: 1 }}>{t('action.closed')}</Typography>
+          )}
+        </Alert>
+      ))}
+      {rejected.length === 0 && out.length > 0 && (
+        <Alert severity="warning" sx={{ '& .MuiAlert-message': { width: '100%' } }}>
+          <AlertTitle sx={{ fontWeight: 700 }}>{t('action.outTitle')}</AlertTitle>
+          <Typography variant="body2">{t('action.choicesOut', { count: programmes.length, programmes: programmes.join(', ') })}</Typography>
+          {canApply && <Typography variant="body2" sx={{ mt: 0.5 }}>{canApply}</Typography>}
+          {onFix
+            ? <Button size="small" variant="contained" color="warning" sx={{ mt: 1.5 }} onClick={() => onFix(4)}>{t('action.chooseButton')}</Button>
+            : <Typography variant="body2" sx={{ mt: 1 }}>{t('action.closed')}</Typography>}
+        </Alert>
+      )}
+    </Stack>
+  );
+}
+
+function Option({ n, title, text, button, onClick, primary }: { n: number; title: string; text: string; button: string; onClick: () => void; primary?: boolean }) {
+  return (
+    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}
+      sx={{ p: 1.5, borderRadius: 2, border: 1, borderColor: 'divider', bgcolor: 'background.default' }}>
+      <Box sx={{ width: 28, height: 28, borderRadius: '50%', bgcolor: primary ? 'primary.main' : 'grey.500', color: '#fff', display: 'grid', placeItems: 'center',
+        fontWeight: 700, fontSize: 14, flexShrink: 0 }}>{n}</Box>
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Typography variant="body2" fontWeight={700}>{title}</Typography>
+        <Typography variant="body2" color="text.secondary">{text}</Typography>
+      </Box>
+      <Button size="small" variant={primary ? 'contained' : 'outlined'} onClick={onClick} sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}>{button}</Button>
+    </Stack>
   );
 }
 

@@ -211,6 +211,11 @@ class QualificationChecksIT {
         s.call(put("/api/applicant/qualifications/other/" + other), token, award.formatted("Certificate in Accounting")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.awardName").value("Certificate in Accounting")).andExpect(jsonPath("$.country").value("Kenya"))
                 .andExpect(jsonPath("$.locked").value(false));
+        // b349: the office's bell names it and opens the window's checks
+        JsonNode pending = s.body(s.call(get("/api/staff/pending"), officer, null).andExpect(status().isOk()));
+        JsonNode toCheck = pending.get("qualificationChecks:" + s.inst.windowId());
+        assertThat(toCheck.get("count").asInt()).isEqualTo(1);
+        assertThat(toCheck.get("link").asString()).isEqualTo("/staff/windows/" + s.inst.windowId() + "/qualification-checks");
         // the office opens the certificate: checking has started, the applicant's changes stop
         mvc.perform(get("/api/admission/qualifications/" + other + "/files/certificate").header("X-Tenant", s.tenant)
                 .header("Authorization", "Bearer " + officer)).andExpect(status().isOk());
@@ -222,6 +227,22 @@ class QualificationChecksIT {
         // not accepted: it can be corrected, and goes back to be checked
         s.call(post("/api/admission/qualifications/" + other + "/check"), officer, "{\"verified\":false,\"note\":\"The transcript is not readable\"}")
                 .andExpect(status().isOk());
+        // b349: the applicant is told what was not accepted and why (not a step blocking anything), and the bell counts the message
+        JsonNode app = s.body(s.call(get("/api/applicant/applications"), token, null)).get(0);
+        JsonNode todo = null;
+        for (JsonNode t : app.get("todo")) if (t.get("code").asString().equals("AWARD_NOT_ACCEPTED")) todo = t;
+        assertThat(todo.get("items").get(1).asString()).isEqualTo("Certificate in Accounting (KC/22/118)");
+        assertThat(todo.get("items").get(2).asString()).isEqualTo("The transcript is not readable");
+        assertThat(app.get("blockers").toString()).doesNotContain("did not accept");
+        JsonNode inbox = s.body(s.call(get("/api/applicant/notices"), token, null).andExpect(status().isOk()));
+        assertThat(inbox.get("unread").asLong()).isPositive();
+        assertThat(inbox.get("notices").findValuesAsString("code")).contains("QUALIFICATION_NOT_ACCEPTED");
+        JsonNode notice = null;
+        for (JsonNode n : inbox.get("notices")) if (n.get("code").asString().equals("QUALIFICATION_NOT_ACCEPTED")) notice = n;
+        assertThat(notice.get("bodyEn").asString()).contains("was not accepted", "The transcript is not readable");
+        assertThat(notice.get("bodySw").asString()).contains("haikukubaliwa");
+        s.call(post("/api/applicant/notices/read"), token, null).andExpect(status().isOk());
+        assertThat(s.body(s.call(get("/api/applicant/notices"), token, null)).get("unread").asLong()).isZero();
         s.call(put("/api/applicant/qualifications/other/" + other), token, award.formatted("Certificate in Accounting")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.checkStatus").value("PENDING")).andExpect(jsonPath("$.locked").value(false));
     }

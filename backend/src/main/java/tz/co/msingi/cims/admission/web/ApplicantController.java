@@ -45,6 +45,7 @@ public class ApplicantController {
     private final ApplicantProfileService profiles;
     private final ApplicationService applications;
     private final OfferService offers;
+    private final tz.co.msingi.cims.notification.PortalNotices notices;
 
     @GetMapping("/profile")
     public ProfileView profile() {
@@ -174,5 +175,18 @@ public class ApplicantController {
     public ApplicationView declineOffer(@PathVariable Long id, @Valid @RequestBody DeclineOfferRequest req) {
         offers.decline(id, req.reason());
         return applications.myApplication(id);
+    }
+
+    @Operation(summary = "b349: the messages CIMS sent the applicant (SMS and email), newest first, with how many are unread")
+    @GetMapping("/notices")
+    public tz.co.msingi.cims.notification.PortalNotices.Inbox notices() {
+        var a = profiles.currentApplicant();
+        return notices.inbox(a.getPhone(), a.getNoticesReadAt());
+    }
+
+    @Operation(summary = "b349: the applicant has seen their messages")
+    @PostMapping("/notices/read")
+    public java.util.Map<String, Object> noticesRead() {
+        return profiles.noticesRead();
     }
 }

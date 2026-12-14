@@ -9,6 +9,7 @@ import { setLanguage } from '../i18n';
 import { InstitutionMark } from './InstitutionMark';
 import { useInstitution } from './InstitutionContext';
 import IdleSignOut from './IdleSignOut';
+import ApplicantBell from './ApplicantBell';
 import { useCallback } from 'react';
 
 
@@ -48,6 +49,7 @@ export default function PortalLayout() {
           <Button component={RouterLink} to="/help" sx={{ display: { xs: 'none', sm: 'inline-flex' } }}>{t('nav.help')}</Button>
           {applicant ? (
             <>
+              <ApplicantBell />
               <Button component={RouterLink} to="/application" sx={{ display: { xs: 'none', sm: 'inline-flex' } }}>{t('nav.myApplication')}</Button>
               {/* b318: on a phone sign-out is an icon, so the college's name keeps room in the bar */}
               <Tooltip title={t('nav.signOut')}>

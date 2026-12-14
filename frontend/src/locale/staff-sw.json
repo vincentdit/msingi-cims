@@ -7703,5 +7703,11 @@
 "This college is paid through GePG control numbers, which CRDB already collects as a GePG bank. CRDB as a biller is for colleges paid with CIMS payment references.": "Chuo hiki hulipwa kwa namba za kumbukumbu za GePG, ambazo CRDB tayari inazikusanya kama benki ya GePG. CRDB kama mtoza bili ni kwa vyuo vinavyolipwa kwa namba za malipo za CIMS.",
 "{0} recorded": "{0} zimerekodiwa",
 "{0} refused, to look at": "{0} zimekataliwa, za kuangalia",
-"{0} set aside": "{0} zimewekwa kando"
+"{0} set aside": "{0} zimewekwa kando",
+"Needs your attention": "Kinachohitaji umakini wako",
+"Nothing waits for you now.": "Hakuna kinachokusubiri sasa.",
+"{0} waiting for you": "{0} vinakusubiri",
+"Nothing waiting for you": "Hakuna kinachokusubiri",
+"{0} decision(s) waiting for you": "Maamuzi {0} yanakusubiri",
+"{0} help request(s) waiting": "Maombi {0} ya msaada yanasubiri"
 }
