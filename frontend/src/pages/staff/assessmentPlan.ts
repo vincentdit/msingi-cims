@@ -33,10 +33,10 @@ export const roman = (n: number) => ROMAN[n] ?? String(n);
 /** The same code however spaced or cased: "WRI" and "wr i" are one. */
 export const codeKey = (code?: string | null) => (code ?? '').replace(/\s+/g, '').toUpperCase();
 
-/** The next free code of a type in a part: WR I, then WR II ...; SE papers have no number (WR, PR) unless taken. */
-export function nextCode(items: { category: string; code?: string | null }[], cat: Category, kind: ComponentKind) {
+/** The next free code of a type (or of a group's own stem) in a part: WR I, then WR II ...; SE papers have no number (WR, PR) unless taken. */
+export function nextCode(items: { category: string; code?: string | null }[], cat: Category, kind: ComponentKind, ownStem?: string | null) {
   const used = new Set(items.filter((i) => i.category === cat).map((i) => codeKey(i.code)));
-  const stem = CODE_STEM[kind];
+  const stem = ownStem?.trim() || CODE_STEM[kind];
   if (cat === 'SE' && !used.has(codeKey(stem))) return stem;
   for (let n = 1; n < 30; n++) if (!used.has(codeKey(`${stem} ${roman(n)}`))) return `${stem} ${roman(n)}`;
   return stem;
@@ -158,21 +158,47 @@ export function equalShares(total: number, n: number): number[] {
   return out;
 }
 
-export interface Group<T> { category: Category; kind: ComponentKind | null; items: T[]; weight: number }
+/**
+ * A group of a part: a type (Written, Oral ...) and, for a group the college named itself (b371: Seminar presentation, Quiz), its name.
+ * The type says how it counts (theory or practical); the name is what it is called.
+ */
+export interface Group<T> { category: Category; kind: ComponentKind | null; name: string | null; items: T[]; weight: number }
 
-/** The groups of a part, in the order of TYPES, then any component without a type. */
-export function groupsOf<T extends { category: string; kind?: ComponentKind | null; weight: number }>(items: T[], cat: Category): Group<T>[] {
+type Grouped = { category: string; kind?: ComponentKind | null; groupName?: string | null; weight: number };
+
+/** A group's name as written (none for the type's own group). */
+export const groupNameOf = (i: { groupName?: string | null }) => (i.groupName ?? '').trim() || null;
+/** Whether an item is in a group. */
+export const inGroup = (i: Grouped, cat: Category, kind: ComponentKind | null, name: string | null) =>
+  i.category === cat && (i.kind ?? null) === kind && (groupNameOf(i) ?? '').toLowerCase() === (name ?? '').toLowerCase();
+/** What a group is called: its own name, or its type's. */
+export const groupLabel = (cat: Category, kind: ComponentKind | null, name?: string | null) => name || (kind ? TYPE_LABEL[cat][kind] : 'Type not set');
+/** The code stem a group's items use (SEM of SEM I, SEM II), or its type's. */
+export function stemOf(items: { code?: string | null }[], kind: ComponentKind | null): string {
+  const c = items.map((i) => (i.code ?? '').trim()).find(Boolean);
+  const stem = c?.replace(/\s+([IVX]+|\d+)$/i, '').trim();
+  return stem || (kind ? CODE_STEM[kind] : '');
+}
+
+/** The groups of a part, in the order of TYPES (a type's own group first, then the groups the college named), then any without a type. */
+export function groupsOf<T extends Grouped>(items: T[], cat: Category): Group<T>[] {
   const rows = items.filter((i) => i.category === cat);
-  const out: Group<T>[] = TYPES[cat].map((k) => ({ category: cat, kind: k, items: rows.filter((r) => r.kind === k), weight: 0 })).filter((g) => g.items.length);
+  const out: Group<T>[] = [];
+  TYPES[cat].forEach((k) => {
+    const names: (string | null)[] = [];
+    rows.filter((r) => r.kind === k).forEach((r) => { const n = groupNameOf(r); if (!names.some((x) => (x ?? '').toLowerCase() === (n ?? '').toLowerCase())) names.push(n); });
+    names.sort((a, b) => (a === null ? -1 : b === null ? 1 : 0));
+    names.forEach((n) => out.push({ category: cat, kind: k, name: n, items: rows.filter((r) => inGroup(r, cat, k, n)), weight: 0 }));
+  });
   const none = rows.filter((r) => !r.kind);
-  if (none.length) out.push({ category: cat, kind: null, items: none, weight: 0 });
+  if (none.length) out.push({ category: cat, kind: null, name: null, items: none, weight: 0 });
   out.forEach((g) => { g.weight = r2(g.items.reduce((s, i) => s + Number(i.weight || 0), 0)); });
   return out;
 }
 
 /** The items of a group re-weighted to share its weight equally (the assessment plans' "average of the tests"). */
-export function shareGroup<T extends { category: string; kind?: ComponentKind | null; weight: number }>(items: T[], cat: Category, kind: ComponentKind | null, groupWeight: number): T[] {
-  const idx = items.map((i, k) => (i.category === cat && (i.kind ?? null) === kind ? k : -1)).filter((k) => k >= 0);
+export function shareGroup<T extends Grouped>(items: T[], cat: Category, kind: ComponentKind | null, groupWeight: number, name: string | null = null): T[] {
+  const idx = items.map((i, k) => (kind === null ? i.category === cat && !i.kind : inGroup(i, cat, kind, name)) ? k : -1).filter((k) => k >= 0);
   const shares = equalShares(groupWeight, idx.length);
   const out = [...items];
   idx.forEach((k, j) => { out[k] = { ...out[k], weight: shares[j] }; });

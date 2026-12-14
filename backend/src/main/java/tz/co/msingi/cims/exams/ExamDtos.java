@@ -100,7 +100,15 @@ public final class ExamDtos {
                                @NotNull @DecimalMin(value = "1") @DecimalMax("1000") BigDecimal maxScore,
                                LocalDate entryOpens, LocalDate entryCloses, String entryNote,
                                @DecimalMin("0") BigDecimal passMark, boolean open, AssessmentComponent.Kind kind,
-                               @Size(max = 20) String code, Short plannedWeek, Short groupMin, @jakarta.validation.Valid Paper paper) {
+                               @Size(max = 20) String code, Short plannedWeek, Short groupMin, @jakarta.validation.Valid Paper paper,
+                               @Size(max = 80) String groupName) {
+        /** Without a group name (the type's own group). */
+        public ComponentDto(Long id, String name, AssessmentComponent.Category category, BigDecimal weight, BigDecimal maxScore,
+                            LocalDate entryOpens, LocalDate entryCloses, String entryNote, BigDecimal passMark, boolean open, AssessmentComponent.Kind kind,
+                            String code, Short plannedWeek, Short groupMin, Paper paper) {
+            this(id, name, category, weight, maxScore, entryOpens, entryCloses, entryNote, passMark, open, kind, code, plannedWeek, groupMin, paper, null);
+        }
+
         public ComponentDto(Long id, String name, AssessmentComponent.Category category, BigDecimal weight, BigDecimal maxScore) {
             this(id, name, category, weight, maxScore, null, null, null, null, false, null, null, null, null, null);
         }

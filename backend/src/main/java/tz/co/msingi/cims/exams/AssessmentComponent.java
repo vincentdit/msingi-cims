@@ -92,6 +92,9 @@ public class AssessmentComponent extends TenantScopedEntity {
     /** b214: the least number of items the curriculum's assessment plan asks for in this component's group (e.g. two theory tests). */
     private Short groupMin;
 
+    /** b371: the name of the group the college gave it (Seminar presentation), when it is not its type's own group. */
+    private String groupName;
+
     /** b214: the paper's structure: duration, OSPE/OSCE stations, and its sections ([{label, type, questions, marks}]). */
     private Short paperMinutes;
     private Short paperStations;

@@ -1402,6 +1402,8 @@ export interface AssessmentComponent {
   kind?: ComponentKind | null;
   /** b213: NACTVET's item code, as on Form 2 (WR I, WR II, Assgm I, PR I ...). */
   code?: string | null;
+  /** b371: the name of the group the college gave it (Seminar presentation), when it is not the type's own group. */
+  groupName?: string | null;
   /** b213: the teaching week it is planned for. */
   plannedWeek?: number | null;
   /** b214: the least number of items the assessment plan asks for in its group (e.g. two theory tests). */

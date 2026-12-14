@@ -17,9 +17,10 @@ import type { AssessmentComponent, ComponentKind, Offering, Paper, PlanSuggestio
 import { useSession } from '../../auth/session';
 import { ErrorAlert } from '../../components/common';
 import {
-  CODE_STEM, type Category, codeKey, contribution, durationWarning, example, groupsOf, isPractical, nextCode, paperTotal, planChecks, roman, shareGroup,
-  split, sumOf, TYPE_LABEL, TYPES,
+  CODE_STEM, type Category, codeKey, contribution, durationWarning, example, groupLabel, groupNameOf, groupsOf, inGroup, isPractical, nextCode, paperTotal,
+  planChecks, roman, shareGroup, split, stemOf, sumOf, TYPE_LABEL, TYPES,
 } from './assessmentPlan';
+import EditIcon from '@mui/icons-material/EditOutlined';
 
 const staff = { realm: 'staff' as const };
 const num = (n?: number | null) => (n == null ? '—' : Number(n).toLocaleString('en-GB', { maximumFractionDigits: 2 }));
@@ -30,17 +31,26 @@ type Row = AssessmentComponent & { key: number };
 
 let seq = 1;
 
-/** Codes of a CA group renumbered in order (WR I, WR II ...), leaving codes the user typed differently as they are. */
-function renumber(items: Row[], cat: Category, kind: ComponentKind): Row[] {
-  const idx = items.map((c, i) => (c.category === cat && c.kind === kind ? i : -1)).filter((i) => i >= 0);
-  if (idx.length === 1 && codeKey(items[idx[0]].code) === codeKey(CODE_STEM[kind])) return items;
-  const auto = new RegExp(`^${CODE_STEM[kind]}\\s*([IVX]+)?$`, 'i');
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Codes of a CA group renumbered in order (WR I, WR II ... or the group's own stem: SEM I, SEM II), leaving codes typed differently as they are. */
+function renumber(items: Row[], cat: Category, kind: ComponentKind, name: string | null = null, ownStem?: string): Row[] {
+  const idx = items.map((c, i) => (inGroup(c, cat, kind, name) ? i : -1)).filter((i) => i >= 0);
+  const stem = ownStem || stemOf(idx.map((i) => items[i]), kind);
+  if (idx.length === 1 && codeKey(items[idx[0]].code) === codeKey(stem)) return items;
+  const auto = new RegExp(`^${escape(stem)}\\s*([IVX]+)?$`, 'i');
   const out = [...items];
   idx.forEach((i, j) => {
-    if (!out[i].code || auto.test(out[i].code ?? '')) out[i] = { ...out[i], code: `${CODE_STEM[kind]} ${roman(j + 1)}` };
+    if (!out[i].code || auto.test(out[i].code ?? '')) out[i] = { ...out[i], code: `${stem} ${roman(j + 1)}` };
   });
   return out;
 }
+
+/** b371: a group being named or changed: its name, code stem and the type it counts as. */
+interface GroupEdit { cat: Category; old?: { kind: ComponentKind | null; name: string | null }; name: string; stem: string; kind: ComponentKind }
+
+/** A college's named group, from its other plans (b371). */
+interface NamedGroup { category: Category; kind: ComponentKind; name: string; stem: string; uses: number }
 
 /**
  * b213/b214: a module's assessment plan as the curriculum's assessment plan and NACTVET's CA template set it. Components are grouped
@@ -66,7 +76,7 @@ export default function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClo
   }), [items, o, practicalPaper]);
   const groupProblems = useMemo(() => (['CA', 'SE'] as Category[]).flatMap((cat) => groupsOf(items, cat)
     .filter((g) => g.kind && g.items.length < Math.max(0, ...g.items.map((i) => Number(i.groupMin || 0))))
-    .map((g) => `${TYPE_LABEL[cat][g.kind!]} (${cat}): the assessment plan asks for at least ${Math.max(...g.items.map((i) => Number(i.groupMin || 0)))} items`)), [items]);
+    .map((g) => `${groupLabel(cat, g.kind, g.name)} (${cat}): the assessment plan asks for at least ${Math.max(...g.items.map((i) => Number(i.groupMin || 0)))} items`)), [items]);
   const allProblems = [...problems, ...groupProblems];
   const ex = example(70, Number(o.caWeight), Number(o.seWeight));
   const locked = o.plan?.status === 'SUBMITTED' && !o.plan?.canDecide;
@@ -96,7 +106,7 @@ export default function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClo
           components: items.map((c) => ({
             id: c.id ?? null, category: c.category, kind: c.kind, code: (c.code ?? '').trim(), name: (c.name ?? '').trim() || null, weight: Number(c.weight),
             maxScore: marked(c) ? Number(c.maxScore) : 100, plannedWeek: c.plannedWeek ? Number(c.plannedWeek) : null, groupMin: c.groupMin || null,
-            paper: c.paper ?? null,
+            paper: c.paper ?? null, groupName: groupNameOf(c),
           })),
         },
       });
@@ -107,26 +117,45 @@ export default function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClo
   });
 
   const set = (key: number, patch: Partial<Row>) => setItems(items.map((c) => (c.key === key ? { ...c, ...patch } : c)));
-  const renumberCa = (rows: Row[], cat: Category, kind: ComponentKind) => (cat === 'CA' ? renumber(rows, cat, kind) : rows);
+  const renumberCa = (rows: Row[], cat: Category, kind: ComponentKind, name: string | null = null, stem?: string) => (cat === 'CA' ? renumber(rows, cat, kind, name, stem) : rows);
   /** A new group at the weight still to share out in its part, or one more item in an existing group (sharing its weight). */
-  const addItem = (cat: Category, kind: ComponentKind) => {
-    const existing = items.filter((c) => c.category === cat && c.kind === kind);
+  const addItem = (cat: Category, kind: ComponentKind, name: string | null = null, ownStem?: string) => {
+    const existing = items.filter((c) => inGroup(c, cat, kind, name));
+    const stem = ownStem || (existing.length ? stemOf(existing, kind) : CODE_STEM[kind]);
     const groupWeight = existing.length ? sumOf(existing, cat) : Math.max(0, Math.round((partWeight(cat) - sumOf(items, cat)) * 100) / 100);
-    const row: Row = { key: seq++, category: cat, kind, code: existing.length ? nextCode(items, cat, kind) : (cat === 'SE' ? CODE_STEM[kind] : `${CODE_STEM[kind]} I`),
+    const row: Row = { key: seq++, category: cat, kind, groupName: name, code: cat === 'SE' && !existing.length ? stem : nextCode(items, cat, kind, stem),
       name: '', weight: 0, maxScore: 100, passMark: 50, groupMin: existing[0]?.groupMin ?? null };
-    const last = items.map((c, i) => (c.category === cat && (c.kind === kind || !existing.length) ? i : -1)).filter((i) => i >= 0).pop();
+    const last = items.map((c, i) => (c.category === cat && (existing.length ? inGroup(c, cat, kind, name) : true) ? i : -1)).filter((i) => i >= 0).pop();
     const copy = [...items];
     copy.splice(last == null ? (cat === 'CA' ? 0 : copy.length) : last + 1, 0, row);
-    setItems(renumberCa(shareGroup(copy, cat, kind, groupWeight), cat, kind));
+    setItems(renumberCa(shareGroup(copy, cat, kind, groupWeight, name), cat, kind, name, stem));
   };
   const removeItem = (c: Row) => {
     const cat = c.category as Category;
-    const group = items.filter((x) => x.category === cat && x.kind === c.kind);
+    const name = groupNameOf(c);
+    const group = items.filter((x) => inGroup(x, cat, c.kind ?? null, name));
     const rest = items.filter((x) => x.key !== c.key);
-    setItems(c.kind && group.length > 1 ? renumberCa(shareGroup(rest, cat, c.kind, sumOf(group, cat)), cat, c.kind) : rest);
+    setItems(c.kind && group.length > 1 ? renumberCa(shareGroup(rest, cat, c.kind, sumOf(group, cat), name), cat, c.kind, name) : rest);
   };
-  const setGroupWeight = (cat: Category, kind: ComponentKind | null, w: number) => setItems(shareGroup(items, cat, kind, w));
-  const setGroupMin = (cat: Category, kind: ComponentKind | null, m: number | null) => setItems(items.map((c) => (c.category === cat && (c.kind ?? null) === kind ? { ...c, groupMin: m } : c)));
+  const setGroupWeight = (cat: Category, kind: ComponentKind | null, w: number, name: string | null = null) => setItems(shareGroup(items, cat, kind, w, name));
+  const setGroupMin = (cat: Category, kind: ComponentKind | null, m: number | null, name: string | null = null) =>
+    setItems(items.map((c) => ((kind === null ? c.category === cat && !c.kind : inGroup(c, cat, kind, name)) ? { ...c, groupMin: m } : c)));
+  // b371: groups the college named itself, and naming or changing a group
+  const named = useQuery({ queryKey: ['staff', 'assessment-groups'], queryFn: () => api<NamedGroup[]>('/api/exams/assessment-groups', staff) });
+  const [editing, setEditing] = useState<GroupEdit | null>(null);
+  const applyGroup = (e: GroupEdit) => {
+    const name = e.name.trim() && e.name.trim().toLowerCase() !== TYPE_LABEL[e.cat][e.kind].toLowerCase() ? e.name.trim() : null;
+    const stem = e.stem.trim() || CODE_STEM[e.kind];
+    setEditing(null);
+    if (!e.old) { addItem(e.cat, e.kind, name, stem); return; }
+    const old = e.old;
+    if (old.kind === null) return;
+    const oldStem = stemOf(items.filter((c) => inGroup(c, e.cat, old.kind!, old.name)), old.kind);
+    const re = new RegExp(`^${escape(oldStem)}(\\s*(?:[IVX]+|\\d+))?$`, 'i');
+    const next = items.map((c) => (inGroup(c, e.cat, old.kind!, old.name)
+      ? { ...c, kind: e.kind, groupName: name, code: re.test((c.code ?? '').trim()) ? (c.code ?? '').trim().replace(re, (_m, n: string | undefined) => `${stem}${n ?? ''}`) : c.code } : c));
+    setItems(renumberCa(next, e.cat, e.kind, name, stem));
+  };
   const applyTemplate = (t: PlanTemplate) => {
     setItems(t.items.map((i) => ({ key: seq++, category: i.category, kind: i.kind, code: i.code ?? '', name: i.name ?? '',
       weight: Math.round(Number(i.share) * partWeight(i.category)) / 100, maxScore: 100, passMark: 50, plannedWeek: i.plannedWeek ?? null })));
@@ -137,9 +166,9 @@ export default function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClo
   /** The part's weight as a bar: one segment per group (theory blue, practical green), the rest still to share out in grey. */
   const allocation = (cat: Category, w: number, groups: ReturnType<typeof groupsOf<Row>>) => (
     <Box sx={{ display: 'flex', height: 8, borderRadius: 4, overflow: 'hidden', bgcolor: 'action.hover', mt: 1 }} role="img"
-      aria-label={groups.map((g) => `${g.kind ? TYPE_LABEL[cat][g.kind] : 'Type not set'} ${num(g.weight)}%`).join(', ')}>
+      aria-label={groups.map((g) => `${groupLabel(cat, g.kind, g.name)} ${num(g.weight)}%`).join(', ')}>
       {groups.map((g, i) => (
-        <Tooltip key={g.kind ?? 'none'} title={`${g.kind ? TYPE_LABEL[cat][g.kind] : 'Type not set'} ${num(g.weight)}%`}>
+        <Tooltip key={`${g.kind}|${g.name ?? ''}`} title={`${groupLabel(cat, g.kind, g.name)} ${num(g.weight)}%`}>
           <Box sx={{ width: `${Math.min(100, (g.weight / w) * 100)}%`, bgcolor: isPractical(g.kind) ? 'secondary.main' : 'primary.main',
             opacity: 1 - (i % 3) * 0.22, borderRight: '2px solid', borderColor: 'background.paper' }} />
         </Tooltip>
@@ -176,23 +205,32 @@ export default function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClo
             const practical = isPractical(g.kind);
             const unequal = g.items.length > 1 && new Set(g.items.map((i) => Number(i.weight))).size > 1;
             return (
-              <Box key={g.kind ?? 'none'} sx={{ border: 1, borderColor: 'divider', borderLeft: 4, borderLeftColor: practical ? 'secondary.main' : 'primary.main',
+              <Box key={`${g.kind}|${g.name ?? ''}`} sx={{ border: 1, borderColor: 'divider', borderLeft: 4, borderLeftColor: practical ? 'secondary.main' : 'primary.main',
                 borderRadius: 2, bgcolor: 'background.paper', overflow: 'hidden' }}>
                 <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'center' }} sx={{ px: 2, py: 1.25, bgcolor: 'action.hover' }}>
                   <Stack direction="row" spacing={1} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography sx={{ fontWeight: 700 }}>{g.kind ? TYPE_LABEL[cat][g.kind] : 'Type not set'}</Typography>
-                    {g.kind && <Chip size="small" label={CODE_STEM[g.kind]} variant="outlined" sx={{ fontFamily: 'monospace', fontWeight: 700, height: 22 }} />}
-                    <Typography variant="caption" color={practical ? 'secondary.main' : 'primary.main'} sx={{ fontWeight: 600 }}>{practical ? 'practical' : 'theory'}</Typography>
+                    <Typography sx={{ fontWeight: 700 }}>{groupLabel(cat, g.kind, g.name)}</Typography>
+                    {g.kind && <Chip size="small" label={stemOf(g.items, g.kind)} variant="outlined" sx={{ fontFamily: 'monospace', fontWeight: 700, height: 22 }} />}
+                    <Typography variant="caption" color={practical ? 'secondary.main' : 'primary.main'} sx={{ fontWeight: 600 }}>
+                      {practical ? 'practical' : 'theory'}{g.name && g.kind ? ` · counts as ${TYPE_LABEL[cat][g.kind]}` : ''}</Typography>
+                    {g.kind && (
+                      <Tooltip title="Rename the group, change its code or what it counts as">
+                        <IconButton size="small" aria-label={`Edit the group ${groupLabel(cat, g.kind, g.name)}`}
+                          onClick={() => setEditing({ cat, old: { kind: g.kind, name: g.name }, name: groupLabel(cat, g.kind, g.name), stem: stemOf(g.items, g.kind), kind: g.kind! })}>
+                          <EditIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
                   </Stack>
                   <Stack direction="row" spacing={1.5} alignItems="center" useFlexGap flexWrap="wrap">
                     <TextField size="small" type="number" label="Weight (% of module)" value={g.weight || ''} placeholder="e.g. 10"
-                      onChange={(e) => setGroupWeight(cat, g.kind, Number(e.target.value))} sx={{ width: 150, bgcolor: 'background.paper' }}
+                      onChange={(e) => setGroupWeight(cat, g.kind, Number(e.target.value), g.name)} sx={{ width: 150, bgcolor: 'background.paper' }}
                       slotProps={{ inputLabel: { shrink: true }, input: { endAdornment: <Typography variant="body2" color="text.secondary">%</Typography> } }} />
                     {g.weight > 0 && <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap', minWidth: 76 }}>= {num(g.weight / w * 100)}% of {cat}</Typography>}
                     {cat === 'CA' && (
                       <Tooltip title="The least number of items the curriculum's assessment plan asks for, e.g. a minimum of two theory tests">
                         <TextField size="small" type="number" label="Minimum items" value={g.items[0]?.groupMin ?? ''} placeholder="Any"
-                          onChange={(e) => setGroupMin(cat, g.kind, e.target.value === '' ? null : Number(e.target.value))} sx={{ width: 116, bgcolor: 'background.paper' }}
+                          onChange={(e) => setGroupMin(cat, g.kind, e.target.value === '' ? null : Number(e.target.value), g.name)} sx={{ width: 116, bgcolor: 'background.paper' }}
                           slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: 1, max: 10 } }} />
                       </Tooltip>
                     )}
@@ -201,7 +239,7 @@ export default function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClo
                         <IconButton size="small" aria-label="One item fewer" disabled={g.items.length < 2 || marked(g.items[g.items.length - 1])}
                           onClick={() => removeItem(g.items[g.items.length - 1])}><RemoveIcon fontSize="small" /></IconButton>
                         <Typography variant="body2" sx={{ minWidth: 56, textAlign: 'center', fontWeight: 600 }}>{g.items.length} item{g.items.length === 1 ? '' : 's'}</Typography>
-                        <IconButton size="small" aria-label="One item more" onClick={() => addItem(cat, g.kind!)}><AddIcon fontSize="small" /></IconButton>
+                        <IconButton size="small" aria-label="One item more" onClick={() => addItem(cat, g.kind!, g.name)}><AddIcon fontSize="small" /></IconButton>
                       </Stack>
                     )}
                   </Stack>
@@ -246,7 +284,7 @@ export default function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClo
                   {unequal && (
                     <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5 }}>
                       <Typography variant="caption" color="warning.main">The items do not share the group's {num(g.weight)}% equally.</Typography>
-                      <Button size="small" onClick={() => setGroupWeight(cat, g.kind, g.weight)}>Share equally</Button>
+                      <Button size="small" onClick={() => setGroupWeight(cat, g.kind, g.weight, g.name)}>Share equally</Button>
                     </Stack>
                   )}
                 </Box>
@@ -255,11 +293,20 @@ export default function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClo
           })}
         </Stack>
         <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center" sx={{ mt: 1.5 }}>
-          {TYPES[cat].some((t) => !groups.some((g) => g.kind === t)) && <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5 }}>Add a group:</Typography>}
-          {TYPES[cat].filter((t) => !groups.some((g) => g.kind === t)).map((t) => (
+          <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5 }}>Add a group:</Typography>
+          {TYPES[cat].filter((t) => !groups.some((g) => g.kind === t && !g.name)).map((t) => (
             <Chip key={t} icon={<AddIcon />} label={TYPE_LABEL[cat][t]} onClick={() => addItem(cat, t)} variant="outlined" clickable
               sx={{ borderStyle: 'dashed', '&:hover': { borderStyle: 'solid' } }} />
           ))}
+          {/* b371: the groups the college named on its other plans */}
+          {(named.data ?? []).filter((n) => n.category === cat && !groups.some((g) => g.kind === n.kind && (g.name ?? '').toLowerCase() === n.name.toLowerCase())).slice(0, 8).map((n) => (
+            <Tooltip key={`${n.kind}|${n.name}`} title={`Named at this college · counts as ${TYPE_LABEL[cat][n.kind]} · code ${n.stem} I`}>
+              <Chip icon={<AddIcon />} label={n.name} onClick={() => addItem(cat, n.kind, n.name, n.stem)} variant="outlined" clickable color="primary"
+                sx={{ borderStyle: 'dashed', '&:hover': { borderStyle: 'solid' } }} />
+            </Tooltip>
+          ))}
+          <Chip icon={<EditIcon />} label="New group…" variant="outlined" clickable color="primary"
+            onClick={() => setEditing({ cat, name: '', stem: '', kind: TYPES[cat][0] })} />
         </Stack>
       </Box>
     );
@@ -343,6 +390,8 @@ export default function PlanDialog({ o, onClose, onSaved }: { o: Offering; onClo
         <Button disabled={locked || allProblems.length > 0 || save.isPending} onClick={() => save.mutate(false)}>Save draft</Button>
         {!o.plan?.canDecide && <Button variant="contained" disabled={locked || allProblems.length > 0 || save.isPending} onClick={() => save.mutate(true)}>Save and submit to HoD</Button>}
       </DialogActions>
+      {editing && <GroupDialog e={editing} taken={groupsOf(items, editing.cat).filter((g) => !(editing.old && g.kind === editing.old.kind && g.name === editing.old.name))}
+        onClose={() => setEditing(null)} onDone={applyGroup} />}
       {paperOf && <PaperDialog c={paperOf} ntaLevel={o.plan?.ntaLevel} onClose={() => setPaperOf(null)} onDone={(p) => { set(paperOf.key, { paper: p }); setPaperOf(null); }} />}
     </Dialog>
   );
@@ -411,6 +460,49 @@ function PaperDialog({ c, ntaLevel, onClose, onDone }: { c: Row; ntaLevel?: numb
           stationMinutes: practical && stationMinutes ? Number(stationMinutes) : null,
           sections: sections.map((s) => ({ label: s.label, type: s.type, questions: Number(s.questions), marks: Number(s.marks) })),
         })}>Done</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/**
+ * b371: a group named or changed: what it is called (Seminar presentation, Quiz), the code its items take (SEM → SEM I, SEM II) and the
+ * type it counts as, which says whether it is theory or practical and how its marks are weighted as before.
+ */
+function GroupDialog({ e, taken, onClose, onDone }: { e: GroupEdit; taken: { kind: ComponentKind | null; name: string | null; items: { code?: string | null }[] }[];
+  onClose: () => void; onDone: (e: GroupEdit) => void }) {
+  const [f, setF] = useState(e);
+  const [stemTouched, setStemTouched] = useState(!!e.old);
+  const name = f.name.trim();
+  const stem = f.stem.trim();
+  const sameName = taken.some((g) => g.kind && groupLabel(f.cat, g.kind, g.name).toLowerCase() === name.toLowerCase());
+  const sameStem = !!stem && taken.some((g) => g.kind && codeKey(stemOf(g.items, g.kind)) === codeKey(stem));
+  // a code stem from the name: Seminar presentation → SP, Quiz → QZ
+  const stemFrom = (n: string) => {
+    const w = n.trim().split(/\s+/).filter((x) => x && !/^(of|and|the|for|in|a|an|on)$/i.test(x));
+    if (!w.length) return '';
+    return (w.length === 1 ? w[0].replace(/[aeiou]/gi, '').slice(0, 3) || w[0].slice(0, 3) : w.map((x) => x[0]).join('')).toUpperCase().slice(0, 6);
+  };
+  return (
+    <Dialog open onClose={onClose} maxWidth="xs" fullWidth>
+      <DialogTitle>{e.old ? 'Change the group' : `New group in ${e.cat === 'CA' ? 'coursework (CA)' : 'the examination (SE)'}`}</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} sx={{ mt: 1 }}>
+          <TextField label="Group name" value={f.name} autoFocus placeholder="e.g. Seminar presentation"
+            onChange={(x) => setF({ ...f, name: x.target.value, stem: stemTouched ? f.stem : stemFrom(x.target.value) })}
+            error={sameName} helperText={sameName ? 'The plan has a group of that name already' : 'As it appears on the plan and the mark sheets'} />
+          <TextField label="NACTVET code" value={f.stem} onChange={(x) => { setStemTouched(true); setF({ ...f, stem: x.target.value.replace(/[^A-Za-z]/g, '').slice(0, 8) }); }}
+            error={sameStem} helperText={sameStem ? 'Another group uses this code' : `Its items are numbered ${stem || '…'} I, ${stem || '…'} II as on NACTVET's Form 2`}
+            slotProps={{ htmlInput: { style: { fontFamily: 'monospace', fontWeight: 700 } } }} />
+          <TextField select label="Counts as" value={f.kind} onChange={(x) => setF({ ...f, kind: x.target.value as ComponentKind })}
+            helperText={isPractical(f.kind) ? 'Practical: counts in the practical share of the module' : 'Theory: counts in the theory share of the module'}>
+            {TYPES[f.cat].map((t) => <MenuItem key={t} value={t}>{TYPE_LABEL[f.cat][t]} ({isPractical(t) ? 'practical' : 'theory'})</MenuItem>)}
+          </TextField>
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="contained" disabled={!name || !stem || sameName || sameStem} onClick={() => onDone({ ...f, name, stem })}>{e.old ? 'Change' : 'Add the group'}</Button>
       </DialogActions>
     </Dialog>
   );

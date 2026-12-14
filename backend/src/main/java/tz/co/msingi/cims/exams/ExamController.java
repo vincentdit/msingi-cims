@@ -311,6 +311,13 @@ public class ExamController {
         return offerings.reopenCoursework(id, req == null ? null : req.note());
     }
 
+    /** b371: the groups the college named on its assessment plans, to add to other plans. */
+    @GetMapping("/api/exams/assessment-groups")
+    @PreAuthorize(STAFF)
+    public List<OfferingService.NamedGroup> assessmentGroups() {
+        return offerings.namedGroups();
+    }
+
     @GetMapping("/api/exams/plan-templates")
     @PreAuthorize(STAFF)
     public List<ExamDtos.TemplateView> planTemplates() {

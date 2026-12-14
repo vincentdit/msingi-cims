@@ -70,3 +70,19 @@ describe('groups (b214)', () => {
     expect(durationWarning('ORAL', 20, 4)).toContain('15 minutes');
   });
 });
+
+describe('b371: groups the college names', () => {
+  it('keeps a named group apart from its type\'s own group, and shares weight within it', async () => {
+    const { groupsOf, shareGroup, stemOf, groupLabel, nextCode } = await import('./assessmentPlan');
+    const items = [
+      { category: 'CA', kind: 'THEORY' as const, code: 'WR I', weight: 10 },
+      { category: 'CA', kind: 'THEORY' as const, groupName: 'Seminar presentation', code: 'SEM I', weight: 0 },
+      { category: 'CA', kind: 'THEORY' as const, groupName: 'seminar presentation', code: 'SEM II', weight: 0 },
+    ];
+    const shared = shareGroup(items, 'CA', 'THEORY', 20, 'Seminar presentation');
+    const groups = groupsOf(shared, 'CA');
+    expect(groups.map((g) => [groupLabel('CA', g.kind, g.name), g.weight, g.items.length])).toEqual([['Written', 10, 1], ['Seminar presentation', 20, 2]]);
+    expect(stemOf(groups[1].items, 'THEORY')).toBe('SEM');
+    expect(nextCode(shared, 'CA', 'THEORY', 'SEM')).toBe('SEM III');
+  });
+});

@@ -375,6 +375,20 @@ class ResultsIT {
         assertThat(v.at("/components/0/plannedWeek").asInt()).isEqualTo(6);
         assertThat(v.at("/plan/canSubmit").asBoolean()).isTrue();
 
+        // b371: a group the college names (Seminar presentation, counting as written), with its own code, beside the written tests
+        String seminar = plan.replace(comp("CA", "ASSIGNMENT", "Assgm I", "Case study", 10, 8),
+                comp("CA", "THEORY", "SEM I", "Seminar on case management", 10, 8).replace("}", ",\"groupName\":\"Seminar presentation\"}"));
+        v = s.body(s.call(put("/api/exams/offerings/" + m1 + "/plan"), lecturer, seminar).andExpect(status().isOk()));
+        assertThat(v.at("/components/2/code").asString()).isEqualTo("SEM I");
+        assertThat(v.at("/components/2/groupName").asString()).isEqualTo("Seminar presentation");
+        assertThat(v.at("/components/0/groupName").isNull() || v.at("/components/0/groupName").isMissingNode()).isTrue();
+        JsonNode groups = s.body(s.call(get("/api/exams/assessment-groups"), lecturer, null).andExpect(status().isOk()));
+        assertThat(groups.toString()).contains("\"name\":\"Seminar presentation\"").contains("\"stem\":\"SEM\"").contains("\"kind\":\"THEORY\"");
+        // the type's own name is no group name
+        v = s.body(s.call(put("/api/exams/offerings/" + m1 + "/plan"), lecturer, seminar.replace("Seminar presentation", "Written")).andExpect(status().isOk()));
+        assertThat(v.at("/components/2/groupName").isNull() || v.at("/components/2/groupName").isMissingNode()).isTrue();
+        v = s.body(s.call(put("/api/exams/offerings/" + m1 + "/plan"), lecturer, plan).andExpect(status().isOk()));
+
         // submitted to the Head of Department, who returns it once and then approves it; another department's head cannot
         s.call(post("/api/exams/offerings/" + m1 + "/plan/approve"), lecturer, "{}").andExpect(status().isForbidden());
         v = s.body(s.call(post("/api/exams/offerings/" + m1 + "/plan/submit"), lecturer, null).andExpect(status().isOk()));

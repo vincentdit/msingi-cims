@@ -101,6 +101,22 @@ public class OfferingService {
     private final tz.co.msingi.cims.academic.domain.AcademicRepositories.ProgrammeRepository programmes;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
+    /** b371: a group the college named on a plan, with its type and code stem, offered on other plans. */
+    public record NamedGroup(AssessmentComponent.Category category, AssessmentComponent.Kind kind, String name, String stem, long uses) {
+    }
+
+    /** b371: the groups the college named on its plans (Seminar presentation, Quiz), most used first. */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public List<NamedGroup> namedGroups() {
+        return jdbc.query("""
+                select category, kind, min(group_name) as name,
+                       mode() within group (order by regexp_replace(trim(code), '\\s+([IVXivx]+|[0-9]+)$', '')) as stem, count(*) as uses
+                from assessment_components where group_name is not null and kind is not null
+                group by category, kind, lower(group_name) order by uses desc, name limit 40""",
+                (rs, i) -> new NamedGroup(AssessmentComponent.Category.valueOf(rs.getString("category")), AssessmentComponent.Kind.valueOf(rs.getString("kind")),
+                        rs.getString("name"), rs.getString("stem"), rs.getLong("uses")));
+    }
+
     // ------------------------------------------------------------------ set-up and allocation
 
     /** A new or redrawn plan (b213): the curriculum's starting plan, waiting for the Head of Department's approval again. */
@@ -211,6 +227,24 @@ public class OfferingService {
     /** The same code however it is spaced or cased: "WRI" and "wr i" are one code. */
     static String codeKey(String code) {
         return code == null ? "" : code.replaceAll("\\s+", "").toUpperCase(java.util.Locale.ROOT);
+    }
+
+    /** b371: a group name that is only the type's own name (Written, Written test, Practical paper (OSPE)): no group of its own. */
+    static boolean ownGroupName(AssessmentComponent.Kind k, AssessmentComponent.Category cat, String name) {
+        if (k == null) return false;
+        String n = name.trim().toLowerCase(java.util.Locale.ROOT);
+        boolean ca = cat == AssessmentComponent.Category.CA;
+        String page = switch (k) {   // the names the plan page shows
+            case THEORY -> ca ? "written" : "theory paper";
+            case ASSIGNMENT -> "assignment";
+            case PRACTICAL -> ca ? "practical (ospe)" : "practical paper (ospe)";
+            case CLINICAL -> ca ? "clinical (osce)" : "clinical paper (osce)";
+            case ORAL -> ca ? "oral" : "oral examination";
+            case PROJECT -> ca ? "project" : "project / operational research";
+            case FIELD_WORK -> "field work";
+            case LOGBOOK -> "logbook";
+        };
+        return n.equals(page) || n.equals(label(k, cat).toLowerCase(java.util.Locale.ROOT));
     }
 
     static String label(AssessmentComponent.Kind k, AssessmentComponent.Category cat) {
@@ -663,6 +697,9 @@ public class OfferingService {
             c.setCode(code);
             c.setPlannedWeek(d.plannedWeek());
             c.setGroupMin(d.groupMin());
+            // b371: a group the college named; the type's own name is no group name
+            String group = d.groupName() == null ? null : d.groupName().trim().replaceAll("\\s+", " ");
+            c.setGroupName(group == null || group.isEmpty() || ownGroupName(d.kind(), d.category(), group) ? null : group);
             setPaper(c, d.paper());
             c.setSortOrder(order++);
             if (d.id() == null) o.getComponents().add(c);
@@ -684,11 +721,13 @@ public class OfferingService {
      */
     static void checkGroupsAndPapers(List<ComponentDto> plan) {
         Map<String, List<ComponentDto>> groups = plan.stream().filter(d -> d.kind() != null)
-                .collect(Collectors.groupingBy(d -> d.category() + ":" + d.kind(), java.util.LinkedHashMap::new, Collectors.toList()));
+                .collect(Collectors.groupingBy(d -> d.category() + ":" + d.kind() + ":" + (d.groupName() == null ? "" : d.groupName().trim().toLowerCase(java.util.Locale.ROOT)),
+                        java.util.LinkedHashMap::new, Collectors.toList()));
         for (List<ComponentDto> g : groups.values()) {
             int min = g.stream().map(ComponentDto::groupMin).filter(Objects::nonNull).mapToInt(Short::intValue).max().orElse(0);
             if (g.size() < min) {
-                throw new BusinessRuleException("GROUP_MIN", label(g.get(0).kind(), g.get(0).category()) + " (" + g.get(0).category()
+                String gn = g.get(0).groupName() != null && !g.get(0).groupName().isBlank() ? g.get(0).groupName().trim() : label(g.get(0).kind(), g.get(0).category());
+                throw new BusinessRuleException("GROUP_MIN", gn + " (" + g.get(0).category()
                         + "): the assessment plan asks for at least " + min + ", the plan has " + g.size());
             }
         }
@@ -1278,7 +1317,7 @@ public class OfferingService {
                 !stageList.isEmpty(),
                 o.getComponents().stream().map(c -> new ComponentDto(c.getId(), c.getName(), c.getCategory(), c.getWeight(), c.getMaxScore(),
                         c.getEntryOpens(), c.getEntryCloses(), stageNote(o, w, c, hasCa), c.getPassMark(), approved && isOpen(w, c) && stageOpen(o, c, hasCa), c.getKind(), c.getCode(),
-                        c.getPlannedWeek(), c.getGroupMin(), paperOf(c))).toList(),
+                        c.getPlannedWeek(), c.getGroupMin(), paperOf(c), c.getGroupName())).toList(),
                 rows, withFlags(stats(rs, rows), passFlags), o.getSubmittedByName(), o.getSubmittedAt(), o.getHodByName(), o.getHodAt(), o.getBoardByName(), o.getBoardAt(),
                 o.getReturnedNote(), o.getReturnedByName(), o.getReturnedAt(), can, stageList,
                 o.getStatus() == ModuleOffering.Status.HOD_APPROVED && o.getStageNo() < stageList.size() ? stageList.get(o.getStageNo()).name() : null,
