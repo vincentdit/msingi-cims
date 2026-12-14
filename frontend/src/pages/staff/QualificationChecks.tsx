@@ -13,7 +13,7 @@ import { ErrorAlert, Loading, PageTitle, humanise, statusColour } from '../../co
 import { StaffLink } from '../../components/StaffLink';
 import { isTeacher, teacherDetails, teacherLabel } from '../../components/teacherQualifications';
 import { RemarkField } from '../../components/RemarkField';
-import { NameReading, OTHER_LEVEL_LABEL, OtherAwardVerifyDialog, Suggest, useReading } from './OtherAwardVerifyDialog';
+import { NameReading, OTHER_LEVEL_LABEL, OtherAwardVerifyDialog, Suggest, useAwardCodeName, useReading } from './OtherAwardVerifyDialog';
 
 const staff = { realm: 'staff' as const };
 const DECIDE = ['INSTITUTION_ADMIN', 'ADMISSIONS_OFFICER'];
@@ -173,13 +173,16 @@ function SignOffDialog({ c, onClose, onDone }: { c: QualificationCheck; onClose:
   const r = reading.data;
   const [nameOk, setNameOk] = useState(false);
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
-  const details: { key: string; label: string; value?: string | number | null; read?: string | null }[] = [
+  // b356: the award code with its NACTVET name and the programmes it stands for
+  const codeName = useAwardCodeName(q.awardCode);
+  const details: { key: string; label: string; value?: string | number | null; read?: string | null; sub?: string | null }[] = [
     { key: 'award', label: 'Award', value: q.awardName, read: r?.award },
     { key: 'institution', label: 'Institution', value: q.institution, read: r?.institution },
     { key: 'country', label: 'Country', value: q.country, read: r?.country },
     { key: 'number', label: 'Certificate number', value: q.indexNumber, read: r?.available && !r.numberFound ? 'not found on the scans' : null },
     { key: 'level', label: 'Stands for', value: q.equivalentFamily && q.equivalentLevel ? `${q.equivalentFamily} Level ${q.equivalentLevel}` : null },
-    { key: 'code', label: 'NACTVET award code', value: q.awardCode },
+    { key: 'code', label: 'NACTVET award code', value: q.awardCode && codeName?.category ? `${q.awardCode} · ${codeName.category}` : q.awardCode,
+      sub: codeName ? [codeName.level ? `NTA Level ${codeName.level}` : null, (codeName.programmes ?? []).join(' · ') || codeName.name].filter(Boolean).join(' · ') : null },
     { key: 'scale', label: 'Grading system', value: c.gradingScale ? `${c.gradingScale}-point` : null },
     { key: 'gpa', label: 'GPA', value: q.gpa },
   ];
@@ -233,6 +236,7 @@ function SignOffDialog({ c, onClose, onDone }: { c: QualificationCheck; onClose:
                   <TableCell padding="checkbox"><Checkbox size="small" checked={!!ticked[d.key]} onChange={(e) => tick(d.key, e.target.checked)} /></TableCell>
                   <TableCell sx={{ color: 'text.secondary', width: 180 }}>{d.label}</TableCell>
                   <TableCell sx={{ fontWeight: 600 }}>{d.value ?? '—'}
+                    {d.sub && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontWeight: 400 }}>{d.sub}</Typography>}
                     {d.read && <Box>{d.key === 'number' ? <Typography variant="caption" color="warning.main" sx={{ fontWeight: 600 }}>The number was {d.read}.</Typography>
                       : <Suggest read={d.read} current={d.value == null ? null : String(d.value)} />}</Box>}
                   </TableCell>

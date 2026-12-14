@@ -55,7 +55,7 @@ export function moduleCode(name: string, index: number): string {
 }
 
 /** b344: a NACTVET award (category) code with its category name and the catalogue's programmes in it. */
-type AwardCode = { code: string; name?: string; level?: number; category?: string; programmes?: string[] };
+export type AwardCode = { code: string; name?: string; level?: number; category?: string; programmes?: string[] };
 /** The code in what is typed or shown ("INFORMATION TECHNOLOGY (IT) · BT0011", "bt0011"), or ''. */
 const codeIn = (v: string) => (v.toUpperCase().match(/\b[A-Z]{2}\d{3,5}\b/) ?? [''])[0];
 const codeLabel = (o: AwardCode) => (o.category ? `${o.category} · ${o.code}` : o.name ? `${o.code} · ${o.name}` : o.code);
@@ -141,6 +141,13 @@ function CountryPicker({ value, options, onChange }: { value: string; options: s
       onBlur={() => { const typed = options.find((c) => c.toLowerCase() === input.trim().toLowerCase()); if (typed) onChange(typed); else setInput(value); }}
       renderInput={(p) => <TextField {...p} label="Awarding country" placeholder="Type to search" />} />
   );
+}
+
+/** b356: a NACTVET award code with its name (category) and the programmes it stands for, as NACTVET's catalogue has it. */
+export function useAwardCodeName(code?: string | null) {
+  return useQuery({ queryKey: ['staff', 'nactvet-award-code', code], enabled: !!code, staleTime: 3_600_000,
+    queryFn: async () => (await api<AwardCode[]>(`/api/admission/nactvet-award-codes?q=${encodeURIComponent(code!)}`, staff))
+      .find((c) => c.code.toUpperCase() === code!.toUpperCase()) ?? null }).data;
 }
 
 /** A suggestion of the NTA level an award stands for, from the level the applicant declared. */
