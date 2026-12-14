@@ -8,7 +8,8 @@ import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, formatDate } from '../../api/client';
-import type { AdmissionWindow, Institution, JoiningInstructions } from '../../api/types';
+import type { AdmissionWindow, Almanac, Institution, JoiningInstructions } from '../../api/types';
+import { datesFromAlmanac } from './joiningDates';
 import { ErrorAlert } from '../../components/common';
 import { useGepg } from '../../components/HowToPay';
 import { useInstitution } from '../../components/InstitutionContext';
@@ -82,6 +83,12 @@ function fillEmpty(f: Form, s: Partial<Form>): Form {
   return out;
 }
 
+/** Under a date: whether it is the almanac's, or changed from it. */
+function almanacNote(value: string, predicted?: string): string | undefined {
+  if (!predicted) return undefined;
+  return value === predicted ? 'From the almanac' : `Almanac: ${formatDate(predicted)}`;
+}
+
 /**
  * b183: a list edited one bullet at a time (the letter prints each as a bullet). Enter adds the next bullet; the cross removes one.
  * The value stays one item per line, as before.
@@ -119,7 +126,15 @@ export default function JoiningInstructionsCard({ win, canEdit }: { win: Admissi
   const inst = useInstitution();
   const qc = useQueryClient();
   const docTypes = useQuery({ queryKey: ['staff', 'doc-types', win.id], queryFn: () => api<DocType[]>(`/api/admission/windows/${win.id}/document-types`, { realm: 'staff' }) });
-  const suggest = () => suggestions(win, inst, gepg, docTypes.data ?? []);
+  // b369: the dates suggested from the almanac of the window's academic year
+  const almanac = useQuery({ queryKey: ['staff', 'almanac', win.academicYearId], enabled: canEdit, retry: false,
+    queryFn: () => api<Almanac>(`/api/academic/almanac?academicYearId=${win.academicYearId}`, { realm: 'staff' }) });
+  const fromAlmanac = datesFromAlmanac(almanac.data, win.intake);
+  const suggest = (): Partial<Form> => ({
+    ...suggestions(win, inst, gepg, docTypes.data ?? []),
+    ...(fromAlmanac.reportingDate ? { reportingDate: fromAlmanac.reportingDate } : {}),
+    ...(fromAlmanac.registrationDeadline ? { registrationDeadline: fromAlmanac.registrationDeadline } : {}),
+  });
   const j = win.joiningInstructions;
   const [form, setForm] = useState<Form | null>(null);
   const save = useMutation({
@@ -134,6 +149,13 @@ export default function JoiningInstructionsCard({ win, canEdit }: { win: Admissi
     }),
     onSuccess: () => { setForm(null); qc.invalidateQueries({ queryKey: ['staff'] }); },
   });
+  // the almanac read after the dialog opened: its dates go into the dates still empty
+  useEffect(() => {
+    if (!fromAlmanac.reportingDate) return;
+    setForm((f) => f && (!f.reportingDate || !f.registrationDeadline) ? {
+      ...f, reportingDate: f.reportingDate || fromAlmanac.reportingDate!, registrationDeadline: f.registrationDeadline || (fromAlmanac.registrationDeadline ?? ''),
+    } : f);
+  }, [almanac.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => f && { ...f, [k]: e.target.value });
   const valid = form && form.reportingDate && form.reportingVenue.trim();
 
@@ -175,9 +197,20 @@ export default function JoiningInstructionsCard({ win, canEdit }: { win: Admissi
         {form && (
           <DialogContent>
             <Grid container spacing={2} sx={{ mt: 0.5 }}>
-              <Grid size={{ xs: 12, sm: 4 }}><TextField label="Reporting date" type="date" fullWidth required value={form.reportingDate} onChange={set('reportingDate')} slotProps={{ inputLabel: { shrink: true } }} /></Grid>
+              <Grid size={{ xs: 12, sm: 4 }}><TextField label="Reporting date" type="date" fullWidth required value={form.reportingDate} onChange={set('reportingDate')} slotProps={{ inputLabel: { shrink: true } }}
+                helperText={almanacNote(form.reportingDate, fromAlmanac.reportingDate)} /></Grid>
               <Grid size={{ xs: 12, sm: 3 }}><TextField label="Time (HH:mm)" fullWidth value={form.reportingTime} onChange={set('reportingTime')} /></Grid>
-              <Grid size={{ xs: 12, sm: 5 }}><TextField label="Register by" type="date" fullWidth value={form.registrationDeadline} onChange={set('registrationDeadline')} slotProps={{ inputLabel: { shrink: true } }} /></Grid>
+              <Grid size={{ xs: 12, sm: 5 }}><TextField label="Register by" type="date" fullWidth value={form.registrationDeadline} onChange={set('registrationDeadline')} slotProps={{ inputLabel: { shrink: true } }}
+                helperText={almanacNote(form.registrationDeadline, fromAlmanac.registrationDeadline)} /></Grid>
+              <Grid size={12}>
+                {fromAlmanac.source
+                  ? <Alert severity="info" action={(form.reportingDate !== fromAlmanac.reportingDate || (!!fromAlmanac.registrationDeadline && form.registrationDeadline !== fromAlmanac.registrationDeadline)) ? (
+                      <Button color="inherit" size="small" onClick={() => setForm((f) => f && { ...f, reportingDate: fromAlmanac.reportingDate ?? f.reportingDate, registrationDeadline: fromAlmanac.registrationDeadline ?? f.registrationDeadline })}>Use the almanac&apos;s dates</Button>
+                    ) : undefined}>
+                      Dates from {fromAlmanac.source}: reporting {formatDate(fromAlmanac.reportingDate)}{fromAlmanac.registrationDeadline ? `, register by ${formatDate(fromAlmanac.registrationDeadline)}` : ''}. Change them here if this intake differs.
+                    </Alert>
+                  : !almanac.isLoading && <Alert severity="warning">The {win.academicYear} almanac has no semester dates yet, so the dates cannot be suggested. Set the semesters&apos; registration dates under Academic calendar, or type the dates here.</Alert>}
+              </Grid>
               <Grid size={12}><TextField label="Reporting venue" fullWidth required value={form.reportingVenue} onChange={set('reportingVenue')} /></Grid>
               <Grid size={{ xs: 12, md: 6 }}><BulletList label="Documents to bring" addLabel="Add a document" value={form.documentsToBring} onChange={(v) => setForm((f) => f && { ...f, documentsToBring: v })} /></Grid>
               <Grid size={{ xs: 12, md: 6 }}><BulletList label="Items to bring" addLabel="Add an item" value={form.itemsToBring} onChange={(v) => setForm((f) => f && { ...f, itemsToBring: v })} /></Grid>
