@@ -96,7 +96,20 @@ def save_image(doc, rid, done):
     return file
 
 
-def table_html(t):
+def table_html(t, doc, done):
+    """A table; one that holds screenshots (figures side by side, as on the phone pages) is laid out as those figures."""
+    pics = [(c, [save_image(doc, rid, done) for p in c.paragraphs for rid in images_of(p)]) for r in t.rows for c in r.cells]
+    if any(f for _, fs in pics for f in fs):
+        cells, seen = [], set()
+        for c, fs in pics:
+            if id(c._tc) in seen:
+                continue
+            seen.add(id(c._tc))
+            imgs = ''.join('<img src="manual-img:%s"/>' % f for f in fs if f)
+            text = '<br/>'.join(runs_html(p) for p in c.paragraphs if p.text.strip())
+            if imgs or text:
+                cells.append('<td>%s%s</td>' % (imgs, '<div class="caption">%s</div>' % text if text else ''))
+        return '<table class="figs"><tr>' + ''.join(cells) + '</tr></table>'
     rows = []
     for i, r in enumerate(t.rows):
         cells = []
@@ -153,7 +166,7 @@ def main(path):
             if list_kind:
                 html.append('</%s>' % list_kind)
                 list_kind = None
-            html.append(table_html(b))
+            html.append(table_html(b, doc, done))
             continue
         style = b.style.name if b.style is not None else ''
         text = b.text.strip()

@@ -12,7 +12,7 @@ export default function HelpPage() {
     <Container maxWidth="lg" sx={{ py: { xs: 3, md: 5 } }}>
       <PageTitle title="Help" subtitle={applicant ? 'Find an answer, or ask the institution and follow the reply here.'
         : 'Find an answer, or ask the institution for help. You do not need an account.'} />
-      <ManualDownloads kinds={['applicant', 'student']} realm="applicant" />
+      <ManualDownloads kinds={['applicant']} realm="applicant" />
       <HelpCentre mode={applicant ? 'applicant' : 'public'} />
     </Container>
   );

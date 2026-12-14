@@ -1,0 +1,1582 @@
+{
+"image10.jpg": [
+{
+"bg": "#fffff4",
+"box": [
+20,
+9,
+36,
+36
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MD"
+},
+{
+"bg": "#fcfdfe",
+"box": [
+66,
+13,
+42,
+11
+],
+"ink": "#000206",
+"kind": "SHORT",
+"room": 722,
+"text": "MDTC",
+"weight": "SemiBold"
+},
+{
+"bg": "#fefefe",
+"box": [
+66,
+32,
+153,
+10
+],
+"ink": "#76787c",
+"kind": "NAME",
+"room": 722,
+"text": "Msingi Demo Technical College",
+"weight": "Regular"
+},
+{
+"bg": "#feffff",
+"box": [
+56,
+738,
+602,
+13
+],
+"ink": "#6c6d71",
+"kind": "FOOTER",
+"room": 612,
+"size": 13,
+"text": "Msingi Demo Technical College",
+"weight": "Regular"
+}
+],
+"image11.jpg": [
+{
+"bg": "#fffff4",
+"box": [
+20,
+9,
+36,
+36
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MD"
+},
+{
+"bg": "#fcfdfe",
+"box": [
+66,
+13,
+42,
+11
+],
+"ink": "#000206",
+"kind": "SHORT",
+"room": 722,
+"text": "MDTC",
+"weight": "SemiBold"
+},
+{
+"bg": "#fefefe",
+"box": [
+66,
+32,
+153,
+10
+],
+"ink": "#76787c",
+"kind": "NAME",
+"room": 722,
+"text": "Msingi Demo Technical College",
+"weight": "Regular"
+},
+{
+"bg": "#feffff",
+"box": [
+56,
+738,
+602,
+13
+],
+"ink": "#6c6d71",
+"kind": "FOOTER",
+"room": 612,
+"size": 13,
+"text": "Msingi Demo Technical College",
+"weight": "Regular"
+}
+],
+"image111.jpg": [
+{
+"bg": "#10192c",
+"box": [
+18,
+21,
+42,
+11
+],
+"ink": "#f7ffff",
+"kind": "SHORT",
+"room": 185,
+"text": "MDTC",
+"weight": "Bold"
+}
+],
+"image12.jpg": [
+{
+"bg": "#fffff4",
+"box": [
+20,
+9,
+36,
+36
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MD"
+},
+{
+"bg": "#fcfdfe",
+"box": [
+66,
+13,
+42,
+11
+],
+"ink": "#000207",
+"kind": "SHORT",
+"room": 722,
+"text": "MDTC",
+"weight": "SemiBold"
+},
+{
+"bg": "#fefefe",
+"box": [
+66,
+32,
+153,
+10
+],
+"ink": "#76797d",
+"kind": "NAME",
+"room": 722,
+"text": "Msingi Demo Technical College",
+"weight": "Regular"
+},
+{
+"bg": "#feffff",
+"box": [
+56,
+964,
+602,
+13
+],
+"ink": "#6b6c70",
+"kind": "FOOTER",
+"room": 612,
+"size": 12,
+"text": "Msingi Demo Technical College",
+"weight": "Regular"
+}
+],
+"image129.jpg": [
+{
+"bg": "#f6f7f9",
+"box": [
+267,
+63,
+294,
+19
+],
+"ink": "#02060e",
+"kind": "NAME",
+"room": 564,
+"text": "Msingi Demo Technical College",
+"weight": "SemiBold"
+},
+{
+"bg": "#f6f7fb",
+"box": [
+367,
+88,
+89,
+11
+],
+"ink": "#616368",
+"kind": "REG",
+"room": 89,
+"text": "REG/DEMO/001",
+"weight": "Regular"
+},
+{
+"bg": "#fdfffd",
+"box": [
+227,
+370,
+97,
+11
+],
+"ink": "#707176",
+"kind": "EMAIL",
+"room": 97,
+"text": "admin@demo.ac.tz",
+"weight": "Medium"
+},
+{
+"bg": "#fefefe",
+"box": [
+835,
+747,
+123,
+11
+],
+"ink": "#47474a",
+"kind": "EMAIL",
+"room": 251,
+"text": "admissions@demo.ac.tz",
+"weight": "Regular"
+},
+{
+"bg": "#fdfefb",
+"box": [
+836,
+768,
+93,
+9
+],
+"ink": "#47484b",
+"kind": "PHONE",
+"room": 250,
+"text": "+255 700 000 000",
+"weight": "Regular"
+}
+],
+"image131.jpg": [
+{
+"bg": "#ffffff",
+"box": [
+821,
+227,
+110,
+12
+],
+"ink": "#3c3d40",
+"kind": "EMAIL",
+"room": 265,
+"text": "admin@demo.ac.tz",
+"weight": "Regular"
+}
+],
+"image132.jpg": [
+{
+"bg": "#fefffd",
+"box": [
+239,
+593,
+162,
+13
+],
+"ink": "#2f4341",
+"kind": "NAME",
+"room": 244,
+"text": "Msingi Demo Technical College",
+"weight": "Medium"
+}
+],
+"image133.jpg": [
+{
+"bg": "#ffffff",
+"box": [
+172,
+22,
+320,
+21
+],
+"ink": "#0b1015",
+"kind": "NAME",
+"room": 320,
+"text": "Msingi Demo Technical College",
+"weight": "SemiBold"
+},
+{
+"bg": "#ffffff",
+"box": [
+328,
+513,
+147,
+15
+],
+"ink": "#191b20",
+"kind": "EMAIL",
+"room": 248,
+"text": "bursar@demo.ac.tz",
+"weight": "Regular"
+}
+],
+"image14.jpg": [
+{
+"bg": "#fffff4",
+"box": [
+20,
+9,
+36,
+36
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MD"
+},
+{
+"bg": "#fcfdfe",
+"box": [
+66,
+13,
+42,
+11
+],
+"ink": "#000206",
+"kind": "SHORT",
+"room": 722,
+"text": "MDTC",
+"weight": "SemiBold"
+},
+{
+"bg": "#fefefe",
+"box": [
+66,
+32,
+153,
+10
+],
+"ink": "#76787c",
+"kind": "NAME",
+"room": 722,
+"text": "Msingi Demo Technical College",
+"weight": "Regular"
+},
+{
+"bg": "#feffff",
+"box": [
+56,
+738,
+602,
+13
+],
+"ink": "#6c6d71",
+"kind": "FOOTER",
+"room": 612,
+"size": 13,
+"text": "Msingi Demo Technical College",
+"weight": "Regular"
+}
+],
+"image15.jpg": [
+{
+"bg": "#fffff4",
+"box": [
+20,
+9,
+36,
+36
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MD"
+},
+{
+"bg": "#fcfdfd",
+"box": [
+66,
+13,
+42,
+11
+],
+"ink": "#000206",
+"kind": "SHORT",
+"room": 722,
+"text": "MDTC",
+"weight": "SemiBold"
+},
+{
+"bg": "#fdfdfd",
+"box": [
+404,
+1030,
+105,
+9
+],
+"ink": "#6a6b6e",
+"kind": "PHONE",
+"room": 105,
+"text": "+255 700 000 000",
+"weight": "Regular"
+},
+{
+"bg": "#fdfdfd",
+"box": [
+305,
+1029,
+87,
+11
+],
+"ink": "#6a6b6e",
+"kind": "REG",
+"room": 87,
+"text": "REG/DEMO/001",
+"weight": "Regular"
+},
+{
+"bg": "#fefefe",
+"box": [
+66,
+32,
+153,
+10
+],
+"ink": "#75787b",
+"kind": "NAME",
+"room": 722,
+"text": "Msingi Demo Technical College",
+"weight": "Regular"
+},
+{
+"bg": "#fefefe",
+"box": [
+56,
+1029,
+602,
+13
+],
+"ink": "#6b6c70",
+"kind": "FOOTER",
+"room": 612,
+"size": 13,
+"text": "Msingi Demo Technical College",
+"weight": "Regular"
+}
+],
+"image16.jpg": [
+{
+"bg": "#ffffee",
+"box": [
+20,
+9,
+36,
+36
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MD"
+},
+{
+"bg": "#fcfdfe",
+"box": [
+66,
+13,
+42,
+11
+],
+"ink": "#000409",
+"kind": "SHORT",
+"room": 792,
+"text": "MDTC",
+"weight": "SemiBold"
+},
+{
+"bg": "#fefeff",
+"box": [
+66,
+32,
+153,
+10
+],
+"ink": "#74777b",
+"kind": "NAME",
+"room": 791,
+"text": "Msingi Demo Technical College",
+"weight": "Medium"
+}
+],
+"image18.jpg": [
+{
+"bg": "#ffffff",
+"box": [
+32,
+20,
+72,
+72
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MDTC"
+},
+{
+"bg": "#feffff",
+"box": [
+130,
+22,
+97,
+25
+],
+"ink": "#080d1a",
+"kind": "SHORT",
+"room": 97,
+"text": "MDTC",
+"weight": "SemiBold"
+}
+],
+"image20.jpg": [
+{
+"bg": "#ffffff",
+"box": [
+32,
+20,
+72,
+72
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MDTC"
+},
+{
+"bg": "#feffff",
+"box": [
+130,
+22,
+97,
+25
+],
+"ink": "#090f1a",
+"kind": "SHORT",
+"room": 97,
+"text": "MDTC",
+"weight": "SemiBold"
+}
+],
+"image21.jpg": [
+{
+"bg": "#ffffff",
+"box": [
+32,
+20,
+72,
+72
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MDTC"
+},
+{
+"bg": "#feffff",
+"box": [
+130,
+22,
+97,
+25
+],
+"ink": "#090f1a",
+"kind": "SHORT",
+"room": 97,
+"text": "MDTC",
+"weight": "SemiBold"
+}
+],
+"image23.jpg": [
+{
+"bg": "#ffffff",
+"box": [
+32,
+20,
+72,
+72
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MDTC"
+},
+{
+"bg": "#feffff",
+"box": [
+130,
+22,
+97,
+25
+],
+"ink": "#090f1a",
+"kind": "SHORT",
+"room": 97,
+"text": "MDTC",
+"weight": "SemiBold"
+}
+],
+"image24.jpg": [
+{
+"bg": "#ffffff",
+"box": [
+32,
+20,
+72,
+72
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MDTC"
+},
+{
+"bg": "#feffff",
+"box": [
+130,
+22,
+97,
+25
+],
+"ink": "#090f1a",
+"kind": "SHORT",
+"room": 97,
+"text": "MDTC",
+"weight": "SemiBold"
+}
+],
+"image25.jpg": [
+{
+"bg": "#ffffff",
+"box": [
+32,
+20,
+72,
+72
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MDTC"
+},
+{
+"bg": "#feffff",
+"box": [
+130,
+22,
+97,
+25
+],
+"ink": "#090f1a",
+"kind": "SHORT",
+"room": 97,
+"text": "MDTC",
+"weight": "SemiBold"
+}
+],
+"image26.jpg": [
+{
+"bg": "#ffffff",
+"box": [
+32,
+20,
+72,
+72
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MDTC"
+},
+{
+"bg": "#feffff",
+"box": [
+130,
+22,
+97,
+25
+],
+"ink": "#090f1a",
+"kind": "SHORT",
+"room": 97,
+"text": "MDTC",
+"weight": "SemiBold"
+}
+],
+"image27.jpg": [
+{
+"bg": "#ffffff",
+"box": [
+32,
+20,
+72,
+72
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MDTC"
+},
+{
+"bg": "#feffff",
+"box": [
+130,
+22,
+97,
+25
+],
+"ink": "#090f1a",
+"kind": "SHORT",
+"room": 97,
+"text": "MDTC",
+"weight": "SemiBold"
+}
+],
+"image28.jpg": [
+{
+"bg": "#ffffff",
+"box": [
+32,
+20,
+72,
+72
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MDTC"
+},
+{
+"bg": "#feffff",
+"box": [
+130,
+22,
+97,
+25
+],
+"ink": "#090f1a",
+"kind": "SHORT",
+"room": 97,
+"text": "MDTC",
+"weight": "SemiBold"
+}
+],
+"image29.jpg": [
+{
+"bg": "#ffffff",
+"box": [
+32,
+20,
+72,
+72
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MDTC"
+},
+{
+"bg": "#feffff",
+"box": [
+130,
+22,
+97,
+25
+],
+"ink": "#090f1a",
+"kind": "SHORT",
+"room": 97,
+"text": "MDTC",
+"weight": "SemiBold"
+}
+],
+"image3.jpg": [
+{
+"bg": "#fffff4",
+"box": [
+20,
+9,
+36,
+36
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MD"
+},
+{
+"bg": "#375143",
+"box": [
+900,
+449,
+169,
+13
+],
+"ink": "#f2fff8",
+"kind": "NAME",
+"room": 169,
+"text": "Msingi Demo Technical College",
+"weight": "SemiBold"
+},
+{
+"bg": "#fcfdfe",
+"box": [
+66,
+13,
+42,
+11
+],
+"ink": "#000206",
+"kind": "SHORT",
+"room": 859,
+"text": "MDTC",
+"weight": "Bold"
+},
+{
+"bg": "#fefefe",
+"box": [
+66,
+32,
+153,
+10
+],
+"ink": "#76787c",
+"kind": "NAME",
+"room": 859,
+"text": "Msingi Demo Technical College",
+"weight": "Regular"
+}
+],
+"image30.jpg": [
+{
+"bg": "#ffffff",
+"box": [
+32,
+20,
+72,
+72
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MDTC"
+},
+{
+"bg": "#feffff",
+"box": [
+130,
+22,
+97,
+25
+],
+"ink": "#090f1a",
+"kind": "SHORT",
+"room": 97,
+"text": "MDTC",
+"weight": "SemiBold"
+}
+],
+"image31.jpg": [
+{
+"bg": "#ffffff",
+"box": [
+32,
+20,
+72,
+72
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MDTC"
+},
+{
+"bg": "#feffff",
+"box": [
+130,
+22,
+97,
+25
+],
+"ink": "#090f1a",
+"kind": "SHORT",
+"room": 97,
+"text": "MDTC",
+"weight": "SemiBold"
+}
+],
+"image33.jpg": [
+{
+"bg": "#ffffff",
+"box": [
+32,
+20,
+72,
+72
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MDTC"
+},
+{
+"bg": "#feffff",
+"box": [
+130,
+22,
+97,
+25
+],
+"ink": "#080d1a",
+"kind": "SHORT",
+"room": 97,
+"text": "MDTC",
+"weight": "SemiBold"
+}
+],
+"image34.jpg": [
+{
+"bg": "#ffffff",
+"box": [
+32,
+20,
+72,
+72
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MDTC"
+},
+{
+"bg": "#feffff",
+"box": [
+130,
+22,
+97,
+25
+],
+"ink": "#080d1a",
+"kind": "SHORT",
+"room": 97,
+"text": "MDTC",
+"weight": "SemiBold"
+}
+],
+"image4.jpg": [
+{
+"bg": "#10192c",
+"box": [
+18,
+21,
+42,
+11
+],
+"ink": "#f7ffff",
+"kind": "SHORT",
+"room": 185,
+"text": "MDTC",
+"weight": "Bold"
+}
+],
+"image41.jpg": [
+{
+"bg": "#ffffff",
+"box": [
+688,
+333,
+192,
+13
+],
+"ink": "#3a3c3e",
+"kind": "NAME",
+"room": 224,
+"text": "Msingi Demo Technical College",
+"weight": "Regular"
+},
+{
+"bg": "#10192c",
+"box": [
+18,
+21,
+42,
+11
+],
+"ink": "#f7ffff",
+"kind": "SHORT",
+"room": 185,
+"text": "MDTC",
+"weight": "Bold"
+}
+],
+"image42.jpg": [
+{
+"bg": "#10192c",
+"box": [
+18,
+21,
+42,
+12
+],
+"ink": "#f6ffff",
+"kind": "SHORT",
+"room": 185,
+"text": "MDTC",
+"weight": "Bold"
+}
+],
+"image43.jpg": [
+{
+"bg": "#10192c",
+"box": [
+18,
+21,
+42,
+12
+],
+"ink": "#f6ffff",
+"kind": "SHORT",
+"room": 185,
+"text": "MDTC",
+"weight": "Bold"
+}
+],
+"image47.jpg": [
+{
+"bg": "#fdfdfd",
+"box": [
+605,
+524,
+107,
+10
+],
+"ink": "#37363a",
+"kind": "PHONE",
+"room": 208,
+"text": "+255 700 000 000",
+"weight": "Regular"
+},
+{
+"bg": "#fbfdfd",
+"box": [
+604,
+603,
+141,
+12
+],
+"ink": "#383c3f",
+"kind": "EMAIL",
+"room": 209,
+"text": "admissions@demo.ac.tz",
+"weight": "Regular"
+},
+{
+"bg": "#fcfdfd",
+"box": [
+844,
+603,
+113,
+12
+],
+"ink": "#373a3e",
+"kind": "EMAIL",
+"room": 208,
+"text": "udahili@demo.ac.tz",
+"weight": "Regular"
+}
+],
+"image5.jpg": [
+{
+"bg": "#fcffff",
+"box": [
+138,
+42,
+97,
+25
+],
+"ink": "#0a0f1a",
+"kind": "SHORT",
+"room": 264,
+"text": "MDTC",
+"weight": "SemiBold"
+}
+],
+"image51.jpg": [
+{
+"bg": "#10192c",
+"box": [
+18,
+21,
+42,
+11
+],
+"ink": "#f7ffff",
+"kind": "SHORT",
+"room": 185,
+"text": "MDTC",
+"weight": "Bold"
+}
+],
+"image52.jpg": [
+{
+"bg": "#10192c",
+"box": [
+18,
+21,
+42,
+11
+],
+"ink": "#f7ffff",
+"kind": "SHORT",
+"room": 185,
+"text": "MDTC",
+"weight": "Bold"
+}
+],
+"image53.jpg": [
+{
+"bg": "#10192c",
+"box": [
+18,
+21,
+42,
+11
+],
+"ink": "#f7ffff",
+"kind": "SHORT",
+"room": 185,
+"text": "MDTC",
+"weight": "Bold"
+}
+],
+"image54.jpg": [
+{
+"bg": "#fbfeff",
+"box": [
+921,
+250,
+89,
+12
+],
+"ink": "#464a50",
+"kind": "REG",
+"room": 89,
+"text": "REG/DEMO/001",
+"weight": "Medium"
+},
+{
+"bg": "#10192c",
+"box": [
+18,
+21,
+42,
+11
+],
+"ink": "#f7ffff",
+"kind": "SHORT",
+"room": 185,
+"text": "MDTC",
+"weight": "Bold"
+}
+],
+"image57.jpg": [
+{
+"bg": "#10192c",
+"box": [
+18,
+21,
+42,
+11
+],
+"ink": "#f7ffff",
+"kind": "SHORT",
+"room": 185,
+"text": "MDTC",
+"weight": "Bold"
+}
+],
+"image58.jpg": [
+{
+"bg": "#10192c",
+"box": [
+18,
+21,
+42,
+12
+],
+"ink": "#f6ffff",
+"kind": "SHORT",
+"room": 185,
+"text": "MDTC",
+"weight": "Bold"
+}
+],
+"image6.jpg": [
+{
+"bg": "#fffff4",
+"box": [
+20,
+9,
+36,
+36
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MD"
+},
+{
+"bg": "#fcfdfe",
+"box": [
+66,
+13,
+42,
+11
+],
+"ink": "#000206",
+"kind": "SHORT",
+"room": 859,
+"text": "MDTC",
+"weight": "SemiBold"
+},
+{
+"bg": "#fefefe",
+"box": [
+66,
+32,
+153,
+10
+],
+"ink": "#76787c",
+"kind": "NAME",
+"room": 859,
+"text": "Msingi Demo Technical College",
+"weight": "Regular"
+},
+{
+"bg": "#feffff",
+"box": [
+56,
+738,
+602,
+13
+],
+"ink": "#6c6d71",
+"kind": "FOOTER",
+"room": 612,
+"size": 13,
+"text": "Msingi Demo Technical College",
+"weight": "Regular"
+}
+],
+"image61.jpg": [
+{
+"bg": "#fcfdfd",
+"box": [
+741,
+727,
+95,
+10
+],
+"ink": "#262a2e",
+"kind": "EMAIL",
+"room": 95,
+"text": "bursar@demo.ac.tz",
+"weight": "Medium"
+}
+],
+"image67.jpg": [
+{
+"bg": "#10192c",
+"box": [
+18,
+21,
+42,
+11
+],
+"ink": "#f7ffff",
+"kind": "SHORT",
+"room": 185,
+"text": "MDTC",
+"weight": "Bold"
+}
+],
+"image7.jpg": [
+{
+"bg": "#fefefa",
+"box": [
+20,
+9,
+36,
+36
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MD"
+},
+{
+"bg": "#fcfefe",
+"box": [
+66,
+13,
+42,
+11
+],
+"ink": "#000308",
+"kind": "SHORT",
+"room": 859,
+"text": "MDTC",
+"weight": "SemiBold"
+},
+{
+"bg": "#feffff",
+"box": [
+66,
+31,
+153,
+11
+],
+"ink": "#75767b",
+"kind": "NAME",
+"room": 859,
+"text": "Msingi Demo Technical College",
+"weight": "Regular"
+}
+],
+"image72.jpg": [
+{
+"bg": "#feffff",
+"box": [
+288,
+574,
+181,
+13
+],
+"ink": "#383a3d",
+"kind": "NAME",
+"room": 212,
+"text": "Msingi Demo Technical College",
+"weight": "Regular"
+}
+],
+"image78.jpg": [
+{
+"bg": "#10192c",
+"box": [
+18,
+21,
+42,
+11
+],
+"ink": "#f7ffff",
+"kind": "SHORT",
+"room": 185,
+"text": "MDTC",
+"weight": "Bold"
+}
+],
+"image8.jpg": [
+{
+"bg": "#fffff4",
+"box": [
+20,
+9,
+36,
+36
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MD"
+},
+{
+"bg": "#fcfdfe",
+"box": [
+66,
+13,
+42,
+11
+],
+"ink": "#000206",
+"kind": "SHORT",
+"room": 722,
+"text": "MDTC",
+"weight": "SemiBold"
+},
+{
+"bg": "#fefefe",
+"box": [
+66,
+32,
+153,
+10
+],
+"ink": "#76787c",
+"kind": "NAME",
+"room": 722,
+"text": "Msingi Demo Technical College",
+"weight": "Regular"
+},
+{
+"bg": "#feffff",
+"box": [
+56,
+738,
+602,
+13
+],
+"ink": "#6c6d71",
+"kind": "FOOTER",
+"room": 612,
+"size": 13,
+"text": "Msingi Demo Technical College",
+"weight": "Regular"
+}
+],
+"image80.jpg": [
+{
+"bg": "#204e89",
+"box": [
+101,
+101,
+249,
+10
+],
+"ink": "#e6ffff",
+"kind": "NAME",
+"room": 427,
+"text": "Msingi Demo Technical College",
+"weight": "SemiBold"
+}
+],
+"image81.jpg": [
+{
+"bg": "#ffffee",
+"box": [
+20,
+9,
+36,
+36
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MD"
+},
+{
+"bg": "#fcfdff",
+"box": [
+66,
+13,
+42,
+11
+],
+"ink": "#010409",
+"kind": "SHORT",
+"room": 791,
+"text": "MDTC",
+"weight": "SemiBold"
+},
+{
+"bg": "#feffff",
+"box": [
+520,
+928,
+138,
+11
+],
+"ink": "#68686d",
+"kind": "EMAIL",
+"room": 148,
+"text": "admissions@demo.ac.tz",
+"weight": "SemiBold"
+},
+{
+"bg": "#fdfdfd",
+"box": [
+305,
+928,
+87,
+11
+],
+"ink": "#64666a",
+"kind": "REG",
+"room": 87,
+"text": "REG/DEMO/001",
+"weight": "Regular"
+},
+{
+"bg": "#fefefe",
+"box": [
+66,
+32,
+153,
+10
+],
+"ink": "#73767a",
+"kind": "NAME",
+"room": 791,
+"text": "Msingi Demo Technical College",
+"weight": "Regular"
+}
+],
+"image87.jpg": [
+{
+"bg": "#10192c",
+"box": [
+18,
+21,
+42,
+11
+],
+"ink": "#f7ffff",
+"kind": "SHORT",
+"room": 185,
+"text": "MDTC",
+"weight": "Bold"
+}
+],
+"image9.jpg": [
+{
+"bg": "#fffff4",
+"box": [
+20,
+9,
+36,
+36
+],
+"ink": "#ffffff",
+"kind": "BADGE",
+"text": "MD"
+},
+{
+"bg": "#fcfdfe",
+"box": [
+66,
+13,
+42,
+11
+],
+"ink": "#000106",
+"kind": "SHORT",
+"room": 722,
+"text": "MDTC",
+"weight": "SemiBold"
+},
+{
+"bg": "#fefefe",
+"box": [
+66,
+32,
+153,
+10
+],
+"ink": "#75787c",
+"kind": "NAME",
+"room": 722,
+"text": "Msingi Demo Technical College",
+"weight": "Medium"
+},
+{
+"bg": "#feffff",
+"box": [
+56,
+1405,
+602,
+13
+],
+"ink": "#6d6e72",
+"kind": "FOOTER",
+"room": 612,
+"size": 13,
+"text": "Msingi Demo Technical College",
+"weight": "Regular"
+}
+]
+}

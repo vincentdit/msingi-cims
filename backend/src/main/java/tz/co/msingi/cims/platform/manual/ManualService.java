@@ -85,6 +85,7 @@ public class ManualService {
     private final ObjectMapper json = new ObjectMapper();
     private final Map<String, String> images = new ConcurrentHashMap<>();
     private volatile JsonNode manual;
+    private volatile JsonNode marks;
 
     public record Pdf(byte[] bytes, String fileName) {
     }
@@ -134,6 +135,9 @@ public class ManualService {
         String shortName = t.getShortName() == null || t.getShortName().isBlank() ? t.getName() : t.getShortName();
         Object c = t.getBranding() == null ? null : t.getBranding().get("primaryColor");
         String colour = c instanceof String s && s.matches("#[0-9A-Fa-f]{6}") ? s : "#1F4E8C";
+        ManualImages.Brand brand = brand(t, logo, colour);
+        String brandKey = t.getId() + "|" + brand.name() + "|" + brand.shortName() + "|" + brand.regNo() + "|" + brand.phone() + "|" + brand.email() + "|"
+                + colour + "|" + brand.accent() + "|" + (logo == null ? 0 : java.util.Arrays.hashCode(logo.data()));
         StringBuilder toc = new StringBuilder();
         StringBuilder body = new StringBuilder();
         int n = 0;
@@ -142,13 +146,13 @@ public class ManualService {
             String id = "c" + (++n);
             toc.append("<div class=\"toc1\"><a href=\"#").append(id).append("\">").append(x(p.chapter().get("title").asString())).append("</a></div>");
             body.append("<div class=\"chapter\"><h1 id=\"").append(id).append("\">").append(x(p.chapter().get("title").asString())).append("</h1>")
-                    .append(images(p.chapter().get("html").asString()));
+                    .append(images(p.chapter().get("html").asString(), brand, brandKey));
             int m = 0;
             for (JsonNode s : p.chapter().get("sections")) {
                 if (!p.sections().test(s.get("key").asString())) continue;
                 String sid = id + "s" + (++m);
                 toc.append("<div class=\"toc2\"><a href=\"#").append(sid).append("\">").append(x(s.get("title").asString())).append("</a></div>");
-                body.append("<h2 id=\"").append(sid).append("\">").append(x(s.get("title").asString())).append("</h2>").append(images(s.get("html").asString()));
+                body.append("<h2 id=\"").append(sid).append("\">").append(x(s.get("title").asString())).append("</h2>").append(images(s.get("html").asString(), brand, brandKey));
             }
             body.append("</div>");
         }
@@ -185,28 +189,66 @@ public class ManualService {
                 + "h2 { font-size: 12.5pt; color: #1d2733; margin-top: 14pt; page-break-after: avoid; }"
                 + ".fig { text-align: center; margin: 6pt 0 2pt 0; page-break-inside: avoid; } .fig img { max-width: 100%; border: 0.5pt solid #ccc; }"
                 + ".caption { text-align: center; font-size: 8.5pt; color: #666; margin-top: 0; }"
+                + "table.figs { width: 100%; border-collapse: collapse; margin: 6pt 0; page-break-inside: avoid; } table.figs td { text-align: center; vertical-align: top; padding: 2pt 4pt; }"
+                + "table.figs img { max-width: 100%; max-height: 150mm; border: 0.5pt solid #ccc; }"
                 + "table.grid { width: 100%; border-collapse: collapse; margin: 6pt 0; font-size: 8.5pt; }"
                 + "table.grid th, table.grid td { border: 0.5pt solid #bbb; padding: 3pt 4pt; vertical-align: top; text-align: left; }"
                 + "table.grid th { background: #eef2f7; } tr { page-break-inside: avoid; } ul, ol { margin-top: 2pt; } li { margin-bottom: 2pt; }";
     }
 
-    private String images(String html) {
+    /** The screenshots in a chapter, drawn for the college (b358: its name, logo, colour and contacts where the screens show the college). */
+    private String images(String html, ManualImages.Brand brand, String brandKey) {
+        if (images.size() > 600) images.clear();   // a college's manual holds at most the 121 screenshots: old colleges' or old brandings' go
         Matcher m = IMG.matcher(html);
         StringBuilder sb = new StringBuilder();
         while (m.find()) {
-            String uri = images.computeIfAbsent(m.group(1), ManualService::dataUri);
+            String file = m.group(1);
+            String uri = images.computeIfAbsent(brandKey + "|" + file, k -> dataUri(file, brand));
             m.appendReplacement(sb, Matcher.quoteReplacement("src=\"" + uri + "\""));
         }
         m.appendTail(sb);
-        return sb.toString();
+        return sb.toString().replace("The screenshots come from the Msingi Demo Technical College, the demonstration institution that ships with the system, so names, numbers and dates are examples.",
+                "The screenshots show " + x(brand.name()) + "'s own screens; the people, programmes, numbers and dates in them are examples.");
     }
 
-    private static String dataUri(String file) {
+    private String dataUri(String file, ManualImages.Brand brand) {
         try (InputStream in = new ClassPathResource("manual/img/" + file).getInputStream()) {
-            return "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(in.readAllBytes());
-        } catch (IOException e) {
+            byte[] jpeg = in.readAllBytes();
+            JsonNode marks = marks().get(file);
+            byte[] drawn = brand == null ? jpeg : ManualImages.draw(jpeg, marks, brand);
+            return "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(drawn);
+        } catch (IOException | RuntimeException e) {
             return "";
         }
+    }
+
+    /** The college the screenshots are drawn for. */
+    static ManualImages.Brand brand(Tenant t, OfficialMarks.Image logo, String primary) {
+        Object a = t.getBranding() == null ? null : t.getBranding().get("accentColor");
+        java.awt.image.BufferedImage img = null;
+        if (logo != null) {
+            try {
+                img = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(logo.data()));
+            } catch (IOException | RuntimeException e) {
+                img = null;
+            }
+        }
+        String shortName = t.getShortName() == null || t.getShortName().isBlank() ? t.getName() : t.getShortName();
+        return new ManualImages.Brand(t.getName(), shortName, t.getNactvetRegNo(), t.getContactPhone(), t.getContactEmail(),
+                ManualImages.colour(primary), a instanceof String s ? ManualImages.colour(s) : null, img);
+    }
+
+    private JsonNode marks() {
+        JsonNode m = marks;
+        if (m == null) {
+            try (InputStream in = new ClassPathResource("manual/marks.json").getInputStream()) {
+                m = json.readTree(in);
+            } catch (IOException e) {
+                m = json.createObjectNode();
+            }
+            marks = m;
+        }
+        return m;
     }
 
     private JsonNode chapter(String key) {

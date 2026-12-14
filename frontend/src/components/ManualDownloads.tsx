@@ -36,7 +36,7 @@ export function ManualDownloads({ kinds, realm }: { kinds: Kind[]; realm: Realm 
             <MenuBookIcon />
           </Box>
           <Box sx={{ flex: 1 }}>
-            <Typography variant="subtitle1" fontWeight={700}>{t('manual.title')}</Typography>
+            <Typography variant="subtitle1" fontWeight={700}>{t(kinds.length === 1 ? 'manual.titleOne' : 'manual.title')}</Typography>
             <Typography variant="body2" color="text.secondary">{t('manual.intro')}</Typography>
           </Box>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>

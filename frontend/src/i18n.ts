@@ -436,7 +436,7 @@ const en = {
     noPreview: 'This kind of file cannot be shown here: open it or download it.',
   },
   manual: {
-    title: 'User manuals', intro: 'Step-by-step guides with screenshots, to read on your phone or print (PDF).',
+    title: 'User manuals', titleOne: 'User manual', intro: 'Step-by-step guides with screenshots, to read on your phone or print (PDF).',
     applicant: 'Applicant manual', student: 'Student manual', preparing: 'Preparing…',
     'brochure-sw': 'Brochure (Kiswahili)', 'brochure-en': 'Brochure (English)', brochure: 'Download the brochure',
   },
@@ -1097,7 +1097,7 @@ const sw: typeof en = {
     noPreview: 'Aina hii ya faili haiwezi kuonyeshwa hapa: ifungue au ipakue.',
   },
   manual: {
-    title: 'Miongozo ya watumiaji', intro: 'Maelekezo hatua kwa hatua pamoja na picha, kusoma kwenye simu au kuchapisha (PDF).',
+    title: 'Miongozo ya watumiaji', titleOne: 'Mwongozo wa mtumiaji', intro: 'Maelekezo hatua kwa hatua pamoja na picha, kusoma kwenye simu au kuchapisha (PDF).',
     applicant: 'Mwongozo wa mwombaji', student: 'Mwongozo wa mwanafunzi', preparing: 'Inaandaliwa…',
     'brochure-sw': 'Brosha (Kiswahili)', 'brochure-en': 'Brosha (English)', brochure: 'Pakua brosha',
   },
