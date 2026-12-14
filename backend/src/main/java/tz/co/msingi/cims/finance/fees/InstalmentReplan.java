@@ -66,7 +66,12 @@ public class InstalmentReplan {
                 f.getIntakeId() == null ? 0L : f.getIntakeId(), f.getStudentCategoryId() == null ? 0L : f.getStudentCategoryId());
         int changed = 0, same = 0;
         List<Skipped> skipped = new ArrayList<>();
-        for (Map<String, Object> inv : invs) {
+        var progressJob = tz.co.msingi.cims.platform.jobs.Job.current();   // b367: the progress bar with its percentage
+        var progressItems = invs;
+        int progressDone = 0;
+        progressJob.at(0, progressItems.size(), null);
+        for (Map<String, Object> inv : progressItems) {
+            progressJob.at(progressDone++, progressItems.size(), null);
             long id = ((Number) inv.get("id")).longValue();
             String no = (String) inv.get("invoice_no"), payer = (String) inv.get("payer_name");
             List<Line> lines = jdbc.query("""

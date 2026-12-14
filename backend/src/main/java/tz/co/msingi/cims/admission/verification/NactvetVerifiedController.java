@@ -36,6 +36,7 @@ public class NactvetVerifiedController {
     private static final String READ = "hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER','DEPUTY_PRINCIPAL_ACADEMIC','REGISTRAR','MANAGEMENT_VIEWER')";
     private static final String OFFICE = "hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER','REGISTRAR')";
 
+    private final tz.co.msingi.cims.platform.jobs.JobService jobService;
     private final NactvetVerifiedService service;
     private final NactvetVerifiedRegistry registry;
     private final NactvetVerifiedJobs jobs;
@@ -114,8 +115,9 @@ public class NactvetVerifiedController {
 
     @PostMapping(BASE + "/biodata/ask")
     @PreAuthorize(OFFICE)
-    public Map<String, Integer> ask(@RequestBody YearIntake req) {
-        return Map.of("asked", service.askToComplete(req.year(), req.intake()));
+    public org.springframework.http.ResponseEntity<Object> ask(@RequestBody YearIntake req, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean background) {
+        // b367: ?background=true runs it with a progress bar and its percentage
+        return jobService.respond(background, "Asking applicants to complete their details", () -> Map.of("asked", service.askToComplete(req.year(), req.intake())));
     }
 
     @GetMapping(BASE + "/summary")

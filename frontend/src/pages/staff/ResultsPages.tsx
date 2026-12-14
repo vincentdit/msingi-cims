@@ -1,4 +1,5 @@
 import AddIcon from '@mui/icons-material/Add';
+import { useJobAction } from '../../components/JobProgress';
 import { ownDepartments } from '../../components/departments';
 import { ExportLayoutsDialog } from './ExportLayoutsDialog';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -343,7 +344,7 @@ function NactvetCard({ sheet, onChange }: { sheet: ResultSheet; onChange: (s: Re
     mutationFn: (intake: string) => api(`/api/exams/sheets/${sheet.id}/nactvet-api?intake=${intake}`, { ...staff, method: 'POST' }),
     onSuccess: () => { setSending(null); refresh(); },
   });
-  const check = useMutation({ mutationFn: (id: number) => api(`/api/exams/nactvet-submissions/${id}/refresh`, { ...staff, method: 'POST' }), onSuccess: refresh });
+  const check = useJobAction<unknown, number>((id) => `/api/exams/nactvet-submissions/${id}/refresh`, { onDone: () => refresh() });
   const [queries, setQueries] = useState<NactvetResultSubmission | null>(null);
   const label = (x: NactvetResultSubmission) => ({ SUBMITTED: 'Sent, awaiting NACTVET', ACCEPTED: 'Accepted by NACTVET', QUERIED: 'Queried by NACTVET' }[x.status]);
   return (
@@ -366,6 +367,7 @@ function NactvetCard({ sheet, onChange }: { sheet: ResultSheet; onChange: (s: Re
           )}
         </Stack>
         <ErrorAlert error={submit.error ?? respond.error ?? (sending ? null : online.error) ?? check.error} />
+        {check.bar}
         {sheet.nactvetSubmissions.length > 0 && (
           <Table size="small" sx={{ mt: 1.5 }}>
             <TableHead><TableRow><TableCell>Sent</TableCell><TableCell>Reference</TableCell><TableCell>Status</TableCell><TableCell>Note</TableCell>{can && <TableCell />}</TableRow></TableHead>

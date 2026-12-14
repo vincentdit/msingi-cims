@@ -41,6 +41,7 @@ public class LetterController {
     private static final String CONFIGURE = "hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER','DEPUTY_PRINCIPAL_ACADEMIC')";
     private static final String REVOKE = "hasAnyRole('INSTITUTION_ADMIN','DEPUTY_PRINCIPAL_ACADEMIC')";
 
+    private final tz.co.msingi.cims.platform.jobs.JobService jobs;
     private final AdmissionLetterService service;
     private final LetterBatchService batches;
     private final tz.co.msingi.cims.exams.TranscriptService transcripts;
@@ -97,8 +98,9 @@ public class LetterController {
     @Operation(summary = "Issue letters to accepted applicants who do not have one yet")
     @PostMapping("/api/admission/windows/{windowId}/admission-letters")
     @PreAuthorize(OFFICE)
-    public Map<String, Integer> issuePending(@PathVariable Long windowId) {
-        return Map.of("issued", service.issuePending(windowId));
+    public org.springframework.http.ResponseEntity<Object> issuePending(@PathVariable Long windowId, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean background) {
+        // b367: ?background=true runs it with a progress bar and its percentage
+        return jobs.respond(background, "Issuing admission letters", () -> Map.of("issued", service.issuePending(windowId)));
     }
 
     @GetMapping(value = "/api/admission/applications/{applicationId}/admission-letter", produces = MediaType.APPLICATION_PDF_VALUE)

@@ -1,4 +1,5 @@
 import { IndexNo } from '../../components/IndexNo';
+import { useJobAction } from '../../components/JobProgress';
 import {
   Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, LinearProgress, MenuItem, Stack,
   Switch, Tab, Table, TableCell, TableHead, TableRow, Tabs, TextField, Typography,
@@ -450,7 +451,7 @@ function NactvetTab() {
   const done = () => qc.invalidateQueries({ queryKey: ['nactvet-registration'] });
   const [sentNow, setSentNow] = useState<RegBatch | null>(null);
   const submit = useMutation({ mutationFn: () => api<RegBatch>('/api/nactvet-registration', { ...staff, method: 'POST' }), onSuccess: (b) => { setSentNow(b); done(); } });
-  const refresh = useMutation({ mutationFn: (id: number) => api<RegBatch>(`/api/nactvet-registration/${id}/refresh`, { ...staff, method: 'POST' }), onSuccess: done });
+  const refresh = useJobAction<RegBatch, number>((id) => `/api/nactvet-registration/${id}/refresh`, { onDone: () => { void done(); } });
   const [open, setOpen] = useState<RegBatch | null>(null);
   const items = useQuery({ queryKey: ['nactvet-registration', open?.id], enabled: !!open, queryFn: () => api<RegItem[]>(`/api/nactvet-registration/${open!.id}/items`, staff) });
   if (q.isLoading) return <Loading />;
@@ -483,6 +484,7 @@ function NactvetTab() {
           </Alert>
         )}
         <ErrorAlert error={submit.error ?? refresh.error} />
+        {refresh.bar}
       </CardContent></Card>
       <NactvetUpdatesCard />
       <Card>

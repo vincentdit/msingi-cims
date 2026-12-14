@@ -334,6 +334,7 @@ public class VerificationService {
         }
         List<NactvetSubmissionItem> pending = requireOpen(sub);
         String[] feedback = feedbackKey(sub);
+        tz.co.msingi.cims.platform.jobs.Job.current().stage("Asking NACTVET for the outcomes", 0, 30);   // b367
         return apply(sub, pending, nactvet.fetchOutcomes(feedback[0], feedback[1], candidates(pending), institutionIds()), "API");
     }
 
@@ -525,7 +526,13 @@ public class VerificationService {
         String institution = currentTenant().getName();
         OffsetDateTime now = OffsetDateTime.now();
         int verified = 0, queried = 0, rejected = 0;
-        for (Outcome o : outcomes) {
+        var progressJob = tz.co.msingi.cims.platform.jobs.Job.current();   // b367: the progress bar with its percentage
+        progressJob.stage("Recording the outcomes", 0, 99);
+        var progressItems = outcomes;
+        int progressDone = 0;
+        progressJob.at(0, progressItems.size(), null);
+        for (Outcome o : progressItems) {
+            progressJob.at(progressDone++, progressItems.size(), null);
             NactvetSubmissionItem item = byRef.remove(o.applicationRef());
             if (item == null) {
                 continue; // unknown or already decided: outcomes are idempotent
@@ -901,7 +908,13 @@ public class VerificationService {
         if (done.isEmpty()) throw new BusinessRuleException("NONE_VERIFIED", "NACTVET has verified none of the applicants waiting to be submitted");
         String institution = currentTenant().getName();
         int n = 0;
-        for (Application a : selected) {
+        var progressJob = tz.co.msingi.cims.platform.jobs.Job.current();   // b367: the progress bar with its percentage
+        progressJob.stage("Taking NACTVET's verification", 0, 99);
+        var progressItems = selected;
+        int progressDone = 0;
+        progressJob.at(0, progressItems.size(), null);
+        for (Application a : progressItems) {
+            progressJob.at(progressDone++, progressItems.size(), null);
             Verified v = done.get(a.getId());
             if (v == null) continue;
             if ("NOT_ELIGIBLE".equals(a.getEligibilityCheck())) {
@@ -997,7 +1010,13 @@ public class VerificationService {
         Map<Long, List<NactvetGateway.Outcome>> bySubmission = new LinkedHashMap<>();
         found.forEach(x -> bySubmission.computeIfAbsent(x.submissionId(), k -> new ArrayList<>()).add(x.outcome()));
         int v = 0, q = 0, r = 0;
-        for (var e : bySubmission.entrySet()) {
+        var progressJob = tz.co.msingi.cims.platform.jobs.Job.current();   // b367: the progress bar with its percentage
+        progressJob.stage("Recording NACTVET's decisions", 0, 99);
+        var progressItems = bySubmission.entrySet();
+        int progressDone = 0;
+        progressJob.at(0, progressItems.size(), null);
+        for (var e : progressItems) {
+            progressJob.at(progressDone++, progressItems.size(), null);
             NactvetSubmission sub = requireSubmission(e.getKey());
             List<NactvetSubmissionItem> pending = items.findBySubmissionIdAndOutcome(sub.getId(), NactvetSubmissionItem.Outcome.PENDING);
             OutcomeResult res = apply(sub, pending, e.getValue(), "NACTVET_LIST");

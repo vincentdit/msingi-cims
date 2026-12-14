@@ -145,7 +145,12 @@ public class NactvetRegistrationService {
                     byReg.put(rs.getString(1).toUpperCase(), rs.getLong(2));
                     if (rs.getString(3) != null) byReg.put(rs.getString(3).toUpperCase(), rs.getLong(2));
                 }, batchId);
-        for (NactvetSubmissionClient.ItemStatus i : st.items()) {
+        var progressJob = tz.co.msingi.cims.platform.jobs.Job.current();   // b367: the progress bar with its percentage
+        var progressItems = st.items();
+        int progressDone = 0;
+        progressJob.at(0, progressItems.size(), null);
+        for (NactvetSubmissionClient.ItemStatus i : progressItems) {
+            progressJob.at(progressDone++, progressItems.size(), null);
             Long sid = i.registrationNo() == null ? null : byReg.get(i.registrationNo().toUpperCase());
             if (sid == null || !List.of("REGISTERED", "QUERIED").contains(i.status())) continue;
             jdbc.update("""

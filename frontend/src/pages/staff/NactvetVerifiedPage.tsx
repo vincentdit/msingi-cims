@@ -1,4 +1,5 @@
 import FilterBar from '../../components/FilterBar';
+import { useJobAction } from '../../components/JobProgress';
 import { IndexNo } from '../../components/IndexNo';
 import CloudDownloadIcon from '@mui/icons-material/CloudDownload';
 import DownloadIcon from '@mui/icons-material/Download';
@@ -152,9 +153,8 @@ export default function NactvetVerifiedPage() {
     mutationFn: (s: Summary) => api<Pull>(`${BASE}/registrations`, { ...staff, method: 'POST', body: { year: s.academicYear, intake: s.intake } }),
     onSuccess: refreshJobs,
   });
-  const ask = useMutation({
-    mutationFn: (s: Summary) => api<{ asked: number }>(`${BASE}/biodata/ask`, { ...staff, method: 'POST', body: { year: s.academicYear, intake: s.intake } }),
-    onSuccess: (r) => {
+  const ask = useJobAction<{ asked: number }, Summary>(() => `${BASE}/biodata/ask`, { body: (s) => ({ year: s.academicYear, intake: s.intake }),
+    onDone: (r) => {
       setNotice(r.asked ? `${r.asked} applicant(s) and student(s) were asked by SMS to complete their particulars in their portal.`
         : 'Nobody to ask: those who need particulars have no CIMS account or mobile number, or were asked in the last day. Complete them here.');
       qc.invalidateQueries({ queryKey: ['staff', 'nactvet-verified'] });
@@ -212,6 +212,7 @@ export default function NactvetVerifiedPage() {
       <PageTitle title="NACTVET verification results"
         subtitle="The college's applicants as NACTVET verified them, with each one's SVID and their registration at NACTVET." />
       <ErrorAlert error={options.error ?? start.error ?? stop.error ?? resume.error ?? check.error ?? register.error ?? ask.error ?? dlError} />
+      {ask.bar}
       {notice && <Alert severity="info" onClose={() => setNotice(null)} sx={{ mb: 2 }}>{notice}</Alert>}
       {o && !o.linked && (
         <Alert severity="warning" sx={{ mb: 2 }}>

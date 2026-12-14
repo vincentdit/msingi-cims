@@ -47,6 +47,7 @@ public class HostelController {
     private static final String VIEWERS = "hasAnyRole('INSTITUTION_ADMIN','HOSTEL_WARDEN','REGISTRAR','BURSAR','ACCOUNTANT','MANAGEMENT_VIEWER')";
     private static final String WARDENS = "hasAnyRole('INSTITUTION_ADMIN','HOSTEL_WARDEN')";
 
+    private final tz.co.msingi.cims.platform.jobs.JobService jobs;
     private final InventoryService inventory;
     private final AllocationService allocation;
     private final RepairService repairs;
@@ -194,8 +195,9 @@ public class HostelController {
 
     @PostMapping("/api/hostel/windows/{id}/allocate")
     @PreAuthorize(WARDENS)
-    public AllocateResult allocate(@PathVariable Long id) {
-        return allocation.allocate(id);
+    public org.springframework.http.ResponseEntity<Object> allocate(@PathVariable Long id, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean background) {
+        // b367: ?background=true runs it with a progress bar and its percentage
+        return jobs.respond(background, "Allocating hostel beds", () -> allocation.allocate(id));
     }
 
     @GetMapping("/api/hostel/applications/{id}/free-beds")

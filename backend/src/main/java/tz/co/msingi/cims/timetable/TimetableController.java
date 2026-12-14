@@ -51,6 +51,7 @@ public class TimetableController {
     /** Who may change something (each service checks the exact office). */
     private static final String KEEPERS = "hasAnyRole('INSTITUTION_ADMIN','DEPUTY_PRINCIPAL_ACADEMIC','HEAD_OF_DEPARTMENT','EXAMINATIONS_OFFICER')";
 
+    private final tz.co.msingi.cims.platform.jobs.JobService jobs;
     private final TimetableService classes;
     private final ExamTimetableService exams;
     private final MyTimetableService personal;
@@ -143,8 +144,9 @@ public class TimetableController {
 
     @PostMapping("/api/timetable/semesters/{id}/publish")
     @PreAuthorize(KEEPERS)
-    public PublishResult publish(@PathVariable Long id, @Valid @RequestBody PublishRequest req) {
-        return classes.publish(id, req.kind(), req.sendSms());
+    public org.springframework.http.ResponseEntity<Object> publish(@PathVariable Long id, @Valid @RequestBody PublishRequest req, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean background) {
+        // b367: ?background=true runs it with a progress bar and its percentage
+        return jobs.respond(background, "Publishing the timetable", () -> classes.publish(id, req.kind(), req.sendSms()));
     }
 
     @PostMapping("/api/timetable/semesters/{id}/withdraw")

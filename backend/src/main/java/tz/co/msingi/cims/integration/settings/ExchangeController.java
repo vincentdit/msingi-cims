@@ -29,6 +29,7 @@ public class ExchangeController {
     private static final String HESLB_READ = "hasAnyRole('INSTITUTION_ADMIN','BURSAR','ACCOUNTANT','REGISTRAR')";
     private static final String ADMISSIONS = "hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER')";
 
+    private final tz.co.msingi.cims.platform.jobs.JobService jobs;
     private final HeslbService heslb;
     private final MuseService muse;
     private final TamisemiService tamisemi;
@@ -166,8 +167,9 @@ public class ExchangeController {
 
     @PostMapping("/api/nactvet-registration/{id}/refresh")
     @PreAuthorize(REGISTRY)
-    public NactvetRegistrationService.Batch nactvetRefresh(@PathVariable Long id) {
-        return nactvet.refresh(id);
+    public org.springframework.http.ResponseEntity<Object> nactvetRefresh(@PathVariable Long id, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean background) {
+        // b367: ?background=true runs it with a progress bar and its percentage
+        return jobs.respond(background, "Asking NACTVET about the registration batch", () -> nactvet.refresh(id));
     }
 
     @GetMapping("/api/nactvet-registration/{id}/items")

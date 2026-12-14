@@ -256,7 +256,12 @@ public class ReconciliationService {
         List<ReconciliationItem> open = items.findByReconciliationIdOrderByIdAsc(r.getId()).stream()
                 .filter(i -> i.getKind() == Kind.MISSING_IN_CIMS && i.getStatus() == ReconciliationItem.Status.OPEN).toList();
         if (open.isEmpty()) throw new BusinessRuleException("NOTHING_TO_POST", "There are no open payments to post for this day");
-        for (ReconciliationItem i : open) {
+        var progressJob = tz.co.msingi.cims.platform.jobs.Job.current();   // b367: the progress bar with its percentage
+        var progressItems = open;
+        int progressDone = 0;
+        progressJob.at(0, progressItems.size(), null);
+        for (ReconciliationItem i : progressItems) {
+            progressJob.at(progressDone++, progressItems.size(), null);
             try {
                 post(i.getId(), note);
             } catch (BusinessRuleException e) {

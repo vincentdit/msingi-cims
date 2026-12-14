@@ -39,6 +39,7 @@ public class ReconciliationController {
     private static final String WORK = "hasAnyRole('INSTITUTION_ADMIN','BURSAR','ACCOUNTANT')";
     private static final String BURSAR = "hasAnyRole('INSTITUTION_ADMIN','BURSAR')";
 
+    private final tz.co.msingi.cims.platform.jobs.JobService jobs;
     private final ReconciliationService service;
 
     @Operation(summary = "Month view: collections per day, reconciliation status and sign-off")
@@ -78,8 +79,9 @@ public class ReconciliationController {
     @Operation(summary = "Post every open payment missing in CIMS for the day (a statement's payments, in one step)")
     @PostMapping("/{id}/post-all")
     @PreAuthorize(WORK)
-    public ReconciliationView postAll(@PathVariable Long id, @Valid @RequestBody(required = false) PostRequest req) {
-        return service.postAll(id, req == null ? null : req.note());
+    public org.springframework.http.ResponseEntity<Object> postAll(@PathVariable Long id, @Valid @RequestBody(required = false) PostRequest req, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean background) {
+        // b367: ?background=true runs it with a progress bar and its percentage
+        return jobs.respond(background, "Posting the day's payments", () -> service.postAll(id, req == null ? null : req.note()));
     }
 
     @Operation(summary = "Resolve an exception with an explanation")

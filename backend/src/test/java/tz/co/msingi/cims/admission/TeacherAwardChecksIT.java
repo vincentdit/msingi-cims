@@ -82,6 +82,20 @@ class TeacherAwardChecksIT {
         assertThat(verified.at("/0/qualification/division").asString()).isNotBlank();
         assertThat(s.body(s.call(get(url), officer, null)).findValuesAsString("checkNote")).anyMatch(n -> n != null && n.contains("Zuhura"));
 
+        // b367: in the background every certificate still waiting is asked, the progress bar showing its percentage
+        JsonNode started = s.body(s.call(post(url + "/necta-recheck?background=true"), officer, null).andExpect(status().isAccepted()));
+        assertThat(started.get("title").asString()).isEqualTo("Asking NECTA again");
+        JsonNode job = started;
+        for (int i = 0; i < 100 && "RUNNING".equals(job.get("state").asString()); i++) {
+            Thread.sleep(100);
+            job = s.body(s.call(get("/api/jobs/" + started.get("id").asString()), officer, null));
+        }
+        assertThat(job.get("state").asString()).isEqualTo("DONE");
+        assertThat(job.get("percent").asInt()).isEqualTo(100);
+        assertThat(job.at("/result/asked").asInt()).isEqualTo(2);
+        assertThat(job.at("/result/verified").asInt()).isZero();
+        assertThat(job.at("/result/remaining").asInt()).isZero();
+
         // not at NECTA: one click does not verify it; the certificate is uploaded (by the office), recorded and signed off
         s.call(post("/api/admission/qualifications/" + missing + "/check"), officer, "{\"verified\":true}")
                 .andExpect(jsonPath("$.code").value("CERTIFICATE_REQUIRED"));

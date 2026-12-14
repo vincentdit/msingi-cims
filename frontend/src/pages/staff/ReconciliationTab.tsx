@@ -1,4 +1,5 @@
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import { useJobAction } from '../../components/JobProgress';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import DownloadIcon from '@mui/icons-material/Download';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
@@ -336,10 +337,8 @@ function DayDetail({ id, canWork, onBack, onReimport, importDialog }: {
 function PostAllDialog({ id, count, total, statement, onClose, onDone }: {
   id: number; count: number; total: number; statement: boolean; onClose: () => void; onDone: (r: Reconciliation) => void;
 }) {
-  const m = useMutation({
-    mutationFn: () => api<Reconciliation>(`/api/finance/reconciliations/${id}/post-all`, { ...staff, method: 'POST', body: {} }),
-    onSuccess: onDone,
-  });
+  // b367: posted in the background, with a progress bar and its percentage
+  const m = useJobAction<Reconciliation>(() => `/api/finance/reconciliations/${id}/post-all`, { body: () => ({}), onDone });
   return (
     <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>{`Post ${count} payments`}</DialogTitle>
@@ -351,6 +350,7 @@ function PostAllDialog({ id, count, total, statement, onClose, onDone }: {
         </Typography>
         <Typography variant="body2" color="text.secondary">Check the totals against the statement first. Lines without a reference stay open for you to explain.</Typography>
         <ErrorAlert error={m.error} />
+        {m.bar}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>

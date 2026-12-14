@@ -1,4 +1,6 @@
 import { AdmissionsWaiting } from '../../components/WaitingFor';
+import { Waiting } from '../../components/Progress';
+import { useJobAction } from '../../components/JobProgress';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import AutorenewIcon from '@mui/icons-material/Autorenew';
 import BlockIcon from '@mui/icons-material/Block';
@@ -86,16 +88,14 @@ export default function VerificationPage() {
       refresh();
     },
   });
-  const fetchOutcomes = useMutation({
-    mutationFn: (sid: number) => api<OutcomeResult>(`/api/admission/nactvet-submissions/${sid}/fetch-outcomes`, { method: 'POST', ...staff }),
-    onSuccess: outcomeNotice,
+  const fetchOutcomes = useJobAction<OutcomeResult, number>((sid) => `/api/admission/nactvet-submissions/${sid}/fetch-outcomes`, {
+    onDone: outcomeNotice,
   });
   const [importing, setImporting] = useState<NactvetSubmission | null>(null);
   const [csv, setCsv] = useState<{ name: string; text: string } | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
-  const importOutcomes = useMutation({
-    mutationFn: () => api<OutcomeResult>(`/api/admission/nactvet-submissions/${importing!.id}/outcomes`, { method: 'POST', ...staff, body: { csv: csv!.text } }),
-    onSuccess: (r) => { setImporting(null); setCsv(null); outcomeNotice(r); },
+  const importOutcomes = useJobAction<OutcomeResult>(() => `/api/admission/nactvet-submissions/${importing!.id}/outcomes`, { body: () => ({ csv: csv!.text }),
+    onDone: (r) => { setImporting(null); setCsv(null); outcomeNotice(r); },
   });
   const [resolving, setResolving] = useState<VerificationApplicantRow | null>(null);
   const [remarks, setRemarks] = useState('');
@@ -105,9 +105,8 @@ export default function VerificationPage() {
   });
   const [dlError, setDlError] = useState<unknown>(null);
   // b168: applicants NACTVET has already verified and approved are taken, not submitted (and paid for) again
-  const taken = useMutation({
-    mutationFn: () => api<{ offered: number }>(`/api/admission/windows/${id}/nactvet-verification-taken`, { method: 'POST', ...staff }),
-    onSuccess: (r) => { setNotice(`NACTVET's verification taken for ${r.offered} applicant(s): each is verified with its SVID and offered a place (SMS sent). See the Offers tab.`); refresh(); },
+  const taken = useJobAction<{ offered: number }>(() => `/api/admission/windows/${id}/nactvet-verification-taken`, {
+    onDone: (r) => { setNotice(`NACTVET's verification taken for ${r.offered} applicant(s): each is verified with its SVID and offered a place (SMS sent). See the Offers tab.`); refresh(); },
   });
   // b269: NACTVET's decisions for those sent and still waiting, from its lists (NACTVET verification › Pull), without reading its feedback again
   const listOutcomes = useQuery({
@@ -115,17 +114,15 @@ export default function VerificationPage() {
     queryFn: () => api<{ verified: number; queried: number; rejected: number; stillWaiting: number; waiting: number; alreadyStudents: number }>(`/api/admission/windows/${id}/nactvet-list-outcomes`, staff),
   });
   const [confirmList, setConfirmList] = useState(false);
-  const takeList = useMutation({
-    mutationFn: () => api<{ verified: number; queried: number; rejected: number; stillWaiting: number }>(`/api/admission/windows/${id}/nactvet-list-outcomes`, { method: 'POST', ...staff }),
-    onSuccess: (r) => {
+  const takeList = useJobAction<{ verified: number; queried: number; rejected: number; stillWaiting: number }>(() => `/api/admission/windows/${id}/nactvet-list-outcomes`, {
+    onDone: (r) => {
       setConfirmList(false);
       setNotice(`NACTVET's decisions recorded: ${r.verified} verified and offered a place, ${r.queried} queried, ${r.rejected} not verified. ${r.stillWaiting} still wait for NACTVET.`);
       refresh(); listOutcomes.refetch();
     },
   });
-  const issueLetters = useMutation({
-    mutationFn: () => api<{ issued: number }>(`/api/admission/windows/${id}/admission-letters`, { method: 'POST', ...staff }),
-    onSuccess: (r) => { setNotice(`${r.issued} admission letter(s) issued. Applicants were told by SMS that their letter is ready.`); refresh(); },
+  const issueLetters = useJobAction<{ issued: number }>(() => `/api/admission/windows/${id}/admission-letters`, {
+    onDone: (r) => { setNotice(`${r.issued} admission letter(s) issued. Applicants were told by SMS that their letter is ready.`); refresh(); },
   });
   const [letterAction, setLetterAction] = useState<{ kind: 'reissue' | 'revoke'; row: VerificationApplicantRow } | null>(null);
   const [letterReason, setLetterReason] = useState('');
@@ -208,6 +205,9 @@ export default function VerificationPage() {
       <AdmissionsWaiting windowId={id} />
       {busy && <LinearProgress sx={{ mb: 2 }} />}
       <ErrorAlert error={submit.error ?? fetchOutcomes.error ?? resolve.error ?? issueLetters.error ?? taken.error ?? dlError ?? ov.error} />
+      {fetchOutcomes.bar}
+      {taken.bar}
+      {issueLetters.bar}
       {notice && <Alert severity="success" onClose={() => setNotice(null)} sx={{ mb: 2 }}>{notice}</Alert>}
       {(() => {
         const l = listOutcomes.data;
@@ -236,6 +236,7 @@ export default function VerificationPage() {
             {listOutcomes.data?.stillWaiting ?? 0} that NACTVET has not decided yet stay waiting. Messages cannot be called back once sent.
           </Typography>
           <ErrorAlert error={takeList.error} />
+          {takeList.bar}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setConfirmList(false)}>Cancel</Button>
@@ -539,6 +540,7 @@ export default function VerificationPage() {
             {fileError && <Alert severity="error" sx={{ mt: 1 }}>{fileError}</Alert>}
           </Box>
           <Box sx={{ mt: 2 }}><ErrorAlert error={importOutcomes.error} /></Box>
+          {importOutcomes.bar}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setImporting(null)}>Cancel</Button>
@@ -814,6 +816,7 @@ function PaymentBalance({ reference, sending }: { reference: string; sending: nu
       <Button size="small" variant="outlined" disabled={!reference || check.isPending} onClick={() => check.mutate()}>
         {check.isPending ? 'Asking NACTVET…' : 'Check balance at NACTVET'}
       </Button>
+      <Waiting active={check.isPending} message="Asking NACTVET for the balance" expected={10} />
       <ErrorAlert error={check.error} />
       {check.data && <BalanceResult b={check.data} sending={sending} />}
     </Box>

@@ -1,4 +1,5 @@
 import AddIcon from '@mui/icons-material/Add';
+import { useJobAction } from '../../components/JobProgress';
 import CopyIcon from '@mui/icons-material/ContentCopy';
 import DownloadIcon from '@mui/icons-material/Download';
 import EditIcon from '@mui/icons-material/EditOutlined';
@@ -214,9 +215,8 @@ function PublishBar({ publishedAt, publishedBy, canPublish, kind, semesterId, on
 }) {
   const [open, setOpen] = useState(false);
   const [sms, setSms] = useState(true);
-  const publish = useMutation({
-    mutationFn: () => api<{ notified: number }>(`/api/timetable/semesters/${semesterId}/publish`, { method: 'POST', ...staff, body: { kind, sendSms: sms } }),
-    onSuccess: () => { setOpen(false); onDone(); },
+  const publish = useJobAction<{ notified: number }>(() => `/api/timetable/semesters/${semesterId}/publish`, { body: () => ({ kind, sendSms: sms }),
+    onDone: () => { setOpen(false); onDone(); },
   });
   const withdraw = useMutation({
     mutationFn: () => api(`/api/timetable/semesters/${semesterId}/withdraw`, { method: 'POST', ...staff, body: { kind, sendSms: false } }),
@@ -245,6 +245,7 @@ function PublishBar({ publishedAt, publishedBy, canPublish, kind, semesterId, on
           </Typography>
           <FormControlLabel control={<Checkbox checked={sms} onChange={(e) => setSms(e.target.checked)} />} label="Send an SMS to registered students" />
           {publish.error ? <ErrorAlert error={publish.error} /> : null}
+          {publish.bar}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setOpen(false)}>Cancel</Button>

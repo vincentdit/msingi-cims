@@ -126,19 +126,35 @@ export async function uploadForm<T>(path: string, realm: Realm, form: FormData, 
   if (TENANT) headers['X-Tenant'] = TENANT;
   const token = getToken(realm);
   if (token) headers.Authorization = `Bearer ${token}`;
-  let res: Response;
+  // b367: sent with XMLHttpRequest so the bytes sent can be shown as a percentage (UploadProgress)
+  const id = `${Date.now()}-${Math.random()}`;
+  const tell = (loaded: number, total: number, done = false) =>
+    window.dispatchEvent(new CustomEvent<UploadTick>('cims-upload', { detail: { id, loaded, total, done } }));
+  const res = await new Promise<{ status: number; statusText: string; text: string }>((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open(method, `${API_BASE}${path}`);
+    Object.entries(headers).forEach(([k, v]) => x.setRequestHeader(k, v));
+    x.upload.onprogress = (e) => { if (e.lengthComputable) tell(e.loaded, e.total); };
+    x.onload = () => { tell(1, 1, true); resolve({ status: x.status, statusText: x.statusText, text: x.responseText }); };
+    x.onerror = () => { tell(0, 0, true); reject(new ApiError(UNREACHABLE)); };
+    x.onabort = x.onerror;
+    x.send(form);
+  });
+  let data: unknown;
   try {
-    res = await fetch(`${API_BASE}${path}`, { method, headers, body: form });
+    data = res.text ? JSON.parse(res.text) : undefined;
   } catch {
-    throw new ApiError(UNREACHABLE);
+    data = undefined;
   }
-  const data = await res.json().catch(() => undefined);
-  if (!res.ok) {
+  if (res.status < 200 || res.status >= 300) {
     if (res.status === 401) clearSession(realm);
     throw new ApiError((data as Problem) ?? { status: res.status, title: res.statusText });
   }
   return data as T;
 }
+
+/** b367: how far a file being sent has got, for the upload bar. */
+export interface UploadTick { id: string; loaded: number; total: number; done: boolean }
 
 /**
  * The address of a public image from the API for an <img>. With a single-institution address (the usual set-up) the

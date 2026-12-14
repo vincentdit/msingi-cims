@@ -560,7 +560,12 @@ public class NactvetVerifiedService {
                     (rs, n) -> new Object[]{rs.getLong(1), rs.getString(2), rs.getString(3),
                             String.join(", ", Particulars.from(rs).missing(rs.getString("verification_id"), rs.getString("nactvet_programme_id")))},
                     y, i);
-            for (Object[] w : who) {
+            var progressJob = tz.co.msingi.cims.platform.jobs.Job.current();   // b367: the progress bar with its percentage
+            var progressItems = who;
+            int progressDone = 0;
+            progressJob.at(0, progressItems.size(), null);
+            for (Object[] w : progressItems) {
+                progressJob.at(progressDone++, progressItems.size(), null);
                 messaging.event("NACTVET_DETAILS_NEEDED", (String) w[1], Map.of("programme", w[2], "fields", w[3]));
                 jdbc.update("""
                         insert into nactvet_verified_biodata (verified_id, tenant_id, given_by, given_by_name, asked_at)

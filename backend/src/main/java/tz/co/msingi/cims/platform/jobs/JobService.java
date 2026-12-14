@@ -70,6 +70,15 @@ public class JobService {
         return get(id);
     }
 
+    /**
+     * b367: the answer of an endpoint that can run in the background: with {@code background} the job at once (202, for the progress bar
+     * with its percentage), without it the work done in the request as before.
+     */
+    public org.springframework.http.ResponseEntity<Object> respond(boolean background, String title, Supplier<Object> work) {
+        if (background) return org.springframework.http.ResponseEntity.accepted().body(start(title, work));
+        return org.springframework.http.ResponseEntity.ok(work.get());
+    }
+
     /** The job's state, for the person who started it. */
     public JobView get(String id) {
         Long tenant = TenantContext.current().map(TenantContext.TenantInfo::id).orElse(0L);

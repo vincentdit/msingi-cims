@@ -160,8 +160,9 @@ public class FinanceController {
      */
     @PostMapping("/fee-structures/{id}/apply-instalments")
     @PreAuthorize(BURSAR)
-    public tz.co.msingi.cims.finance.fees.InstalmentReplan.Result applyInstalments(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean apply) {
-        return instalmentReplan.apply(id, apply);
+    public org.springframework.http.ResponseEntity<Object> applyInstalments(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean apply, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean background) {
+        // b367: ?background=true runs it with a progress bar and its percentage
+        return jobs.respond(background, "Applying the instalments", () -> instalmentReplan.apply(id, apply));
     }
 
     /** b244: the year's approved structures with everything in the first instalment, and their fee items. */
@@ -181,16 +182,18 @@ public class FinanceController {
     /** b244: every draft of the year approved, except those the current user prepared. */
     @PostMapping("/fee-structures/approve-drafts")
     @PreAuthorize(BURSAR)
-    public tz.co.msingi.cims.finance.fees.FeeStructureBulk.BulkResult approveDrafts(@RequestParam Long academicYearId) {
-        return structureBulk.approveDrafts(academicYearId);
+    public org.springframework.http.ResponseEntity<Object> approveDrafts(@RequestParam Long academicYearId, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean background) {
+        // b367: ?background=true runs it with a progress bar and its percentage
+        return jobs.respond(background, "Approving the draft fee structures", () -> structureBulk.approveDrafts(academicYearId));
     }
 
     /** b244: every approved structure's instalments applied to the year's invoices already issued (apply=false: what would change). */
     @PostMapping("/fee-structures/apply-instalments")
     @PreAuthorize(BURSAR)
-    public tz.co.msingi.cims.finance.fees.FeeStructureBulk.BulkResult applyAllInstalments(@RequestParam Long academicYearId,
-                                                                                       @RequestParam(defaultValue = "false") boolean apply) {
-        return structureBulk.applyAll(academicYearId, apply);
+    public org.springframework.http.ResponseEntity<Object> applyAllInstalments(@RequestParam Long academicYearId,
+                                                                                       @RequestParam(defaultValue = "false") boolean apply, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean background) {
+        // b367: ?background=true runs it with a progress bar and its percentage
+        return jobs.respond(background, "Applying the instalments of the year", () -> structureBulk.applyAll(academicYearId, apply));
     }
 
     // ---- clearance gates

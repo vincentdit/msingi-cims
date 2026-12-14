@@ -110,7 +110,13 @@ public class AdmissionLetterService {
         Set<Long> withLetter = letters.findByApplicationIdInAndStatus(accepted.stream().map(Application::getId).toList(),
                 AdmissionLetter.Status.VALID).stream().map(l -> l.getApplication().getId()).collect(Collectors.toSet());
         int issued = 0;
-        for (Application a : accepted) {
+        var progressJob = tz.co.msingi.cims.platform.jobs.Job.current();   // b367: the progress bar with its percentage
+        progressJob.stage("Issuing the letters", 0, 99);
+        var progressItems = accepted;
+        int progressDone = 0;
+        progressJob.at(0, progressItems.size(), null);
+        for (Application a : progressItems) {
+            progressJob.at(progressDone++, progressItems.size(), null);
             if (!withLetter.contains(a.getId())) {
                 create(a, null);
                 issued++;

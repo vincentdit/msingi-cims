@@ -27,6 +27,7 @@ public class NactvetMarksController {
 
     private static final String OFFICE = "hasAnyRole('INSTITUTION_ADMIN','EXAMINATIONS_OFFICER')";
 
+    private final tz.co.msingi.cims.platform.jobs.JobService jobs;
     private final NactvetMarksService service;
     private final NactvetMarksCheckService checks;
 
@@ -56,8 +57,9 @@ public class NactvetMarksController {
     @Operation(summary = "Ask NACTVET for the CA components and SE results of up to 20 students (intake SEPT or MARCH)")
     @PostMapping("/fetch")
     @PreAuthorize(OFFICE)
-    public List<NactvetMarksService.FetchOutcome> fetch(@RequestBody FetchRequest r) {
-        return service.fetch(r.semesterId(), r.programmeId(), r.intake(), r.studentIds());
+    public org.springframework.http.ResponseEntity<Object> fetch(@RequestBody FetchRequest r, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean background) {
+        // b367: ?background=true runs it with a progress bar and its percentage
+        return jobs.respond(background, "Asking NACTVET for the marks", () -> service.fetch(r.semesterId(), r.programmeId(), r.intake(), r.studentIds()));
     }
 
     @Operation(summary = "Put the fetched marks into the semester's mark sheets not yet submitted (SE only when NACTVET confirmed it)")

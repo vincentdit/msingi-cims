@@ -71,6 +71,7 @@ public class ExamController {
     private static final String STAGE_ROLES = "hasAnyRole('INSTITUTION_ADMIN','DEPUTY_PRINCIPAL_ACADEMIC','HEAD_OF_DEPARTMENT','EXAMINATIONS_OFFICER','MANAGEMENT_VIEWER','PROGRAMME_COORDINATOR')";
     private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
+    private final tz.co.msingi.cims.platform.jobs.JobService jobs;
     private final RegulationService regulations;
     private final ApprovalStageService approvalStages;
     private final ResultTrendsService trends;
@@ -156,8 +157,9 @@ public class ExamController {
     /** b201: the modules of a semester (not yet marked) follow the regulations of their programme's department, or the college's, again. */
     @PostMapping("/api/exams/semesters/{id}/apply-regulations")
     @PreAuthorize(ALLOCATORS)
-    public OfferingService.RealignResult applyRegulations(@PathVariable Long id) {
-        return offerings.realign(id);
+    public org.springframework.http.ResponseEntity<Object> applyRegulations(@PathVariable Long id, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean background) {
+        // b367: ?background=true runs it with a progress bar and its percentage
+        return jobs.respond(background, "Applying the regulations", () -> offerings.realign(id));
     }
 
     /** Offerings for the modules the approved curricula place in the semester, before students register (to allocate and timetable). */
@@ -573,8 +575,9 @@ public class ExamController {
 
     @PostMapping("/api/exams/nactvet-submissions/{id}/refresh")
     @PreAuthorize(EXAMS_OFFICE)
-    public SubmissionView nactvetRefresh(@PathVariable Long id) {
-        return nactvet.refreshOnline(id);
+    public org.springframework.http.ResponseEntity<Object> nactvetRefresh(@PathVariable Long id, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean background) {
+        // b367: ?background=true runs it with a progress bar and its percentage
+        return jobs.respond(background, "Asking NACTVET about the results", () -> nactvet.refreshOnline(id));
     }
 
     @PutMapping("/api/exams/nactvet-submissions/{id}")

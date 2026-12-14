@@ -18,7 +18,7 @@ import type {
   AcademicYear, ClearanceGateRule, CollectionsReport, DebtorsReport, FeeItem, FeeStructure, Programme,
 } from '../../api/types';
 import { useSession } from '../../auth/session';
-import { JobProgress, useJob } from '../../components/JobProgress';
+import { JobProgress, useJob, useJobAction } from '../../components/JobProgress';
 import { ErrorAlert, Loading, PageTitle, humanise, statusColour } from '../../components/common';
 import { useInstitution } from '../../components/InstitutionContext';
 import InstalmentsTab from './InstalmentsTab';
@@ -189,9 +189,8 @@ function StructuresTab() {
       + (r.noStructure ? ` ${r.noStructure} not billed — no approved structure for ${r.programmesWithoutStructure.join('; ')}.` : '')));
   const run = { isPending: runJob.running, error: runJob.error, mutate: () => runJob.start('/api/finance/billing-runs', { body: { academicYearId: yearId } }) };
   // b244: every draft of the year at once, by someone who did not prepare them
-  const approveAll = useMutation({
-    mutationFn: () => api<BulkResult>(`/api/finance/fee-structures/approve-drafts?academicYearId=${yearId}`, { method: 'POST', ...staff }),
-    onSuccess: (r) => { refresh(); setNotice(`${r.done} draft${r.done === 1 ? '' : 's'} approved.`
+  const approveAll = useJobAction<BulkResult>(() => `/api/finance/fee-structures/approve-drafts?academicYearId=${yearId}`, {
+    onDone: (r) => { refresh(); setNotice(`${r.done} draft${r.done === 1 ? '' : 's'} approved.`
       + (r.skipped.length ? ` Not approved: ${r.skipped.map((x) => `${x.structure} (${x.note})`).join('; ')}.` : '')
       + (r.done ? ' Use Apply instalments to invoices so the invoices already issued follow them.' : '')); },
   });
@@ -238,6 +237,7 @@ function StructuresTab() {
       {bulk === 'apply' && yearId != null && <ApplyAllDialog yearId={yearId} year={yearCode} onClose={() => setBulk(null)} />}
       {busy && !run.isPending && <LinearProgress sx={{ mb: 2 }} />}
       <ErrorAlert error={list.error ?? run.error ?? approve.error ?? revise.error ?? approveAll.error} />
+      {approveAll.bar}
       {runJob.job && runJob.job.state !== 'DONE' && <Box sx={{ mb: 2 }}><JobProgress job={runJob.job} note="You can leave this page; the billing run carries on." /></Box>}
       {notice && <Alert severity="success" onClose={() => setNotice(null)} sx={{ mb: 2 }}>{notice}</Alert>}
       <Card>
@@ -562,9 +562,8 @@ function ApplyInstalmentsDialog({ structure, label, onClose }: { structure: FeeS
   const qc = useQueryClient();
   const url = `/api/finance/fee-structures/${structure.id}/apply-instalments`;
   const preview = useQuery({ queryKey: ['staff', 'replan', structure.id], queryFn: () => api<R>(url, { method: 'POST', ...staff }), gcTime: 0 });
-  const apply = useMutation({
-    mutationFn: () => api<R>(`${url}?apply=true`, { method: 'POST', ...staff }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['staff', 'gate-impact'] }); },
+  const apply = useJobAction<R>(() => `${url}?apply=true`, {
+    onDone: () => { qc.invalidateQueries({ queryKey: ['staff', 'gate-impact'] }); },
   });
   const d = apply.data ?? preview.data;
   return (
@@ -576,7 +575,8 @@ function ApplyInstalmentsDialog({ structure, label, onClose }: { structure: FeeS
           keeps its total; what a student has paid fills the earliest instalment first. Nobody is billed again.
         </Typography>
         <ErrorAlert error={preview.error ?? apply.error} />
-        {(preview.isLoading || apply.isPending) && <LinearProgress sx={{ my: 1 }} />}
+        {preview.isLoading && <LinearProgress sx={{ my: 1 }} />}
+        {apply.bar}
         {d && (
           <Stack spacing={1}>
             {apply.data
@@ -680,9 +680,8 @@ function ApplyAllDialog({ yearId, year, onClose }: { yearId: number; year: strin
   const qc = useQueryClient();
   const url = `/api/finance/fee-structures/apply-instalments?academicYearId=${yearId}`;
   const preview = useQuery({ queryKey: ['staff', 'replan-all', yearId], gcTime: 0, queryFn: () => api<BulkResult>(url, { method: 'POST', ...staff }) });
-  const apply = useMutation({
-    mutationFn: () => api<BulkResult>(`${url}&apply=true`, { method: 'POST', ...staff }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['staff', 'gate-impact'] }),
+  const apply = useJobAction<BulkResult>(() => `${url}&apply=true`, {
+    onDone: () => { qc.invalidateQueries({ queryKey: ['staff', 'gate-impact'] }); },
   });
   const d = apply.data ?? preview.data;
   return (
@@ -694,7 +693,8 @@ function ApplyAllDialog({ yearId, year, onClose }: { yearId: number; year: strin
           what a student has paid fills the earliest instalment first. Nobody is billed again.
         </Typography>
         <ErrorAlert error={preview.error ?? apply.error} />
-        {(preview.isLoading || apply.isPending) && <LinearProgress sx={{ my: 1 }} />}
+        {preview.isLoading && <LinearProgress sx={{ my: 1 }} />}
+        {apply.bar}
         {d && (apply.data
           ? <Alert severity="success">{d.invoicesChanged} invoice{d.invoicesChanged === 1 ? '' : 's'} in {d.done} fee structure{d.done === 1 ? '' : 's'} now follow the instalments.</Alert>
           : <Typography><strong>{d.invoicesChanged}</strong> invoice{d.invoicesChanged === 1 ? '' : 's'} in {d.done} fee structure{d.done === 1 ? '' : 's'} would change{d.skipped.length ? `; ${d.skipped.length} left as they are:` : '.'}</Typography>)}

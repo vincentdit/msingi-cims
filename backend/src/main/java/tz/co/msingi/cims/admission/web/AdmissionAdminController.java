@@ -47,6 +47,7 @@ public class AdmissionAdminController {
     private final AdmissionWindowService windows;
     private final tz.co.msingi.cims.admission.service.QualificationCheckService qualificationChecks;
     private final tz.co.msingi.cims.admission.service.TeacherAwardRecheck teacherRecheck;
+    private final tz.co.msingi.cims.platform.jobs.JobService jobs;
     private final tz.co.msingi.cims.admission.service.NactvetAwardCodes awardCodes;
     private final ApplicationService applications;
     private final tz.co.msingi.cims.admission.service.ApplicantFileService files;
@@ -178,8 +179,11 @@ public class AdmissionAdminController {
     @Operation(summary = "b363: ask NECTA again for the teacher certificates and diplomas waiting to be checked in a window; those it has under the applicant's name are verified")
     @PostMapping("/windows/{windowId}/qualification-checks/necta-recheck")
     @PreAuthorize(WRITE)
-    public tz.co.msingi.cims.admission.service.TeacherAwardRecheck.Result recheckTeacherAwards(@PathVariable Long windowId) {
-        return teacherRecheck.recheck(windowId);
+    public org.springframework.http.ResponseEntity<Object> recheckTeacherAwards(@PathVariable Long windowId,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean background) {
+        // b367: in the background every certificate is asked, with a progress bar and its percentage
+        if (background) return jobs.respond(true, "Asking NECTA again", () -> teacherRecheck.recheckAll(windowId));
+        return org.springframework.http.ResponseEntity.ok(teacherRecheck.recheck(windowId));
     }
 
     @Operation(summary = "Verify a declared qualification, or record that it is not accepted (with the reason)")

@@ -41,16 +41,30 @@ public class TeacherAwardRecheck {
 
     @Transactional
     public Result recheck(Long windowId) {
+        return recheck(windowId, BUDGET_MILLIS);
+    }
+
+    /** b367: in the background (with a progress bar) every certificate is asked in one go: no request is waiting, so no time budget. */
+    @Transactional
+    public Result recheckAll(Long windowId) {
+        return recheck(windowId, Long.MAX_VALUE / 4);
+    }
+
+    private Result recheck(Long windowId, long budgetMillis) {
         List<ApplicantQualification> waiting = Stream.of(ApplicantQualification.CheckStatus.PENDING, ApplicantQualification.CheckStatus.RECORDED)
                 .flatMap(s -> qualifications.findForCheck(windowId, s).stream())
                 .filter(q -> q.getType().nectaTeacher() && q.getSource() == ApplicantQualification.Source.MANUAL && q.getExamYear() != null)
                 .toList();
-        long until = System.currentTimeMillis() + BUDGET_MILLIS;
+        long until = System.currentTimeMillis() + budgetMillis;
+        var job = tz.co.msingi.cims.platform.jobs.Job.current();
+        job.stage("Asking NECTA for the teacher certificates", 0, 99);
+        job.at(0, waiting.size(), null);
         int asked = 0, verified = 0, missing = 0, other = 0;
         boolean unavailable = false;
         List<String> otherNames = new ArrayList<>();
         for (ApplicantQualification q : waiting) {
             if (System.currentTimeMillis() > until) break;
+            job.at(asked, waiting.size(), q.getApplicant().fullName() + " · " + q.getIndexNumber());
             asked++;
             java.util.Optional<NectaClient.NectaResult> r;
             try {

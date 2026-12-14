@@ -1,4 +1,5 @@
 import { tr } from '../../locale/ui';
+import { useJobAction } from '../../components/JobProgress';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/EditOutlined';
 import BuildIcon from '@mui/icons-material/BuildOutlined';
@@ -69,9 +70,8 @@ function AllocationTab({ warden }: { warden: boolean }) {
     queryFn: () => api<HostelApplicationView[]>(`/api/hostel/windows/${windowId}/applications`, staff),
   });
   const refresh = () => { qc.invalidateQueries({ queryKey: ['staff', 'hostel-applications'] }); qc.invalidateQueries({ queryKey: ['staff', 'hostel-windows'] }); };
-  const allocate = useMutation({
-    mutationFn: () => api<{ allocated: number; waitlisted: number; notes: string[] }>(`/api/hostel/windows/${windowId}/allocate`, { ...staff, method: 'POST' }),
-    onSuccess: (r) => { setNotice(`${r.allocated} bed${r.allocated === 1 ? '' : 's'} allocated, ${r.waitlisted} on the waiting list. Students were told by SMS.${r.notes.length ? ' ' + r.notes.join('; ') : ''}`); refresh(); },
+  const allocate = useJobAction<{ allocated: number; waitlisted: number; notes: string[] }>(() => `/api/hostel/windows/${windowId}/allocate`, {
+    onDone: (r) => { setNotice(`${r.allocated} bed${r.allocated === 1 ? '' : 's'} allocated, ${r.waitlisted} on the waiting list. Students were told by SMS.${r.notes.length ? ' ' + r.notes.join('; ') : ''}`); refresh(); },
   });
   const release = useMutation({
     mutationFn: () => api<{ released: number; reallocated: number }>('/api/hostel/allocations/release-unpaid', { ...staff, method: 'POST' }),
@@ -85,6 +85,7 @@ function AllocationTab({ warden }: { warden: boolean }) {
   return (
     <>
       <ErrorAlert error={windows.error ?? apps.error ?? allocate.error ?? release.error} />
+      {allocate.bar}
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ mb: 2 }} alignItems={{ md: 'center' }} justifyContent="space-between">
         <TextField fullWidth={false} select size="small" label="Window" value={windowId ?? ''} onChange={(e) => setWindowId(Number(e.target.value))} sx={{ minWidth: 280 }}>
           {windows.data.map((x) => <MenuItem key={x.id} value={x.id}>{x.name}{x.open ? ' (open)' : ''}</MenuItem>)}

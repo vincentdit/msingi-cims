@@ -669,7 +669,7 @@ const en = {
     notShared: 'The student has chosen not to share this with you.', noControlNumber: 'The student can get the control number for this invoice in the student app.',
   },
   idle: { title: 'Still there?', body: 'You will be signed out in {{seconds}} seconds because nothing happened for a while.', stay: 'Stay signed in', out: 'Sign out', signedOut: 'You were signed out after a time with no activity.' },
-  common: { loading: 'Loading…', fetching: 'Fetching…', stillWorking: 'Still working ({{s}} s). The other system is answering slowly; please wait.',
+  common: { loading: 'Loading…', fetching: 'Fetching…', stillWorking: 'Still working ({{s}} s). The other system is answering slowly; please wait.', uploading_one: 'Uploading the file', uploading_other: 'Uploading {{count}} files', uploadSaving: 'Sent; saving…', waitUpTo: 'Usually done within {{s}} s',
     error: 'Something went wrong', retry: 'Try again', yes: 'Yes', no: 'No', poweredBy: 'Powered by Msingi Technologies Ltd' },
 };
 
@@ -1340,7 +1340,7 @@ const sw: typeof en = {
     notShared: 'Mwanafunzi amechagua kutokushirikisha taarifa hii.', noControlNumber: 'Mwanafunzi anaweza kupata namba ya malipo ya ankara hii kwenye programu ya mwanafunzi.',
   },
   idle: { title: 'Bado upo?', body: 'Utatolewa baada ya sekunde {{seconds}} kwa sababu hakuna kilichofanyika kwa muda.', stay: 'Endelea', out: 'Toka', signedOut: 'Ulitolewa baada ya muda bila shughuli yoyote.' },
-  common: { loading: 'Inapakia…', fetching: 'Inatafuta…', stillWorking: 'Bado inaendelea (sekunde {{s}}). Mfumo mwingine unajibu polepole; tafadhali subiri.',
+  common: { loading: 'Inapakia…', fetching: 'Inatafuta…', stillWorking: 'Bado inaendelea (sekunde {{s}}). Mfumo mwingine unajibu polepole; tafadhali subiri.', uploading_one: 'Inapakia faili', uploading_other: 'Inapakia faili {{count}}', uploadSaving: 'Imetumwa; inahifadhi…', waitUpTo: 'Kwa kawaida hukamilika ndani ya sekunde {{s}}',
     error: 'Hitilafu imetokea', retry: 'Jaribu tena', yes: 'Ndiyo', no: 'Hapana', poweredBy: 'Imewezeshwa na Msingi Technologies Ltd' },
 };
 

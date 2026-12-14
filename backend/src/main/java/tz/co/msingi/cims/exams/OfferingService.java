@@ -454,7 +454,12 @@ public class OfferingService {
         int checked = 0, changed = 0, redrawn = 0;
         List<String> changes = new ArrayList<>(), kept = new ArrayList<>();
         List<ModuleOffering> list = semesterId == null ? offerings.findAll() : offerings.findBySemesterIdOrderByIdAsc(semesterId);
-        for (ModuleOffering o : list) {
+        var progressJob = tz.co.msingi.cims.platform.jobs.Job.current();   // b367: the progress bar with its percentage
+        var progressItems = list;
+        int progressDone = 0;
+        progressJob.at(0, progressItems.size(), null);
+        for (ModuleOffering o : progressItems) {
+            progressJob.at(progressDone++, progressItems.size(), null);
             String code = o.getModule().getCode();
             if (o.getModule().getAssessmentType() == Module.AssessmentType.COMPETENCE) continue;
             checked++;

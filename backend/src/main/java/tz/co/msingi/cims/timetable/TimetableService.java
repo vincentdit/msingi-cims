@@ -320,9 +320,13 @@ public class TimetableService {
         int sent = 0;
         if (notify) {
             String label = s.getName() + (s.getAcademicYear() == null ? "" : " " + s.getAcademicYear().getCode());
-            for (String phone : jdbc.queryForList("""
+            List<String> phones = jdbc.queryForList("""
                     select distinct st.phone from semester_registrations sr join students st on st.id = sr.student_id
-                    where sr.semester_id = ? and sr.status = 'APPROVED' and st.phone is not null""", String.class, semesterId)) {
+                    where sr.semester_id = ? and sr.status = 'APPROVED' and st.phone is not null""", String.class, semesterId);
+            var progressJob = tz.co.msingi.cims.platform.jobs.Job.current();   // b367: the progress bar with its percentage
+            progressJob.stage("Sending the SMS to the students", 0, 99);
+            for (String phone : phones) {
+                progressJob.at(sent, phones.size(), null);
                 messaging.event(kind == Kind.CLASS ? "TIMETABLE_PUBLISHED" : "EXAM_TIMETABLE_PUBLISHED", phone, Map.of("semester", label));
                 sent++;
             }

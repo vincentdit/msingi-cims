@@ -252,7 +252,13 @@ public class AllocationService {
         Map<Long, Student> ss = studentsOf(waiting);
         int allocated = 0, waitlisted = 0;
         List<String> notes = new ArrayList<>();
-        for (HostelApplication a : ordered(w, waiting, ss, new HashMap<>())) {
+        var progressJob = tz.co.msingi.cims.platform.jobs.Job.current();   // b367: the progress bar with its percentage
+        progressJob.stage("Allocating beds", 0, 99);
+        var progressItems = ordered(w, waiting, ss, new HashMap<>());
+        int progressDone = 0;
+        progressJob.at(0, progressItems.size(), null);
+        for (HostelApplication a : progressItems) {
+            progressJob.at(progressDone++, progressItems.size(), null);
             Student s = ss.get(a.getStudentId());
             if (s.getStatus() != Student.Status.ACTIVE) {
                 notes.add(s.getRegistrationNo() + ": not an active student");

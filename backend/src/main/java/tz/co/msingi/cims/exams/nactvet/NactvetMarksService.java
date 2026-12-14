@@ -178,7 +178,13 @@ public class NactvetMarksService {
         });
 
         List<FetchOutcome> out = new ArrayList<>();
-        for (Ask a : ctx.asks()) {
+        var progressJob = tz.co.msingi.cims.platform.jobs.Job.current();   // b367: the progress bar with its percentage
+        progressJob.stage("Asking NACTVET for each student's marks", 0, 99);
+        var progressItems = ctx.asks();
+        int progressDone = 0;
+        progressJob.at(0, progressItems.size(), null);
+        for (Ask a : progressItems) {
+            progressJob.at(progressDone++, progressItems.size(), null);
             if (a.regNo() == null || a.regNo().isBlank()) {
                 out.add(new FetchOutcome(a.id(), a.regNo(), 0, 0, "No registration number", true));
                 continue;

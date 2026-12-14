@@ -163,7 +163,12 @@ public class FeeStructureBulk {
         int done = 0;
         List<Done> skipped = new ArrayList<>();
         Long me = CurrentUser.id().orElse(-1L);
-        for (Snap f : year(academicYearId)) {
+        var progressJob = tz.co.msingi.cims.platform.jobs.Job.current();   // b367: the progress bar with its percentage
+        var progressItems = year(academicYearId);
+        int progressDone = 0;
+        progressJob.at(0, progressItems.size(), null);
+        for (Snap f : progressItems) {
+            progressJob.at(progressDone++, progressItems.size(), null);
             if (f.status() != FeeStructure.Status.DRAFT) continue;
             if (me.equals(f.createdBy())) {
                 skipped.add(new Done(f.label(), "you prepared it: another member of the Bursar's office approves it"));
@@ -183,7 +188,12 @@ public class FeeStructureBulk {
     public BulkResult applyAll(Long academicYearId, boolean apply) {
         int structuresChanged = 0, invoices = 0;
         List<Done> skipped = new ArrayList<>();
-        for (Snap f : year(academicYearId)) {
+        var progressJob = tz.co.msingi.cims.platform.jobs.Job.current();   // b367: the progress bar with its percentage
+        var progressItems = year(academicYearId);
+        int progressDone = 0;
+        progressJob.at(0, progressItems.size(), null);
+        for (Snap f : progressItems) {
+            progressJob.at(progressDone++, progressItems.size(), null);
             if (f.status() != FeeStructure.Status.APPROVED) continue;
             InstalmentReplan.Result r;
             try {

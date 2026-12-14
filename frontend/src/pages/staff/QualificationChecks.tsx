@@ -3,6 +3,7 @@ import {
   TableCell, TableHead, TableRow, Tabs, Tooltip, Typography,
 } from '@mui/material';
 import { useFilePreview } from '../../components/FilePreview';
+import { useJobAction } from '../../components/JobProgress';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
@@ -192,10 +193,9 @@ type RecheckResult = { asked: number; verified: number; notAtNecta: number; othe
 
 /** b363: teacher certificates NECTA did not return, asked of NECTA again; those it now has under the applicant's name are verified. */
 function NectaRecheck({ windowId, waiting, onDone }: { windowId: number; waiting: number; onDone: () => void }) {
-  const run = useMutation({
-    mutationFn: () => api<RecheckResult>(`/api/admission/windows/${windowId}/qualification-checks/necta-recheck`, { ...staff, method: 'POST' }),
-    onSuccess: onDone,
-  });
+  // b367: every certificate asked in the background, with a progress bar and its percentage
+  const run = useJobAction<RecheckResult>(() => `/api/admission/windows/${windowId}/qualification-checks/necta-recheck`, { onDone,
+    note: 'You can leave this page: NECTA is asked in the background.' });
   const r = run.data;
   if (!waiting && !r) return null;
   return (
@@ -214,10 +214,11 @@ function NectaRecheck({ windowId, waiting, onDone }: { windowId: number; waiting
           </Button>
         </Stack>
         <ErrorAlert error={run.error} />
+        {run.bar}
         {r && (
           <Alert severity={r.nectaUnavailable ? 'warning' : r.verified ? 'success' : 'info'} sx={{ mt: 1.5 }}>
             {`Asked NECTA for ${r.asked}: ${r.verified} verified, ${r.notAtNecta} not at NECTA${r.otherName ? `, ${r.otherName} under another name` : ''}.`}
-            {r.remaining > 0 && ` ${r.remaining} still to ask: click again.`}
+            {r.remaining > 0 && ` ${r.remaining} not asked yet: click again.`}
             {r.nectaUnavailable && ' NECTA did not answer: try again later.'}
             {r.otherNames.map((n) => <Typography key={n} variant="caption" display="block">{n}</Typography>)}
           </Alert>

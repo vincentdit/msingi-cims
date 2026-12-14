@@ -1,4 +1,5 @@
 import KeyIcon from '@mui/icons-material/VpnKeyOutlined';
+import { Waiting } from '../../components/Progress';
 import PaymentsIcon from '@mui/icons-material/PaymentsOutlined';
 import { Alert, Box, Button, Card, CardContent, Stack, TextField, Typography } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -109,6 +110,7 @@ export function PaymentBalanceCard() {
                 {check.isPending ? 'Asking NACTVET…' : 'Check balance'}
               </Button>
             </Stack>
+            <Waiting active={check.isPending} message="Asking NACTVET for the balance" expected={10} />
             <ErrorAlert error={check.error} />
             {check.data && <BalanceResult b={check.data} />}
           </Box>

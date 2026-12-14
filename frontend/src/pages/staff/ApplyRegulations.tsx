@@ -1,8 +1,8 @@
 import GavelIcon from '@mui/icons-material/GavelOutlined';
+import { useJobAction } from '../../components/JobProgress';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api } from '../../api/client';
 import { ErrorAlert } from '../../components/common';
 import { StaffLink } from '../../components/StaffLink';
 
@@ -15,9 +15,8 @@ interface RealignResult { checked: number; changed: number; plansRedrawn: number
 export default function ApplyRegulationsButton({ semesterId, semesterName }: { semesterId: number; semesterName?: string }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
-  const apply = useMutation({
-    mutationFn: () => api<RealignResult>(`/api/exams/semesters/${semesterId}/apply-regulations`, { realm: 'staff', method: 'POST' }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['staff', 'offerings'] }); qc.invalidateQueries({ queryKey: ['staff', 'timetable'] }); },
+  const apply = useJobAction<RealignResult>(() => `/api/exams/semesters/${semesterId}/apply-regulations`, {
+    onDone: () => { qc.invalidateQueries({ queryKey: ['staff', 'offerings'] }); qc.invalidateQueries({ queryKey: ['staff', 'timetable'] }); },
   });
   const r = apply.data;
   const close = () => { setOpen(false); apply.reset(); };
@@ -28,6 +27,7 @@ export default function ApplyRegulationsButton({ semesterId, semesterName }: { s
         <DialogTitle>Apply exam regulations{semesterName ? ` to ${semesterName}` : ''}</DialogTitle>
         <DialogContent>
           <ErrorAlert error={apply.error} />
+          {apply.bar}
           {!r && (
             <>
               <Typography variant="body2" sx={{ mb: 1.5 }}>

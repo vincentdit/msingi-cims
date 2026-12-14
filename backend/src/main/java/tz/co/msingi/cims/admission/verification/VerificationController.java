@@ -40,6 +40,7 @@ public class VerificationController {
     private static final String READ = "hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER','DEPUTY_PRINCIPAL_ACADEMIC','REGISTRAR','MANAGEMENT_VIEWER')";
     private static final String OFFICE = "hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER')";
 
+    private final tz.co.msingi.cims.platform.jobs.JobService jobs;
     private final VerificationService service;
     private final NactvetContactsWorkbook workbook;
     private final NactvetUploadKeyService uploadKey;
@@ -150,8 +151,9 @@ public class VerificationController {
     @Operation(summary = "Take NACTVET's verification for the selected applicants NACTVET has already verified and approved (b168)")
     @PostMapping("/windows/{windowId}/nactvet-verification-taken")
     @PreAuthorize(OFFICE)
-    public Map<String, Integer> takeNactvetVerification(@PathVariable Long windowId) {
-        return Map.of("offered", service.takeNactvetVerification(windowId));
+    public org.springframework.http.ResponseEntity<Object> takeNactvetVerification(@PathVariable Long windowId, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean background) {
+        // b367: ?background=true runs it with a progress bar and its percentage
+        return jobs.respond(background, "Taking NACTVET's verification", () -> Map.of("offered", service.takeNactvetVerification(windowId)));
     }
 
     @Operation(summary = "b269: what NACTVET's lists (as last pulled) decide for the applicants sent and still waiting")
@@ -164,8 +166,9 @@ public class VerificationController {
     @Operation(summary = "b269: record NACTVET's decisions from its lists for the applicants sent and still waiting")
     @PostMapping("/windows/{windowId}/nactvet-list-outcomes")
     @PreAuthorize(OFFICE)
-    public VerificationService.ListOutcomes takeListOutcomes(@PathVariable Long windowId) {
-        return service.takeListOutcomes(windowId);
+    public org.springframework.http.ResponseEntity<Object> takeListOutcomes(@PathVariable Long windowId, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean background) {
+        // b367: ?background=true runs it with a progress bar and its percentage
+        return jobs.respond(background, "Recording NACTVET's decisions", () -> service.takeListOutcomes(windowId));
     }
 
     @Operation(summary = "Withdraw a batch NACTVET has answered for none of its applicants; they go back to Ready to submit")
@@ -178,15 +181,17 @@ public class VerificationController {
     @Operation(summary = "Fetch outcomes of an API submission from NACTVET")
     @PostMapping("/nactvet-submissions/{id}/fetch-outcomes")
     @PreAuthorize(OFFICE)
-    public OutcomeResult fetch(@PathVariable Long id) {
-        return service.fetchOutcomes(id);
+    public org.springframework.http.ResponseEntity<Object> fetch(@PathVariable Long id, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean background) {
+        // b367: ?background=true runs it with a progress bar and its percentage
+        return jobs.respond(background, "Fetching NACTVET's outcomes", () -> service.fetchOutcomes(id));
     }
 
     @Operation(summary = "Import NACTVET's outcome file (CSV: reference,index_number,outcome,reason,verification_no,multiple_admission)")
     @PostMapping("/nactvet-submissions/{id}/outcomes")
     @PreAuthorize(OFFICE)
-    public OutcomeResult importOutcomes(@PathVariable Long id, @Valid @RequestBody ImportRequest req) {
-        return service.importOutcomes(id, req.csv());
+    public org.springframework.http.ResponseEntity<Object> importOutcomes(@PathVariable Long id, @Valid @RequestBody ImportRequest req, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean background) {
+        // b367: ?background=true runs it with a progress bar and its percentage
+        return jobs.respond(background, "Importing NACTVET's outcomes", () -> service.importOutcomes(id, req.csv()));
     }
 
     @Operation(summary = "Download the submission (NACTVET template) or a pre-filled outcome template")
