@@ -1,3 +1,4 @@
+import FilterBar from '../../components/FilterBar';
 import AddIcon from '@mui/icons-material/PersonAdd';
 import { ownDepartments } from '../../components/departments';
 import CopyIcon from '@mui/icons-material/ContentCopy';
@@ -60,8 +61,8 @@ export default function UsersPage() {
         </Stack>
       )}
       <Card>
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ p: 2 }}>
-          <TextField size="small" placeholder="Search name, username or email" value={q} onChange={(e) => setQ(e.target.value)} sx={{ flexGrow: 1, minWidth: { md: 280 } }}
+        <FilterBar sx={{ p: 2, alignItems: 'center' }}>
+          <TextField className="filter-search" size="small" placeholder="Search name, username or email" value={q} onChange={(e) => setQ(e.target.value)} sx={{ flexGrow: 1, minWidth: { md: 280 } }}
             slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
           <TextField fullWidth={false} size="small" select label="Role" value={role} onChange={(e) => setRole(e.target.value)} sx={{ width: { md: 280 }, flexShrink: 0 }}>
             <MenuItem value="">All roles</MenuItem>
@@ -71,7 +72,7 @@ export default function UsersPage() {
             <MenuItem value="">Any status</MenuItem>
             {Object.entries(STATUS).filter(([k]) => k !== 'PENDING_VERIFICATION').map(([k, v]) => <MenuItem key={k} value={k}>{v.label}</MenuItem>)}
           </TextField>
-        </Stack>
+        </FilterBar>
         <ErrorAlert error={list.error} />
         {list.isLoading ? <Loading /> : (
           <TableContainer>

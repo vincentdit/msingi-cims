@@ -1,3 +1,4 @@
+import FilterBar from '../../components/FilterBar';
 import { AdmissionsWaiting, useImportsWaiting, useRegistrationsWaiting } from '../../components/WaitingFor';
 import EarlierResults from '../../components/EarlierResults';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -366,36 +367,23 @@ export function StudentsPage() {
       )}
       <Card>
         <CardContent sx={{ pb: 1 }}>
-          <Grid container spacing={1.5}>
-            <Grid size={12}>
-              <TextField fullWidth size="small" placeholder="Search by name, registration number, NACTVET number or phone" value={q} onChange={(e) => setQ(e.target.value)}
+          <FilterBar>
+              <TextField className="filter-search-row" fullWidth size="small" placeholder="Search by name, registration number, NACTVET number or phone" value={q} onChange={(e) => setQ(e.target.value)}
                 slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
-            </Grid>
-            <Grid size={{ xs: 12, md: 4 }}>
-              <ProgrammeFilter programmes={programmes.data} value={programmeId} onChange={(v) => { setProgrammeId(v); setPage(0); }} />
-            </Grid>
-            <Grid size={{ xs: 6, md: 3 }}>
+              <ProgrammeFilter sx={{ flex: '2 1 300px' }} programmes={programmes.data} value={programmeId} onChange={(v) => { setProgrammeId(v); setPage(0); }} />
               <YearSelect label="Joined in" value={yearId} onChange={(v) => { setYearId(v); setIntakeId(''); setPage(0); }} />
-            </Grid>
-            <Grid size={{ xs: 6, md: 2.5 }}>
               <IntakeSelect yearId={yearId} value={intakeId} onChange={(v) => { setIntakeId(v); setPage(0); }} />
-            </Grid>
-            <Grid size={{ xs: 6, md: 2.5 }}>
               <TextField select fullWidth size="small" label="Status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">Any status</MenuItem>
                 {STATUSES.map((s) => <MenuItem key={s} value={s}>{humanise(s)}</MenuItem>)}
               </TextField>
-            </Grid>
-            <Grid size={{ xs: 6, md: 3 }}>
               <TextField select fullWidth size="small" label="NACTVET number" value={nactvet} onChange={(e) => { setNactvet(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">Any</MenuItem>
                 <MenuItem value="HAS">Has a number</MenuItem>
                 <MenuItem value="NONE">No number yet</MenuItem>
               </TextField>
-            </Grid>
-            <Grid size={{ xs: 6, md: 3 }}>
               <TextField select fullWidth size="small" label="Missing details" value={missing} onChange={(e) => { setMissing(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">Any</MenuItem>
@@ -404,8 +392,6 @@ export function StudentsPage() {
                 <MenuItem value="NEXT_OF_KIN">No next of kin</MenuItem>
                 <MenuItem value="NIN">No NIN</MenuItem>
               </TextField>
-            </Grid>
-            <Grid size={{ xs: 12, md: 6 }} sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
               {/* b278: the list as filtered, as Excel */}
               <Button size="small" startIcon={<DownloadIcon />} disabled={!list.data?.totalElements || xlsxBusy}
                 onClick={() => {
@@ -431,8 +417,7 @@ export function StudentsPage() {
                   Class list of {programmeName}
                 </Button>
               )}
-            </Grid>
-          </Grid>
+          </FilterBar>
         </CardContent>
         {list.isLoading ? <Loading /> : (
           <>

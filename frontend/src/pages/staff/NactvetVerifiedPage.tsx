@@ -1,3 +1,4 @@
+import FilterBar from '../../components/FilterBar';
 import { IndexNo } from '../../components/IndexNo';
 import CloudDownloadIcon from '@mui/icons-material/CloudDownload';
 import DownloadIcon from '@mui/icons-material/Download';
@@ -404,38 +405,27 @@ export default function NactvetVerifiedPage() {
             <Button size="small" variant="outlined" startIcon={<DownloadIcon />} disabled={!rows.data?.totalElements}
               onClick={() => download(`${BASE}/export.csv?${params}`, 'staff', 'nactvet-verification-results.csv').catch(setDlError)}>Export CSV</Button>
           </Stack>
-          <Grid container spacing={1}>
-            <Grid size={{ xs: 12, md: 3.5 }}>
-              <TextField fullWidth size="small" placeholder="Search name, index, SVID or reg. no." value={q} onChange={(e) => setQ(e.target.value)}
+          <FilterBar>
+              <TextField className="filter-search" fullWidth size="small" placeholder="Search name, index, SVID or reg. no." value={q} onChange={(e) => setQ(e.target.value)}
                 slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
-            </Grid>
-            <Grid size={{ xs: 6, sm: 4, md: 1.25 }}>
               <TextField select fullWidth size="small" label="Year" value={year} onChange={(e) => { setYear(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">All years</MenuItem>
                 {o?.years.map((y) => <MenuItem key={y} value={y}>{y}</MenuItem>)}
               </TextField>
-            </Grid>
-            <Grid size={{ xs: 6, sm: 4, md: 1.25 }}>
               <TextField select fullWidth size="small" label="Intake" value={intake} onChange={(e) => { setIntake(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">All intakes</MenuItem>
                 {o?.intakes.map((i) => <MenuItem key={i} value={i}>{intakeName(i)}</MenuItem>)}
               </TextField>
-            </Grid>
-            <Grid size={{ xs: 6, sm: 4, md: 1.75 }}>
               <TextField select fullWidth size="small" label="Outcome" value={outcome} onChange={(e) => { setOutcome(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 {OUTCOMES.map((x) => <MenuItem key={x.value} value={x.value}>{x.label}</MenuItem>)}
               </TextField>
-            </Grid>
-            <Grid size={{ xs: 6, sm: 4, md: 1.5 }}>
               <TextField select fullWidth size="small" label="Registration" value={registration} onChange={(e) => { setRegistration(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 {REGISTRATION.map((x) => <MenuItem key={x.value} value={x.value}>{x.label}</MenuItem>)}
               </TextField>
-            </Grid>
-            <Grid size={{ xs: 6, sm: 4, md: 1.25 }}>
               <TextField select fullWidth size="small" label="In CIMS" value={match} onChange={(e) => { setMatch(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">Any</MenuItem>
@@ -443,15 +433,13 @@ export default function NactvetVerifiedPage() {
                 <MenuItem value="UNMATCHED">Not found in CIMS</MenuItem>
                 <MenuItem value="STUDENT">Already a student</MenuItem>
               </TextField>
-            </Grid>
-            <Grid size={{ xs: 6, sm: 4, md: 1.5 }}>
-              <TextField select fullWidth size="small" label="Programme" value={programmeId} onChange={(e) => { setProgrammeId(e.target.value); setPage(0); }}
+              <TextField className="filter-wide" select fullWidth size="small" label="Programme" value={programmeId} onChange={(e) => { setProgrammeId(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">All programmes</MenuItem>
                 {programmes.data?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{p.name}</MenuItem>)}
               </TextField>
-            </Grid>
-          </Grid>
+
+          </FilterBar>
         </Box>
         <ErrorAlert error={rows.error} />
         {rows.isLoading ? <Loading /> : (

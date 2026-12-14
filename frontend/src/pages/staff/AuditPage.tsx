@@ -1,3 +1,4 @@
+import FilterBar from '../../components/FilterBar';
 import DownloadIcon from '@mui/icons-material/Download';
 import HistoryIcon from '@mui/icons-material/History';
 import SearchIcon from '@mui/icons-material/Search';
@@ -120,8 +121,8 @@ function ChangesTrail({ tabs }: { tabs: React.ReactNode }) {
             )}
           </Stack>
           <Card sx={{ mb: 2 }}>
-            <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} useFlexGap flexWrap="wrap" sx={{ p: 2 }} alignItems={{ md: 'center' }}>
-              <TextField size="small" placeholder="Search names, records, details or IP address" value={search} sx={{ flexGrow: 1, minWidth: { md: 260 } }}
+            <FilterBar sx={{ p: 2, alignItems: 'center' }}>
+              <TextField className="filter-search" size="small" placeholder="Search names, records, details or IP address" value={search} sx={{ flexGrow: 1, minWidth: { md: 260 } }}
                 onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && set({ q: search.trim() })} onBlur={() => search.trim() !== f.q && set({ q: search.trim() })}
                 slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
               <TextField fullWidth={false} size="small" select label="Area" value={f.area} onChange={(e) => set({ area: e.target.value })} sx={{ width: { md: 180 }, flexShrink: 0 }}>
@@ -136,7 +137,7 @@ function ChangesTrail({ tabs }: { tabs: React.ReactNode }) {
                 {facets.data?.actions.map((a) => <MenuItem key={a.key} value={a.key}>{actionLabel(a.key)}</MenuItem>)}
               </TextField>
               <FormControlLabel sx={{ flexShrink: 0, ml: 0 }} control={<Switch size="small" checked={f.security} onChange={(e) => set({ security: e.target.checked })} />} label="Security events" />
-            </Stack>
+            </FilterBar>
           </Card>
         </>
       )}

@@ -1,3 +1,4 @@
+import WrappingFilters from '../../components/FilterBar';
 import ExpandLessIcon from '@mui/icons-material/KeyboardArrowUp';
 import ExpandMoreIcon from '@mui/icons-material/KeyboardArrowDown';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdfOutlined';
@@ -60,12 +61,12 @@ function FilterBar({ f, set, search }: { f: Filters; set: (f: Filters) => void; 
     return out;
   }))].sort(), [programmes]);
   return (
-    <Stack direction={{ xs: "column", md: "row" }} spacing={1.5} useFlexGap flexWrap="wrap" sx={{ mb: 2 }}>
+    <WrappingFilters sx={{ mb: 2 }}>
       {search && (
-        <TextField fullWidth={false} size="small" label="Search" placeholder="Name, registration number or phone" value={text} onChange={(e) => setText(e.target.value)}
+        <TextField className="filter-search" fullWidth={false} size="small" label="Search" placeholder="Name, registration number or phone" value={text} onChange={(e) => setText(e.target.value)}
           sx={{ minWidth: 280, flex: 1 }} slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
       )}
-      <TextField fullWidth={false} size="small" select label="Programme" value={f.programmeId} onChange={(e) => set({ ...f, programmeId: e.target.value })} sx={{ minWidth: 240 }}
+      <TextField fullWidth={false} size="small" select label="Programme" value={f.programmeId} onChange={(e) => set({ ...f, programmeId: e.target.value })} className="filter-wide" sx={{ minWidth: 240 }}
         slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
         <MenuItem value="">All programmes</MenuItem>
         {programmes.map((p) => <MenuItem key={p.id} value={String(p.id)}>{p.code} · {p.name}</MenuItem>)}
@@ -97,7 +98,7 @@ function FilterBar({ f, set, search }: { f: Filters; set: (f: Filters) => void; 
         sx={{ width: 160 }} slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: f.to || undefined } }} />
       <TextField fullWidth={false} size="small" type="date" label="To" value={f.to} onChange={(e) => set({ ...f, to: e.target.value })}
         sx={{ width: 160 }} slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: f.from || undefined } }} />
-    </Stack>
+    </WrappingFilters>
   );
 }
 
