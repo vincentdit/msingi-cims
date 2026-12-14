@@ -10,6 +10,7 @@ import { api, formatDateTime, uploadForm } from '../../api/client';
 import { Clamp, ErrorAlert, Loading } from '../../components/common';
 import { platform } from './shared';
 import NmbTab from '../staff/NmbTab';
+import CrdbTab from '../staff/CrdbTab';
 
 interface SmsPricing { pricePerSms: number; minUnits: number; vatPercent: number }
 interface Field { name: string; label: string; secret: boolean; value?: string; set: boolean }
@@ -32,6 +33,7 @@ export function SmsBundlesTab() {
       <CollectionCard />
       <NmbTab canEdit base="/api/platform/billing/nmb" realm="platform" msingi />
       <MsingiNmbCredits />
+      <CrdbTab canEdit base="/api/platform/billing/crdb" realm="platform" msingi />
     </Stack>
   );
 }

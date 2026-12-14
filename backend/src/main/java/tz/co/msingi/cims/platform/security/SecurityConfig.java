@@ -57,6 +57,7 @@ public class SecurityConfig {
             "/api/integrations/sms/**",
             "/api/integrations/nhif/**",
             "/api/integrations/nmb/**",
+            "/api/integrations/crdb/**",
             "/api/integrations/biometric/**",
             "/iclock/**",
             "/actuator/health/**",
@@ -95,7 +96,7 @@ public class SecurityConfig {
         return request -> {
             String path = request.getRequestURI().substring(request.getContextPath().length());
             return path.startsWith("/api/integrations/nhif/") || path.startsWith("/api/integrations/collections/") || path.startsWith("/api/integrations/msingi-collections/")
-                    || path.startsWith("/api/integrations/sms/") || path.startsWith("/api/integrations/nmb/")
+                    || path.startsWith("/api/integrations/sms/") || path.startsWith("/api/integrations/nmb/") || path.startsWith("/api/integrations/crdb/")
                     ? null : standard.resolve(request);
         };
     }

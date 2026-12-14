@@ -44,7 +44,8 @@ public class IntegrationLogQuery {
             Map.entry(ExternalSystem.MUSE, "MUSE government accounting"),
             Map.entry(ExternalSystem.TAMISEMI, "TAMISEMI selections (through NACTVET)"),
             Map.entry(ExternalSystem.NHIF, "NHIF health insurance"),
-            Map.entry(ExternalSystem.NMB, "NMB Bank"));
+            Map.entry(ExternalSystem.NMB, "NMB Bank"),
+            Map.entry(ExternalSystem.CRDB, "CRDB Bank (biller)"));
 
     private final JdbcTemplate jdbc;
     private final ApplicationContext context;
@@ -197,8 +198,9 @@ public class IntegrationLogQuery {
             case TAMISEMI -> tz.co.msingi.cims.integration.tamisemi.TamisemiClient.class;
             case NHIF -> tz.co.msingi.cims.integration.nhif.NhifClient.class;
             case NMB -> tz.co.msingi.cims.finance.nmb.NmbObpClient.class;   // b253: always the real NMB, sandbox or live
+            case CRDB -> null;   // b348: CRDB calls CIMS; nothing to simulate
         };
-        if (port == null) return gepg.isSimulated() ? "SIMULATED" : "LIVE";
+        if (port == null) return s == ExternalSystem.CRDB || !gepg.isSimulated() ? "LIVE" : "SIMULATED";
         try {
             Object bean = context.getBean(port);
             Class<?> type = org.springframework.aop.support.AopUtils.getTargetClass(bean);

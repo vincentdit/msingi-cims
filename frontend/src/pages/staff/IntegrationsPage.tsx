@@ -15,6 +15,7 @@ import { StaffLink } from '../../components/StaffLink';
 import { useGepg } from '../../components/HowToPay';
 import NactvetUpdatesCard from './NactvetUpdatesCard';
 import NmbTab from './NmbTab';
+import CrdbTab from './CrdbTab';
 import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
@@ -61,6 +62,7 @@ export default function IntegrationsPage() {
     { key: 'nhif', label: 'NHIF', show: has(roles, 'INSTITUTION_ADMIN', 'REGISTRAR') },
     { key: 'mobile', label: 'Mobile money', show: !gepg && has(roles, 'INSTITUTION_ADMIN', 'BURSAR', 'ACCOUNTANT') },
     { key: 'nmb', label: 'NMB Bank', show: !gepg && has(roles, 'INSTITUTION_ADMIN', 'BURSAR', 'ACCOUNTANT') },
+    { key: 'crdb', label: 'CRDB Bank', show: !gepg && has(roles, 'INSTITUTION_ADMIN', 'BURSAR', 'ACCOUNTANT') },
   ].filter((t) => t.show);
   const [tab, setTab] = useState(tabs[0].key);
   return (
@@ -77,6 +79,7 @@ export default function IntegrationsPage() {
       {tab === 'nhif' && <NhifTab admin={has(roles, 'INSTITUTION_ADMIN')} />}
       {tab === 'mobile' && <MobileMoneyTab canEdit={has(roles, 'INSTITUTION_ADMIN', 'BURSAR')} />}
       {tab === 'nmb' && <NmbTab canEdit={has(roles, 'INSTITUTION_ADMIN', 'BURSAR')} />}
+      {tab === 'crdb' && <CrdbTab canEdit={has(roles, 'INSTITUTION_ADMIN', 'BURSAR')} />}
     </Container>
   );
 }
