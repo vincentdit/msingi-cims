@@ -1,5 +1,6 @@
 import '@fontsource/inter/400.css';
 import TopNotices from './components/TopNotices';
+import NewVersion from './components/NewVersion';
 import '@fontsource/inter/600.css';
 import '@fontsource/sora/600.css';
 import '@fontsource/sora/700.css';
@@ -37,6 +38,7 @@ ready.then(() => ReactDOM.createRoot(document.getElementById('root')!).render(
           <InstitutionProvider>
             <App />
             <TopNotices />
+            <NewVersion />
             <BackgroundJobs />
             <UploadProgress />
             <FieldPredictor />

@@ -83,12 +83,30 @@ export function FieldPredictor() {
     const onBlur = (e: FocusEvent) => { if (e.target === elRef.current) setTimeout(() => { if (document.activeElement !== elRef.current) setEl(null); }, 150); };
     const onInput = (e: Event) => { if (e.target === elRef.current) { setValue((e.target as HTMLInputElement).value); setActive(-1); } };
     const onMove = () => setTick((n) => n + 1);
+    // b372: a dialog that opens puts the cursor in its first empty text box, so its suggestions show without a click
+    const seen = new WeakSet<Element>();
+    const onDialogs = () => {
+      if (!getToken('staff') || !window.location.pathname.startsWith('/staff')) return;
+      document.querySelectorAll('[role="dialog"]').forEach((d) => {
+        if (seen.has(d)) return;
+        seen.add(d);
+        setTimeout(() => {
+          if (!d.isConnected || d.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement) return;
+          // only a new form: in one being edited the first box is filled, and the cursor stays where the person puts it
+          const box = [...d.querySelectorAll('input, textarea')].find((x) => predictable(x));
+          if (box && !(box as HTMLInputElement).value) (box as HTMLElement).focus();
+        }, 350);
+      });
+    };
+    const watch = new MutationObserver(onDialogs);
+    watch.observe(document.body, { childList: true });
     document.addEventListener('focusin', onFocus);
     document.addEventListener('focusout', onBlur);
     document.addEventListener('input', onInput, true);
     window.addEventListener('scroll', onMove, true);
     window.addEventListener('resize', onMove);
     return () => {
+      watch.disconnect();
       document.removeEventListener('focusin', onFocus);
       document.removeEventListener('focusout', onBlur);
       document.removeEventListener('input', onInput, true);
