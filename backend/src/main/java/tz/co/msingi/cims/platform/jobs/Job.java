@@ -46,4 +46,39 @@ public final class Job {
         tracker.stage(label, from, to);
         last = 0;
     }
+
+    /**
+     * b380: a call to another system whose length is not known (NACTVET answering, say): the stage {@code label} takes the bar from
+     * {@code from} towards {@code to} per cent while it waits, quickly at first and slower as it nears {@code to} (about two thirds
+     * of the way after {@code expectedSeconds}), with the seconds waited so far, so the percentage keeps moving and never claims more
+     * than it knows. The answer is returned as the call gives it.
+     */
+    public <T> T waiting(String label, int from, int to, int expectedSeconds, java.util.function.Supplier<T> call) {
+        if (tracker == null) return call.get();
+        tracker.stage(label, from, to);
+        last = 0;
+        long started = System.currentTimeMillis();
+        int lo = tracker.percent;
+        int hi = Math.max(lo, Math.min(99, to) - 1);
+        var ticker = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "cims-job-wait");
+            t.setDaemon(true);
+            return t;
+        });
+        ticker.scheduleAtFixedRate(() -> {
+            double secs = (System.currentTimeMillis() - started) / 1000.0;
+            int pct = lo + (int) Math.floor((hi - lo) * (1 - Math.exp(-secs / Math.max(1, expectedSeconds))));
+            tracker.write("RUNNING", Math.max(tracker.percent, pct), label, 0, 0, "Waiting " + Math.round(secs) + " s", null, null);
+        }, 1, 1, java.util.concurrent.TimeUnit.SECONDS);
+        try {
+            return call.get();
+        } finally {
+            ticker.shutdownNow();
+            try {
+                ticker.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS);   // no late "waiting" over the next stage
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
 }

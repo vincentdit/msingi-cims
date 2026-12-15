@@ -334,8 +334,10 @@ public class VerificationService {
         }
         List<NactvetSubmissionItem> pending = requireOpen(sub);
         String[] feedback = feedbackKey(sub);
-        tz.co.msingi.cims.platform.jobs.Job.current().stage("Asking NACTVET for the outcomes", 0, 30);   // b367
-        return apply(sub, pending, nactvet.fetchOutcomes(feedback[0], feedback[1], candidates(pending), institutionIds()), "API");
+        // b380: the bar keeps moving (0-40%) while NACTVET answers, then counts the outcomes as they are recorded (40-99%)
+        List<Outcome> outcomes = tz.co.msingi.cims.platform.jobs.Job.current().waiting("Asking NACTVET for the outcomes", 0, 40, 20,
+                () -> nactvet.fetchOutcomes(feedback[0], feedback[1], candidates(pending), institutionIds()));
+        return apply(sub, pending, outcomes, "API", 40);
     }
 
     /**
@@ -346,6 +348,7 @@ public class VerificationService {
     public OutcomeResult importOutcomes(Long submissionId, String csv) {
         NactvetSubmission sub = requireSubmission(submissionId);
         List<NactvetSubmissionItem> pending = requireOpen(sub);
+        tz.co.msingi.cims.platform.jobs.Job.current().stage("Checking the file", 0, 10);   // b380
         Map<String, NactvetSubmissionItem> byRef = pending.stream()
                 .collect(Collectors.toMap(i -> i.getApplication().getReferenceNo().toUpperCase(Locale.ROOT), Function.identity()));
 
@@ -421,7 +424,7 @@ public class VerificationService {
         if (outcomes.isEmpty()) {
             throw new BusinessRuleException("INVALID_FILE", "The file contains no outcomes");
         }
-        return apply(sub, pending, outcomes, "FILE");
+        return apply(sub, pending, outcomes, "FILE", 10);
     }
 
     /**
@@ -520,14 +523,14 @@ public class VerificationService {
 
     // ------------------------------------------------------------------ outcome handling
 
-    private OutcomeResult apply(NactvetSubmission sub, List<NactvetSubmissionItem> pending, List<Outcome> outcomes, String source) {
+    private OutcomeResult apply(NactvetSubmission sub, List<NactvetSubmissionItem> pending, List<Outcome> outcomes, String source, int from) {
         Map<String, NactvetSubmissionItem> byRef = pending.stream()
                 .collect(Collectors.toMap(i -> i.getApplication().getReferenceNo(), Function.identity()));
         String institution = currentTenant().getName();
         OffsetDateTime now = OffsetDateTime.now();
         int verified = 0, queried = 0, rejected = 0;
         var progressJob = tz.co.msingi.cims.platform.jobs.Job.current();   // b367: the progress bar with its percentage
-        progressJob.stage("Recording the outcomes", 0, 99);
+        progressJob.stage("Recording the outcomes", from, 99);
         var progressItems = outcomes;
         int progressDone = 0;
         progressJob.at(0, progressItems.size(), null);
@@ -1019,7 +1022,7 @@ public class VerificationService {
             progressJob.at(progressDone++, progressItems.size(), null);
             NactvetSubmission sub = requireSubmission(e.getKey());
             List<NactvetSubmissionItem> pending = items.findBySubmissionIdAndOutcome(sub.getId(), NactvetSubmissionItem.Outcome.PENDING);
-            OutcomeResult res = apply(sub, pending, e.getValue(), "NACTVET_LIST");
+            OutcomeResult res = apply(sub, pending, e.getValue(), "NACTVET_LIST", 0);
             v += res.verified();
             q += res.queried();
             r += res.rejected();

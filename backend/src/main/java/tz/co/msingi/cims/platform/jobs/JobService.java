@@ -34,6 +34,14 @@ public class JobService {
         return t;
     });
 
+    /** b380: each running job says it is alive every 15 s; one left RUNNING by a restarted server is reported as stopped. */
+    private static final java.util.concurrent.ScheduledExecutorService HEART = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "cims-job-heartbeat");
+        t.setDaemon(true);
+        return t;
+    });
+    static final long STALE_MS = 90_000;
+
     private final SharedCache cache;
     private final tools.jackson.databind.ObjectMapper json;   // the application's, so a result reads as the request would have answered
 
@@ -50,6 +58,7 @@ public class JobService {
         String id = UUID.randomUUID().toString();
         Tracker t = new Tracker(key(tenant, id), id, title, owner);
         t.write("RUNNING", 0, "Starting", 0, 0, null, null, null);
+        var heartbeat = HEART.scheduleAtFixedRate(t::beat, 15, 15, java.util.concurrent.TimeUnit.SECONDS);
         Runnable body = () -> {
             Job.set(new Job(t));
             try {
@@ -62,6 +71,7 @@ public class JobService {
                 t.write("FAILED", t.percent, t.stage, t.done, t.total, null,
                         "Not done: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()), null);
             } finally {
+                heartbeat.cancel(false);
                 Job.clear();
             }
         };
@@ -87,6 +97,12 @@ public class JobService {
         Long me = CurrentUser.id().orElse(null);
         if (owner != null && (me == null || !String.valueOf(owner).equals(String.valueOf(me)))) {
             throw new AccessDeniedException("This work was started by someone else");
+        }
+        // b380: work whose server stopped (a restart, a new release) never finishes: say so instead of a bar that never moves
+        if ("RUNNING".equals(m.get("state")) && (!(m.get("beat") instanceof Number beat) || System.currentTimeMillis() - beat.longValue() > STALE_MS)) {
+            return new JobView(id, (String) m.get("title"), "FAILED", ((Number) m.getOrDefault("percent", 0)).intValue(), (String) m.get("stage"),
+                    ((Number) m.getOrDefault("done", 0)).intValue(), ((Number) m.getOrDefault("total", 0)).intValue(), null,
+                    "Stopped: the server was restarted while this was running, so it did not finish. Start it again.", null);
         }
         return new JobView(id, (String) m.get("title"), (String) m.get("state"), ((Number) m.getOrDefault("percent", 0)).intValue(), (String) m.get("stage"),
                 ((Number) m.getOrDefault("done", 0)).intValue(), ((Number) m.getOrDefault("total", 0)).intValue(), (String) m.get("detail"),
@@ -137,8 +153,17 @@ public class JobService {
             write("RUNNING", Math.max(percent, pct), stage, done, total, detail, null, null);
         }
 
-        void write(String state, int pct, String stage, int done, int total, String detail, String message, Object result) {
+        private String lastState = "RUNNING", lastDetail;
+
+        /** b380: the same state again with a fresh "beat", so a reader can tell running work from work whose server stopped. */
+        synchronized void beat() {
+            if ("RUNNING".equals(lastState)) write(lastState, percent, stage, done, total, lastDetail, null, null);
+        }
+
+        synchronized void write(String state, int pct, String stage, int done, int total, String detail, String message, Object result) {
             this.percent = pct;
+            this.lastState = state;
+            this.lastDetail = detail;
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", id);
             m.put("title", title);
@@ -151,6 +176,7 @@ public class JobService {
             m.put("detail", detail);
             m.put("message", message);
             m.put("result", result);
+            m.put("beat", System.currentTimeMillis());
             try {
                 cache.put(key, json.writeValueAsBytes(m), Duration.ofDays(1));
             } catch (Exception e) {

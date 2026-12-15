@@ -19,7 +19,7 @@ import Grid from '@mui/material/Grid2';
 import { LettersBatch } from './LettersBatch';
 import { BalanceResult, NactvetPaymentKeyCard, NactvetUploadKeyCard, PaymentBalanceCard, useBalanceCheck, useUploadKey } from './NactvetUploadKey';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { api, download, formatDate, formatDateTime, uploadForm } from '../../api/client';
 import type {
@@ -91,6 +91,9 @@ export default function VerificationPage() {
   const fetchOutcomes = useJobAction<OutcomeResult, number>((sid) => `/api/admission/nactvet-submissions/${sid}/fetch-outcomes`, {
     onDone: outcomeNotice,
   });
+  // b380: the batch whose outcomes are being fetched, so its bar shows under its own row
+  const [fetchingId, setFetchingId] = useState<number | null>(null);
+  const pct = (j: { job: { state: string; percent: number } | null }) => j.job?.state === 'RUNNING' ? `${Math.round(j.job.percent)}%` : '';
   const [importing, setImporting] = useState<NactvetSubmission | null>(null);
   const [csv, setCsv] = useState<{ name: string; text: string } | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -203,9 +206,10 @@ export default function VerificationPage() {
         ) : <Chip label="View only: the admissions office submits to NACTVET" variant="outlined" />}
       />
       <AdmissionsWaiting windowId={id} />
-      {busy && <LinearProgress sx={{ mb: 2 }} />}
+      {/* b380: every wait on this page shows a bar with its percentage (fetching outcomes shows it under its batch) */}
+      <Waiting active={submit.isPending} message="Sending the applicants to NACTVET" expected={25} />
+      <Waiting active={withdraw.isPending || resolve.isPending} message="Saving" expected={5} />
       <ErrorAlert error={submit.error ?? fetchOutcomes.error ?? resolve.error ?? issueLetters.error ?? taken.error ?? dlError ?? ov.error} />
-      {fetchOutcomes.bar}
       {taken.bar}
       {issueLetters.bar}
       {notice && <Alert severity="success" onClose={() => setNotice(null)} sx={{ mb: 2 }}>{notice}</Alert>}
@@ -347,7 +351,8 @@ export default function VerificationPage() {
               <TableHead><TableRow><TableCell>Batch</TableCell><TableCell>Submitted</TableCell><TableCell>Outcomes</TableCell><TableCell>Status</TableCell><TableCell align="right">Actions</TableCell></TableRow></TableHead>
               <TableBody>
                 {d.submissions.filter((s) => showWithdrawn || s.status !== 'WITHDRAWN').map((s) => (
-                  <TableRow key={s.id}>
+                  <Fragment key={s.id}>
+                  <TableRow>
                     <TableCell>
                       <strong>#{s.batchNo}</strong> · {s.channel === 'API' ? 'API' : 'File'}
                       {s.externalRef && <Typography variant="caption" display="block" color="text.secondary">{isIntakeRef(s.externalRef) ? `${intakeLabel(s.externalRef)} intake` : s.externalRef}</Typography>}
@@ -374,7 +379,8 @@ export default function VerificationPage() {
                     </TableCell>
                     <TableCell align="right">
                       <Stack direction="row" spacing={0.5} justifyContent="flex-end" useFlexGap flexWrap="wrap">
-                        {office && s.channel === 'API' && s.pending > 0 && <Button size="small" startIcon={<CloudSyncIcon />} disabled={busy} onClick={() => fetchOutcomes.mutate(s.id)}>Fetch outcomes</Button>}
+                        {office && s.channel === 'API' && s.pending > 0 && <Button size="small" startIcon={<CloudSyncIcon />} disabled={busy} onClick={() => { setFetchingId(s.id); fetchOutcomes.mutate(s.id); }}>
+                          {fetchOutcomes.isPending && fetchingId === s.id ? `Fetching… ${pct(fetchOutcomes)}` : 'Fetch outcomes'}</Button>}
                         {office && s.pending > 0 && <Button size="small" startIcon={<UploadFileIcon />} disabled={busy} onClick={() => { setImporting(s); setCsv(null); setFileError(null); }}>Import outcomes</Button>}
                         {office && s.status === 'SUBMITTED' && s.total > 0 && s.pending === s.total && (
                           <Tooltip title={`NACTVET has not answered for anyone in this batch yet: withdraw it to send them ${other(s.channel) === 'API' ? 'by API' : 'as a file'} instead`}>
@@ -386,6 +392,12 @@ export default function VerificationPage() {
                       </Stack>
                     </TableCell>
                   </TableRow>
+                  {fetchingId === s.id && fetchOutcomes.job && (
+                    <TableRow>
+                      <TableCell colSpan={5} sx={{ pt: 0 }}>{fetchOutcomes.bar}</TableCell>
+                    </TableRow>
+                  )}
+                  </Fragment>
                 ))}
               </TableBody>
             </Table>
@@ -544,7 +556,8 @@ export default function VerificationPage() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setImporting(null)}>Cancel</Button>
-          <Button variant="contained" disabled={!csv || importOutcomes.isPending} onClick={() => importOutcomes.mutate()}>Record outcomes</Button>
+          <Button variant="contained" disabled={!csv || importOutcomes.isPending} onClick={() => importOutcomes.mutate()}>
+            {importOutcomes.isPending ? `Recording… ${pct(importOutcomes)}` : 'Record outcomes'}</Button>
         </DialogActions>
       </Dialog>
 

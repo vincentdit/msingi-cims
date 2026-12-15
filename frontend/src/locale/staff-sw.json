@@ -7744,5 +7744,14 @@
 "College": "Chuo",
 "Distinction": "Daraja la juu",
 "No certificate yet": "Bado hakuna cheti",
-"Grade?": "Alama?"
+"Grade?": "Alama?",
+"Asking NACTVET for the outcomes": "Inaomba matokeo kutoka NACTVET",
+"Checking the file": "Inakagua faili",
+"Fetching… {0}": "Inaleta… {0}",
+"Recording the outcomes": "Inarekodi matokeo",
+"Recording… {0}": "Inarekodi… {0}",
+"Saving": "Inahifadhi",
+"Sending the applicants to NACTVET": "Inatuma waombaji NACTVET",
+"Stopped: the server was restarted while this was running, so it did not finish. Start it again.": "Imesimama: seva iliwashwa upya kazi hii ikiendelea, kwa hiyo haikukamilika. Ianze tena.",
+"Waiting {0} s": "Inasubiri sekunde {0}"
 }
