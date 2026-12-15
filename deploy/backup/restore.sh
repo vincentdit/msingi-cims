@@ -20,6 +20,9 @@ fi
 
 echo "restore: decrypting $(basename "$FILE") into database $TARGET"
 psql -v ON_ERROR_STOP=1 -d postgres -c "DROP DATABASE IF EXISTS \"$TARGET\" WITH (FORCE)" -c "CREATE DATABASE \"$TARGET\" OWNER cims"
+# b377: dumps carry the rights of the backend's role cims_app; a server without it gets one that cannot sign in (b377.sh, or
+# CIMS_DB_APP_PASSWORD at set-up, gives it a password)
+psql -v ON_ERROR_STOP=1 -d postgres -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cims_app') THEN CREATE ROLE cims_app NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS; END IF; END \$\$"
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$PASS" < "$FILE" \
   | pg_restore --no-owner --role=cims --exit-on-error -d "$TARGET"
 

@@ -27,6 +27,7 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set POSTGRES_SUPERUSER_PASSWORD}
       CIMS_DB_PASSWORD: ${CIMS_DB_PASSWORD:?set CIMS_DB_PASSWORD}
+      CIMS_DB_APP_PASSWORD: ${CIMS_DB_APP_PASSWORD:-}     # b377: the backend's own role (data rights only), made at set-up
     command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
     volumes:
       - db-data:/var/lib/postgresql/data

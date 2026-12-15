@@ -202,7 +202,17 @@ class PlatformConsoleIT {
         };
         // a new college: no NACTVET link, no SMS, no web address yet; its administrator has not turned on two-step sign-in
         assertThat(byKey.apply(r)).containsEntry("nactvet", "MISSING").containsEntry("sms", "MISSING").containsEntry("domains", "MISSING")
-                .containsEntry("admin", "WARNING").containsEntry("intakes", "OK");
+                .containsEntry("admin", "WARNING").containsEntry("intakes", "OK")
+                .containsEntry("mfa", "WARNING");   // b377 (M-1): two-step sign-in is optional until the college makes it compulsory
+        tx.executeWithoutResult(st -> {
+            jdbc.queryForObject("select set_config('app.tenant_id', ?, true)", String.class, String.valueOf(id));
+            jdbc.update("insert into security_settings (tenant_id, mfa_policy) values (?, 'PRIVILEGED')", id);
+        });
+        assertThat(byKey.apply(body(call(get(path), platform, null, null)))).containsEntry("mfa", "OK");
+        tx.executeWithoutResult(st -> {   // back to optional: the administrator below has no authenticator app
+            jdbc.queryForObject("select set_config('app.tenant_id', ?, true)", String.class, String.valueOf(id));
+            jdbc.update("update security_settings set mfa_policy = 'OPTIONAL'");
+        });
         JsonNode nactvet = java.util.stream.StreamSupport.stream(r.get("checks").spliterator(), false).filter(c -> c.get("key").asString().equals("nactvet")).findFirst().orElseThrow();
         assertThat(nactvet.get("fix").asString()).contains("Programmes from NACTVET");
         assertThat(r.get("missing").asInt() + r.get("warnings").asInt() + r.get("ok").asInt()).isEqualTo(r.get("checks").size());

@@ -203,6 +203,23 @@ public class ReadinessService {
             return warn(asked > 0 ? "Asked for, not approved yet: SMS go out under Msingi's name" : "None asked for: SMS go out under Msingi's name",
                     "Communication › Messages › Sender name");
         });
+        // b377 (security assessment M-1): the bursar, registrar, examinations officer and others with wide rights should need a
+        // code from an authenticator app as well as a password
+        check.add(c, "Security", "mfa", "Two-step sign-in", () -> {
+            List<String> p = jdbc.queryForList("select mfa_policy from security_settings", String.class);
+            String policy = p.isEmpty() ? "OPTIONAL" : p.get(0);
+            String privileged = tz.co.msingi.cims.platform.security.mfa.MfaPolicy.PRIVILEGED.stream().map(r -> "'" + r.name() + "'")
+                    .collect(java.util.stream.Collectors.joining(","));
+            long staff = count("select count(distinct u.id) from user_accounts u join user_roles r on r.user_id = u.id where u.status = 'ACTIVE' and u.user_type = 'STAFF'"
+                    + ("ALL_STAFF".equals(policy) ? "" : " and r.role in (" + privileged + ")"));
+            long on = count("select count(distinct u.id) from user_accounts u join user_roles r on r.user_id = u.id where u.status = 'ACTIVE' and u.user_type = 'STAFF'"
+                    + " and u.mfa_enabled_at is not null" + ("ALL_STAFF".equals(policy) ? "" : " and r.role in (" + privileged + ")"));
+            if ("OPTIONAL".equals(policy)) {
+                return warn("Optional: administrators, finance, registry and examinations staff can sign in with a password only ("
+                        + on + " of " + staff + " use an authenticator app)", "Administration › Security & privacy › Two-step sign-in: required for administrators…");
+            }
+            return ok(("ALL_STAFF".equals(policy) ? "Required for all staff" : "Required for administrators and key offices") + " (" + on + " of " + staff + " set up)");
+        });
         // NACTVET
         check.add(c, "NACTVET", "nactvet", "NACTVET link", () -> {
             long linked = count("select count(*) from nactvet_institutions where tenant_id = cims_current_tenant()");

@@ -15,8 +15,10 @@ spring:
       mail.smtp.timeout: 10000
   datasource:
     url: ${CIMS_DB_URL:jdbc:postgresql://localhost:5434/cims}
-    username: ${CIMS_DB_USER:cims}
-    password: ${CIMS_DB_PASSWORD:cims}
+    # b377 (security assessment M-4): the backend works as CIMS_DB_APP_USER (cims_app: data rights only, owns nothing) when it is
+    # set; Flyway changes the schema as the owner, CIMS_DB_USER (cims). Without CIMS_DB_APP_USER both are the owner, as before.
+    username: ${CIMS_DB_APP_USER:${CIMS_DB_USER:cims}}
+    password: ${CIMS_DB_APP_PASSWORD:${CIMS_DB_PASSWORD:cims}}
     hikari:
       maximum-pool-size: ${CIMS_DB_POOL:20}
   jpa:
@@ -30,6 +32,8 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+    user: ${CIMS_DB_USER:cims}
+    password: ${CIMS_DB_PASSWORD:cims}
   # Jackson 3 (tools.jackson) for everything: web requests and responses, stored JSON, outside systems; dates are ISO-8601 text
   jackson:
     default-property-inclusion: non_null

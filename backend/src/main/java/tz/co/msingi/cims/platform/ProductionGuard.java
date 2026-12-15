@@ -49,6 +49,12 @@ public class ProductionGuard {
         if (env.getProperty("cims.otp.expose-in-response", Boolean.class, false) && smsSimulated(env)) {
             w.add("sign-up codes are shown on screen (CIMS_OTP_SHOW_ON_SCREEN=true): for testing only. Set it to false before real applicants register.");
         }
+        // b377 (security assessment M-4): the backend should not own the tables it works on
+        String app = env.getProperty("spring.datasource.username", ""), owner = env.getProperty("spring.flyway.user", app);
+        if (!app.isBlank() && app.equals(owner)) {
+            w.add("the backend signs in to the database as its owner (" + app + "), which could switch row-level security off: "
+                    + "set CIMS_DB_APP_USER=cims_app and CIMS_DB_APP_PASSWORD (b377.sh does it)");
+        }
         // b110 (ASVS V14): settings that open more than a pilot needs
         if (env.getProperty("springdoc.api-docs.enabled", Boolean.class, false)) {
             w.add("the API description is served (CIMS_API_DOCS=true): switch it off once the integration partner has it");
