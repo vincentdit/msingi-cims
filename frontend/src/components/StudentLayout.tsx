@@ -26,7 +26,8 @@ import { setLanguage } from '../i18n';
 import { InstitutionMark } from './InstitutionMark';
 import { useInstitution } from './InstitutionContext';
 import IdleSignOut from './IdleSignOut';
-import { OfflineBanner } from './AppInstall';
+import { OfflineBanner, canInstall, useInstallApp } from './AppInstall';
+import InstallIcon from '@mui/icons-material/InstallMobileOutlined';
 import { endOfflineView, inOfflineView } from '../api/offline';
 import { useCallback, useState } from 'react';
 
@@ -53,6 +54,9 @@ export default function StudentLayout() {
     : [...TABS].reverse().find((x) => pathname === x.to || pathname.startsWith(`${x.to}/`))?.to ?? '/student';
   const unread = dash.data?.unreadNotices ?? 0;
   const [menu, setMenu] = useState<HTMLElement | null>(null);
+  // b388: installing the app stays possible from the menu, also after Not now on the home card
+  const installApp = useInstallApp();
+  const installable = canInstall();
   const label = (key: string) => t(`student.${key}`);
   // signing out for being idle keeps the installed app's saved copy; signing out by hand deletes it
   const idleOut = useCallback(() => { signOut('student', true); navigate('/student/login?idle=1'); }, [signOut, navigate]);
@@ -95,6 +99,11 @@ export default function StudentLayout() {
                   <HelpIcon />
                 </IconButton>
               </Tooltip>
+              {installable && (
+                <Tooltip title={t('student.installApp')}>
+                  <IconButton aria-label={t('student.installApp')} onClick={installApp.start}><InstallIcon /></IconButton>
+                </Tooltip>
+              )}
               <ToggleButtonGroup size="small" exclusive value={i18n.language} onChange={(_, v) => v && setLanguage(v)} aria-label="language">
                 <ToggleButton value="en" sx={{ px: 1, py: 0.25 }}>EN</ToggleButton>
                 <ToggleButton value="sw" sx={{ px: 1, py: 0.25 }}>SW</ToggleButton>
@@ -115,6 +124,9 @@ export default function StudentLayout() {
                 <MenuItem onClick={() => { setMenu(null); navigate('/student/documents'); }}><ListItemIcon><DocumentsIcon fontSize="small" /></ListItemIcon>{t('student.navDocuments')}</MenuItem>
                 <MenuItem onClick={() => { setMenu(null); navigate('/student/suggestions'); }}><ListItemIcon><SuggestionIcon fontSize="small" /></ListItemIcon>Suggestions</MenuItem>
                 <MenuItem onClick={() => { setMenu(null); navigate('/student/help'); }}><ListItemIcon><HelpIcon fontSize="small" /></ListItemIcon>{t('student.navHelp')}</MenuItem>
+                {installable && (
+                  <MenuItem onClick={() => { setMenu(null); installApp.start(); }}><ListItemIcon><InstallIcon fontSize="small" /></ListItemIcon>{t('student.installApp')}</MenuItem>
+                )}
                 <MenuItem onClick={() => { setMenu(null); setLanguage(i18n.language === 'sw' ? 'en' : 'sw'); }}>
                   <ListItemIcon><LanguageIcon fontSize="small" /></ListItemIcon>{i18n.language === 'sw' ? 'English' : 'Kiswahili'}
                 </MenuItem>
@@ -128,6 +140,7 @@ export default function StudentLayout() {
             </>
           )}
         </Toolbar>
+        {installApp.dialog}
         {wide && (
           <Container maxWidth="md">
             <Tabs value={current} onChange={(_, v) => navigate(v)}>

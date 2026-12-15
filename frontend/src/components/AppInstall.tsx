@@ -1,7 +1,7 @@
 import CloseIcon from '@mui/icons-material/Close';
 import CloudOffIcon from '@mui/icons-material/CloudOffOutlined';
 import InstallIcon from '@mui/icons-material/InstallMobileOutlined';
-import { Alert, Box, Button, Card, CardContent, IconButton, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Card, CardContent, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Stack, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isInstalled, offlineSince } from '../api/offline';
@@ -77,6 +77,49 @@ export function InstallAppCard() {
         <IconButton size="small" aria-label={t('student.notNow')} onClick={close}><CloseIcon fontSize="small" /></IconButton>
       </CardContent>
     </Card>
+  );
+}
+
+/** b388: whether the app can still be installed here (not already running installed). */
+export function canInstall(): boolean {
+  return !isInstalled();
+}
+
+/**
+ * b388: Install the app from the student menu, at any time (also after Not now on the card): the browser's own Install where it
+ * offers one, otherwise the steps for Android, iPhone and a computer.
+ */
+export function useInstallApp() {
+  const [open, setOpen] = useState(false);
+  const start = async () => {
+    if (deferred) {
+      const d = deferred;
+      await d.prompt();
+      const choice = await d.userChoice;
+      deferred = null;
+      listeners.forEach((l) => l());
+      if (choice.outcome === 'accepted') return;
+    }
+    setOpen(true);
+  };
+  return { start, dialog: <InstallHowDialog open={open} onClose={() => setOpen(false)} /> };
+}
+
+function InstallHowDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t } = useTranslation();
+  const steps = iOS() ? ['installHowIos'] : /android/i.test(navigator.userAgent) ? ['installHowAndroid'] : ['installHowAndroid', 'installHowIos', 'installHowComputer'];
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
+      <DialogTitle>{t('student.installHowTitle')}</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" sx={{ mb: 1 }}>{t('student.installHowIntro')}</Typography>
+        <Box component="ul" sx={{ mt: 0, pl: 2.5 }}>
+          {steps.map((k) => <Typography component="li" variant="body2" key={k} sx={{ mb: 0.75 }}>{t(`student.${k}`)}</Typography>)}
+        </Box>
+        <Typography variant="body2" color="text.secondary">{t('student.installHowAfter')}</Typography>
+      </DialogContent>
+      <DialogActions><Button onClick={onClose}>{t('student.installClose')}</Button></DialogActions>
+    </Dialog>
   );
 }
 
