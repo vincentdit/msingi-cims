@@ -7785,5 +7785,9 @@
 "Recorded by {0}, by email": "Imerekodiwa na {0}, kwa barua pepe",
 "Recorded by {0}, another way": "Imerekodiwa na {0}, kwa njia nyingine",
 "Counted from today": "Zinahesabiwa kuanzia leo",
-"Added to the current deadline": "Zinaongezwa kwenye muda wa mwisho uliopo"
+"Added to the current deadline": "Zinaongezwa kwenye muda wa mwisho uliopo",
+"Discard draft": "Tupa rasimu",
+"Discard {0} drafts": "Tupa rasimu {0}",
+"{0} draft discarded.": "Rasimu {0} imetupwa.",
+"{0} drafts discarded.": "Rasimu {0} zimetupwa."
 }

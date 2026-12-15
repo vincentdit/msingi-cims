@@ -201,6 +201,21 @@ public class CurriculumController {
         return curricula.revise(id);
     }
 
+    @Operation(summary = "Discard a draft curriculum (b387)")
+    @DeleteMapping("/curricula/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize(PREPARE)
+    public void discard(@PathVariable Long id) {
+        curricula.discard(id);
+    }
+
+    @Operation(summary = "Discard every draft curriculum, of one programme or of all those the user prepares (b387)")
+    @PostMapping("/curricula/discard-drafts")
+    @PreAuthorize(PREPARE)
+    public java.util.Map<String, Integer> discardDrafts(@RequestParam(required = false) Long programmeId) {
+        return java.util.Map.of("discarded", curricula.discardDrafts(programmeId));
+    }
+
     @PostMapping("/curricula/{id}/retire")
     @PreAuthorize(APPROVE)
     public CurriculumView retire(@PathVariable Long id) {

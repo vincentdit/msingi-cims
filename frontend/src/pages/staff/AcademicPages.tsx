@@ -567,6 +567,13 @@ function CurriculumList() {
     return m;
   }, [list.data]);
   const without = (programmes.data ?? []).filter((p) => !byProgramme.has(p.id) && (!programmeId || String(p.id) === programmeId));
+  // b387: drafts not wanted (a revision started by mistake, a reading from NACTVET to start again) are discarded
+  const qc = useQueryClient();
+  const drafts = (list.data ?? []).filter((c) => c.status === 'DRAFT').length;
+  const discardAll = useMutation({
+    mutationFn: () => api<{ discarded: number }>(`/api/academic/curricula/discard-drafts${programmeId ? `?programmeId=${programmeId}` : ''}`, { ...staff, method: 'POST' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['staff', 'curricula'] }),
+  });
   return (
     <>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }} justifyContent="space-between">
@@ -577,12 +584,19 @@ function CurriculumList() {
         </TextField>
         {can(PREPARERS) && (
           <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
+            {drafts > 0 && (
+              <Button color="error" disabled={discardAll.isPending} sx={{ whiteSpace: 'nowrap' }}
+                onClick={() => { if (window.confirm(`Discard ${drafts === 1 ? 'the draft' : `all ${drafts} drafts`}${programmeId ? ' of this programme' : ''}? Approved versions stay as they are; students are not affected. This cannot be undone.`)) discardAll.mutate(); }}>
+                Discard {drafts === 1 ? 'draft' : `${drafts} drafts`}</Button>
+            )}
             <Button variant="outlined" onClick={() => setFromNactvet(true)} sx={{ whiteSpace: 'nowrap' }}>Get from NACTVET</Button>
             <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)} sx={{ whiteSpace: 'nowrap' }}>New curriculum</Button>
           </Stack>
         )}
       </Stack>
-      <ErrorAlert error={list.error ?? programmes.error} />
+      <ErrorAlert error={list.error ?? programmes.error ?? discardAll.error} />
+      {discardAll.data && <Alert severity="success" sx={{ mb: 2 }} onClose={() => discardAll.reset()}>
+        {discardAll.data.discarded} draft{discardAll.data.discarded === 1 ? '' : 's'} discarded.</Alert>}
       {list.isLoading && <Loading />}
       <Stack spacing={2}>
         {[...byProgramme.entries()].map(([pid, versions]) => (
@@ -830,6 +844,10 @@ export function CurriculumEditorPage() {
       ...(what === 'approve' ? { body: { creditsVerified: verified } } : {}) }),
     onSuccess: (x) => { setVerifying(false); done(x); if (String(x.id) !== id) navigate(`/staff/curricula/${x.id}`); },
   });
+  const discard = useMutation({
+    mutationFn: () => api(`/api/academic/curricula/${id}`, { ...staff, method: 'DELETE' }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['staff', 'curricula'] }); qc.removeQueries({ queryKey: ['staff', 'curriculum', id] }); navigate('/staff/curricula'); },
+  });
   // b306: more credits than the standard may be approved once the approver confirms they were checked against the approved document
   const [verifying, setVerifying] = useState(false);
   const [verified, setVerified] = useState(false);
@@ -862,6 +880,8 @@ export function CurriculumEditorPage() {
         action={
           <Stack direction="row" spacing={1} alignItems="center">
             <Chip color={c.status === 'DRAFT' ? 'warning' : statusColour(c.status)} label={humanise(c.status)} />
+            {editable && <Button color="error" disabled={discard.isPending} sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+              onClick={() => { if (window.confirm(`Discard the draft ${pcode(c.programmeCode)} v${c.curriculumVersion}? Approved versions stay as they are. This cannot be undone.`)) discard.mutate(); }}>Discard draft</Button>}
             {editable && <Button variant="contained" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>Save draft</Button>}
             {c.status === 'DRAFT' && can(CALENDAR_EDITORS) && (
               <Tooltip title={!c.canApprove ? 'You prepared this draft: someone else must approve it' : dirty ? 'Save your changes first' : c.problems.length ? 'Fix the problems listed first' : ''}>
@@ -878,7 +898,7 @@ export function CurriculumEditorPage() {
             )}
           </Stack>
         } />
-      <ErrorAlert error={save.error ?? act.error ?? modules.error} />
+      <ErrorAlert error={save.error ?? act.error ?? discard.error ?? modules.error} />
       {c.status === 'DRAFT' && (c.problems.length > 0 ? (
         <Alert severity="warning" sx={{ mb: 2 }}>
           <strong>Before it can be approved{dirty ? ' (as last saved)' : ''}:</strong>

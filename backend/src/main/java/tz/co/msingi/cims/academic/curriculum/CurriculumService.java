@@ -239,6 +239,42 @@ public class CurriculumService {
         return create(req);
     }
 
+    /** b387: a draft that is not wanted (a revision started by mistake, a reading from NACTVET to start again) is discarded. */
+    @Transactional
+    public void discard(Long id) {
+        Curriculum c = require(id);
+        scope.requireProgramme(c.getProgramme().getId());
+        if (c.getStatus() != Curriculum.Status.DRAFT) {
+            throw new BusinessRuleException("NOT_A_DRAFT", "Only a draft can be discarded: an approved curriculum is retired instead");
+        }
+        discardDraft(c);
+    }
+
+    /** b387: every draft the user may prepare (of one programme, or of all), discarded at once. */
+    @Transactional
+    public int discardDrafts(Long programmeId) {
+        var mine = scope.current();
+        if (programmeId != null) scope.requireProgramme(programmeId);
+        List<Curriculum> drafts = (programmeId == null ? curricula.findAllByOrderByProgrammeIdAscCurriculumVersionDesc()
+                : curricula.findByProgrammeIdOrderByCurriculumVersionDesc(programmeId)).stream()
+                .filter(c -> c.getStatus() == Curriculum.Status.DRAFT && mine.programme(c.getProgramme())).toList();
+        drafts.forEach(this::discardDraft);
+        return drafts.size();
+    }
+
+    private void discardDraft(Curriculum c) {
+        Integer used = jdbc.queryForObject("""
+                select (select count(*) from students where curriculum_id = ?) + (select count(*) from semester_registrations where curriculum_id = ?)""",
+                Integer.class, c.getId(), c.getId());
+        if (used != null && used > 0) {
+            throw new BusinessRuleException("CURRICULUM_IN_USE", c.getProgramme().label() + " v" + c.getCurriculumVersion() + " is already in use by students");
+        }
+        audit.record("CURRICULUM_DISCARDED", "Curriculum", c.getId(), Map.of("programme", c.getProgramme().getCode(), "version", c.getCurriculumVersion(),
+                "modules", c.getModules().size()));
+        curricula.delete(c);
+        curricula.flush();
+    }
+
     @Transactional
     public CurriculumView retire(Long id) {
         Curriculum c = require(id);

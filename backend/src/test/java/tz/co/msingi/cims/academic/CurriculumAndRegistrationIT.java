@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -244,6 +245,18 @@ class CurriculumAndRegistrationIT {
         JsonNode list = s.body(s.call(get("/api/academic/curricula?programmeId=" + s.inst.programmeId()), viewer, null));
         assertThat(list.findValuesAsString("status")).containsExactly("APPROVED", "APPROVED");
         assertThat(s.body(s.call(get("/api/academic/modules"), viewer, null)).findValuesAsString("usedInCurricula")).contains("2");
+
+        // b387: a draft is discarded (one, or all at once); an approved version is not
+        s.call(delete("/api/academic/curricula/" + id), hod, null).andExpect(jsonPath("$.code").value("NOT_A_DRAFT"));
+        long v3 = s.body(s.call(post("/api/academic/curricula/" + v2id + "/revise"), hod, null).andExpect(status().isOk())).get("id").asLong();
+        s.call(delete("/api/academic/curricula/" + v3), viewer, null).andExpect(status().isForbidden());
+        s.call(delete("/api/academic/curricula/" + v3), hod, null).andExpect(status().isNoContent());
+        s.call(get("/api/academic/curricula/" + v3), viewer, null).andExpect(status().isNotFound());
+        JsonNode again = s.body(s.call(post("/api/academic/curricula/" + v2id + "/revise"), hod, null).andExpect(status().isOk()));
+        assertThat(again.get("curriculumVersion").asInt()).isEqualTo(3);
+        assertThat(s.body(s.call(post("/api/academic/curricula/discard-drafts"), hod, null).andExpect(status().isOk())).get("discarded").asInt()).isEqualTo(1);
+        assertThat(s.body(s.call(get("/api/academic/curricula?programmeId=" + s.inst.programmeId()), viewer, null)).findValuesAsString("status"))
+                .containsExactly("APPROVED", "APPROVED");
 
         // another institution sees none of it
         String other = "D" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
