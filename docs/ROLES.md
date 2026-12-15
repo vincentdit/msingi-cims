@@ -376,6 +376,19 @@ Status: **Done** means refined and tested. **Working** means usable, with known 
 - **Sees:** only their sponsor (they land on its page): the sponsored students with each share, what was invoiced, paid and outstanding, the sponsor's invoices and control numbers, and the Excel statement. They can get a GePG control number for an invoice, but cannot change sponsorships or record payments.
 - **Next:** none planned.
 
+## What each role gained, 3 to 15 December 2026
+
+The roles and the pages they open did not change after b317 (`docs/PERMISSIONS_MATRIX.md` is unchanged; `tools/permissions-check.py` finds 0 mismatches across 97 routes and 1,421 endpoints). What changed is what some roles do on those pages:
+
+- **Admissions Officer:** records an applicant's other award from its scans (name checked first; award, NACTVET code and modules read by CIMS and checked), and a **second officer signs it off** before it counts (b343-b356); teacher certificates NECTA did not return: **Check at NECTA again**, or upload the certificate, record its division and have another officer sign off (b363); **Withdraw** a verified award or **Turn down** one waiting, with a reason (b368); takes NACTVET's verification for applicants it already verified, sends corrections after NACTVET's feedback (b168, b267, b268); joining dates suggested from the almanac (b369).
+- **Registrar:** verifies photos students upload (b188); registers students for a semester in bulk (b231); follows up missing phone, email, next of kin and NIN (b270-b283); edits contacts directly (b279); moves students to the next year from confirmed results (b322, with the Examinations Officer).
+- **Lecturer and Head of Department:** assessment plans by groups with NACTVET item codes, including **groups the college names itself** (Seminar presentation, Quiz) with their own code stem; the HoD approves the plan (b213, b214, b371); the lecturer **closes the coursework** before SE marks open (b215).
+- **Examinations Officer:** regulations and eligibility per department (b199-b201, b232); NACTVET file layouts (b321); year-end progression (b322).
+- **Bursar, Accountant and Auditor:** opening balances and outside payments in **two approvals**: the Accountant uploads, the Bursar approves, the **Internal Auditor gives the final approval**, never the uploader (b218, b228); payment transfers, request fees and their payers, fee structures deleted through approval (b196, b220, b245-b247); bank statements, NMB and CRDB (b248, b253, b348).
+- **Institution Administrator:** the college's own departments, deleted only by the Institution Administrator with the code typed again and a reason (b295-b308); the college's own SMS account and mail server (b223, b272); NACTVET keys and the status-change pair (b265).
+- **Platform Administrator (Msingi):** the console **bell** with what waits across institutions (b374); Executive figures, PDF and weekly briefing (b171, b172); test payments allowed for one institution for 1 to 30 days (b323).
+- **Everyone in the back office:** suggestions in text boxes (never personal or secret details), long work with a progress bar and its percentage, attachments previewed, and a notice to reload when a new release is out (b357, b367, b370, b372).
+
 ## Helpdesk across the roles
 
 - **Applicants and people without an account:** **Help** on the admission portal (and *Stuck? Ask the institution for help* under the sign-in forms): answers to common questions, then a request. Without an account a request is made with a name and mobile number and followed with its number and the code sent by SMS.
