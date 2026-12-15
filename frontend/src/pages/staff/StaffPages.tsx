@@ -658,6 +658,10 @@ export function WindowDetailPage() {
   // null: closed; 'new': offering another programme; otherwise the programme being edited
   const [offer, setOffer] = useState<WindowProgramme | 'new' | null>(null);
   const [advert, setAdvert] = useState<WindowProgramme | null>(null);
+  // b382: the programmes on offer can be searched and filtered by level and department
+  const [pq, setPq] = useState('');
+  const [pLevel, setPLevel] = useState('');
+  const [pDept, setPDept] = useState('');
   const [brochure, setBrochure] = useState(false);
   // b312: re-read the NACTVET programmes' requirements from NACTVET's published text
   const reread = useMutation({ mutationFn: () => api<{ changed: number }>(`/api/admission/windows/${id}/nactvet-rules/refresh`, { ...staff, method: 'POST' }),
@@ -665,6 +669,12 @@ export function WindowDetailPage() {
   if (w.isLoading) return <Loading />;
   const win = w.data;
   if (!win) return <ErrorAlert error={w.error} />;
+  const all = win.programmes ?? [];
+  const levels = [...new Set(all.map((p) => `${p.awardFamily}:${p.awardLevel}`))].sort();
+  const departments = [...new Set(all.map((p) => p.department).filter(Boolean))].sort();
+  const words = pq.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = all.filter((p) => (!pLevel || `${p.awardFamily}:${p.awardLevel}` === pLevel) && (!pDept || p.department === pDept)
+    && words.every((t) => `${p.programmeName} ${p.programmeCode} ${p.awardName} ${p.requirementSummary ?? ''}`.toLowerCase().includes(t)));
   // the steps that work on applications are ready once the window has opened (applications can exist)
   const canEdit = canConfigure && win.status !== 'CLOSED';
   const notOpenYet = win.state === 'DRAFT' || win.state === 'SCHEDULED' ? 'Ready once the window opens for applications.' : undefined;
@@ -686,7 +696,7 @@ export function WindowDetailPage() {
       <WindowLifecycle win={win} onEdit={() => setEditing(true)} />
       <Card>
         <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} sx={{ px: 2, pt: 1.5, pb: 1 }} flexWrap="wrap" useFlexGap>
-          <Typography variant="subtitle2">Programmes on offer ({win.programmes?.length ?? 0})</Typography>
+          <Typography variant="subtitle2">Programmes on offer ({shown.length === (win.programmes?.length ?? 0) ? shown.length : `${shown.length} of ${win.programmes?.length ?? 0}`})</Typography>
           {canEdit && !!win.programmes?.length && <Button size="small" variant="outlined" disabled={reread.isPending} onClick={() => reread.mutate()}>
             Re-read NACTVET requirements
           </Button>}
@@ -695,12 +705,30 @@ export function WindowDetailPage() {
           {reread.data.changed ? `${reread.data.changed} programme(s) now have NACTVET's requirements as CIMS reads them today.` : 'Every programme already has NACTVET\'s requirements as CIMS reads them today.'}
         </Alert>}
         <Box sx={{ px: 2 }}><ErrorAlert error={reread.error} /></Box>
+        {(win.programmes?.length ?? 0) > 3 && (
+          <FilterBar sx={{ px: 2, pb: 1.5, alignItems: 'center' }}>
+            <TextField className="filter-search" size="small" fullWidth placeholder="Search programme, award or requirement" value={pq} onChange={(e) => setPq(e.target.value)}
+              slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }} />
+            <TextField size="small" fullWidth select label="Level" value={pLevel} onChange={(e) => setPLevel(e.target.value)} slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
+              <MenuItem value="">All levels</MenuItem>
+              {levels.map((l) => <MenuItem key={l} value={l}>{l.replace(':', ' Level ')}</MenuItem>)}
+            </TextField>
+            {departments.length > 1 && (
+              <TextField size="small" fullWidth select label="Department" value={pDept} onChange={(e) => setPDept(e.target.value)} slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
+                <MenuItem value="">All departments</MenuItem>
+                {departments.map((d) => <MenuItem key={d} value={d}>{d}</MenuItem>)}
+              </TextField>
+            )}
+            {(pq || pLevel || pDept) && <Button size="small" onClick={() => { setPq(''); setPLevel(''); setPDept(''); }}>Clear</Button>}
+          </FilterBar>
+        )}
         {/* b181: the list scrolls inside its card, so the cards below stay on the same screen */}
         <TableContainer sx={{ maxHeight: 380 }}>
         <Table size="small" stickyHeader>
           <TableHead><TableRow><TableCell>Programme</TableCell><TableCell>Award</TableCell><TableCell align="right">Places</TableCell><TableCell>Minimum entry requirements</TableCell>{(canEdit || canAdvertise) && <TableCell />}</TableRow></TableHead>
           <TableBody>
-            {win.programmes?.map((p) => (
+            {shown.length === 0 && <TableRow><TableCell colSpan={5}><Typography variant="body2" color="text.secondary">No programme matches the search.</Typography></TableCell></TableRow>}
+            {shown.map((p) => (
               <TableRow key={p.id}><TableCell sx={{ minWidth: 200 }}>{p.programmeName}</TableCell><TableCell sx={{ minWidth: 190 }}>{p.awardName}</TableCell><TableCell align="right">{p.capacity}</TableCell>
                 <TableCell sx={{ minWidth: 280 }}><Clamp text={p.requirementSummary} /></TableCell>
                 {(canEdit || canAdvertise) && <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>

@@ -7753,5 +7753,11 @@
 "Saving": "Inahifadhi",
 "Sending the applicants to NACTVET": "Inatuma waombaji NACTVET",
 "Stopped: the server was restarted while this was running, so it did not finish. Start it again.": "Imesimama: seva iliwashwa upya kazi hii ikiendelea, kwa hiyo haikukamilika. Ianze tena.",
-"Waiting {0} s": "Inasubiri sekunde {0}"
+"Waiting {0} s": "Inasubiri sekunde {0}",
+"Search programme, award or requirement": "Tafuta programu, tuzo au sharti",
+"All departments": "Idara zote",
+"No programme matches the search.": "Hakuna programu inayolingana na utafutaji.",
+"Programmes on offer ({0} of {1})": "Programu zinazotolewa ({0} kati ya {1})",
+"NTA Level {0}": "NTA Ngazi {0}",
+"NVA Level {0}": "NVA Ngazi {0}"
 }
