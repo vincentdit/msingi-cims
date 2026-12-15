@@ -1,7 +1,8 @@
 FROM node:22-alpine AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
-RUN npm ci
+# b379: npm's download cache stays between builds
+RUN --mount=type=cache,id=cims-npm,target=/root/.npm npm ci --no-audit --no-fund --fetch-timeout=120000 --fetch-retries=5
 COPY . .
 RUN npm run build
 

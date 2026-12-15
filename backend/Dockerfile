@@ -2,9 +2,13 @@
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /src
 COPY pom.xml .
-RUN mvn -q -B dependency:go-offline
 COPY src ./src
-RUN mvn -q -B package -DskipTests
+# b379: Maven's downloads stay in a build cache between builds (not in the image), so a new base image no longer means fetching
+# every library again; dependency:go-offline is gone (it hung for 45 minutes on 15 December 2026). A stalled download fails after
+# two minutes and is retried, instead of hanging the deployment.
+RUN --mount=type=cache,id=cims-m2,target=/root/.m2 \
+    mvn -B -ntp -Daether.connector.connectTimeout=30000 -Daether.connector.requestTimeout=120000 \
+        -Daether.connector.http.retryHandler.count=5 package -DskipTests
 
 # ---- run (non-root)
 FROM eclipse-temurin:21-jre
