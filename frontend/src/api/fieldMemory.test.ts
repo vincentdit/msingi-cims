@@ -20,3 +20,13 @@ describe('text box predictions', () => {
     expect(privateValue('Room 12')).toBe(false);
   });
 });
+
+describe('the usual wording (b391)', () => {
+  it('is offered by the kind of box', async () => {
+    const { phrasesFor } = await import('../components/textPhrases');
+    expect(phrasesFor('What was corrected')).toContain('Form Four index number corrected to the NECTA certificate');
+    expect(phrasesFor('Reason (recorded in the audit trail)')).toContain('Entered by mistake');
+    expect(phrasesFor('Why it is cancelled')).toContain('Duplicate record');
+    expect(phrasesFor('Venue')).toEqual([]);
+  });
+});

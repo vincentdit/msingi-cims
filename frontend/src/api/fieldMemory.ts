@@ -1,4 +1,4 @@
-import { api } from './client';
+import { api, getToken } from './client';
 
 /**
  * b370: what staff type in the text boxes of CIMS, remembered so the boxes can suggest it next time (FieldPredictor). Only what went
@@ -22,7 +22,7 @@ export function predictable(el: Element | null): el is HTMLInputElement | HTMLTe
   if (el.readOnly || el.disabled || el.getAttribute('aria-hidden') === 'true' || el.tabIndex < 0) return false;
   if (el.getAttribute('aria-autocomplete') || el.getAttribute('role') === 'combobox' || el.classList.contains('MuiSelect-nativeInput')) return false;
   if (el.closest('[data-no-predict], .filter-search, [role="search"]')) return false;
-  if (!window.location.pathname.startsWith('/staff')) return false;
+  if (!realmHere()) return false;
   const label = labelOf(el);
   return !!label && !SENSITIVE_LABEL.test(label);
 }
@@ -41,7 +41,7 @@ export function contextOf(el: HTMLElement): string {
   const dialog = el.closest('[role="dialog"]');
   const title = dialog?.querySelector('h2, .MuiDialogTitle-root')?.textContent;
   if (title) return slug(title.replace(/[·:].*$/, ''), 40) || 'dialog';
-  return slug(window.location.pathname.replace(/^\/staff\/?/, '').replace(/\/\d+/g, ''), 40) || 'home';
+  return slug(window.location.pathname.replace(/^\/(staff|platform)\/?/, '').replace(/\/\d+/g, ''), 40) || 'home';
 }
 
 /** The key the server keeps the box's values under, e.g. auto.ask-for-a-document.name */
@@ -61,7 +61,7 @@ export const suggestionCache = new Map<string, { at: number; list: unknown[] }>(
 
 /** The predictable boxes with something in them, as a request is sent. */
 export function snapshotFields(): Seen[] {
-  if (typeof document === 'undefined' || !window.location.pathname.startsWith('/staff')) return [];
+  if (typeof document === 'undefined' || !realmHere()) return [];
   const out: Seen[] = [];
   document.querySelectorAll('input, textarea').forEach((el) => {
     if (!predictable(el)) return;
@@ -72,14 +72,86 @@ export function snapshotFields(): Seen[] {
   return out.slice(0, 30);
 }
 
-/** After a saved form: the values that went out with it are remembered. */
+/** After a saved form: the values that went out with it are remembered — for this person in this browser at once (b391), and for the
+ * college on the server (offered to colleagues once used twice). */
 export function learnFields(seen: Seen[], body: unknown) {
   if (!seen.length || body === undefined) return;
   const sent = JSON.stringify(body);
   const items = seen.filter((s) => sent.includes(JSON.stringify(s.text).slice(1, -1))).map((s) => ({ field: s.key, text: s.text })).slice(0, 10);
   if (!items.length) return;
+  rememberMine(items);
+  if (realmHere() !== 'staff') return;
   items.forEach((i) => suggestionCache.delete(i.field));
   api('/api/remarks/used', { realm: 'staff', method: 'POST', body: { items } }).catch(() => undefined);
+}
+
+/** b391: the part of CIMS this page belongs to, when someone is signed in to it: the back office of a college, or Msingi's console. */
+export function realmHere(): 'staff' | 'platform' | null {
+  if (typeof window === 'undefined') return null;
+  const p = window.location.pathname;
+  if (p.startsWith('/staff') && getToken('staff')) return 'staff';
+  if (p.startsWith('/platform') && getToken('platform')) return 'platform';
+  return null;
+}
+
+interface Mine { t: string; n: number; at: number }
+const MINE_PER_BOX = 25;
+
+/** Whose memory: the signed-in person (from the token), so people sharing a computer do not see each other's words. */
+function mineKey(): string | null {
+  const realm = realmHere();
+  const token = realm ? getToken(realm) : null;
+  if (!realm || !token) return null;
+  try {
+    const sub = (JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) as { sub?: string }).sub ?? 'me';
+    return `cims.fields.v1:${window.location.host}:${realm}:${sub}`;
+  } catch {
+    return null;
+  }
+}
+
+function readMine(): Record<string, Mine[]> {
+  const k = mineKey();
+  if (!k) return {};
+  try {
+    return JSON.parse(localStorage.getItem(k) ?? '{}') as Record<string, Mine[]>;
+  } catch {
+    return {};
+  }
+}
+
+function writeMine(m: Record<string, Mine[]>) {
+  const k = mineKey();
+  if (!k) return;
+  try {
+    localStorage.setItem(k, JSON.stringify(m));
+  } catch { /* full or blocked: the boxes just remember less */ }
+}
+
+function rememberMine(items: { field: string; text: string }[]) {
+  const m = readMine();
+  items.forEach(({ field, text }) => {
+    const list = m[field] ?? [];
+    const hit = list.find((e) => e.t.toLowerCase() === text.toLowerCase());
+    if (hit) {
+      hit.n += 1;
+      hit.at = Date.now();
+      hit.t = text;
+    } else list.push({ t: text, n: 1, at: Date.now() });
+    m[field] = list.sort((a, b) => b.at - a.at).slice(0, MINE_PER_BOX);
+  });
+  writeMine(m);
+}
+
+/** b391: what this person saved in this box before, most used and latest first. */
+export function mineFor(field: string): { text: string; uses: number }[] {
+  return [...(readMine()[field] ?? [])].sort((a, b) => b.n - a.n || b.at - a.at).map((e) => ({ text: e.t, uses: e.n }));
+}
+
+export function forgetMine(field: string, text: string) {
+  const m = readMine();
+  m[field] = (m[field] ?? []).filter((e) => e.t !== text);
+  writeMine(m);
 }
 
 /** A code made from a name, as CIMS codes are written: "Birth certificate" → BIRTH_CERTIFICATE (short words left out). */

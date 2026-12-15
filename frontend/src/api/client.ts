@@ -72,7 +72,8 @@ export async function api<T>(path: string, options: { method?: string; body?: un
     throw new ApiError(UNREACHABLE);
   }
   // b370: the text boxes on screen as the form is sent; what went out with it is remembered for their suggestions
-  const fields = options.realm === 'staff' && (options.method ?? 'GET') !== 'GET' && options.body !== undefined && !path.startsWith('/api/remarks') ? snapshotFields() : [];
+  const fields = (options.realm === 'staff' || options.realm === 'platform') && (options.method ?? 'GET') !== 'GET' && options.body !== undefined
+    && !path.startsWith('/api/remarks') ? snapshotFields() : [];
   const data = await request<T>(path, options).catch((e: unknown) => {
     if (offlineCopy && e instanceof ApiError && e.problem.code === 'SERVER_UNREACHABLE') {
       const saved = readOffline<T>(path);

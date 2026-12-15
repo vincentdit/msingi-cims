@@ -2,13 +2,15 @@ import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import CloseIcon from '@mui/icons-material/Close';
 import { Box, IconButton, Paper, Stack, Typography } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
-import { api, getToken } from '../api/client';
-import { codeFrom, initialsOf, keyOf, labelOf, predictable, suggestionCache } from '../api/fieldMemory';
+import { api } from '../api/client';
+import { codeFrom, forgetMine, initialsOf, keyOf, labelOf, mineFor, predictable, realmHere, suggestionCache } from '../api/fieldMemory';
+import { phrasesFor } from './textPhrases';
 
-interface Suggestion { text: string; source: 'RECORD' | 'USED' | 'COMMON' | 'FORM'; uses: number }
+interface Suggestion { text: string; source: 'RECORD' | 'USED' | 'COMMON' | 'FORM' | 'MINE'; uses: number }
 
 const SOURCE: Record<Suggestion['source'], string> = {
   FORM: 'From this form',
+  MINE: 'Used before by you',
   RECORD: 'From this record',
   USED: 'Used before at this college',
   COMMON: 'Common',
@@ -16,11 +18,19 @@ const SOURCE: Record<Suggestion['source'], string> = {
 
 
 async function suggestionsFor(key: string): Promise<Suggestion[]> {
+  if (realmHere() !== 'staff') return [];   // Msingi's console: this person's own words and the usual wording only
   const hit = suggestionCache.get(key);
   if (hit && Date.now() - hit.at < 5 * 60_000) return hit.list as Suggestion[];
   const list = await api<Suggestion[]>(`/api/remarks/suggestions?field=${encodeURIComponent(key)}`, { realm: 'staff' }).catch(() => [] as Suggestion[]);
   suggestionCache.set(key, { at: Date.now(), list });
   return list;
+}
+
+/** b391: before the college's: what this person saved in this box before (in this browser); after: the usual wording for its kind of box. */
+function around(el: HTMLElement, key: string, college: Suggestion[]): Suggestion[] {
+  const mine: Suggestion[] = mineFor(key).map((m) => ({ text: m.text, source: 'MINE', uses: m.uses }));
+  const usual: Suggestion[] = phrasesFor(labelOf(el)).map((t) => ({ text: t, source: 'COMMON', uses: 0 }));
+  return [...mine, ...college, ...usual];
 }
 
 /** The other boxes of the same form (dialog, or card), by label. */
@@ -54,7 +64,8 @@ function put(el: HTMLInputElement | HTMLTextAreaElement, text: string) {
 
 /**
  * b370: suggestions under every text box of the back office, worked out inside CIMS: what follows from the rest of the form (a code from
- * the name), what staff of this college saved in the same box before, and common values. A click (or the arrow keys and Enter) puts one
+ * the name), what this person saved in the box before (b391, at once, kept in this browser), what staff of this college saved in it
+ * (once used twice), and common values, with the usual wording for reasons, notes and corrections (b391). Msingi's console too (b391). A click (or the arrow keys and Enter) puts one
  * in; it can then be edited. Boxes for passwords, codes, phones, e-mails, numbers, amounts, dates, searches and people's names are left
  * alone; so are boxes with suggestions of their own (remarks, pickers).
  */
@@ -71,14 +82,15 @@ export function FieldPredictor() {
   useEffect(() => {
     const onFocus = (e: FocusEvent) => {
       const t = e.target as Element;
-      if (!getToken('staff') || !predictable(t)) return;
+      if (!predictable(t)) return;
       setEl(t);
       setValue(t.value);
       setActive(-1);
       setClosed(false);
+      const key = keyOf(t);
       const local = fromForm(t);
-      setList(local);
-      void suggestionsFor(keyOf(t)).then((l) => { if (elRef.current === t) setList([...local, ...l]); });
+      setList([...local, ...around(t, key, [])]);
+      void suggestionsFor(key).then((l) => { if (elRef.current === t) setList([...local, ...around(t, key, l)]); });
     };
     const onBlur = (e: FocusEvent) => { if (e.target === elRef.current) setTimeout(() => { if (document.activeElement !== elRef.current) setEl(null); }, 150); };
     const onInput = (e: Event) => { if (e.target === elRef.current) { setValue((e.target as HTMLInputElement).value); setActive(-1); } };
@@ -86,7 +98,7 @@ export function FieldPredictor() {
     // b372: a dialog that opens puts the cursor in its first empty text box, so its suggestions show without a click
     const seen = new WeakSet<Element>();
     const onDialogs = () => {
-      if (!getToken('staff') || !window.location.pathname.startsWith('/staff')) return;
+      if (!realmHere()) return;
       document.querySelectorAll('[role="dialog"]').forEach((d) => {
         if (seen.has(d)) return;
         seen.add(d);
@@ -133,6 +145,12 @@ export function FieldPredictor() {
     return () => box.removeEventListener('keydown', onKey);
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const forget = (text: string) => {
+    if (!el) return;
+    forgetMine(keyOf(el), text);
+    setList((l) => l.filter((x) => !(x.source === 'MINE' && x.text === text)));
+  };
+
   const choose = (text: string) => {
     if (!el) return;
     put(el, text);
@@ -157,7 +175,16 @@ export function FieldPredictor() {
         <Box key={s.text} role="option" aria-selected={i === active} onClick={() => choose(s.text)}
           sx={{ px: 1.5, py: 0.75, cursor: 'pointer', bgcolor: i === active ? 'action.selected' : undefined, '&:hover': { bgcolor: 'action.hover' } }}>
           <Typography variant="body2" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{s.text}</Typography>
-          <Typography variant="caption" color="text.secondary">{s.source === 'USED' ? `${SOURCE.USED} · ${s.uses} times` : SOURCE[s.source]}</Typography>
+          <Stack direction="row" alignItems="center" spacing={0.5}>
+            <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
+              {s.source === 'USED' ? `${SOURCE.USED} · ${s.uses} times` : SOURCE[s.source]}
+            </Typography>
+            {s.source === 'MINE' && (
+              <Typography component="span" variant="caption" role="button" tabIndex={-1} aria-label="Forget this suggestion"
+                onClick={(e) => { e.stopPropagation(); forget(s.text); }}
+                sx={{ color: 'text.secondary', textDecoration: 'underline', cursor: 'pointer', '&:hover': { color: 'error.main' } }}>Forget</Typography>
+            )}
+          </Stack>
         </Box>
       ))}
     </Paper>
