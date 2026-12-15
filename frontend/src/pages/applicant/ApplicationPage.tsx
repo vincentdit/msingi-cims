@@ -112,7 +112,7 @@ function Wizard({ app, onDone, startAt }: { app: Application; onDone?: () => voi
     { label: t('app.steps.details'), body: <DetailsStep onNext={() => setActive(2)} /> },
     { label: t('app.steps.fee'), body: <FeeStep app={app} onNext={() => setActive(3)} /> },
     { label: t('app.steps.other'), body: <OtherQualificationsStep app={app} onNext={() => setActive(4)} /> },
-    { label: t('app.steps.programmes'), body: <ProgrammesStep app={app} onNext={() => setActive(5)} /> },
+    { label: t('app.steps.programmes'), body: <ProgrammesStep app={app} onNext={() => setActive(5)} onCheckQualifications={() => setActive(3)} /> },
     ...(hasDocs ? [{ label: t('app.steps.documents'), body: <DocumentsStep appId={app.id} onNext={() => setActive(6)} /> }] : []),
     // the last step is the applicant profile, with Edit buttons for each part; the email address and the personal-data rights
     // are offered once, there, before submitting

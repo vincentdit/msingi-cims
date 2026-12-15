@@ -6,13 +6,13 @@ import LockIcon from '@mui/icons-material/LockOutlined';
 import EditIcon from '@mui/icons-material/EditOutlined';
 import {
   Alert, Box, Button, Card, CardContent, Checkbox, Chip, Collapse, Divider,
-  IconButton, MenuItem, Stack, TextField, Tooltip, Typography,
+  IconButton, MenuItem, Stack, TextField, Tooltip, Typography, AlertTitle,
 } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, formatDate, formatDateTime, formatTzs } from '../../api/client';
-import { useSimulatePayments } from '../../components/InstitutionContext';
+import { useInstitution, useSimulatePayments } from '../../components/InstitutionContext';
 import type { Application, EligibilityResult, Fee, Profile, ProgrammeEligibility, Qualification } from '../../api/types';
 import { AreaPicker } from '../../components/AreaPicker';
 import { PrimarySchoolPicker } from '../../components/PrimarySchoolPicker';
@@ -221,8 +221,9 @@ export function EligibilityDetail({ result }: { result: EligibilityResult }) {
   );
 }
 
-export function ProgrammesStep({ app, onNext }: { app: Application; onNext: () => void }) {
+export function ProgrammesStep({ app, onNext, onCheckQualifications }: { app: Application; onNext: () => void; onCheckQualifications?: () => void }) {
   const { t } = useTranslation();
+  const inst = useInstitution();
   const invalidate = useInvalidate();
   const elig = useQuery({ queryKey: ['applicant', 'eligibility', app.windowId], queryFn: () => api<ProgrammeEligibility[]>(`/api/applicant/eligibility?windowId=${app.windowId}`, { realm: 'applicant' }) });
   const level = useQuery({ queryKey: ['applicant', 'entry-level'], queryFn: () => api<{ label: string; basis: string }>('/api/applicant/entry-level', { realm: 'applicant' }) });
@@ -249,6 +250,45 @@ export function ProgrammesStep({ app, onNext }: { app: Application; onNext: () =
   const byId = new Map(elig.data?.map((e) => [e.windowProgrammeId, e]));
   const toggle = (id: number) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length < app.maxChoices ? [...c, id] : c));
   const move = (i: number, d: number) => setChosen((c) => { const n = [...c]; [n[i], n[i + d]] = [n[i + d], n[i]]; return n; });
+
+  // b381: nothing at the applicant's entry level in this window: say so plainly, with what is open and what they can do, instead of an
+  // empty list and a greyed-out button
+  const atLevel = elig.data?.filter((e) => e.atEntryLevel) ?? [];
+  if (elig.data && level.data && atLevel.length === 0 && chosen.length === 0) {
+    const college = inst.shortName ?? inst.name;
+    const contact = [inst.contactPhone, inst.contactEmail].filter(Boolean).join(' · ');
+    const open = [...elig.data].sort((a, b) => a.entryLevel - b.entryLevel || a.programmeName.localeCompare(b.programmeName));
+    return (
+      <Stack spacing={2.5}>
+        <Alert severity="warning">
+          <AlertTitle>{t('app.noneAtLevelTitle')}</AlertTitle>
+          {t('app.noneAtLevel', { basis: level.data.basis, label: level.data.label, college, intake: app.windowName })}
+        </Alert>
+        {open.length > 0 && (
+          <Box>
+            <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('app.openHere')}</Typography>
+            <Stack spacing={0.75}>
+              {open.map((e) => (
+                <Stack key={e.windowProgrammeId} direction="row" spacing={1} alignItems="center">
+                  <Chip size="small" variant="outlined" label={t('app.levelOf', { family: e.awardFamily, level: e.entryLevel })} />
+                  <Typography variant="body2">{e.programmeName}</Typography>
+                </Stack>
+              ))}
+            </Stack>
+          </Box>
+        )}
+        <Box>
+          <Typography variant="subtitle2" sx={{ mb: 0.5 }}>{t('app.noneWhatNext')}</Typography>
+          <Box component="ul" sx={{ m: 0, pl: 3, '& li': { mb: 0.5 } }}>
+            <li><Typography variant="body2">{t('app.noneFix')}</Typography></li>
+            {(inst.contactPhone || inst.contactEmail) && <li><Typography variant="body2">{t('app.noneContact', { college, label: level.data.label, contact })}</Typography></li>}
+            <li><Typography variant="body2">{t('app.noneOtherCollege', { label: level.data.label })}</Typography></li>
+          </Box>
+        </Box>
+        {onCheckQualifications && <Box><Button variant="outlined" onClick={onCheckQualifications}>{t('app.checkQualifications')}</Button></Box>}
+      </Stack>
+    );
+  }
 
   return (
     <Stack spacing={2.5}>
