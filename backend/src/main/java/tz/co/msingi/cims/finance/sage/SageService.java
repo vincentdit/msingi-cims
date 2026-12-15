@@ -40,6 +40,7 @@ public class SageService {
 
     static final ZoneId EAT = ZoneId.of("Africa/Dar_es_Salaam");
     static final List<String> BANKS = List.of("GEPG", "COLLECTION", "BANK", "REFUND");
+    static final List<String> RECEIVED = List.of("GEPG", "COLLECTION", "BANK");
     static final List<String> ADJUSTMENTS = List.of("WAIVER", "DISCOUNT", "SCHOLARSHIP", "WRITE_OFF");
     private static final Map<String, String> LABELS = Map.ofEntries(
             Map.entry("GEPG", "GePG collections"), Map.entry("COLLECTION", "Mobile money and bank collections"),
@@ -62,7 +63,7 @@ public class SageService {
     }
 
     public record Setup(Settings settings, String updatedByName, OffsetDateTime updatedAt, List<Mapping> fees, List<Mapping> banks,
-                        List<Mapping> adjustments, LocalDate lastUpTo, int customers) {
+                        List<Mapping> adjustments, LocalDate lastUpTo, int customers, List<Mapping> bankCodes) {
     }
 
     public record SaveRequest(Settings settings, List<Mapping> accounts) {
@@ -129,10 +130,12 @@ public class SageService {
         });
         List<Mapping> banks = BANKS.stream().map(k -> new Mapping("BANK", k, LABELS.get(k), map.get("BANK:" + k))).toList();
         List<Mapping> adj = ADJUSTMENTS.stream().map(k -> new Mapping("ADJUSTMENT", k, LABELS.get(k), map.get("ADJUSTMENT:" + k))).toList();
+        // b392: Sage 300's bank code for each way money comes in, for its A/R receipt batches
+        List<Mapping> codes = RECEIVED.stream().map(k -> new Mapping("BANKCODE", k, LABELS.get(k), map.get("BANKCODE:" + k))).toList();
         var who = jdbc.query("select updated_by_name, updated_at from sage_settings", (rs, i) -> new Object[]{rs.getString(1), rs.getObject(2, OffsetDateTime.class)});
         Integer customers = jdbc.queryForObject("select count(*) from sage_customers", Integer.class);
         return new Setup(s, who.isEmpty() ? null : (String) who.get(0)[0], who.isEmpty() ? null : (OffsetDateTime) who.get(0)[1], fees, banks, adj,
-                lastUpTo(), customers == null ? 0 : customers);
+                lastUpTo(), customers == null ? 0 : customers, codes);
     }
 
     @Transactional
@@ -167,8 +170,9 @@ public class SageService {
             if (m.kind() == null || m.item() == null) continue;
             String kind = m.kind().trim().toUpperCase();
             String item = m.item().trim().toUpperCase();
-            if (!Set.of("FEE", "BANK", "ADJUSTMENT").contains(kind)) continue;
-            if ("BANK".equals(kind) && !BANKS.contains(item) || "ADJUSTMENT".equals(kind) && !ADJUSTMENTS.contains(item)) continue;
+            if (!Set.of("FEE", "BANK", "ADJUSTMENT", "BANKCODE").contains(kind)) continue;
+            if ("BANK".equals(kind) && !BANKS.contains(item) || "ADJUSTMENT".equals(kind) && !ADJUSTMENTS.contains(item)
+                    || "BANKCODE".equals(kind) && !RECEIVED.contains(item)) continue;
             String acc = account(m.account(), "the account for " + item);
             if (acc == null || !done.add(kind + ":" + item)) continue;
             jdbc.update("insert into sage_accounts (tenant_id, kind, item, account) values (cims_current_tenant(), ?, ?, ?)", kind, item, acc);
@@ -239,7 +243,7 @@ public class SageService {
         }
         Settings s = settings();
         List<Customer> customers = customerRows("where c.export_id = ?", true, id);
-        return new Stored((String) rows.get(0)[0], (String) rows.get(0)[1], (LocalDate) rows.get(0)[2], s, docs, customers);
+        return new Stored((String) rows.get(0)[0], (String) rows.get(0)[1], (LocalDate) rows.get(0)[2], s, docs, customers, bankCodes());
     }
 
     /** Every customer CIMS has given a code, for a first load of Sage's customer list. */
@@ -248,7 +252,8 @@ public class SageService {
         return customerRows("", false);
     }
 
-    public record Stored(String exportNo, String product, LocalDate upTo, Settings settings, List<Document> documents, List<Customer> customers) {
+    public record Stored(String exportNo, String product, LocalDate upTo, Settings settings, List<Document> documents, List<Customer> customers,
+                         Map<String, String> bankCodes) {
         public List<JournalDay> days() {
             return journal(documents, settings.debtorsAccount());
         }
@@ -445,6 +450,14 @@ public class SageService {
             List<String> longCodes = custs.stream().filter(c -> c.isNew() && c.code().length() > 7).map(Customer::code).limit(5).toList();
             if (!longCodes.isEmpty()) warnings.add("Pastel customer codes are short; these may be too long: " + String.join(", ", longCodes));
         }
+        if ("SAGE300".equals(s.product())) {
+            Set<String> need = new java.util.TreeSet<>();
+            docs.stream().filter(d -> "RECEIPT".equals(d.type())).forEach(d -> d.lines().forEach(l -> {
+                if (!map.containsKey("BANKCODE:" + l.item())) need.add(LABELS.get(l.item()));
+            }));
+            if (!need.isEmpty()) warnings.add("Sage 300's A/R receipt batch needs the bank code for: " + String.join(", ", need)
+                    + ". Enter it under Money received; the journal does not need it.");
+        }
         if ("SAGE300".equals(s.product()) && s.customerGroup() == null && newCustomers > 0) {
             warnings.add("Sage 300 needs a customer group for new customers; enter one under Settings.");
         }
@@ -609,6 +622,16 @@ public class SageService {
         Map<String, String> m = new HashMap<>();
         jdbc.query("select kind, item, account from sage_accounts", rs -> {
             m.put(rs.getString(1) + ":" + rs.getString(2), rs.getString(3));
+        });
+        return m;
+    }
+
+    /** b392: Sage 300's bank code for each way money comes in (GEPG, COLLECTION, BANK). */
+    @Transactional(readOnly = true)
+    public Map<String, String> bankCodes() {
+        Map<String, String> m = new HashMap<>();
+        accounts().forEach((k, v) -> {
+            if (k.startsWith("BANKCODE:")) m.put(k.substring(9), v);
         });
         return m;
     }

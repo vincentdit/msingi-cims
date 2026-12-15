@@ -64,7 +64,7 @@ public class SageController {
         return sage.list();
     }
 
-    @Operation(summary = "A file of an export: journal, customer-batch (Pastel), customers or register")
+    @Operation(summary = "A file of an export: journal, customer-batch (Pastel), ar-invoices and ar-receipts (Sage 300), customers or register")
     @GetMapping("/api/sage/exports/{id}/files/{what}")
     @PreAuthorize(READ)
     public ResponseEntity<byte[]> file(@PathVariable Long id, @PathVariable String what, @RequestParam(required = false) String product) {
@@ -80,7 +80,7 @@ public class SageController {
         if (product != null && !PRODUCTS.contains(product)) throw new BusinessRuleException("INVALID", "Unknown Sage product");
         SageService.Settings s = sage.settings();
         if (s == null) throw new BusinessRuleException("SAGE_NOT_SET_UP", "Set up the Sage accounts first");
-        var stored = new SageService.Stored("sage", s.product(), null, s, List.of(), List.of());
+        var stored = new SageService.Stored("sage", s.product(), null, s, List.of(), List.of(), sage.bankCodes());
         SageFiles.File f = SageFiles.file(stored, "all-customers", product, sage.allCustomers());
         return UploadedFile.download(f.name(), f.contentType(), f.body());
     }

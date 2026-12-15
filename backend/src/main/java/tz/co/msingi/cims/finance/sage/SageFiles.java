@@ -27,7 +27,8 @@ import java.util.List;
  * <li>Sage Pastel (Partner, Xpress, Evolution): the 18-column journal batch layout without a header row — a general-ledger journal
  * (G lines) and a customer batch (D lines, each with its contra account), so students' accounts in Pastel carry each invoice and
  * receipt;</li>
- * <li>Sage 300: an Excel workbook with the GL journal entry sheets (Journal_Headers, Journal_Details), and a Customers sheet for AR;</li>
+ * <li>Sage 300: an Excel workbook with the GL journal entry sheets (Journal_Headers, Journal_Details), a Customers sheet for AR, and
+ * (b392) the A/R invoice batch and the A/R receipt batches, so students' accounts in Sage 300 carry each invoice and receipt;</li>
  * <li>Sage Business Cloud Accounting: the journal import CSV (Reference, Date, Description, Nominal Code, Details, VAT, Debit, Credit).</li>
  * </ul>
  * The register (Excel) lists every document per customer, for any product.
@@ -54,6 +55,8 @@ final class SageFiles {
                 default -> new File(base + "-sage-accounting-journal.csv", CSV, csv(sbcaJournal(x)));
             };
             case "customer-batch" -> new File(base + "-pastel-customer-batch.csv", CSV, csv(pastelCustomerBatch(x)));
+            case "ar-invoices" -> new File(base + "-sage300-ar-invoices.xlsx", XLSX, sage300Invoices(x));
+            case "ar-receipts" -> new File(base + "-sage300-ar-receipts.xlsx", XLSX, sage300Receipts(x));
             case "customers" -> customers(base, p, x.customers(), x.settings().customerGroup());
             case "all-customers" -> customers("sage-all-customers", p, all, x.settings().customerGroup());
             case "register" -> new File(base + "-register.xlsx", XLSX, register(x));
@@ -157,6 +160,147 @@ final class SageFiles {
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /**
+     * b392: Sage 300 A/R invoice batch (Invoice_Batches, Invoices, Invoice_Details): invoices, credit notes (an invoice reduced or
+     * cancelled, a waiver, discount, scholarship or write-off) and debit notes (one reversed), each line to its account. Sage 300 takes
+     * only positive amounts, so the kind of document carries the direction (TEXTTRX 1 invoice, 2 debit note, 3 credit note).
+     */
+    static byte[] sage300Invoices(Stored x) {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            CellStyle date = dateStyle(wb);
+            Sheet b = wb.createSheet("Invoice_Batches");
+            Sheet h = wb.createSheet("Invoices");
+            Sheet d = wb.createSheet("Invoice_Details");
+            header(b, "CNTBTCH", "BTCHDESC", "DATEBTCH");
+            header(h, "CNTBTCH", "CNTITEM", "IDCUST", "IDINVC", "TEXTTRX", "INVCDESC", "DATEINVC");
+            header(d, "CNTBTCH", "CNTITEM", "CNTLINE", "TEXTDESC", "IDACCTREV", "AMTEXTN");
+            Row br = b.createRow(1);
+            br.createCell(0).setCellValue(1);
+            br.createCell(1).setCellValue("CIMS fees " + x.exportNo());
+            dateCell(br, 2, x.upTo() == null ? LocalDate.now() : x.upTo(), date);
+            int item = 0;
+            int dr = 1;
+            int n = 0;
+            for (Document doc : x.documents()) {
+                int textTrx = switch (doc.type()) {
+                    case "INVOICE" -> 1;
+                    case "CREDIT_NOTE", "ADJUSTMENT" -> 3;
+                    case "ADJUSTMENT_REVERSAL" -> 2;
+                    default -> 0;   // receipts and refunds: the receipt batch, or by hand
+                };
+                if (textTrx == 0) continue;
+                item++;
+                n++;
+                Row hr = h.createRow(item);
+                hr.createCell(0).setCellValue(1);
+                hr.createCell(1).setCellValue(item);
+                hr.createCell(2).setCellValue(doc.customerCode());
+                hr.createCell(3).setCellValue(documentNo(doc, x, n));
+                hr.createCell(4).setCellValue(textTrx);
+                hr.createCell(5).setCellValue(SageService.cut(nz(doc.description()), 60));
+                dateCell(hr, 6, doc.date(), date);
+                int line = 0;
+                for (DocLine l : doc.lines()) {
+                    line += 20;
+                    Row r = d.createRow(dr++);
+                    r.createCell(0).setCellValue(1);
+                    r.createCell(1).setCellValue(item);
+                    r.createCell(2).setCellValue(line);
+                    r.createCell(3).setCellValue(SageService.cut(nz(l.item()), 60));
+                    r.createCell(4).setCellValue(l.account());
+                    r.createCell(5).setCellValue(l.amount().abs().doubleValue());
+                }
+            }
+            return bytes(wb);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The A/R document number: the invoice's own number; a credit or debit note made by CIMS gets the export's number and a count. */
+    static String documentNo(Document doc, Stored x, int n) {
+        if ("INVOICE".equals(doc.type()) && !doc.description().startsWith("Correction")) return SageService.cut(doc.reference(), 22);
+        String tail = x.exportNo().replaceAll("[^0-9]", "");
+        String prefix = switch (doc.type()) {
+            case "ADJUSTMENT" -> "AD";
+            case "ADJUSTMENT_REVERSAL", "INVOICE" -> "DN";
+            default -> "CN";
+        };
+        return SageService.cut(prefix + tail + "-" + n, 22);
+    }
+
+    /**
+     * b392: Sage 300 A/R receipt batches (Receipt_Batches, Receipts), one batch for each bank the money came into (its Sage 300 bank code);
+     * each receipt is left unapplied for the cashier to apply in Sage. Receipts moved or reversed and refunds paid are listed to enter by
+     * hand (Sage 300 takes them through its own adjustment and refund entry).
+     */
+    static byte[] sage300Receipts(Stored x) {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            CellStyle date = dateStyle(wb);
+            Sheet b = wb.createSheet("Receipt_Batches");
+            Sheet h = wb.createSheet("Receipts");
+            Sheet m = wb.createSheet("To enter by hand");
+            header(b, "CODEPYMTYP", "CNTBTCH", "BATCHDESC", "DATEBTCH", "IDBANK");
+            header(h, "CODEPYMTYP", "CNTBTCH", "CNTITEM", "IDCUST", "RMITTYPE", "IDRMIT", "DATERMIT", "AMTRMIT", "TEXTRMIT");
+            header(m, "Date", "What", "Reference", "Customer code", "Customer name", "Amount", "Account", "Description");
+            java.util.Map<String, Integer> batchOf = new java.util.LinkedHashMap<>();
+            java.util.Map<Integer, Integer> items = new java.util.HashMap<>();
+            int hr = 1;
+            int mr = 1;
+            for (Document doc : x.documents()) {
+                if ("RECEIPT".equals(doc.type())) {
+                    for (DocLine l : doc.lines()) {
+                        String bank = x.bankCodes().getOrDefault(l.item(), "");
+                        Integer batch = batchOf.get(bank);
+                        if (batch == null) {
+                            batch = batchOf.size() + 1;
+                            batchOf.put(bank, batch);
+                            Row br = b.createRow(batch);
+                            br.createCell(0).setCellValue("CA");
+                            br.createCell(1).setCellValue(batch);
+                            br.createCell(2).setCellValue("CIMS receipts " + x.exportNo() + (bank.isEmpty() ? "" : " - " + bank));
+                            dateCell(br, 3, x.upTo() == null ? LocalDate.now() : x.upTo(), date);
+                            br.createCell(4).setCellValue(bank);
+                        }
+                        int item = items.merge(batch, 1, Integer::sum);
+                        Row r = h.createRow(hr++);
+                        r.createCell(0).setCellValue("CA");
+                        r.createCell(1).setCellValue(batch);
+                        r.createCell(2).setCellValue(item);
+                        r.createCell(3).setCellValue(doc.customerCode());
+                        r.createCell(4).setCellValue(1);
+                        r.createCell(5).setCellValue(SageService.cut(doc.reference(), 24));
+                        dateCell(r, 6, doc.date(), date);
+                        r.createCell(7).setCellValue(l.amount().doubleValue());
+                        r.createCell(8).setCellValue(SageService.cut(nz(doc.description()), 60));
+                    }
+                } else if (List.of("RECEIPT_REVERSAL", "REFUND", "REFUND_REVERSAL").contains(doc.type())) {
+                    for (DocLine l : doc.lines()) {
+                        Row r = m.createRow(mr++);
+                        dateCell(r, 0, doc.date(), date);
+                        r.createCell(1).setCellValue(SageService.label(doc.type()));
+                        r.createCell(2).setCellValue(doc.reference());
+                        r.createCell(3).setCellValue(doc.customerCode());
+                        r.createCell(4).setCellValue(nz(doc.customerName()));
+                        r.createCell(5).setCellValue(l.amount().abs().doubleValue());
+                        r.createCell(6).setCellValue(l.account());
+                        r.createCell(7).setCellValue(nz(doc.description()));
+                    }
+                }
+            }
+            for (Sheet sh : List.of(b, h, m)) for (int i = 0; i < 9; i++) sh.setColumnWidth(i, 16 * 256);
+            return bytes(wb);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static CellStyle dateStyle(XSSFWorkbook wb) {
+        CellStyle date = wb.createCellStyle();
+        date.setDataFormat(wb.getCreationHelper().createDataFormat().getFormat("yyyy-mm-dd"));
+        return date;
     }
 
     private static File customers(String base, String product, List<Customer> list, String group) {

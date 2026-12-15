@@ -15,8 +15,8 @@ interface Settings {
   product: Product; startDate: string; fyStartMonth: number; debtorsAccount: string; revenueAccount?: string | null;
   codeMode: 'GENERATED' | 'REG_NO'; codeDigits: number; customerGroup?: string | null;
 }
-interface Mapping { kind: 'FEE' | 'BANK' | 'ADJUSTMENT'; item: string; label: string; account?: string | null }
-interface Setup { settings?: Settings | null; updatedByName?: string; updatedAt?: string; fees: Mapping[]; banks: Mapping[]; adjustments: Mapping[]; lastUpTo?: string; customers: number }
+interface Mapping { kind: 'FEE' | 'BANK' | 'ADJUSTMENT' | 'BANKCODE'; item: string; label: string; account?: string | null }
+interface Setup { settings?: Settings | null; updatedByName?: string; updatedAt?: string; fees: Mapping[]; banks: Mapping[]; adjustments: Mapping[]; lastUpTo?: string; customers: number; bankCodes?: Mapping[] }
 interface DocLine { account: string; item?: string; amount: number }
 interface Doc { type: string; date: string; originalDate: string; reference: string; customerCode: string; customerName?: string; description?: string; lines: DocLine[] }
 interface JournalLine { account: string; label: string; debit: number; credit: number }
@@ -64,7 +64,7 @@ function SetupCard({ setup, canEdit }: { setup: Setup; canEdit: boolean }) {
   useEffect(() => {
     setS(setup.settings ?? blank);
     const m: Record<string, string> = {};
-    [...setup.fees, ...setup.banks, ...setup.adjustments].forEach((x) => { m[`${x.kind}:${x.item}`] = x.account ?? ''; });
+    [...setup.fees, ...setup.banks, ...setup.adjustments, ...(setup.bankCodes ?? [])].forEach((x) => { m[`${x.kind}:${x.item}`] = x.account ?? ''; });
     setAcc(m);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setup]);
@@ -81,19 +81,19 @@ function SetupCard({ setup, canEdit }: { setup: Setup; canEdit: boolean }) {
   const field = (k: keyof Settings, label: string, help?: string) => (
     <TextField fullWidth size="small" label={label} helperText={help} disabled={!canEdit} value={(s[k] as string | null | undefined) ?? ''} onChange={(e) => set(k, e.target.value as never)} />
   );
-  const mapTable = (title: string, help: string, rows: Mapping[]) => (
+  const mapTable = (title: string, help: string, rows: Mapping[], column = 'Sage account') => (
     <Box sx={{ mt: 2 }}>
       <Typography variant="subtitle2">{title}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{help}</Typography>
       <Box sx={{ overflowX: 'auto' }}><Table size="small">
-        <TableHead><TableRow><TableCell>In CIMS</TableCell><TableCell sx={{ width: 220 }}>Sage account</TableCell></TableRow></TableHead>
+        <TableHead><TableRow><TableCell>In CIMS</TableCell><TableCell sx={{ width: 220 }}>{column}</TableCell></TableRow></TableHead>
         <TableBody>{rows.map((m) => {
           const key = `${m.kind}:${m.item}`;
           return (
             <TableRow key={key}>
               <TableCell>{m.label}{m.kind === 'FEE' && m.label !== m.item && <Typography component="span" variant="caption" color="text.secondary"> · {m.item}</Typography>}</TableCell>
               <TableCell><TextField size="small" fullWidth disabled={!canEdit} value={acc[key] ?? ''} placeholder={m.kind === 'FEE' ? 'Default revenue' : ''}
-                onChange={(e) => setAcc({ ...acc, [key]: e.target.value })} inputProps={{ 'aria-label': `Sage account for ${m.label}` }} /></TableCell>
+                onChange={(e) => setAcc({ ...acc, [key]: e.target.value })} inputProps={{ 'aria-label': `${column} for ${m.label}` }} /></TableCell>
             </TableRow>
           );
         })}</TableBody>
@@ -142,6 +142,7 @@ function SetupCard({ setup, canEdit }: { setup: Setup; canEdit: boolean }) {
       {mapTable('Fee items', 'The revenue account each fee item is credited to. Leave empty for the default revenue account.', setup.fees)}
       {mapTable('Money received', 'The bank account debited for each way money comes in.', setup.banks)}
       {mapTable('Adjustments', 'The expense account debited for each kind of approved adjustment.', setup.adjustments)}
+      {s.product === 'SAGE300' && mapTable('Sage 300 bank codes', 'The Bank code in Sage 300 (Common Services › Bank) that each way money comes in is received into, for the A/R receipt batches.', setup.bankCodes ?? [], 'Bank code')}
       <ErrorAlert error={save.error} />
       {save.isSuccess && <Alert severity="success" sx={{ mt: 1 }}>Saved.</Alert>}
       <Stack direction="row" spacing={2} alignItems="center" sx={{ mt: 2 }}>
@@ -241,7 +242,7 @@ function HistoryCard({ product, customers }: { product: Product; customers: numb
         </Stack>
         <Typography variant="body2" color="text.secondary">
           {product === 'PASTEL' && 'Import the journal (Process › Journals › Batch › Import) if Pastel keeps only the totals, or the customer batch so each student’s account carries their invoices and receipts — not both. Create new customers first.'}
-          {product === 'SAGE300' && 'Import the GL journal workbook in GL Journal Entry (File › Import), and the customers workbook in A/R Customers. Check the first import with your Sage 300 administrator.'}
+          {product === 'SAGE300' && 'Import either the GL journal workbook (GL Journal Entry › File › Import) if Sage 300 keeps only the totals, or the A/R workbooks so each student’s account carries their invoices and receipts — not both: customers first (A/R Customers), then the invoice batch (A/R Invoice Entry) and the receipt batch (A/R Receipt Entry). Check the first import with your Sage 300 administrator.'}
           {product === 'SBCA' && 'Import the journal under Journals › Import journals. The register lists every invoice and receipt per customer.'}
         </Typography>
         <ErrorAlert error={err} />
@@ -260,6 +261,8 @@ function HistoryCard({ product, customers }: { product: Product; customers: numb
                 <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap">
                   <Button size="small" onClick={() => get(x, 'journal', `journal.${product === 'SAGE300' ? 'xlsx' : 'csv'}`)}>Journal</Button>
                   {product === 'PASTEL' && <Button size="small" onClick={() => get(x, 'customer-batch', 'customer-batch.csv')}>Customer batch</Button>}
+                  {product === 'SAGE300' && <Button size="small" onClick={() => get(x, 'ar-invoices', 'ar-invoices.xlsx')}>A/R invoices</Button>}
+                  {product === 'SAGE300' && <Button size="small" onClick={() => get(x, 'ar-receipts', 'ar-receipts.xlsx')}>A/R receipts</Button>}
                   {x.newCustomers > 0 && <Button size="small" onClick={() => get(x, 'customers', `customers.${ext}`)}>New customers ({x.newCustomers})</Button>}
                   <Button size="small" onClick={() => get(x, 'register', 'register.xlsx')}>Register</Button>
                 </Stack>

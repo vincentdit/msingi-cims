@@ -72,7 +72,8 @@ class SageIT {
                 {"settings":{"product":"%s","startDate":"%s","fyStartMonth":7,"debtorsAccount":"1100/000","revenueAccount":"4000000","codeMode":"GENERATED",
                  "codeDigits":4,"customerGroup":"STUD"},
                  "accounts":[{"kind":"FEE","item":"tuition","account":"4100000"},{"kind":"BANK","item":"BANK","account":"8400000"},
-                             {"kind":"ADJUSTMENT","item":"WAIVER","account":"5500000"}]}""".formatted(product, today.minusDays(30));
+                             {"kind":"ADJUSTMENT","item":"WAIVER","account":"5500000"},
+                             {"kind":"BANKCODE","item":"BANK","account":"CRDB1"}]}""".formatted(product, today.minusDays(30));
     }
 
     @Test
@@ -148,6 +149,27 @@ class SageIT {
         try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(x300))) {
             assertThat(wb.getSheet("Journal_Headers").getLastRowNum()).isEqualTo(2);
             assertThat(wb.getSheet("Journal_Details").getRow(0).getCell(3).getStringCellValue()).isEqualTo("ACCTID");
+        }
+        // b392: Sage 300's A/R invoice batch (invoices, and the waiver as a credit note) and receipt batch (into the bank by its code)
+        byte[] ar = s.call(get("/api/sage/exports/" + id1 + "/files/ar-invoices?product=SAGE300"), bursar, null).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(ar))) {
+            var inv = wb.getSheet("Invoices");
+            assertThat(inv.getLastRowNum()).isEqualTo(3);
+            assertThat(inv.getRow(1).getCell(2).getStringCellValue()).isEqualTo("CU0001");
+            assertThat(inv.getRow(1).getCell(4).getNumericCellValue()).isEqualTo(1);
+            assertThat(inv.getRow(3).getCell(4).getNumericCellValue()).isEqualTo(3);   // the waiver: a credit note
+            var det = wb.getSheet("Invoice_Details");
+            assertThat(det.getLastRowNum()).isEqualTo(4);
+            for (int r = 1; r <= 4; r++) assertThat(det.getRow(r).getCell(5).getNumericCellValue()).isPositive();
+            assertThat(det.getRow(4).getCell(4).getStringCellValue()).isEqualTo("5500000");
+        }
+        byte[] rc = s.call(get("/api/sage/exports/" + id1 + "/files/ar-receipts?product=SAGE300"), bursar, null).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(rc))) {
+            assertThat(wb.getSheet("Receipt_Batches").getRow(1).getCell(4).getStringCellValue()).isEqualTo("CRDB1");
+            assertThat(wb.getSheet("Receipts").getLastRowNum()).isEqualTo(1);
+            assertThat(wb.getSheet("Receipts").getRow(1).getCell(7).getNumericCellValue()).isEqualTo(200000);
         }
         byte[] reg = s.call(get("/api/sage/exports/" + id1 + "/files/register"), registrar, null).andExpect(status().isForbidden())
                 .andReturn().getResponse().getContentAsByteArray();
