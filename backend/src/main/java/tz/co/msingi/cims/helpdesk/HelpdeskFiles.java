@@ -47,6 +47,7 @@ public final class HelpdeskFiles {
             if (data.length > MAX_BYTES) throw new BusinessRuleException("FILE_TOO_LARGE", f.getOriginalFilename() + " is larger than 5 MB.");
             String type = sniff(data);
             if (type == null) throw new BusinessRuleException("FILE_TYPE", "Attach PDF, JPEG or PNG files only (" + f.getOriginalFilename() + ").");
+            tz.co.msingi.cims.common.web.UploadSafety.check(data, type, cleanName(f.getOriginalFilename(), type));   // b378 (L-4)
             out.add(new Upload(cleanName(f.getOriginalFilename(), type), type, data, sha256(data)));
         }
         return out;

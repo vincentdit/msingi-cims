@@ -133,6 +133,7 @@ public class ApplicationDocumentService {
         String type = sniff(data);
         if (type == null) throw new BusinessRuleException("FILE_TYPE", "Upload a PDF, JPEG or PNG file.");
         String name = cleanName(fileName, type);
+        tz.co.msingi.cims.common.web.UploadSafety.check(data, type, name);   // b378 (L-4)
         String hash = sha256(data);
         int n = jdbc.update("""
                 update application_documents set file_name = ?, content_type = ?, data = ?, size_bytes = ?, sha256 = ?, status = 'UPLOADED',

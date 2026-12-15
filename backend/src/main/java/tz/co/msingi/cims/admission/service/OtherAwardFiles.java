@@ -55,6 +55,7 @@ public class OtherAwardFiles {
         String type = ApplicationDocumentService.sniff(data);
         if (type == null) throw new BusinessRuleException("FILE_TYPE", "Upload a clear scan as a PDF, JPEG or PNG file.");
         String name = ApplicationDocumentService.cleanName(fileName, type);
+        tz.co.msingi.cims.common.web.UploadSafety.check(data, type, name);   // b378 (L-4)
         String hash = ApplicationDocumentService.sha256(data);
         int n = jdbc.update("""
                 update qualification_files set file_name = ?, content_type = ?, data = ?, size_bytes = ?, sha256 = ?, uploaded_at = now()
@@ -104,6 +105,7 @@ public class OtherAwardFiles {
         String type = ApplicationDocumentService.sniff(data);
         if (type == null) throw new BusinessRuleException("FILE_TYPE", "Upload a clear scan as a PDF, JPEG or PNG file.");
         String name = ApplicationDocumentService.cleanName(fileName, type);
+        tz.co.msingi.cims.common.web.UploadSafety.check(data, type, name);   // b378 (L-4)
         String hash = ApplicationDocumentService.sha256(data);
         int n = jdbc.update("update qualification_files set file_name = ?, content_type = ?, data = ?, size_bytes = ?, sha256 = ?, uploaded_at = now() "
                 + "where qualification_id = ? and kind = ?", name, type, data, data.length, hash, q.getId(), k.name());

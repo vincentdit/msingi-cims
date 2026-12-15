@@ -57,6 +57,7 @@ public record UploadedFile(String fileName, String contentType, byte[] data, Str
                     ? "Upload a PDF, Word, Excel or PowerPoint file, a picture (JPEG or PNG), a text file or a ZIP (" + name + ")."
                     : "Upload a PDF, JPEG or PNG file (" + name + ").");
         }
+        UploadSafety.check(data, type, clean(name));   // b378 (L-4): nothing that runs when it is opened
         return new UploadedFile(clean(name), type, data, sha256(data));
     }
 
