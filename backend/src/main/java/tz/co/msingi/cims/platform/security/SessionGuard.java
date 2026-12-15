@@ -117,10 +117,14 @@ public class SessionGuard extends OncePerRequestFilter {
                             "Choose your own password before continuing.");
                     return;
                 }
-                if (Boolean.TRUE.equals(jwt.getClaims().get(TokenService.CLAIM_MFA_SETUP)) && !path.startsWith("/api/auth/")
-                        && !path.startsWith("/api/account/")) {
+                // b376 (H-2): a platform account without its authenticator app may only set it up (and its password)
+                boolean setupAllowed = platformToken ? path.startsWith("/api/platform/auth/")
+                        : path.startsWith("/api/auth/") || path.startsWith("/api/account/");
+                if (Boolean.TRUE.equals(jwt.getClaims().get(TokenService.CLAIM_MFA_SETUP)) && !setupAllowed) {
                     deny(res, HttpServletResponse.SC_FORBIDDEN, "MFA_SETUP_REQUIRED",
-                            "Your role must sign in with an authenticator app. Set it up before continuing.");
+                            platformToken
+                            ? "The platform console needs an authenticator app. Set it up before continuing."
+                            : "Your role must sign in with an authenticator app. Set it up before continuing.");
                     return;
                 }
             }

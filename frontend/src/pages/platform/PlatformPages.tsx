@@ -239,6 +239,8 @@ export function CallsTable({ rows, showTenant, start = 0 }: { rows: IntegrationC
 interface PlatformUserView {
   id: number; username: string; fullName: string; email?: string; phone?: string; status: 'ACTIVE' | 'LOCKED' | 'DISABLED';
   mustChangePassword: boolean; lastLoginAt?: string; createdByName?: string; createdAt: string; self: boolean;
+  /** b376: an authenticator app is set up */
+  mfaEnabled?: boolean;
 }
 interface IssuedPlatform { user: PlatformUserView; temporaryPassword: string }
 
@@ -249,7 +251,7 @@ export function PlatformUsersPage() {
   const [issued, setIssued] = useState<IssuedPlatform | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['platform', 'users'] });
   const act = useMutation({
-    mutationFn: ({ id, action }: { id: number; action: 'disable' | 'enable' | 'reset-password' }) =>
+    mutationFn: ({ id, action }: { id: number; action: 'disable' | 'enable' | 'reset-password' | 'mfa/reset' }) =>
       api<PlatformUserView | IssuedPlatform>(`/api/platform/users/${id}/${action}`, { ...platform, method: 'POST' }),
     onSuccess: (r) => { refresh(); if ('temporaryPassword' in r) setIssued(r); },
   });
@@ -275,11 +277,14 @@ export function PlatformUsersPage() {
                     <Chip size="small" color={u.status === 'ACTIVE' ? 'success' : u.status === 'LOCKED' ? 'warning' : 'default'}
                       label={u.status === 'ACTIVE' ? 'Active' : u.status === 'LOCKED' ? 'Locked' : 'Disabled'} />
                     {u.mustChangePassword && <Chip size="small" variant="outlined" label="Temporary password" sx={{ ml: 0.5 }} />}
+                    <Chip size="small" variant="outlined" color={u.mfaEnabled ? 'success' : 'warning'} label={u.mfaEnabled ? 'Authenticator on' : 'No authenticator yet'} sx={{ ml: 0.5 }} />
                   </TableCell>
                   <TableCell align="right">
                     {!u.self && (
                       <Stack direction="row" spacing={1} justifyContent="flex-end">
                         <Button size="small" onClick={() => act.mutate({ id: u.id, action: 'reset-password' })}>Reset password</Button>
+                        {u.mfaEnabled && <Button size="small" title="For a lost phone: they set a new app up at their next sign-in"
+                          onClick={() => act.mutate({ id: u.id, action: 'mfa/reset' })}>Reset authenticator</Button>}
                         {u.status === 'DISABLED'
                           ? <Button size="small" onClick={() => act.mutate({ id: u.id, action: 'enable' })}>Enable</Button>
                           : <Button size="small" color="error" onClick={() => act.mutate({ id: u.id, action: 'disable' })}>Disable</Button>}

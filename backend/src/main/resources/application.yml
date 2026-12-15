@@ -98,6 +98,9 @@ cims:
     cors-allowed-origins: ${CIMS_CORS_ORIGINS:http://localhost:5173}
     # encrypts authenticator-app secrets (base64 of 32 random bytes: openssl rand -base64 32); keep it with the database backups
     data-key: ${CIMS_DATA_KEY:}
+    # b376 (security assessment H-2): Msingi platform accounts sign in with an authenticator app too. Production refuses to start
+    # with it off; a developer's own machine may set CIMS_PLATFORM_MFA=false.
+    platform-mfa-required: ${CIMS_PLATFORM_MFA:true}
   otp:
     length: 6
     ttl: 10m

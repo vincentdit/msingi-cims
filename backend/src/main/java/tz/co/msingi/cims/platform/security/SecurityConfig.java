@@ -47,6 +47,7 @@ public class SecurityConfig {
             "/api/auth/mfa/sms",
             "/api/oauth/token",
             "/api/platform/auth/login",
+            "/api/platform/auth/mfa/verify",
             "/api/applicant-auth/**",
             "/api/student-auth/**",
             "/api/family-auth/**",

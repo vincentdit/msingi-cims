@@ -44,6 +44,7 @@ public class PlatformAuthService {
     private final CimsSecurityProperties props;
     private final PlatformAuditService audit;
     private final SessionGuard guard;
+    private final PlatformMfaService mfa;
 
     @Transactional(noRollbackFor = {BadCredentialsException.class, LockedException.class})
     public TokenResponse login(String username, String password) {
@@ -66,10 +67,69 @@ public class PlatformAuthService {
             }
             throw new BadCredentialsException(GENERIC_ERROR);
         }
+        // b376 (H-2): with an authenticator app, the password only earns the second step; the failed count is cleared only by a
+        // whole sign-in, so a known password cannot buy unlimited guesses at the code
+        if (PlatformMfaService.enabled(u)) {
+            audit.recordAs(u.getId(), u.getFullName(), "LOGIN_PASSWORD_ACCEPTED", null, "PlatformUser", u.getId(), Map.of("next", "authenticator code"));
+            return new TokenResponse(null, null, 0, null, new PlatformAuthDtos.MfaChallenge(mfa.challenge(u)));
+        }
         u.setFailedLogins(0);
         u.setLastLoginAt(OffsetDateTime.now());
-        audit.recordAs(u.getId(), u.getFullName(), "LOGIN", null, "PlatformUser", u.getId(), null);
+        audit.recordAs(u.getId(), u.getFullName(), "LOGIN", null, "PlatformUser", u.getId(),
+                mfa.setupRequired(u) ? Map.of("next", "authenticator set-up") : null);
         return issue(u);
+    }
+
+    /** b376 (H-2): the second step of a sign-in. Wrong codes count towards the same lock-out as wrong passwords. */
+    @Transactional(noRollbackFor = {BusinessRuleException.class, BadCredentialsException.class})
+    public TokenResponse completeSignIn(String challenge, String code) {
+        PlatformUser u = mfa.fromChallenge(challenge);
+        String how = mfa.check(u, code);
+        if (how == null) {
+            u.setFailedLogins(u.getFailedLogins() + 1);
+            audit.recordAs(u.getId(), u.getFullName(), "LOGIN_FAILED", null, "PlatformUser", u.getId(),
+                    Map.of("reason", "wrong authenticator code", "failedLogins", u.getFailedLogins()));
+            if (u.getFailedLogins() >= props.maxFailedLogins()) {
+                u.setStatus(PlatformUser.Status.LOCKED);
+                audit.recordAs(u.getId(), u.getFullName(), "ACCOUNT_LOCKED", null, "PlatformUser", u.getId(), Map.of("failedLogins", u.getFailedLogins()));
+                guard.evictPlatform(u.getId());
+            }
+            throw new BusinessRuleException("MFA_CODE_WRONG", "The code is not right. Use the current code from your authenticator app.");
+        }
+        u.setFailedLogins(0);
+        u.setLastLoginAt(OffsetDateTime.now());
+        audit.recordAs(u.getId(), u.getFullName(), "LOGIN", null, "PlatformUser", u.getId(), Map.of("mfa", how));
+        return issue(u);
+    }
+
+    @Transactional(readOnly = true)
+    public PlatformAuthDtos.MfaStatus mfaStatus() {
+        return mfa.status(current());
+    }
+
+    @Transactional
+    public PlatformAuthDtos.MfaSetup mfaSetup() {
+        PlatformUser u = current();
+        if (PlatformMfaService.enabled(u)) throw new BusinessRuleException("MFA_ALREADY_ON", "Your authenticator app is already set up.");
+        return mfa.setup(u);
+    }
+
+    /** Turns the app on; the new token no longer carries the set-up restriction. */
+    @Transactional
+    public PlatformAuthDtos.MfaEnabled mfaEnable(String code) {
+        PlatformUser u = current();
+        List<String> codes = mfa.enable(u, code);
+        users.saveAndFlush(u);
+        audit.record("MFA_ENABLED", null, "PlatformUser", u.getId(), null);
+        return new PlatformAuthDtos.MfaEnabled(codes, issue(u));
+    }
+
+    @Transactional
+    public List<String> mfaRecoveryCodes(String password) {
+        PlatformUser u = current();
+        List<String> codes = mfa.renewRecoveryCodes(u, password);
+        audit.record("MFA_RECOVERY_CODES_RENEWED", null, "PlatformUser", u.getId(), null);
+        return codes;
     }
 
     @Transactional(readOnly = true)
@@ -109,6 +169,7 @@ public class PlatformAuthService {
                 .claim(TokenService.CLAIM_USER_TYPE, TokenService.TYPE_PLATFORM)
                 .claim(TokenService.CLAIM_NAME, u.getFullName())
                 .claim(TokenService.CLAIM_MUST_CHANGE_PASSWORD, u.isMustChangePassword())
+                .claim(TokenService.CLAIM_MFA_SETUP, mfa.setupRequired(u))
                 .claim(TokenService.CLAIM_SESSION, u.getSessionsValidAfter() == null ? 0L : u.getSessionsValidAfter().toInstant().toEpochMilli())
                 .build();
         String token = jwt.encode(JwtEncoderParameters.from(JwsHeader.with(SignatureAlgorithm.RS256).build(), claims)).getTokenValue();
@@ -120,7 +181,7 @@ public class PlatformAuthService {
         return users.findById(id).orElseThrow(() -> new NotFoundException("Platform account not found"));
     }
 
-    private static Me toMe(PlatformUser u) {
-        return new Me(u.getId(), u.getUsername(), u.getFullName(), u.isMustChangePassword());
+    private Me toMe(PlatformUser u) {
+        return new Me(u.getId(), u.getUsername(), u.getFullName(), u.isMustChangePassword(), mfa.setupRequired(u));
     }
 }

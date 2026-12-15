@@ -37,6 +37,42 @@ public class PlatformAuthController {
         return auth.login(req.username(), req.password());
     }
 
+    @Operation(summary = "Second step of a platform sign-in: the authenticator or a recovery code (b376)")
+    @PostMapping("/api/platform/auth/mfa/verify")
+    public TokenResponse verify(@Valid @RequestBody PlatformAuthDtos.MfaCodeRequest req) {
+        return auth.completeSignIn(req.challenge(), req.code());
+    }
+
+    @GetMapping("/api/platform/auth/mfa")
+    @PreAuthorize(PLATFORM)
+    public PlatformAuthDtos.MfaStatus mfa() {
+        return auth.mfaStatus();
+    }
+
+    @PostMapping("/api/platform/auth/mfa/setup")
+    @PreAuthorize(PLATFORM)
+    public PlatformAuthDtos.MfaSetup mfaSetup() {
+        return auth.mfaSetup();
+    }
+
+    @PostMapping("/api/platform/auth/mfa/enable")
+    @PreAuthorize(PLATFORM)
+    public PlatformAuthDtos.MfaEnabled mfaEnable(@Valid @RequestBody PlatformAuthDtos.OwnCodeRequest req) {
+        return auth.mfaEnable(req.code());
+    }
+
+    @PostMapping("/api/platform/auth/mfa/recovery-codes")
+    @PreAuthorize(PLATFORM)
+    public List<String> mfaRecoveryCodes(@Valid @RequestBody PlatformAuthDtos.PasswordRequest req) {
+        return auth.mfaRecoveryCodes(req.password());
+    }
+
+    @PostMapping("/api/platform/users/{id}/mfa/reset")
+    @PreAuthorize(PLATFORM)
+    public PlatformUserView resetMfa(@PathVariable Long id) {
+        return users.resetMfa(id);
+    }
+
     @GetMapping("/api/platform/auth/me")
     @PreAuthorize(PLATFORM)
     public Me me() {

@@ -23,8 +23,11 @@ export const collectionText = (o?: string) => o === 'PUBLIC'
 
 // ============================================================ types (mirroring the platform API)
 
-export interface PlatformMe { id: number; username: string; fullName: string; mustChangePassword: boolean }
+/** mfaSetupRequired (b376): the account has no authenticator app yet and may only set one up */
+export interface PlatformMe { id: number; username: string; fullName: string; mustChangePassword: boolean; mfaSetupRequired?: boolean }
 export interface PlatformToken { accessToken: string; tokenType: string; expiresIn: number; user: PlatformMe }
+/** A sign-in answers with a token, or (b376) only with the challenge for the authenticator code */
+export interface PlatformSignIn { accessToken?: string; tokenType?: string; expiresIn?: number; user?: PlatformMe; mfa?: { challenge: string } }
 
 export interface SystemHealth {
   system: string; label: string; mode: 'LIVE' | 'SIMULATED' | 'NOT_CONFIGURED'; status: 'OK' | 'DEGRADED' | 'DOWN' | 'IDLE';
@@ -110,6 +113,8 @@ export const ACTION_LABEL: Record<string, string> = {
   INSTITUTION_ADMIN_PASSWORD_RESET: 'Reset administrator password', DOMAIN_ADDED: 'Added address', DOMAIN_REMOVED: 'Removed address',
   SMS_BUNDLE_CREDITED: 'Credited SMS bundle', PLATFORM_USER_CREATED: 'Added platform user', PLATFORM_USER_PASSWORD_RESET: 'Reset platform user password',
   PLATFORM_USER_DISABLED: 'Disabled platform user', PLATFORM_USER_ENABLED: 'Enabled platform user',
+  LOGIN_PASSWORD_ACCEPTED: 'Password accepted (code next)', MFA_ENABLED: 'Set up authenticator app', MFA_RECOVERY_CODES_RENEWED: 'Renewed recovery codes',
+  PLATFORM_USER_MFA_RESET: 'Reset platform user authenticator',
   NACTVET_CATALOGUE_SYNCED: 'Synced NACTVET catalogue', NACTVET_CATALOGUE_SYNC_FAILED: 'NACTVET catalogue sync failed',
   NACTVET_LINKED: 'Linked to NACTVET entry', NACTVET_UNLINKED: 'Unlinked from NACTVET entry', PROGRAMMES_IMPORTED: 'Imported programmes from NACTVET',
 };

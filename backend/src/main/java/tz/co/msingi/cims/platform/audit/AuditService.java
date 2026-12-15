@@ -37,8 +37,8 @@ public class AuditService {
         log.setDetails(details);
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs) {
             HttpServletRequest req = attrs.getRequest();
-            String forwarded = req.getHeader("X-Forwarded-For");
-            log.setIpAddress(forwarded != null ? forwarded.split(",")[0].trim() : req.getRemoteAddr());
+            // the address the proxy vouches for (server.forward-headers-strategy); a caller's own X-Forwarded-For is not evidence (b376, H-1)
+            log.setIpAddress(req.getRemoteAddr());
         }
         repository.save(log);
     }

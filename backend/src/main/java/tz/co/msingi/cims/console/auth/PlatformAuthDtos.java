@@ -16,10 +16,37 @@ public final class PlatformAuthDtos {
     public record LoginRequest(@NotBlank @Size(max = 60) String username, @NotBlank @Size(max = 200) String password) {
     }
 
-    public record TokenResponse(String accessToken, String tokenType, long expiresIn, Me user) {
+    /** A sign-in: a token, or (b376, H-2) only the second-step challenge when the account has an authenticator app. */
+    public record TokenResponse(String accessToken, String tokenType, long expiresIn, Me user, MfaChallenge mfa) {
+        public TokenResponse(String accessToken, String tokenType, long expiresIn, Me user) {
+            this(accessToken, tokenType, expiresIn, user, null);
+        }
     }
 
-    public record Me(Long id, String username, String fullName, boolean mustChangePassword) {
+    /** Signed, five-minute challenge to send back with the authenticator code. It opens nothing by itself. */
+    public record MfaChallenge(String challenge) {
+    }
+
+    /** mfaSetupRequired: the account has no authenticator app yet and may only set one up (b376, H-2). */
+    public record Me(Long id, String username, String fullName, boolean mustChangePassword, boolean mfaSetupRequired) {
+    }
+
+    public record MfaCodeRequest(@NotBlank @Size(max = 200) String challenge, @NotBlank @Size(max = 20) String code) {
+    }
+
+    public record OwnCodeRequest(@NotBlank @Size(max = 20) String code) {
+    }
+
+    public record PasswordRequest(@NotBlank @Size(max = 200) String password) {
+    }
+
+    public record MfaStatus(boolean enabled, OffsetDateTime enabledAt, boolean required, int recoveryCodesLeft) {
+    }
+
+    public record MfaSetup(String secret, String otpauthUri, String qrPng) {
+    }
+
+    public record MfaEnabled(java.util.List<String> recoveryCodes, TokenResponse token) {
     }
 
     public record ChangePasswordRequest(@NotBlank String currentPassword,
@@ -35,7 +62,7 @@ public final class PlatformAuthDtos {
 
     public record PlatformUserView(Long id, String username, String fullName, String email, String phone, String status,
                                    boolean mustChangePassword, OffsetDateTime lastLoginAt, String createdByName, OffsetDateTime createdAt,
-                                   boolean self) {
+                                   boolean self, boolean mfaEnabled) {
     }
 
     public record IssuedPassword(PlatformUserView user, String temporaryPassword) {

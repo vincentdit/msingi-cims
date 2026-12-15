@@ -16,8 +16,10 @@ class ProductionGuardTest {
                 .withProperty("cims.demo.seed", "true")
                 .withProperty("cims.gepg.callback-secret", "change-me")
                 .withProperty("cims.sms.callback-secret", "test-sms-secret")
-                .withProperty("cims.gepg.live.keystore", "../dev-keys/cims-sp-test.p12");
-        assertThat(ProductionGuard.problems(dev)).hasSize(7)
+                .withProperty("cims.gepg.live.keystore", "../dev-keys/cims-sp-test.p12")
+                .withProperty("cims.security.platform-mfa-required", "false");
+        assertThat(ProductionGuard.problems(dev)).hasSize(8)
+                .anyMatch(p -> p.contains("CIMS_PLATFORM_MFA"))
                 .anyMatch(p -> p.contains("CIMS_DATA_KEY")).anyMatch(p -> p.contains("CIMS_JWT_PRIVATE_KEY")).anyMatch(p -> p.contains("TEST-ONLY"));
 
         MockEnvironment prod = new MockEnvironment()

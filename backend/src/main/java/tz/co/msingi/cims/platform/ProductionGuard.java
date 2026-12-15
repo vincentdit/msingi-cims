@@ -75,6 +75,9 @@ public class ProductionGuard {
             p.add("verification codes are shown on screen (CIMS_OTP_SHOW_ON_SCREEN=true) while SMS is live: set it to false");
         }
         if (env.getProperty("cims.demo.seed", Boolean.class, false)) p.add("cims.demo.seed must be false");
+        if (!env.getProperty("cims.security.platform-mfa-required", Boolean.class, true)) {
+            p.add("platform accounts must use an authenticator app (CIMS_PLATFORM_MFA=false is for development only)");
+        }
         for (String k : List.of("cims.gepg.callback-secret", "cims.collection.callback-secret", "cims.sms.callback-secret", "cims.billing.callback-secret")) {
             String v = env.getProperty(k);
             if (v != null && (v.isBlank() || v.startsWith("change-me") || v.startsWith("test-"))) p.add(k + " still has its default value");

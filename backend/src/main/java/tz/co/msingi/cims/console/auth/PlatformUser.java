@@ -49,6 +49,11 @@ public class PlatformUser {
     private boolean mustChangePassword = true;
     private OffsetDateTime sessionsValidAfter;
     private OffsetDateTime lastLoginAt;
+    // b376 (H-2): authenticator app, encrypted with cims.security.data-key; recovery codes as a JSON list of hashes
+    private String mfaSecret;
+    private String mfaPendingSecret;
+    private OffsetDateTime mfaEnabledAt;
+    private String mfaRecoveryCodes;
     private String createdByName;
 
     @Column(nullable = false, updatable = false)

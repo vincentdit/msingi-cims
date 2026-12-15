@@ -44,6 +44,7 @@ services:
     build: ../backend
     image: ${CIMS_IMAGE_PREFIX:-msingi}/cims-backend:${CIMS_VERSION:-latest}
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]     # b376 (security assessment L-5): no process gains privileges inside
     logging: *default-logging
     depends_on:
       db: { condition: service_healthy }
@@ -70,6 +71,7 @@ services:
     image: redis:7.4-alpine
     profiles: ["redis"]
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]     # b376 (security assessment L-5): no process gains privileges inside
     logging: *default-logging
     command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --maxmemory 128mb --maxmemory-policy allkeys-lru --save '' --appendonly no"]
     environment:
@@ -132,12 +134,14 @@ services:
     build: ../frontend
     image: ${CIMS_IMAGE_PREFIX:-msingi}/cims-frontend:${CIMS_VERSION:-latest}
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]     # b376 (security assessment L-5): no process gains privileges inside
     logging: *default-logging
 
   proxy:
     build: ./nginx                               # nginx 1.29 mainline with Alpine's security fixes applied at build time
     image: ${CIMS_IMAGE_PREFIX:-msingi}/cims-proxy:${CIMS_VERSION:-latest}
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]     # b376 (security assessment L-5): no process gains privileges inside
     logging: *default-logging
     depends_on: [backend, frontend]
     ports: ["80:80", "443:443"]

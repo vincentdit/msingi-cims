@@ -54,18 +54,18 @@ export default function PlatformLayout() {
   const { me, signOut } = usePlatformSession();
   // support tickets waiting for Msingi (not yet assigned, or assigned to this person)
   // b133: the server's disk, so it is freed before it fills (as on 26 November 2026)
-  const disk = useQuery({ queryKey: ['platform', 'server', 'disk'], enabled: !!me && !me.mustChangePassword, refetchInterval: 300_000,
+  const disk = useQuery({ queryKey: ['platform', 'server', 'disk'], enabled: !!me && !me.mustChangePassword && !me.mfaSetupRequired, refetchInterval: 300_000,
     queryFn: () => api<{ totalGb: number; freeGb: number; usedPercent: number; warning: boolean }>('/api/platform/server/disk', platform) });
-  const counts = useQuery({ queryKey: ['platform', 'support', 'counts'], enabled: !!me && !me.mustChangePassword, refetchInterval: 60_000,
+  const counts = useQuery({ queryKey: ['platform', 'support', 'counts'], enabled: !!me && !me.mustChangePassword && !me.mfaSetupRequired, refetchInterval: 60_000,
     queryFn: () => api<{ mine: number; unassigned: number }>('/api/platform/support/counts', platform) }).data;
   const waiting = (counts?.mine ?? 0) + (counts?.unassigned ?? 0);
   // b374: the bell: what waits for the Msingi team across all institutions
-  const attention = useQuery({ queryKey: ['platform', 'attention'], enabled: !!me && !me.mustChangePassword, refetchInterval: 60_000,
+  const attention = useQuery({ queryKey: ['platform', 'attention'], enabled: !!me && !me.mustChangePassword && !me.mfaSetupRequired, refetchInterval: 60_000,
     queryFn: () => api<AttentionItem[]>('/api/platform/attention', platform) }).data ?? [];
   const navigate = useNavigate();
   const location = useLocation();
   const onPassword = location.pathname.startsWith('/platform/password');
-  if (me?.mustChangePassword && !onPassword) return <Navigate to="/platform/password" replace />;
+  if ((me?.mustChangePassword || me?.mfaSetupRequired) && !onPassword) return <Navigate to="/platform/password" replace />;
 
   const brand = (
     <Box>
@@ -99,7 +99,7 @@ export default function PlatformLayout() {
         <Typography variant="caption" sx={{ opacity: 0.7 }}>Msingi Technologies · {me?.username}</Typography>
         <ListItemButton component={NavLink} to="/platform/password" sx={{ mt: 1, borderRadius: 2, px: 1, color: 'inherit' }} onClick={() => setOpen(false)}>
           <ListItemIcon sx={{ color: 'inherit', minWidth: 34 }}><KeyIcon fontSize="small" /></ListItemIcon>
-          <ListItemText primary="Change password" />
+          <ListItemText primary="Password and sign-in" />
         </ListItemButton>
         <ListItemButton sx={{ borderRadius: 2, px: 1 }} onClick={() => { signOut(); navigate('/platform/login'); }}>
           <ListItemIcon sx={{ color: 'inherit', minWidth: 34 }}><LogoutIcon fontSize="small" /></ListItemIcon>

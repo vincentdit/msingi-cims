@@ -91,6 +91,20 @@ public class PlatformUserService {
         return view(u);
     }
 
+    /**
+     * b376 (H-2): another platform administrator clears a colleague's authenticator (a lost phone). They set a new one up at
+     * their next sign-in, and their sessions end now.
+     */
+    @Transactional
+    public PlatformUserView resetMfa(Long id) {
+        PlatformUser u = user(id);
+        if (isSelf(u)) throw new BusinessRuleException("OWN_ACCOUNT", "Another platform administrator must reset your authenticator.");
+        PlatformMfaService.clear(u);
+        endSessions(u);
+        audit.record("PLATFORM_USER_MFA_RESET", null, "PlatformUser", u.getId(), Map.of("username", u.getUsername()));
+        return view(u);
+    }
+
     private void endSessions(PlatformUser u) {
         u.setSessionsValidAfter(OffsetDateTime.now().truncatedTo(ChronoUnit.MILLIS));
         users.saveAndFlush(u);
@@ -107,7 +121,7 @@ public class PlatformUserService {
 
     static PlatformUserView view(PlatformUser u) {
         return new PlatformUserView(u.getId(), u.getUsername(), u.getFullName(), u.getEmail(), u.getPhone(), u.getStatus().name(),
-                u.isMustChangePassword(), u.getLastLoginAt(), u.getCreatedByName(), u.getCreatedAt(), isSelf(u));
+                u.isMustChangePassword(), u.getLastLoginAt(), u.getCreatedByName(), u.getCreatedAt(), isSelf(u), u.getMfaEnabledAt() != null && u.getMfaSecret() != null);
     }
 
     private static String blank(String s) {
