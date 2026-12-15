@@ -210,19 +210,29 @@ public class ApplicationService {
 
     /**
      * b313: the level of an Ordinary Diploma an applicant joins at: the highest whose entry requirements they meet at their entry level,
-     * else the highest whose requirements they meet, else the first level offered (whose reasons they are shown).
+     * else (b383) the highest at their entry level (whose reasons they are shown), else the highest whose requirements they meet, else
+     * the first level offered.
      */
     WindowProgramme joinAt(List<WindowProgramme> path, List<EligibilityEngine.Qualification> quals, EntryLevel level) {
+        return pick(path,
+                wp -> engine.evaluate(wp.getProgramme().getAwardFamily().name(), wp.getProgramme().entryLevel(), wp.getEntryRules(), quals).eligible(),
+                wp -> level.allows(wp.getProgramme().getAwardFamily().name(), wp.getProgramme().entryLevel(), wp.getEntryRules()));
+    }
+
+    /** The choice behind {@link #joinAt}: the path's levels from the lowest; eligible and allowed (may join at that level). */
+    static <T> T pick(List<T> path, java.util.function.Predicate<T> eligible, java.util.function.Predicate<T> allowed) {
         if (path.size() == 1) return path.get(0);
-        WindowProgramme eligibleOnly = null;
+        T eligibleOnly = null, atLevel = null;
         for (int i = path.size() - 1; i >= 0; i--) {
-            WindowProgramme wp = path.get(i);
-            var p = wp.getProgramme();
-            if (!engine.evaluate(p.getAwardFamily().name(), p.entryLevel(), wp.getEntryRules(), quals).eligible()) continue;
-            if (level.allows(p.getAwardFamily().name(), p.entryLevel(), wp.getEntryRules())) return wp;
-            if (eligibleOnly == null) eligibleOnly = wp;
+            T wp = path.get(i);
+            boolean e = eligible.test(wp), a = allowed.test(wp);
+            if (e && a) return wp;
+            if (a && atLevel == null) atLevel = wp;
+            if (e && eligibleOnly == null) eligibleOnly = wp;
         }
-        return eligibleOnly != null ? eligibleOnly : path.get(0);
+        // b383: a level the applicant may join at comes before one they qualify for but may not join: an NTA Level 5 holder sees
+        // the diploma's NTA Level 6 year with the reasons they do not meet it, not its NTA Level 4 year (hidden as "another level")
+        return atLevel != null ? atLevel : eligibleOnly != null ? eligibleOnly : path.get(0);
     }
 
     /** The level the current applicant may apply at, from their highest verified qualification (as in NOAS). */

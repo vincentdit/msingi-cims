@@ -282,7 +282,6 @@ export function ProgrammesStep({ app, onNext, onCheckQualifications }: { app: Ap
           <Box component="ul" sx={{ m: 0, pl: 3, '& li': { mb: 0.5 } }}>
             <li><Typography variant="body2">{t('app.noneFix')}</Typography></li>
             {(inst.contactPhone || inst.contactEmail) && <li><Typography variant="body2">{t('app.noneContact', { college, label: level.data.label, contact })}</Typography></li>}
-            <li><Typography variant="body2">{t('app.noneOtherCollege', { label: level.data.label })}</Typography></li>
           </Box>
         </Box>
         {onCheckQualifications && <Box><Button variant="outlined" onClick={onCheckQualifications}>{t('app.checkQualifications')}</Button></Box>}
