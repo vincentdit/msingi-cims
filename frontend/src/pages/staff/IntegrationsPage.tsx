@@ -17,6 +17,7 @@ import { useGepg } from '../../components/HowToPay';
 import NactvetUpdatesCard from './NactvetUpdatesCard';
 import NmbTab from './NmbTab';
 import CrdbTab from './CrdbTab';
+import SageTab from './SageTab';
 import { pcode } from '../../components/programmeCodes';
 
 const staff = { realm: 'staff' as const };
@@ -64,11 +65,12 @@ export default function IntegrationsPage() {
     { key: 'mobile', label: 'Mobile money', show: !gepg && has(roles, 'INSTITUTION_ADMIN', 'BURSAR', 'ACCOUNTANT') },
     { key: 'nmb', label: 'NMB Bank', show: !gepg && has(roles, 'INSTITUTION_ADMIN', 'BURSAR', 'ACCOUNTANT') },
     { key: 'crdb', label: 'CRDB Bank', show: !gepg && has(roles, 'INSTITUTION_ADMIN', 'BURSAR', 'ACCOUNTANT') },
+    { key: 'sage', label: 'Sage accounting', show: has(roles, 'INSTITUTION_ADMIN', 'BURSAR', 'ACCOUNTANT', 'AUDITOR') },
   ].filter((t) => t.show);
   const [tab, setTab] = useState(tabs[0].key);
   return (
     <Container maxWidth="lg" disableGutters>
-      <PageTitle title="Integrations" subtitle={gepg ? 'Your codes at GePG, HESLB, MUSE, TAMISEMI and NHIF, and the exchanges with NACTVET, HESLB, MUSE and TAMISEMI.' : 'Your codes at HESLB and NHIF, the exchanges with NACTVET and HESLB, and mobile money.'} />
+      <PageTitle title="Integrations" subtitle={gepg ? 'Your codes at GePG, HESLB, MUSE, TAMISEMI and NHIF, and the exchanges with NACTVET, HESLB, MUSE and TAMISEMI, and Sage accounting.' : 'Your codes at HESLB and NHIF, the exchanges with NACTVET and HESLB, mobile money and Sage accounting.'} />
       <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" allowScrollButtonsMobile sx={{ mb: 2 }}>
         {tabs.map((t) => <Tab key={t.key} value={t.key} label={t.label} />)}
       </Tabs>
@@ -81,6 +83,7 @@ export default function IntegrationsPage() {
       {tab === 'mobile' && <MobileMoneyTab canEdit={has(roles, 'INSTITUTION_ADMIN', 'BURSAR')} />}
       {tab === 'nmb' && <NmbTab canEdit={has(roles, 'INSTITUTION_ADMIN', 'BURSAR')} />}
       {tab === 'crdb' && <CrdbTab canEdit={has(roles, 'INSTITUTION_ADMIN', 'BURSAR')} />}
+      {tab === 'sage' && <SageTab canEdit={has(roles, 'INSTITUTION_ADMIN', 'BURSAR')} canExport={has(roles, 'INSTITUTION_ADMIN', 'BURSAR', 'ACCOUNTANT')} />}
     </Container>
   );
 }
