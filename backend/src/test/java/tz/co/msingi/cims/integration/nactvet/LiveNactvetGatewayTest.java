@@ -51,7 +51,10 @@ class LiveNactvetGatewayTest {
                 if (body.has("page_number")) key += "#" + body.get("page_number").asInt();
                 received.put(key, body);
             }
-            byte[] out = answers.getOrDefault(key, "{\"code\":404,\"message\":\"no stub\"}").getBytes(StandardCharsets.UTF_8);
+            // b384: an answer for one institution id only ("...#1@INST-1") wins over the page's answer
+            String inst = in.length > 0 && json.readTree(in).hasNonNull("institution_id") ? json.readTree(in).get("institution_id").asString() : null;
+            String answer = inst != null && answers.containsKey(key + "@" + inst) ? answers.get(key + "@" + inst) : answers.get(key);
+            byte[] out = (answer == null ? "{\"code\":404,\"message\":\"no stub\"}" : answer).getBytes(StandardCharsets.UTF_8);
             ex.getResponseHeaders().add("Content-Type", "application/json");
             ex.sendResponseHeaders(httpStatus, out.length);
             ex.getResponseBody().write(out);
@@ -273,6 +276,25 @@ class LiveNactvetGatewayTest {
         assertThat(out.get(0).reason()).contains("Not eligible here");
         // without the college's ids every row is read (the better outcome wins)
         assertThat(gateway.fetchOutcomes("2026", "SEPTEMBER", List.of(candidate("APP-1", "S1/0001"))).get(0).verificationNo()).isEqualTo("NV-ELSE");
+    }
+
+    @Test
+    void aBatchsOutcomesAreAskedUnderTheCollegesOwnInstitutionId() {
+        // b384 (15 December 2026): NACTVET answered 400 "Bad request" to the country-wide request; under the college's id it answers
+        answers.put(FEEDBACK + "#1", "{\"code\":400,\"message\":\"Bad request\"}");
+        answers.put(FEEDBACK + "#1@OUR-INST", """
+                {"code":200,"page_number":1,"page_size":3,"total_records":1,"total_pages":1,"params":[
+                  {"user_id":"S1/0001","student_verification_id":"NV-OURS","programme_id":"4501","institution_id":"OUR-INST",
+                   "verification_status":"Verified and Approved","eligibility":"Eligible"}]}""");
+        List<Outcome> out = gateway.fetchOutcomes("2026", "SEPTEMBER", List.of(candidate("APP-1", "S1/0001")), java.util.Set.of("OUR-INST"));
+        assertThat(out).hasSize(1);
+        assertThat(out.get(0).result()).isEqualTo(Result.VERIFIED);
+        assertThat(out.get(0).verificationNo()).isEqualTo("NV-OURS");
+        assertThat(received.get(FEEDBACK + "#1").path("institution_id").asString()).isEqualTo("OUR-INST");
+
+        // nothing verified yet for the year and intake (404 "No verified results found"): no outcome, not a failure
+        answers.put(FEEDBACK + "#1@OUR-INST", "{\"code\":404,\"message\":\"No verified results found\"}");
+        assertThat(gateway.fetchOutcomes("2026", "SEPTEMBER", List.of(candidate("APP-1", "S1/0001")), java.util.Set.of("OUR-INST"))).isEmpty();
     }
 
     @Test

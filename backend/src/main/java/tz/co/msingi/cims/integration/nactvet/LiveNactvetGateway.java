@@ -229,54 +229,81 @@ public class LiveNactvetGateway implements NactvetGateway {
 
     // ------------------------------------------------------------------ feedback
 
+    /**
+     * The outcomes of one batch: NACTVET's verified results for its year and intake, matched to the batch's applicants. b384: read
+     * the same way as "Check at NACTVET" (feedbackPage), which works: under the college's own NACTVET institution id(s) first (NACTVET
+     * answered 400 "Bad request" to the country-wide request on 15 December 2026), with "nothing found" (404) taken as no outcome yet,
+     * and a broken or unreachable answer tried again; when nothing is filed under the college's id(s), the country's pages, as NOAS.
+     */
     @Override
     public List<Outcome> fetchOutcomes(String applicationYear, String intake, Collection<Candidate> submitted, java.util.Set<String> institutionIds) {
         Matcher matcher = new Matcher(submitted);
-        java.util.Set<String> ours = new java.util.HashSet<>();
+        java.util.Set<String> ours = new java.util.LinkedHashSet<>();
         if (institutionIds != null) institutionIds.forEach(x -> { if (!blank(x)) ours.add(x.trim().toUpperCase(Locale.ROOT)); });
-        int elsewhere = 0;
         Map<String, Outcome> best = new LinkedHashMap<>();
-        int page = 1, pulled = 0, rows = 0, undecided = 0;
-        String what = "feedback for " + applicationYear + " " + intake;
-        while (pulled < maxPages) {
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("authorization", authorization);
-            body.put("api_code", apiCode);
-            body.put("page_number", page);
-            body.put("page_size", pageSize);
-            body.put("year", applicationYear);
-            body.put("intake", feedbackIntake(intake));
-            JsonNode root = post(feedbackPath, body, what + " page " + page);
-            check(root, what);
-            pulled++;
-            JsonNode params = root.path("params");
-            for (JsonNode r : params) {
-                rows++;
-                String inst = text(r, "institution_id");
-                if (!ours.isEmpty() && inst != null && !ours.contains(inst.trim().toUpperCase(Locale.ROOT))) {
-                    elsewhere++;   // another institution's applicant (NACTVET's feedback covers all), as NOAS filters it
+        int[] count = new int[4];   // rows, of other institutions, not decided yet, pages
+        boolean any = false;
+        for (String inst : ours) any |= readOutcomes(applicationYear, intake, inst, ours, matcher, best, count);
+        if (!any && ours.isEmpty()) {
+            readOutcomes(applicationYear, intake, null, ours, matcher, best, count);
+        } else if (!any) {
+            // nothing filed under the college's id(s) yet: the country's pages, as NOAS; NACTVET refusing those (400 on 15 December
+            // 2026) leaves the answer "nothing decided yet", since it already answered for the college
+            try {
+                readOutcomes(applicationYear, intake, null, ours, matcher, best, count);
+            } catch (NactvetUnavailableException e) {
+                log.info("NACTVET verification {} {}: nothing under institution(s) {}, and the country's pages were refused ({})", applicationYear, intake, ours, e.getMessage());
+            }
+        }
+        log.info("NACTVET verification: {} feedback row(s) in {} page(s) for {} {} ({} of other institutions); {} outcome(s) for this batch, {} not decided yet",
+                count[0], count[3], applicationYear, intake, count[1], best.size(), count[2]);
+        return new ArrayList<>(best.values());
+    }
+
+    /** One institution id's pages (or, with null, the country's); true when NACTVET had any row there. */
+    private boolean readOutcomes(String year, String intake, String inst, java.util.Set<String> ours, Matcher matcher, Map<String, Outcome> best, int[] count) {
+        boolean seen = false;
+        for (int page = 1, pulled = 0; pulled < maxPages; page++, pulled++) {
+            FeedbackPage fp = feedbackPage(year, intake, page, pageSize, inst);
+            count[3]++;
+            for (FeedbackRow row : fp.rows()) {
+                seen = true;
+                count[0]++;
+                if (!ours.isEmpty() && row.institutionId() != null && !ours.contains(row.institutionId().trim().toUpperCase(Locale.ROOT))) {
+                    count[1]++;   // another institution's applicant (the country's pages cover all), as NOAS filters it; kept out under our id too
                     continue;
                 }
+                JsonNode r = node(row);
                 Candidate c = matcher.match(r);
                 if (c == null) continue;
-                Result result = classify(text(r, "verification_status"), text(r, "eligibility"));
+                Result result = classify(row.status(), row.eligibility());
                 if (result == null) {
-                    undecided++;
+                    count[2]++;
                     continue;
                 }
                 Outcome o = new Outcome(c.applicationRef(), result, reason(r, result),
-                        result == Result.VERIFIED ? Optional.ofNullable(text(r, "student_verification_id", "student_verification_code",
-                                "verification_id", "verification_code")).orElse(text(r, "user_id")) : null,
-                        result == Result.VERIFIED && multiple(text(r, "multiple_selection")));
+                        result == Result.VERIFIED ? Optional.ofNullable(row.verificationId()).orElse(row.userId()) : null,
+                        result == Result.VERIFIED && multiple(row.multipleSelection()));
                 best.merge(c.applicationRef(), o, (a, n) -> rank(n.result()) > rank(a.result()) ? n : a);
             }
-            int totalPages = root.path("total_pages").asInt(0);
-            if (!params.isArray() || params.isEmpty() || page >= Math.max(1, totalPages)) break;
-            page++;
+            if (fp.rows().isEmpty() || page >= Math.max(1, fp.totalPages())) break;
         }
-        log.info("NACTVET verification: {} feedback row(s) in {} page(s) for {} {} ({} of other institutions); {} outcome(s) for this batch, {} not decided yet",
-                rows, pulled, applicationYear, intake, elsewhere, best.size(), undecided);
-        return new ArrayList<>(best.values());
+        return seen;
+    }
+
+    /** A feedback row as the fields the matcher and the reasons read. */
+    private JsonNode node(FeedbackRow row) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("user_id", row.userId());
+        m.put("student_verification_id", row.verificationId());
+        m.put("first_name", row.firstName());
+        m.put("last_name", row.surname());
+        m.put("date_of_birth", row.dateOfBirth() == null ? null : row.dateOfBirth().toString());
+        m.put("programme_id", row.programmeId());
+        m.put("verification_status", row.status());
+        m.put("eligibility", row.eligibility());
+        m.put("remarks", row.remarks());
+        return JSON.valueToTree(m);
     }
 
     @Override
