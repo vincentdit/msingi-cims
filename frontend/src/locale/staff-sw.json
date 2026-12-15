@@ -7789,5 +7789,7 @@
 "Discard draft": "Tupa rasimu",
 "Discard {0} drafts": "Tupa rasimu {0}",
 "{0} draft discarded.": "Rasimu {0} imetupwa.",
-"{0} drafts discarded.": "Rasimu {0} zimetupwa."
+"{0} drafts discarded.": "Rasimu {0} zimetupwa.",
+"Check NACTVET for updates": "Angalia mabadiliko NACTVET",
+"No changes: every programme already has the entry requirements NACTVET publishes.": "Hakuna mabadiliko: kila programu tayari ina sifa za kujiunga zilizochapishwa na NACTVET."
 }

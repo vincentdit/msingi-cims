@@ -66,7 +66,9 @@ class NactvetCatalogueIT {
         assertThat(run.get("status").asString()).isEqualTo("DONE");
         assertThat(run.get("mode").asString()).isEqualTo("SIMULATED");
         assertThat(run.get("institutions").asInt()).isEqualTo(7);
-        assertThat(run.get("newProgrammes").asInt()).isEqualTo(run.get("programmes").asInt()).isPositive();
+        // every programme is new on the first sync; a college checking NACTVET for updates (b390) may have read the catalogue before
+        assertThat(run.get("programmes").asInt()).isPositive();
+        assertThat(run.get("newProgrammes").asInt()).isIn(0, run.get("programmes").asInt());
         JsonNode again = body(call(post("/api/platform/nactvet/sync?wait=true"), token, null, null));
         assertThat(again.get("newInstitutions").asInt()).isZero();
         assertThat(again.get("withdrawn").asInt()).isZero();
@@ -178,8 +180,9 @@ class NactvetCatalogueIT {
 
         // the pull is in the integration log and the platform audit trail
         JsonNode calls = body(call(get("/api/platform/integrations/calls?system=NACTVET_CATALOGUE"), token, null, null));
-        assertThat(calls.get("totalElements").asLong()).isEqualTo(2);
-        assertThat(body(call(get("/api/platform/audit?action=NACTVET_CATALOGUE_SYNCED"), token, null, null)).get("totalElements").asLong()).isEqualTo(2);
+        // (at least this test's two pulls: a college checking NACTVET for updates, b390, pulls too)
+        assertThat(calls.get("totalElements").asLong()).isGreaterThanOrEqualTo(2);
+        assertThat(body(call(get("/api/platform/audit?action=NACTVET_CATALOGUE_SYNCED"), token, null, null)).get("totalElements").asLong()).isGreaterThanOrEqualTo(2);
 
         // b227: a programme linked to the wrong NACTVET programme is unlinked by clearing its NACTVET programme ID, and corrected in the same save
         JsonNode fixed = body(call(put("/api/academic/programmes/" + certPk), admin, code, """

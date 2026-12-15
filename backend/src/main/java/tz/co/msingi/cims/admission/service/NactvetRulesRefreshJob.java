@@ -21,8 +21,8 @@ import java.util.List;
 
 /**
  * b314: the requirements of the NACTVET programmes in open and coming admission windows are read again from NACTVET's published text
- * when CIMS starts (so a better reading reaches every college at the next update) and each night; Admission window > Re-read NACTVET
- * requirements does the same at once.
+ * when CIMS starts (so a better reading reaches every college at the next update) and each night, after NACTVET's catalogue is read
+ * afresh (b390); Admission window > Check NACTVET for updates does the same at once.
  */
 @Slf4j
 @Component
@@ -34,6 +34,7 @@ public class NactvetRulesRefreshJob {
     private final TenantWork work;
     private final AdmissionWindowRepository windows;
     private final AdmissionWindowService service;
+    private final tz.co.msingi.cims.console.nactvet.CatalogueService catalogue;
 
     @Value("${cims.nactvet.rules-refresh:true}")
     private boolean enabled;
@@ -43,9 +44,18 @@ public class NactvetRulesRefreshJob {
         if (enabled) jobLock.runOnce("nactvet-rules-refresh", Duration.ofMinutes(30), Duration.ofMinutes(1), this::runNow);
     }
 
+    /** b390: each night NACTVET's programme catalogue is read afresh first, so a change NACTVET makes reaches the windows by morning. */
     @Scheduled(cron = "${cims.nactvet.rules-refresh-cron:0 40 2 * * *}", zone = "Africa/Dar_es_Salaam")
     public void nightly() {
-        onStart();
+        if (!enabled) return;
+        jobLock.runOnce("nactvet-rules-refresh", Duration.ofMinutes(30), Duration.ofMinutes(1), () -> {
+            try {
+                catalogue.freshen(Duration.ofHours(6), "CIMS (nightly)");
+            } catch (RuntimeException e) {
+                log.warn("NACTVET's catalogue was not read tonight: {}", e.getMessage());
+            }
+            runNow();
+        });
     }
 
     public int runNow() {

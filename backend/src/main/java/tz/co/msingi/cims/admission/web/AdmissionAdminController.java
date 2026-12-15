@@ -48,6 +48,7 @@ public class AdmissionAdminController {
     private final tz.co.msingi.cims.admission.service.QualificationCheckService qualificationChecks;
     private final tz.co.msingi.cims.admission.service.TeacherAwardRecheck teacherRecheck;
     private final tz.co.msingi.cims.platform.jobs.JobService jobs;
+    private final tz.co.msingi.cims.console.nactvet.CatalogueService catalogue;
     private final tz.co.msingi.cims.admission.service.NactvetAwardCodes awardCodes;
     private final ApplicationService applications;
     private final tz.co.msingi.cims.admission.service.ApplicantFileService files;
@@ -113,6 +114,30 @@ public class AdmissionAdminController {
     @PreAuthorize(WRITE)
     public java.util.Map<String, Integer> refreshNactvetRules(@PathVariable Long id) {
         return java.util.Map.of("changed", windows.refreshNactvetRules(id));
+    }
+
+    /**
+     * b390: check NACTVET for updates — read NACTVET's programme catalogue afresh (or use a read from the last 15 minutes) and give the
+     * window's programmes the requirements NACTVET publishes now; says which programmes changed.
+     */
+    @PostMapping("/windows/{id}/nactvet-rules/check")
+    @PreAuthorize(WRITE)
+    public org.springframework.http.ResponseEntity<Object> checkNactvetRules(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean background) {
+        windows.requireRulesCanChange(id);
+        String who = tz.co.msingi.cims.platform.security.CurrentUser.name() + " ("
+                + tz.co.msingi.cims.platform.tenancy.TenantContext.current().map(t -> String.valueOf(t.id())).orElse("?") + ")";
+        return jobs.respond(background, "Checking NACTVET for updates", () -> {
+            var job = tz.co.msingi.cims.platform.jobs.Job.current();
+            var read = job.waiting("Reading NACTVET's programme catalogue", 0, 85, 40, () -> catalogue.freshen(java.time.Duration.ofMinutes(15), who));
+            job.stage("Checking this window's programmes", 85, 100);
+            var check = windows.checkNactvetRules(id);
+            java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+            out.put("readAt", read.finishedAt());
+            out.put("checked", check.checked());
+            out.put("changed", check.changed());
+            out.put("notInCatalogue", check.notInCatalogue());
+            return out;
+        });
     }
 
     @PutMapping("/windows/{id}/programmes/{wpId}/highlights")

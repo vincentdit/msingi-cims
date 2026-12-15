@@ -78,8 +78,36 @@ public class CatalogueService {
 
     /** Starts a sync; with {@code wait} it returns when the sync has finished (tests, small catalogues). */
     public SyncRun sync(boolean wait) {
-        Long actorId = CurrentUser.platformId().orElse(null);
-        String actor = CurrentUser.platformName();
+        return sync(wait, CurrentUser.platformId().orElse(null), CurrentUser.platformName());
+    }
+
+    /**
+     * b390: the catalogue as NACTVET has it, for a college checking its programmes' requirements: read from NACTVET now, unless a read
+     * finished within {@code maxAge} (then that one is used) or one is running (then it is awaited). NACTVET not answering is said plainly.
+     */
+    public SyncRun freshen(java.time.Duration maxAge, String who) {
+        for (int i = 0; i < 600; i++) {
+            SyncRun latest = tx.execute(s -> jdbc.query("select * from nactvet_catalogue_syncs order by id desc limit 1", rs -> rs.next() ? syncRun(rs) : null));
+            if (latest != null && "DONE".equals(latest.status()) && latest.finishedAt() != null
+                    && latest.finishedAt().isAfter(OffsetDateTime.now().minus(maxAge))) return latest;
+            boolean running = latest != null && "RUNNING".equals(latest.status()) && latest.startedAt().isAfter(OffsetDateTime.now().minusHours(2));
+            if (!running) break;
+            try {
+                Thread.sleep(1000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new BusinessRuleException("INTERRUPTED", "Stopped while waiting for NACTVET");
+            }
+        }
+        SyncRun done = sync(true, null, who);
+        if (done == null || !"DONE".equals(done.status())) {
+            throw new BusinessRuleException("NACTVET_UNAVAILABLE", "NACTVET's programme catalogue could not be read"
+                    + (done != null && done.error() != null ? " (" + done.error() + ")" : "") + ". The requirements stay as they were; try again later.");
+        }
+        return done;
+    }
+
+    private SyncRun sync(boolean wait, Long actorId, String actor) {
         Long id = tx.execute(s -> {
             // a sync left RUNNING by a stopped server for over two hours is closed as failed
             jdbc.update("update nactvet_catalogue_syncs set status = 'FAILED', finished_at = now(), error = 'Interrupted'"

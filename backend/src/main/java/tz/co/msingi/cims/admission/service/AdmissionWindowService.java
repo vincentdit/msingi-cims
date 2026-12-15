@@ -186,18 +186,47 @@ public class AdmissionWindowService {
     public int refreshNactvetRules(Long windowId, boolean byCims) {
         AdmissionWindow w = find(windowId);
         if (byCims && w.getStatus() == AdmissionWindow.Status.CLOSED) return 0;
+        return reread(w, byCims).changed().size();
+    }
+
+    /** b390: what checking NACTVET found for a window: the programmes whose requirements changed, and those NACTVET does not list. */
+    public record RulesCheck(int checked, java.util.List<String> changed, java.util.List<String> notInCatalogue) {
+    }
+
+    /** b390: a window that can still take NACTVET's requirements (before the catalogue is read, which takes a while). */
+    @Transactional(readOnly = true)
+    public void requireRulesCanChange(Long windowId) {
+        requireNotClosed(find(windowId));
+    }
+
+    @Transactional
+    public RulesCheck checkNactvetRules(Long windowId) {
+        AdmissionWindow w = find(windowId);
         requireNotClosed(w);
-        int changed = 0;
+        return reread(w, false);
+    }
+
+    private RulesCheck reread(AdmissionWindow w, boolean byCims) {
+        requireNotClosed(w);
+        Long windowId = w.getId();
+        java.util.List<String> changedNames = new java.util.ArrayList<>();
+        java.util.List<String> missing = new java.util.ArrayList<>();
+        int checked = 0;
         for (WindowProgramme wp : windowProgrammes.findByWindowIdOrderByIdAsc(windowId)) {
+            checked++;
             var fresh = nactvetLink.published(wp.getProgramme().getId());
-            if (fresh.isEmpty() || fresh.get().equals(wp.getEntryRules())) continue;
+            if (fresh.isEmpty()) {
+                missing.add(wp.getProgramme().getName());
+                continue;
+            }
+            if (fresh.get().equals(wp.getEntryRules())) continue;
             wp.setEntryRules(fresh.get());
             windowProgrammes.save(wp);
-            changed++;
+            changedNames.add(wp.getProgramme().getName());
             if (byCims) audit.recordAs(null, "CIMS", "NACTVET_RULES_REFRESHED", "AdmissionWindow", windowId, Map.of("programme", wp.getProgramme().getCode()));
             else audit.record("NACTVET_RULES_REFRESHED", "AdmissionWindow", windowId, Map.of("programme", wp.getProgramme().getCode()));
         }
-        return changed;
+        return new RulesCheck(checked, changedNames, missing);
     }
 
     /** The selling points of a programme in a window (any time, even after the window closes): at most six lines of 80 characters. */

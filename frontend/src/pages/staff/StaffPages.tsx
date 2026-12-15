@@ -19,7 +19,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import { api, download, formatDate, formatDateTime, formatTzs } from '../../api/client';
+import { useJobAction } from '../../components/JobProgress';
 import type {
   AdmissionWindow, ApplicantRow, ApplicationDetail, ApplicationSummary, Department, Page, Programme, TokenResponse, WindowProgramme, WindowStats,
 } from '../../api/types';
@@ -663,9 +665,9 @@ export function WindowDetailPage() {
   const [pLevel, setPLevel] = useState('');
   const [pDept, setPDept] = useState('');
   const [brochure, setBrochure] = useState(false);
-  // b312: re-read the NACTVET programmes' requirements from NACTVET's published text
-  const reread = useMutation({ mutationFn: () => api<{ changed: number }>(`/api/admission/windows/${id}/nactvet-rules/refresh`, { ...staff, method: 'POST' }),
-    onSuccess: refresh });
+  // b390: check NACTVET for updates: NACTVET's programme catalogue read afresh, and the programmes given the requirements NACTVET publishes now
+  const reread = useJobAction<{ readAt?: string; checked: number; changed: string[]; notInCatalogue: string[] }>(
+    () => `/api/admission/windows/${id}/nactvet-rules/check`, { onDone: refresh });
   if (w.isLoading) return <Loading />;
   const win = w.data;
   if (!win) return <ErrorAlert error={w.error} />;
@@ -697,13 +699,30 @@ export function WindowDetailPage() {
       <Card>
         <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} sx={{ px: 2, pt: 1.5, pb: 1 }} flexWrap="wrap" useFlexGap>
           <Typography variant="subtitle2">Programmes on offer ({shown.length === (win.programmes?.length ?? 0) ? shown.length : `${shown.length} of ${win.programmes?.length ?? 0}`})</Typography>
-          {canEdit && !!win.programmes?.length && <Button size="small" variant="outlined" disabled={reread.isPending} onClick={() => reread.mutate()}>
-            Re-read NACTVET requirements
-          </Button>}
+          {canEdit && !!win.programmes?.length && win.status !== 'CLOSED' && (
+            <Button size="small" variant="outlined" startIcon={<RefreshIcon />} disabled={reread.isPending} onClick={() => reread.mutate()}>
+              Check NACTVET for updates
+            </Button>
+          )}
         </Stack>
-        {reread.data && <Alert severity="success" sx={{ mx: 2, mb: 1 }} onClose={() => reread.reset()}>
-          {reread.data.changed ? `${reread.data.changed} programme(s) now have NACTVET's requirements as CIMS reads them today.` : 'Every programme already has NACTVET\'s requirements as CIMS reads them today.'}
-        </Alert>}
+        {reread.isPending && <Box sx={{ px: 2, pb: 1 }}>{reread.bar}</Box>}
+        {reread.job?.state === 'FAILED' && <Box sx={{ px: 2, pb: 1 }}>{reread.bar}</Box>}
+        {reread.data && (
+          <Alert severity={reread.data.changed.length ? 'success' : 'info'} sx={{ mx: 2, mb: 1 }} onClose={() => reread.reset()}>
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>
+              {reread.data.changed.length
+                ? `${reread.data.changed.length} programme(s) now have NACTVET's updated entry requirements; applicants see them at once.`
+                : `No changes: every programme already has the entry requirements NACTVET publishes.`}
+            </Typography>
+            {reread.data.changed.length > 0 && <Box component="ul" sx={{ m: 0, pl: 2.5 }}>{reread.data.changed.map((n) => <li key={n}>{n}</li>)}</Box>}
+            {reread.data.notInCatalogue.length > 0 && (
+              <Typography variant="body2" sx={{ mt: 0.5 }}>
+                Not in NACTVET's catalogue under this college, so their requirements are as the college set them: {reread.data.notInCatalogue.join(', ')}.
+              </Typography>
+            )}
+            {reread.data.readAt && <Typography variant="caption" color="text.secondary">NACTVET's catalogue read {formatDateTime(reread.data.readAt)}.</Typography>}
+          </Alert>
+        )}
         <Box sx={{ px: 2 }}><ErrorAlert error={reread.error} /></Box>
         {(win.programmes?.length ?? 0) > 3 && (
           <FilterBar sx={{ px: 2, pb: 1.5, alignItems: 'center' }}>
