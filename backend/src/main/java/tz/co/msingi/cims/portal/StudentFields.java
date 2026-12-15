@@ -91,7 +91,7 @@ final class StudentFields {
                 try {
                     v = PhoneNumbers.normalise(v);
                 } catch (RuntimeException e) {
-                    throw new BusinessRuleException("INVALID_VALUE", f.label() + " must be a Tanzanian mobile number, e.g. 0712 345 678");
+                    throw new BusinessRuleException("INVALID_VALUE", f.label() + " must be a Tanzanian mobile number, e.g. 0700 345 678");
                 }
             }
             case "email" -> {

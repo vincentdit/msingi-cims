@@ -191,7 +191,7 @@ function NectaSitting({ onAdded, onCancel }: { onAdded: () => void; onCancel: ()
             </TextField>
           </Grid>
           <Grid size={{ xs: 8, md: 4 }}>
-            <TextField {...field} label={t('app.indexNumber')} placeholder={isTeacher(f.type) ? 'E0545/0045' : 'S0101/0001'} value={f.index}
+            <TextField {...field} label={t('app.indexNumber')} placeholder={isTeacher(f.type) ? 'E9999/0045' : 'S9999/0001'} value={f.index}
               onChange={(e) => typed(e.target.value)} required slotProps={{ htmlInput: { maxLength: 10, autoCapitalize: 'characters', spellCheck: false } }}
               {...c.props('index')} />
           </Grid>
@@ -225,7 +225,7 @@ function NtaAward({ onAdded }: { onAdded: () => void }) {
       <form noValidate onSubmit={c.submit(() => m.mutate())}>
         <Grid container spacing={2}>
           <Grid size={{ xs: 12, md: 8 }}>
-            <TextField {...field} label={t('other.regNo')} placeholder="NS0816/0129/2015" value={f.reg} onChange={(e) => setF({ ...f, reg: maskRegistration(e.target.value) })} required
+            <TextField {...field} label={t('other.regNo')} placeholder="NS9999/0129/2015" value={f.reg} onChange={(e) => setF({ ...f, reg: maskRegistration(e.target.value) })} required
               slotProps={{ htmlInput: { maxLength: 24, autoCapitalize: 'characters', spellCheck: false } }} {...c.props('reg')} />
           </Grid>
           <Grid size={{ xs: 12, md: 4 }}>

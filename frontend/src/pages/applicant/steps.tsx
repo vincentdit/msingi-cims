@@ -136,7 +136,7 @@ export function DetailsStep({ onNext }: { onNext: () => void }) {
           </TextField>
         </Stack>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-          {field('nextOfKinPhone', t('profile.kinPhone'), { required: true, inputMode: 'tel', placeholder: '0712 345 678', fullWidth: true })}
+          {field('nextOfKinPhone', t('profile.kinPhone'), { required: true, inputMode: 'tel', placeholder: '0700 345 678', fullWidth: true })}
           {field('nextOfKinEmail', t('profile.kinEmail'), { type: 'email', fullWidth: true })}
         </Stack>
         {field('nextOfKinAddress', t('profile.kinAddress'), { placeholder: t('profile.kinAddressHint'), required: true })}

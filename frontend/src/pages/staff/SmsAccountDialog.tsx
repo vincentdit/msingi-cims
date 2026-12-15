@@ -153,7 +153,7 @@ export function SmsAccountDialog({ onClose }: { onClose: () => void }) {
                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }} sx={{ '& .MuiButton-root': { whiteSpace: 'nowrap', flexShrink: 0 } }}>
                   <Button variant="outlined" disabled={test.isPending} onClick={() => test.mutate()}>Test the credentials</Button>
                   <Box sx={{ flex: 1 }} />
-                  <TextField size="small" label="Phone for a test SMS" placeholder="0712 345 678" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                  <TextField size="small" label="Phone for a test SMS" placeholder="0700 345 678" value={phone} onChange={(e) => setPhone(e.target.value)} />
                   <Button variant="outlined" disabled={testSms.isPending || !phone.trim()} onClick={() => testSms.mutate()}>Send a test SMS</Button>
                 </Stack>
                 {d.notifyUrl && (

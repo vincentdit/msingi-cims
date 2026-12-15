@@ -752,7 +752,7 @@ function NactvetNumberCard({ studentId, detail, canEdit }: { studentId: number; 
           </Stack>
         ) : (
           <Stack spacing={1}>
-            <TextField size="small" label="NACTVET registration number" placeholder="NS0387/0024/2021" value={value} autoFocus
+            <TextField size="small" label="NACTVET registration number" placeholder="NS9999/0024/2021" value={value} autoFocus
               onChange={(e) => setValue(maskRegistration(e.target.value))} inputProps={{ maxLength: 24, spellCheck: false, style: { fontFamily: 'monospace' } }}
               error={!!value && !!registrationError(value.replace(/\/+$/, ''))} helperText={value ? registrationError(value.replace(/\/+$/, '')) ?? ' ' : ' '} />
             <ErrorAlert error={save.error} />

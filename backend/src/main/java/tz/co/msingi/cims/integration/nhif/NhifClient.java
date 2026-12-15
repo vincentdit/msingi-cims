@@ -98,7 +98,7 @@ public interface NhifClient {
         return c.length() < 6 || c.length() > 20 ? null : c;
     }
 
-    /** The Form Four index number as NHIF wants it: SNNNN-NNNN-YYYY (e.g. S0101/0001 of 2023 → S0101-0001-2023). */
+    /** The Form Four index number as NHIF wants it: SNNNN-NNNN-YYYY (e.g. S9999/0001 of 2023 → S9999-0001-2023). */
     static String formFourIndex(String indexNumber, Integer year) {
         if (indexNumber == null || year == null) return null;
         String i = indexNumber.trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");

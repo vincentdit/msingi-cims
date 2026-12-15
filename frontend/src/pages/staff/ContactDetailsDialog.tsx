@@ -40,7 +40,7 @@ export default function ContactDetailsDialog({ detail, open, onClose }: { detail
   const field = (k: Key, label: string, props: Record<string, unknown> = {}) => (
     <TextField fullWidth size="small" label={label} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} {...props} />
   );
-  const phoneHint = 'Like 0712 345 678 or +255 712 345 678';
+  const phoneHint = 'Like 0700 345 678 or +255 700 345 678';
   return (
     <Dialog open={open} onClose={save.isPending ? undefined : onClose} maxWidth="sm" fullWidth>
       <DialogTitle>Contact details of {detail.summary.fullName}</DialogTitle>

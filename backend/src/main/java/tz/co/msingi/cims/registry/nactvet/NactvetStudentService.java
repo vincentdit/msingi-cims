@@ -335,7 +335,7 @@ public class NactvetStudentService {
                 a.ok() ? "SENT" : "FAILED", answer.length() > 1000 ? answer.substring(0, 1000) : answer, by, id));
     }
 
-    /** 255712345678 → 0712345678, as NACTVET writes phone numbers. */
+    /** 255700345678 → 0700345678, as NACTVET writes phone numbers. */
     private static String phone(String p) {
         return p != null && p.startsWith("255") && p.length() == 12 ? "0" + p.substring(3) : p;
     }

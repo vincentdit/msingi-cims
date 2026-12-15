@@ -398,7 +398,7 @@ function ApplicantDialog({ id, fix, onClose, canEdit, next }: { id: number | nul
               <>
                 <Divider />
                 <Typography variant="subtitle2" id="necta-fix">Results from NECTA</Typography>
-                <Typography variant="caption" color="text.secondary">Under the right index number and year. Form Four replaces the Form Four results CIMS has. Teachers: choose Grade IIIA or the diploma, with the college's number (E0545/0045).</Typography>
+                <Typography variant="caption" color="text.secondary">Under the right index number and year. Form Four replaces the Form Four results CIMS has. Teachers: choose Grade IIIA or the diploma, with the college's number (E9999/0045).</Typography>
                 <Grid container spacing={1.5}>
                   <Grid size={{ xs: 12, sm: 3 }}>
                     <TextField select fullWidth size="small" label="Examination" value={necta.type} onChange={(e) => setNecta({ ...necta, type: e.target.value })}>
@@ -406,7 +406,7 @@ function ApplicantDialog({ id, fix, onClose, canEdit, next }: { id: number | nul
                       {TEACHER_EXAMS.map((e) => <MenuItem key={e.value} value={e.value}>{e.short} ({e.value})</MenuItem>)}
                     </TextField>
                   </Grid>
-                  <Grid size={{ xs: 7, sm: 4 }}><TextField fullWidth size="small" label="Index number" placeholder={isTeacher(necta.type) ? 'E0545/0045' : 'S0101/0023'} value={necta.indexNumber} autoFocus={!!fix}
+                  <Grid size={{ xs: 7, sm: 4 }}><TextField fullWidth size="small" label="Index number" placeholder={isTeacher(necta.type) ? 'E9999/0045' : 'S9999/0023'} value={necta.indexNumber} autoFocus={!!fix}
                     onChange={(e) => { const m = maskIndex(e.target.value); setNecta({ ...necta, indexNumber: m.index, year: m.year ?? necta.year }); }}
                     slotProps={{ htmlInput: { maxLength: 10, spellCheck: false } }} {...nectaChecks.props('index')} /></Grid>
                   <Grid size={{ xs: 5, sm: 2 }}><TextField fullWidth size="small" label="Year" value={necta.year} onChange={(e) => setNecta({ ...necta, year: maskYear(e.target.value) })}
@@ -415,7 +415,7 @@ function ApplicantDialog({ id, fix, onClose, canEdit, next }: { id: number | nul
                 </Grid>
                 <Typography variant="subtitle2">NTA award from NACTVET</Typography>
                 <Grid container spacing={1.5}>
-                  <Grid size={{ xs: 7, sm: 5 }}><TextField fullWidth size="small" label="NACTVET registration number" placeholder="NS0387/0024/2021" value={nta.registrationNumber}
+                  <Grid size={{ xs: 7, sm: 5 }}><TextField fullWidth size="small" label="NACTVET registration number" placeholder="NS9999/0024/2021" value={nta.registrationNumber}
                     onChange={(e) => setNta({ ...nta, registrationNumber: maskRegistration(e.target.value) })} slotProps={{ htmlInput: { maxLength: 24, spellCheck: false } }} {...ntaChecks.props('reg')} /></Grid>
                   <Grid size={{ xs: 5, sm: 3 }}><TextField fullWidth size="small" label="Year of the award" value={nta.graduationYear} onChange={(e) => setNta({ ...nta, graduationYear: maskYear(e.target.value) })}
                     slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 4 } }} {...ntaChecks.props('year')} /></Grid>

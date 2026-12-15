@@ -288,7 +288,7 @@ public class FamilyPortalService {
         try {
             return PhoneNumbers.normalise(raw);
         } catch (RuntimeException e) {
-            throw new BusinessRuleException("INVALID_PHONE", "Give a Tanzanian mobile number, e.g. 0712 345 678.");
+            throw new BusinessRuleException("INVALID_PHONE", "Give a Tanzanian mobile number, e.g. 0700 345 678.");
         }
     }
 

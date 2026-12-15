@@ -363,7 +363,7 @@ function SendTab({ onSent }: { onSent: () => void }) {
               </Grid>
             )}
             {aud.group === 'PHONES' && (
-              <TextField multiline minRows={4} label="Mobile numbers" placeholder={'0712 345 678\n0754 123 456'} value={aud.phones ?? ''}
+              <TextField multiline minRows={4} label="Mobile numbers" placeholder={'0700 345 678\n0700 123 456'} value={aud.phones ?? ''}
                 onChange={(e) => change({ phones: e.target.value })} helperText="One per line, or separated by commas. Duplicates are sent once." />
             )}
             <Divider />

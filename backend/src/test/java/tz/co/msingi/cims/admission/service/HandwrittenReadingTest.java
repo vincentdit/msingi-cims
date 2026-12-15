@@ -12,22 +12,22 @@ class HandwrittenReadingTest {
 
     @Test
     void namesAreFoundThoughOcrMisreadsOrSplitsThem() {
-        var words = OtherAwardReading.words("Mr. / Mrs. RASHID! PBUBA KAR M WALEMWE");
-        assertThat(OtherAwardReading.nameIn("RASHID", words)).isTrue();
-        assertThat(OtherAwardReading.nameIn("RASHIDI", words)).isTrue();          // Rashidi and Rashid: one name
-        assertThat(OtherAwardReading.nameIn("MWALEMWE", words)).isTrue();         // split in two by OCR
+        var words = OtherAwardReading.words("Mr. / Mrs. HAMID! PBUBA KAR M KILEMBE");
+        assertThat(OtherAwardReading.nameIn("HAMID", words)).isTrue();
+        assertThat(OtherAwardReading.nameIn("HAMIDI", words)).isTrue();           // Hamidi and Hamid: one name
+        assertThat(OtherAwardReading.nameIn("MKILEMBE", words)).isTrue();         // split in two by OCR
         assertThat(OtherAwardReading.nameIn("ABUBAKARI", words)).isTrue();        // PBUBA KAR: two letters off in nine
         assertThat(OtherAwardReading.nameIn("JUMANNE", words)).isFalse();
         assertThat(OtherAwardReading.nameIn("HAMISI", OtherAwardReading.words("HAMIS JUMA"))).isTrue();
-        assertThat(OtherAwardReading.nameIn("SAID", OtherAwardReading.words("RASHID"))).isFalse();
+        assertThat(OtherAwardReading.nameIn("SAID", OtherAwardReading.words("HAMID"))).isFalse();
     }
 
     @Test
     void aHandwrittenCertificateNumberIsFound() {
-        assertThat(OtherAwardReading.numberIn("CGA2013092 41".replace(" ", ""), "Certificate No. CGA|2013|09|241")).isTrue();
-        assertThat(OtherAwardReading.numberIn("CGA201309241", "No CGAI2O13IO9I241")).isTrue();
-        assertThat(OtherAwardReading.numberIn("CGA201309241", "No CGA2013O9Z41")).isTrue();   // one character misread
-        assertThat(OtherAwardReading.numberIn("CGA201309241", "No CGA2017O8741")).isFalse();
+        assertThat(OtherAwardReading.numberIn("CGA9999092 41".replace(" ", ""), "Certificate No. CGA|9999|09|241")).isTrue();
+        assertThat(OtherAwardReading.numberIn("CGA999909241", "No CGAI9999IO9I241")).isTrue();
+        assertThat(OtherAwardReading.numberIn("CGA999909241", "No CGA9999O9Z41")).isTrue();   // one character misread
+        assertThat(OtherAwardReading.numberIn("CGA999909241", "No CGA9997O8741")).isFalse();
     }
 
     @Test

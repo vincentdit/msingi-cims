@@ -19,7 +19,7 @@ describe('one-off charge checks (b196)', () => {
     expect(checkCharge({ ...ok, lines: [ok.lines[0], { ...ok.lines[0], note: 'Second card' }] })).toEqual({});
   });
   it('checks a customer: a contact, a Tanzanian mobile number, a nine-digit TIN', () => {
-    const base = { name: 'Kilimo Bora Ltd', phone: '0754111222', email: '', tin: '123-456-789', address: '', active: true };
+    const base = { name: 'Kilimo Bora Ltd', phone: '0700111222', email: '', tin: '123-456-789', address: '', active: true };
     expect(checkCustomer(base)).toEqual({});
     expect(checkCustomer({ ...base, phone: '', email: '' }).phone).toMatch(/phone number or an email/);
     expect(checkCustomer({ ...base, phone: '12345' }).phone).toBeTruthy();

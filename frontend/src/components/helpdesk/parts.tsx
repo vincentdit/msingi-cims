@@ -60,7 +60,7 @@ const shortWhen = (iso: string) => {
     ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
 };
 
-/** 255716555111 → 0716 555 111 (Tanzanian mobile numbers as people write them). */
+/** 255700555111 → 0700 555 111 (Tanzanian mobile numbers as people write them). */
 export const formatPhone = (p?: string) => (p && /^255\d{9}$/.test(p) ? `0${p.slice(3, 6)} ${p.slice(6, 9)} ${p.slice(9)}` : p ?? '');
 
 const size = (b: number) => (b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);

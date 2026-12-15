@@ -37,7 +37,7 @@ public class ToFixWorkbook {
     /** In the order they are tried; the last catches the rest. The same groups as Selected by other bodies shows. */
     static final List<Group> GROUPS = List.of(
             new Group("Form Four not at NECTA", t -> t.startsWith("NECTA has no Form Four"),
-                    "Check the Form Four index number (S0101/0023 or P0101/0023) and the year against the certificate. Correct them on the"
+                    "Check the Form Four index number (S9999/0023 or P9999/0023) and the year against the certificate. Correct them on the"
                             + " applicant (Admissions, Selected by other bodies) and check again.", List.of("indexnumber", "examyear")),
             new Group("Teacher certificate not at NECTA", t -> t.matches("^NECTA has no .*(GATCE|GATSCEE|DSEE|DTE).*"),
                     "Check the teacher examination (GATCE, GATSCEE, DSEE or DTE), its index number and its year against the certificate,"

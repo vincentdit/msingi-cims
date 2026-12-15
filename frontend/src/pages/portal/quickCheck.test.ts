@@ -35,9 +35,9 @@ describe('quickVerdict', () => {
 
 describe('whatsappNumber', () => {
   it('turns a local number into the international form', () => {
-    expect(whatsappNumber('0754 123 456')).toBe('255754123456');
-    expect(whatsappNumber('+255 754 123 456')).toBe('255754123456');
-    expect(whatsappNumber('754123456')).toBe('255754123456');
+    expect(whatsappNumber('0700 123 456')).toBe('255700123456');
+    expect(whatsappNumber('+255 700 123 456')).toBe('255700123456');
+    expect(whatsappNumber('700123456')).toBe('255700123456');
     expect(whatsappNumber('12')).toBeNull();
     expect(whatsappNumber(undefined)).toBeNull();
   });

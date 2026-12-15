@@ -221,7 +221,7 @@ export function ApplicationsPage() {
       <Card sx={{ mb: 2 }}>
         <CardContent>
           <FilterBar>
-              <TextField className="filter-search-row" size="small" fullWidth placeholder="Search by name, index number (S0101/0001), phone, email or reference, then press Enter" value={text}
+              <TextField className="filter-search-row" size="small" fullWidth placeholder="Search by name, index number (S9999/0001), phone, email or reference, then press Enter" value={text}
                 onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') set({ q: text.trim() }); }}
                 onBlur={() => text.trim() !== f.q && set({ q: text.trim() })}
                 slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }} />

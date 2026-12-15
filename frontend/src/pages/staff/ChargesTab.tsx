@@ -55,7 +55,7 @@ export function checkCustomer(f: CustomerForm): Record<string, string> {
   const e: Record<string, string> = {};
   const n = f.name.trim();
   if (n.length < 2 || n.length > 200 || !/\p{L}/u.test(n)) e.name = 'Give the name (2 to 200 characters)';
-  if (f.phone.trim() && !PHONE.test(f.phone.trim())) e.phone = 'A Tanzanian mobile number, e.g. 0712345678';
+  if (f.phone.trim() && !PHONE.test(f.phone.trim())) e.phone = 'A Tanzanian mobile number, e.g. 0700345678';
   if (f.email.trim() && !EMAIL.test(f.email.trim())) e.email = 'Not an email address';
   if (!f.phone.trim() && !f.email.trim()) e.phone = 'Give a phone number or an email: the payment number is sent to it';
   if (f.tin.trim() && !/^\d{3}-?\d{3}-?\d{3}$/.test(f.tin.trim())) e.tin = 'A TIN has 9 digits, e.g. 123-456-789';

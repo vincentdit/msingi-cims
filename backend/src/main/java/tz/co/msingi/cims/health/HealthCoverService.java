@@ -710,7 +710,7 @@ public class HealthCoverService {
         return NhifClient.intakeCode(year, month);
     }
 
-    /** 255712345678 → 0712345678, as NHIF writes mobile numbers. */
+    /** 255700345678 → 0700345678, as NHIF writes mobile numbers. */
     static String localPhone(String phone) {
         if (phone == null) return null;
         String d = phone.replaceAll("\\D", "");

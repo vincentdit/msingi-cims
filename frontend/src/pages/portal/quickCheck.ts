@@ -57,7 +57,7 @@ export function quickVerdict(rules: EntryRules | undefined, a: QuickAnswers): Qu
   return best;
 }
 
-/** wa.me wants the number in international form without +: 0754 123 456 → 255754123456. */
+/** wa.me wants the number in international form without +: 0700 123 456 → 255700123456. */
 export function whatsappNumber(phone: string | undefined): string | null {
   if (!phone) return null;
   const digits = phone.replace(/\D/g, '');

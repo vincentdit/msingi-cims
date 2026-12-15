@@ -17,7 +17,7 @@ import java.util.Map;
  * NACTVET spells them, including {@code impairement}; other sittings go in lists and the teaching qualifications in
  * {@code teaching_qualification_necta}; gender is Male or Female. b149, as NACTVET's own sample (admission.php): the date of birth
  * is day-month-year ({@code 7-09-2005}); the form four and form six index numbers go as they are, with their year in
- * {@code form_four_year} and {@code form_six_year}; the other sittings, which have no year field, carry it ({@code S0101/0045/2020}).
+ * {@code form_four_year} and {@code form_six_year}; the other sittings, which have no year field, carry it ({@code S9999/0045/2020}).
  */
 public final class NactvetTemplate {
 
@@ -121,7 +121,7 @@ public final class NactvetTemplate {
     }
 
     /**
-     * An index number as NACTVET writes it, with its year: {@code S0101/0045} sat in 2020 is {@code S0101/0045/2020}. A number
+     * An index number as NACTVET writes it, with its year: {@code S9999/0045} sat in 2020 is {@code S9999/0045/2020}. A number
      * that already ends in a year, or with no year known, is sent as it is.
      */
     public static String withYear(String index, Integer year) {
@@ -132,7 +132,7 @@ public final class NactvetTemplate {
         return i + "/" + year;
     }
 
-    /** b149: an index number without a year at its end ({@code S0101/0045/2020} is {@code S0101/0045}); the year goes in its own field. */
+    /** b149: an index number without a year at its end ({@code S9999/0045/2020} is {@code S9999/0045}); the year goes in its own field. */
     public static String bare(String index) {
         String i = nz(index);
         String[] parts = i.split("/");
@@ -140,14 +140,14 @@ public final class NactvetTemplate {
         return i;
     }
 
-    /** The year at the end of an index number ({@code S0101/0045/2020}), or null. */
+    /** The year at the end of an index number ({@code S9999/0045/2020}), or null. */
     static Integer yearIn(String index) {
         String i = nz(index);
         String[] parts = i.split("/");
         return parts.length >= 3 && parts[parts.length - 1].trim().matches("\\d{4}") ? Integer.valueOf(parts[parts.length - 1].trim()) : null;
     }
 
-    /** b151: a phone as NACTVET's sample writes it, 0 and nine digits ({@code 255764864712} is {@code 0764864712}). */
+    /** b151: a phone as NACTVET's sample writes it, 0 and nine digits ({@code 255700864712} is {@code 0700864712}). */
     public static String phone(String p) {
         String d = nz(p).replaceAll("[^0-9]", "");
         if (d.length() == 12 && d.startsWith("255")) return "0" + d.substring(3);

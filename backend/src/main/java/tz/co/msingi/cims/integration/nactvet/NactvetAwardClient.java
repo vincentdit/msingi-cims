@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Port to NACTVET's particulars service: an NTA award by registration number (e.g. NS0816/0129/2015) and
+ * Port to NACTVET's particulars service: an NTA award by registration number (e.g. NS9999/0129/2015) and
  * graduation year, with the graduate's names, the programme, NTA level, GPA, class of award and modules.
  * Throws {@link NactvetUnavailableException} when NACTVET cannot be reached or refuses the request.
  */

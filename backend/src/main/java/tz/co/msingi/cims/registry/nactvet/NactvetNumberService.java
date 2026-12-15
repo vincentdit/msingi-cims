@@ -490,7 +490,7 @@ public class NactvetNumberService {
 
     private static final Pattern INDEX = Pattern.compile("^([SP]\\d{4}/\\d{4})(?:/(\\d{4}))?$");
 
-    /** The CIMS student with this Form Four index number (and year, when NACTVET gives it), as S0101/0023 or S0101/0023/2020. */
+    /** The CIMS student with this Form Four index number (and year, when NACTVET gives it), as S9999/0023 or S9999/0023/2020. */
     private static Ours byIndex(Enrolled e, Map<String, List<Ours>> byIndex) {
         if (e.indexNumber() == null) return null;
         Matcher m = INDEX.matcher(e.indexNumber().trim().toUpperCase(Locale.ROOT).replace('-', '/').replace('.', '/'));

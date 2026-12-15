@@ -13,8 +13,8 @@ const TEACHER = ['GATCE', 'GATSCEE', 'DSEE', 'DTE'];
 export const indexLetters = (exam: string) => (TEACHER.includes(exam) ? ['S', 'P', 'E'] : ['S', 'P']);
 
 /**
- * A NECTA index number as it is typed: capitals, digits only after the letter, the slash put in (S0101/0001). A year typed on the end
- * (S0101/0001/2020) is given back separately.
+ * A NECTA index number as it is typed: capitals, digits only after the letter, the slash put in (S9999/0001). A year typed on the end
+ * (S9999/0001/2020) is given back separately.
  */
 export function maskIndex(raw: string): { index: string; year?: string } {
   const s = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -35,7 +35,7 @@ export function indexError(exam: string, index: string): string | null {
       : index[0] === 'E' ? 'E is a teachers\' college number: choose the teacher certificate or diploma'
         : 'A Form Four or Form Six index number starts with S (school) or P (private candidate)';
   }
-  if (!/^[A-Z]\d{4}\/\d{4}$/.test(index)) return `Use the format ${index[0]}0101/0001: a letter, four digits, a slash and four digits`;
+  if (!/^[A-Z]\d{4}\/\d{4}$/.test(index)) return `Use the format ${index[0]}9999/0001: a letter, four digits, a slash and four digits`;
   if (/^[A-Z]0{4}\//.test(index) || /\/0{4}$/.test(index)) return 'This is not an index number on a certificate';
   return null;
 }
@@ -51,7 +51,7 @@ export function yearError(year: string, from: number, what = 'year'): string | n
   return null;
 }
 
-/** A NACTVET registration number: capitals, no spaces, slashes for dashes (NS0816/0129/2015), or an AVN (15NAT0012ME). */
+/** A NACTVET registration number: capitals, no spaces, slashes for dashes (NS9999/0129/2015), or an AVN (15NAT9999ZZ). */
 export const maskRegistration = (raw: string) => raw.toUpperCase().replace(/[\s\\-]+/g, '/').replace(/[^A-Z0-9/]/g, '').replace(/\/{2,}/g, '/').slice(0, 24);
 
 const REGISTRATION = /^[A-Z]{1,4}\d{3,5}\/\d{3,5}\/(\d{4})$/;
@@ -59,7 +59,7 @@ const AVN = /^\d{2}[A-Z]{2,5}\d{3,6}[A-Z]{0,3}$/;
 
 export function registrationError(reg: string): string | null {
   if (!reg) return 'Enter the registration number';
-  if (!REGISTRATION.test(reg) && !AVN.test(reg)) return 'Use NACTVET\'s format, e.g. NS0816/0129/2015, as on your transcript';
+  if (!REGISTRATION.test(reg) && !AVN.test(reg)) return 'Use NACTVET\'s format, e.g. NS9999/0129/2015, as on your transcript';
   return null;
 }
 

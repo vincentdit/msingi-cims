@@ -226,7 +226,7 @@ function PeopleDialog({ onClose, onDone }: { onClose: () => void; onDone: (m: st
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
           Only for people enrolled on the devices under a number other than their registration or staff number: one a line, the number on the device then the student's registration number or the staff number.
         </Typography>
-        <TextField fullWidth multiline minRows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="1024, NS0001/0001/2026" />
+        <TextField fullWidth multiline minRows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="1024, NS9999/0001/2026" />
         <ErrorAlert error={save.error} />
       </DialogContent>
       <DialogActions>

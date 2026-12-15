@@ -19,8 +19,8 @@ describe('b324: the staff form fills in what it can', () => {
   });
 
   it('reads the date of birth from the NIDA number, when it is a real date', () => {
-    expect(birthFromNin('19850612-12345-00001-12')).toBe('1985-06-12');
-    expect(birthFromNin('19851332-12345-00001-12')).toBeUndefined();
+    expect(birthFromNin('19850612-00000-00000-00')).toBe('1985-06-12');
+    expect(birthFromNin('19991399-00000-00000-00')).toBeUndefined();
     expect(birthFromNin('19850231-12345')).toBeUndefined();
     expect(birthFromNin('1234')).toBeUndefined();
   });

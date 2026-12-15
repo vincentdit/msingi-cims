@@ -25,7 +25,7 @@ public final class RegistryRepositories {
         @EntityGraph(attributePaths = {"programme"})
         Optional<Student> findByRegistrationNoIgnoreCase(String registrationNo);
 
-        /** b187: by the registration number with only its letters and digits, as a photo's file name carries it (NS4855_0034_2022.jpg). */
+        /** b187: by the registration number with only its letters and digits, as a photo's file name carries it (NS9999_0034_2022.jpg). */
         @Query(value = "select * from students where upper(regexp_replace(registration_no, '[^A-Za-z0-9]', '', 'g')) = :key", nativeQuery = true)
         List<Student> findByRegistrationKey(@Param("key") String key);
 

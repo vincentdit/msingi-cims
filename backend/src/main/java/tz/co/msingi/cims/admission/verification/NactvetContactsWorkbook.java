@@ -226,7 +226,7 @@ public class NactvetContactsWorkbook {
                 for (int k = 0; k < FIELDS.size(); k++) {
                     Cell c = r.getCell(at[k]);
                     String x = c == null ? "" : text.formatCellValue(c).trim();
-                    // a phone typed as a number loses its leading 0 in Excel: 764864712 is 0764864712
+                    // a phone typed as a number loses its leading 0 in Excel: 700864712 is 0700864712
                     if (FIELDS.get(k).heading().contains("phone") && x.matches("[1-9]\\d{8}")) x = "0" + x;
                     v[k] = x.isEmpty() ? null : x;
                 }

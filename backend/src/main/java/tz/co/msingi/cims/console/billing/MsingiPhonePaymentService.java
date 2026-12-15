@@ -254,7 +254,7 @@ public class MsingiPhonePaymentService {
         String d = raw == null ? "" : raw.replaceAll("\\D", "");
         if (d.length() == 10 && d.startsWith("0")) d = "255" + d.substring(1);
         else if (d.length() == 9) d = "255" + d;
-        if (!d.matches("255[67]\\d{8}")) throw new BusinessRuleException("INVALID_PHONE", "Enter a Tanzanian mobile number such as 0712 345 678.");
+        if (!d.matches("255[67]\\d{8}")) throw new BusinessRuleException("INVALID_PHONE", "Enter a Tanzanian mobile number such as 0700 345 678.");
         return d;
     }
 

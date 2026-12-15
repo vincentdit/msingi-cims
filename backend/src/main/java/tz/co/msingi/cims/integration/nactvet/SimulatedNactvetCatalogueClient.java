@@ -27,23 +27,23 @@ public class SimulatedNactvetCatalogueClient implements NactvetCatalogueClient {
     }
 
     private static final List<Inst> INSTITUTIONS = List.of(
-            new Inst("9101", "Nyota Institute of Business and ICT", "NIBI", "Dar es Salaam", "Kinondoni", "REG/SIM/101", "0754100101", "Private",
+            new Inst("9101", "Nyota Institute of Business and ICT", "NIBI", "Dar es Salaam", "Kinondoni", "REG/SIM/101", "0700100101", "Private",
                     List.of(f(BTP, "BTP", "Accountancy", "Accountancy", "ACC"), f(SAT, "SAT", "Information Technology", "Information Technology", "IT"),
                             f(BTP, "BTP", "Procurement and Supplies", "Procurement and Supplies Management", "PSM"))),
-            new Inst("9102", "Bahari Institute of Health and Allied Sciences", "BIHAS", "Tanga", "Tanga City", "REG/SIM/102", "0754100102", "Private",
+            new Inst("9102", "Bahari Institute of Health and Allied Sciences", "BIHAS", "Tanga", "Tanga City", "REG/SIM/102", "0700100102", "Private",
                     List.of(f(HAS, "HAS", "Clinical Medicine", "Clinical Medicine", "CM"), f(HAS, "HAS", "Nursing and Midwifery", "Nursing and Midwifery", "NM"),
                             f(HAS, "HAS", "Medical Laboratory Sciences", "Medical Laboratory Sciences", "MLS"), f(HAS, "HAS", "Pharmaceutical Sciences", "Pharmaceutical Sciences", "PS"))),
-            new Inst("9103", "Jabali Technical College", "JTC", "Arusha", "Arumeru", "REG/SIM/103", "0754100103", "Government",
+            new Inst("9103", "Jabali Technical College", "JTC", "Arusha", "Arumeru", "REG/SIM/103", "0700100103", "Government",
                     List.of(f(SAT, "SAT", "Civil Engineering", "Civil Engineering", "CE"), f(SAT, "SAT", "Electrical Engineering", "Electrical Engineering", "EE"),
                             f(SAT, "SAT", "Mechanical Engineering", "Mechanical Engineering", "ME"), f(SAT, "SAT", "Information Technology", "Computer Science", "CS"))),
-            new Inst("9104", "Kijani College of Agriculture and Livestock", "KCAL", "Morogoro", "Mvomero", "REG/SIM/104", "0754100104", "Government",
+            new Inst("9104", "Kijani College of Agriculture and Livestock", "KCAL", "Morogoro", "Mvomero", "REG/SIM/104", "0700100104", "Government",
                     List.of(f(SAT, "SAT", "Agriculture", "General Agriculture", "AGR"), f(SAT, "SAT", "Animal Health", "Animal Health and Production", "AHP"))),
-            new Inst("9105", "Mwangaza College of Community Development", "MCCD", "Dodoma", "Dodoma City", "REG/SIM/105", "0754100105", "Faith Based",
+            new Inst("9105", "Mwangaza College of Community Development", "MCCD", "Dodoma", "Dodoma City", "REG/SIM/105", "0700100105", "Faith Based",
                     List.of(f(BTP, "BTP", "Community Development", "Community Development", "CD"), f(BTP, "BTP", "Social Work", "Social Work", "SW"),
                             f(BTP, "BTP", "Records Management", "Records, Archives and Information Management", "RAIM"))),
-            new Inst("9106", "Safari Highlands Institute of Tourism", "SAHIT", "Kilimanjaro", "Moshi Municipal", "REG/SIM/106", "0754100106", "Private",
+            new Inst("9106", "Safari Highlands Institute of Tourism", "SAHIT", "Kilimanjaro", "Moshi Municipal", "REG/SIM/106", "0700100106", "Private",
                     List.of(f(BTP, "BTP", "Tourism", "Tourism Management", "TM"), f(BTP, "BTP", "Hospitality", "Hotel Management", "HM"))),
-            new Inst("9107", "Ziwa Polytechnic College", "ZPC", "Mwanza", "Ilemela", "REG/SIM/107", "0754100107", "Government",
+            new Inst("9107", "Ziwa Polytechnic College", "ZPC", "Mwanza", "Ilemela", "REG/SIM/107", "0700100107", "Government",
                     List.of(f(SAT, "SAT", "Information Technology", "Information Technology", "IT"), f(BTP, "BTP", "Business Administration", "Business Administration", "BA"),
                             f(BTP, "BTP", "Accountancy", "Accountancy", "ACC"), f(SAT, "SAT", "Laboratory Technology", "Science and Laboratory Technology", "SLT"))));
 

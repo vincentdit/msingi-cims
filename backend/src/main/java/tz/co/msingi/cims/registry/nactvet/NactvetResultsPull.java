@@ -368,7 +368,7 @@ public class NactvetResultsPull implements JobHandler {
      * The year the student started, for asking NACTVET: the year CIMS has them joining in. With {@code years}, how many years of study
      * to ask about: as far as the student has gone (all the programme's years once completed).
      * <p>b290: no longer the year at the end of the NACTVET number. That year is the student's Form Four examination year, not the year
-     * NACTVET registered them (NEQ2025002244/2024 was registered in 2025/2026, NS0517/0004/2021 joined in 2025), so asking from it
+     * NACTVET registered them (NEQ9999000001/2024 was registered in 2025/2026, NS9999/0004/2021 joined in 2025), so asking from it
      * asked NACTVET about a year before the student was at the college and found nothing.
      */
     static int[] startAndYears(int entryStart, int yearOfStudy, String status, int levels, String regNo) {

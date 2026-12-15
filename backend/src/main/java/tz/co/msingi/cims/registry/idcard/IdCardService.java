@@ -97,7 +97,7 @@ public class IdCardService {
 
     /**
      * b187: photos for many students at once. Each file is named with the student's registration number (slashes replaced, e.g.
-     * NS4855_0034_2022.jpg or NS4855-0034-2022.jpg); a photo that is too large or wider than tall is made smaller and cropped
+     * NS9999_0034_2022.jpg or NS9999-0034-2022.jpg); a photo that is too large or wider than tall is made smaller and cropped
      * to an upright card photo. Each file is saved or refused on its own.
      */
     @Transactional
@@ -112,7 +112,7 @@ public class IdCardService {
             List<Student> found = key.isEmpty() ? List.of() : students.findByRegistrationKey(key);
             if (found.size() != 1) {
                 out.add(new PhotoResult(name, null, null, false, found.isEmpty()
-                        ? "No student has this registration number; name the file with it, e.g. NS4855_0034_2022.jpg"
+                        ? "No student has this registration number; name the file with it, e.g. NS9999_0034_2022.jpg"
                         : "More than one student matches this name"));
                 continue;
             }
@@ -133,7 +133,7 @@ public class IdCardService {
     /** The registration number in a file name: its letters and digits, upper case, without the extension. */
     static String registrationKey(String fileName) {
         String stem = fileName.replaceFirst("\\.[A-Za-z]{3,4}$", "");
-        stem = stem.replaceFirst("\\s*\\(\\d+\\)$", "");   // "NS4855_0034_2022 (1).jpg", a copy made by Windows
+        stem = stem.replaceFirst("\\s*\\(\\d+\\)$", "");   // "NS9999_0034_2022 (1).jpg", a copy made by Windows
         return stem.replaceAll("[^A-Za-z0-9]", "").toUpperCase(java.util.Locale.ROOT);
     }
 

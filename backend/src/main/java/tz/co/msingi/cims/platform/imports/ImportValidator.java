@@ -41,10 +41,10 @@ class ImportValidator {
                     "certificate_no", "avn"));
 
     static final Map<Kind, List<String>> EXAMPLES = Map.of(
-            Kind.STUDENTS, List.of("DEMO/NTA4/24/0001", "Asha", "Juma", "Mwinyi", "F", "2005-03-14", "0712345678", "", "Tanzanian",
-                    "ODIT", "2024/2025", "SEPTEMBER", "2", "ACTIVE", "", "NS0387/0024/2021", "S0101/0023", "2021", "", "Pwani", "Kibaha", "",
-                    "", "Juma Mwinyi", "0754321098", "Father"),
-            Kind.DETAILS, List.of("DEMO/NTA4/24/0001", "NS0387/0024/2021", "S0101/0023", "2021", "", "", "", "", "", "", "", "", "", ""),
+            Kind.STUDENTS, List.of("DEMO/NTA4/24/0001", "Asha", "Juma", "Mwinyi", "F", "2005-03-14", "0700345678", "", "Tanzanian",
+                    "ODIT", "2024/2025", "SEPTEMBER", "2", "ACTIVE", "", "NS9999/0024/2021", "S9999/0023", "2021", "", "Pwani", "Kibaha", "",
+                    "", "Juma Mwinyi", "0700321098", "Father"),
+            Kind.DETAILS, List.of("DEMO/NTA4/24/0001", "NS9999/0024/2021", "S9999/0023", "2021", "", "", "", "", "", "", "", "", "", ""),
             Kind.RESULTS, List.of("DEMO/NTA4/24/0001", "2024/2025", "1", "1", "ITU 04101", "Computer Applications", "12", "68", "B", "3", "3.4", "3.4", "PASS"),
             Kind.BALANCES, List.of("DEMO/NTA4/24/0001", "350000", "2026-06-30", "Fees balance from the old system", "RCT/2026/00451", "M-Pesa"),
             Kind.PAYMENTS, List.of("DEMO/NTA4/24/0001", "200000", "01/10/2026", "NMB", "GWX103518057708", "Fees instalment 1"),
@@ -198,7 +198,7 @@ class ImportValidator {
         String nactvet = text(c, line, r, "nactvetregno", "nactvet_reg_no", 40, false);
         if (nactvet != null) {
             nactvet = nactvet.toUpperCase();
-            if (!NACTVET_NUMBER.matcher(nactvet).matches()) c.err(line, "nactvet_reg_no", "Letters, digits and / - . only, like NS0387/0024/2021");
+            if (!NACTVET_NUMBER.matcher(nactvet).matches()) c.err(line, "nactvet_reg_no", "Letters, digits and / - . only, like NS9999/0024/2021");
             else if (!c.seen.add("nactvet:" + nactvet)) c.err(line, "nactvet_reg_no", "Appears twice in the file");
             else if (count("select count(*) from students where upper(nactvet_reg_no) = ? and id <> coalesce(?, -1)", nactvet, studentId) > 0) {
                 c.err(line, "nactvet_reg_no", "Already the NACTVET number of another student");

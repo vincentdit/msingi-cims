@@ -35,7 +35,7 @@ public final class StaffUserDtos {
             @NotBlank @Size(max = 200) String fullName,
             @Size(max = 120) String jobTitle,
             @Email @Size(max = 120) String email,
-            @Pattern(regexp = "^(\\+?255|0)[67]\\d{8}$", message = "Enter a Tanzanian mobile number, e.g. 0712345678") String phone,
+            @Pattern(regexp = "^(\\+?255|0)[67]\\d{8}$", message = "Enter a Tanzanian mobile number, e.g. 0700345678") String phone,
             @NotEmpty(message = "Give the user at least one role") List<@Valid RoleGrant> roles) {
     }
 

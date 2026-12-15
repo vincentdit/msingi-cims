@@ -663,14 +663,14 @@ public class NactvetVerifiedService {
         jdbc.update("update nactvet_verified_applicants set reg_state = 'NOT_SENT', reg_answer = null where id = ? and reg_state = 'FAILED'", verifiedId);
     }
 
-    /** A Tanzanian mobile number as NACTVET writes it (0712345678); +255… and 255… are turned into it. */
+    /** A Tanzanian mobile number as NACTVET writes it (0700345678); +255… and 255… are turned into it. */
     private static String phone(String p, String what) {
         String v = clean(p, 20);
         if (v == null) return null;
         String d = v.replaceAll("[\\s-]", "");
         if (d.startsWith("+")) d = d.substring(1);
         if (d.startsWith("255") && d.length() == 12) d = "0" + d.substring(3);
-        if (!d.matches("^0[67]\\d{8}$")) throw new BusinessRuleException("PHONE_INVALID", "The " + what + " is not a Tanzanian mobile number like 0712345678");
+        if (!d.matches("^0[67]\\d{8}$")) throw new BusinessRuleException("PHONE_INVALID", "The " + what + " is not a Tanzanian mobile number like 0700345678");
         return d;
     }
 

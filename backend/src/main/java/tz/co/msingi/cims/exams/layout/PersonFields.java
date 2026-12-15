@@ -17,7 +17,7 @@ public final class PersonFields {
     private PersonFields() {
     }
 
-    /** Each student's Form Four index number with its year (S0101/0001/2020), from their application. */
+    /** Each student's Form Four index number with its year (S9999/0001/2020), from their application. */
     public static Map<Long, String> indexNumbers(NamedParameterJdbcTemplate jdbc, Collection<Long> studentIds) {
         Map<Long, String> out = new HashMap<>();
         if (studentIds.isEmpty()) return out;

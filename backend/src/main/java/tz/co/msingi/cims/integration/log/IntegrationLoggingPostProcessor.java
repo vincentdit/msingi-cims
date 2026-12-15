@@ -174,7 +174,7 @@ public class IntegrationLoggingPostProcessor implements BeanPostProcessor {
         }
     }
 
-    /** 255712345678 → 255712***678: enough to trace a message, not to read the number off a screen. */
+    /** 255700345678 → 255700***678: enough to trace a message, not to read the number off a screen. */
     static String mask(String phone) {
         String p = phone.replaceAll("\\s+", "");
         if (p.length() < 7) return "***";

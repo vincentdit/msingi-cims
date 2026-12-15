@@ -3,7 +3,7 @@ import { alpha } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 
 /**
- * b158: a Form Four (CSEE) index number with its year, as NECTA writes it: S0131/0077/2002. The year is set apart so it reads at a
+ * b158: a Form Four (CSEE) index number with its year, as NECTA writes it: S9999/0077/2002. The year is set apart so it reads at a
  * glance; a number without its year is flagged, since NECTA and NACTVET find results only with the year.
  */
 export function IndexNo({ value, year }: { value?: string | null; year?: number | string | null }) {

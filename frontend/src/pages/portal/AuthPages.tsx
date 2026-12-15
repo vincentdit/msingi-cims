@@ -77,7 +77,7 @@ export function RegisterPage() {
   const [confirm, setConfirm] = useState('');
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
-  // "S0101/0001/2023" typed in one go fills in the year
+  // "S9999/0001/2023" typed in one go fills in the year
   const onIndex = (v: string) => {
     const m = v.trim().toUpperCase().match(/^([SP]\d{4}[/-]\d{4})[/-](\d{4})$/);
     if (m) { setIndex(m[1].replace('-', '/')); setYear(m[2]); } else setIndex(v.toUpperCase());
@@ -100,7 +100,7 @@ export function RegisterPage() {
           <Stack spacing={2}>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField label={t('auth.indexNumber')} value={index} onChange={(e) => onIndex(e.target.value)} required autoFocus
-                placeholder="S0101/0001" helperText={t('auth.indexHelp')} sx={{ flex: 2 }} slotProps={{ htmlInput: { autoCapitalize: 'characters', spellCheck: false } }} />
+                placeholder="S9999/0001" helperText={t('auth.indexHelp')} sx={{ flex: 2 }} slotProps={{ htmlInput: { autoCapitalize: 'characters', spellCheck: false } }} />
               <TextField select label={t('auth.examYear')} value={year} onChange={(e) => setYear(e.target.value)} required sx={{ flex: 1 }}
                 slotProps={{ select: { native: true } }}>
                 {YEARS.map((y) => <option key={y} value={y}>{y}</option>)}
@@ -157,7 +157,7 @@ export function RegisterPage() {
             <Alert severity="success" icon={false} action={<Button size="small" onClick={reset}>{t('auth.notMe').split(' — ')[0]}</Button>}>
               {t('auth.accountFor', { name: candidate.fullName, index: `${candidate.indexNumber}/${candidate.examYear}` })}
             </Alert>
-            <TextField label={t('auth.phone')} value={f.phone} onChange={set('phone')} required placeholder="0712 345 678" inputMode="tel" autoComplete="tel" autoFocus />
+            <TextField label={t('auth.phone')} value={f.phone} onChange={set('phone')} required placeholder="0700 345 678" inputMode="tel" autoComplete="tel" autoFocus />
             <TextField label={t('auth.email')} value={f.email} onChange={set('email')} type="email" autoComplete="email" />
             <NewPasswordFields password={f.password} confirm={confirm} onPassword={(v) => setF({ ...f, password: v })} onConfirm={setConfirm} />
             <FormControlLabel control={<Checkbox checked={f.acceptPrivacyNotice} onChange={set('acceptPrivacyNotice')} />}

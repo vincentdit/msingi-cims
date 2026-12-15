@@ -390,7 +390,7 @@ public class RegistryService {
         return Boolean.TRUE.equals(jdbc.queryForObject("select nactvet_reg_no_confirmed_at is not null from students where id = ?", Boolean.class, studentId));
     }
 
-    /** Letters, digits and / - . only, as NACTVET writes its registration numbers (NS0387/0024/2021). */
+    /** Letters, digits and / - . only, as NACTVET writes its registration numbers (NS9999/0024/2021). */
     public static final java.util.regex.Pattern NACTVET_NUMBER = java.util.regex.Pattern.compile("^[A-Za-z0-9][A-Za-z0-9/.-]{3,39}$");
 
     /** b279: Registry fills in or corrects a student's contact details (phone, email, address, disability, next of kin). */
@@ -410,7 +410,7 @@ public class RegistryService {
         String n = number == null || number.isBlank() ? null : number.trim().toUpperCase(Locale.ROOT);
         if (n != null && !NACTVET_NUMBER.matcher(n).matches()) {
             throw new tz.co.msingi.cims.common.exception.BusinessRuleException("NACTVET_NUMBER_INVALID",
-                    "A NACTVET registration number has letters, digits and / - . only, like NS0387/0024/2021");
+                    "A NACTVET registration number has letters, digits and / - . only, like NS9999/0024/2021");
         }
         if (n != null) {
             String other = jdbc.queryForList("select registration_no from students where upper(nactvet_reg_no) = ? and id <> ?", String.class, n, s.getId())

@@ -57,7 +57,7 @@ public class StaffMissingDetailsSheet {
             new Col("Highest qualification", 19, "The highest award the person holds.", "qualification", false),
             new Col("Specialisation", 22, "The subject of that award.", null, false),
             new Col("Email", 28, "The person's own address.", null, false),
-            new Col("Phone", 15, "The person's own mobile, e.g. 0712345678.", null, false),
+            new Col("Phone", 15, "The person's own mobile, e.g. 0700345678.", null, false),
             new Col("Create sign-in account", 13, "Yes for a person who needs a CIMS account and has none: the username and a temporary password go by SMS and email.", "yesno", false),
             new Col("CIMS role", 26, "What the person does in CIMS; empty means Lecturer / Tutor for academic staff.", "role", false));
 

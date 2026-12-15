@@ -153,7 +153,7 @@ public class HelpdeskCategoryService {
         // a few starter answers, so the help pages are useful from the first day; the offices reword them under Helpdesk › Answers
         Object[][] answers = {
                 {"Applying for admission", "The portal says my index number is not found",
-                        "Check that you typed the index number exactly as on your NECTA results slip, for example S0123/0045, and chose the year you sat the examination. "
+                        "Check that you typed the index number exactly as on your NECTA results slip, for example S9999/0045, and chose the year you sat the examination. "
                                 + "Private candidates' numbers start with P. If it is still not found, ask us for help and attach a photo of your results slip.", true, false, true},
                 {"Signing in and my account", "I did not receive the SMS code",
                         "Wait two minutes, check that your phone has network and that the number you entered is yours, then use Send a new code. "

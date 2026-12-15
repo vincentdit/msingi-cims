@@ -257,7 +257,7 @@ function PhonePrompt({ invoiceId, amount, needsNetwork, provider, onPaid }: {
           {r?.status === 'FAILED' && <Alert severity="warning" sx={{ mb: 1 }}>Not paid: {r.message ?? ''}</Alert>}
           {r?.status === 'EXPIRED' && <Alert severity="info" sx={{ mb: 1 }}>The prompt was not answered. Send it again.</Alert>}
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-            <TextField size="small" label="Phone number" placeholder="0712 345 678" sx={{ flex: 1 }} value={number} inputProps={{ inputMode: 'tel' }}
+            <TextField size="small" label="Phone number" placeholder="0700 345 678" sx={{ flex: 1 }} value={number} inputProps={{ inputMode: 'tel' }}
               onChange={(e) => { setNumber(e.target.value); if (needsNetwork && !network) setNetwork(guessNetwork(e.target.value)); }} />
             {needsNetwork && (
               <TextField fullWidth={false} select size="small" label="Mobile money" value={network} onChange={(e) => setNetwork(e.target.value)} sx={{ minWidth: 170 }}>

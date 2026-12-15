@@ -90,7 +90,7 @@ public class LiveNactvetStudentClient implements NactvetStudentClient {
     }
 
     /** b250: F or M; NACTVET's lists write sex that way. */
-    /** b256: updatebiodata takes the NACTVET user name without the e-mail domain (musomautaliitabora@yahoo.com goes as musomautaliitabora). */
+    /** b256: updatebiodata takes the NACTVET user name without the e-mail domain (college.user@example.com goes as college.user). */
     static String uploadUser(String account) {
         if (account == null) return "";
         String t = account.trim();

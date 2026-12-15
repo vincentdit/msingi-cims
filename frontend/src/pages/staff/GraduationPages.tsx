@@ -373,7 +373,7 @@ function AvnDialog({ graduationId, onClose, onDone }: { graduationId: number; on
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
           Paste NACTVET's list: one graduand a line, the registration number then the AVN (separated by a comma or a tab).
         </Typography>
-        <TextField fullWidth multiline minRows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder={'NS0001/0001/2023, AVN/2026/0001'} />
+        <TextField fullWidth multiline minRows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder={'NS9999/0001/2023, AVN/2026/0001'} />
         <Typography variant="caption" color="text.secondary">{`${lines.length} line(s) read`}</Typography>
         <ErrorAlert error={save.error} />
       </DialogContent>

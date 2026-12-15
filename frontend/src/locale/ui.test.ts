@@ -26,8 +26,8 @@ describe('back-office Kiswahili (BR-40)', () => {
 
   it('has the qualification checks and teacher qualifications in Kiswahili (b124)', () => {
     expect(translateUi('Between 1988 and 2026')).toBe('Kati ya 1988 na 2026');
-    expect(translateUi('Use the format S0101/0001: a letter, four digits, a slash and four digits'))
-      .toBe('Tumia muundo S0101/0001: herufi moja, tarakimu nne, mkwaju na tarakimu nne');
+    expect(translateUi('Use the format S9999/0001: a letter, four digits, a slash and four digits'))
+      .toBe('Tumia muundo S9999/0001: herufi moja, tarakimu nne, mkwaju na tarakimu nne');
     expect(translateUi('Not before 2015, the year of the registration number')).toBe('Si kabla ya 2015, mwaka wa namba ya usajili');
     expect(translateUi('Grade IIIA teacher certificate (GATCE)')).toBe('Cheti cha ualimu Daraja IIIA (GATCE)');
     expect(translateUi('3.8 points')).toBe('alama 3.8');

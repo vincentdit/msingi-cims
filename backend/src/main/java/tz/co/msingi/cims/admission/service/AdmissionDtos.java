@@ -42,7 +42,7 @@ public final class AdmissionDtos {
     // ------------------------------------------------------------------ applicant auth
     /**
      * Registration with the Form Four (CSEE) index number and year; names and sex are taken from NECTA, not typed.
-     * The year may also be typed with the index number (S0101/0001/2023).
+     * The year may also be typed with the index number (S9999/0001/2023).
      */
     public record RegisterRequest(
             @NotBlank @Size(max = 25) String indexNumber,
@@ -144,7 +144,7 @@ public final class AdmissionDtos {
     // ------------------------------------------------------------------ qualifications
     public record NectaFetchRequest(
             @NotNull ApplicantQualification.Type type,
-            @NotBlank @Pattern(regexp = "^[SPE]\\d{4}/\\d{4}$", message = "Use the NECTA format, e.g. S0101/0001 (E0545/0045 for a teachers' college)") String indexNumber,
+            @NotBlank @Pattern(regexp = "^[SPE]\\d{4}/\\d{4}$", message = "Use the NECTA format, e.g. S9999/0001 (E9999/0045 for a teachers' college)") String indexNumber,
             @Min(1988) @Max(2100) int year) {
     }
 
@@ -200,10 +200,10 @@ public final class AdmissionDtos {
         }
     }
 
-    /** An NTA award to look up at NACTVET, e.g. NS0816/0129/2015 graduating in 2018. */
-    /** b123: a NACTVET registration number (NS0816/0129/2015) or an AVN (15NAT0012ME), as the portal checks it before sending. */
+    /** An NTA award to look up at NACTVET, e.g. NS9999/0129/2015 graduating in 2018. */
+    /** b123: a NACTVET registration number (NS9999/0129/2015) or an AVN (15NAT9999ZZ), as the portal checks it before sending. */
     public record NtaAwardRequest(@NotBlank @Size(max = 40) @Pattern(regexp = "(?i)^\\s*([A-Z]{1,4}\\d{3,5}[/-]\\d{3,5}[/-]\\d{4}|\\d{2}[A-Z]{2,5}\\d{3,6}[A-Z]{0,3})\\s*$",
-            message = "Use NACTVET's format, e.g. NS0816/0129/2015") String registrationNumber, @NotNull @Min(1990) @Max(2100) Integer graduationYear) {
+            message = "Use NACTVET's format, e.g. NS9999/0129/2015") String registrationNumber, @NotNull @Min(1990) @Max(2100) Integer graduationYear) {
     }
 
     /** Another (non-NTA) award declared by the applicant, checked by the Admissions Office. */

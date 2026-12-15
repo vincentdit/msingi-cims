@@ -2,7 +2,7 @@ package tz.co.msingi.cims.admission.service;
 
 import tz.co.msingi.cims.common.exception.BusinessRuleException;
 
-/** Tanzanian mobile numbers are stored in international form without "+", e.g. 255712345678. */
+/** Tanzanian mobile numbers are stored in international form without "+", e.g. 255700345678. */
 public final class PhoneNumbers {
 
     private PhoneNumbers() {
@@ -29,6 +29,6 @@ public final class PhoneNumbers {
     }
 
     private static BusinessRuleException invalid() {
-        return new BusinessRuleException("INVALID_PHONE", "Enter a valid Tanzanian mobile number, e.g. 0712 345 678");
+        return new BusinessRuleException("INVALID_PHONE", "Enter a valid Tanzanian mobile number, e.g. 0700 345 678");
     }
 }

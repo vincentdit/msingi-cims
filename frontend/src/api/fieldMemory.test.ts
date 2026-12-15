@@ -14,8 +14,8 @@ describe('text box predictions', () => {
   it('never remembers e-mails, links, phones or ID numbers', () => {
     expect(privateValue('admissions@college.ac.tz')).toBe(true);
     expect(privateValue('https://example.com')).toBe(true);
-    expect(privateValue('+255 754 123 456')).toBe(true);
-    expect(privateValue('19900101-12345-00001-23')).toBe(true);
+    expect(privateValue('+255 700 123 456')).toBe(true);
+    expect(privateValue('20000101-00000-00000-00')).toBe(true);
     expect(privateValue('Main Hall')).toBe(false);
     expect(privateValue('Room 12')).toBe(false);
   });

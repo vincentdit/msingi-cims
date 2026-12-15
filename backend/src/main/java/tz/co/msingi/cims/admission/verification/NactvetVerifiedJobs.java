@@ -609,7 +609,7 @@ public class NactvetVerifiedJobs implements JobHandler {
 
     private static final java.util.regex.Pattern REG_NO = java.util.regex.Pattern.compile("registration_number-\\s*([A-Za-z0-9]+/\\d+/\\d{4})");
 
-    /** b258: the registration number in NACTVET's answer ("Successfully enrolled-registration_number-NS2083/0067/2025"), or null. */
+    /** b258: the registration number in NACTVET's answer ("Successfully enrolled-registration_number-NS9999/0067/2025"), or null. */
     static String registrationNumber(NactvetStudentClient.Answer a) {
         if (a == null || !a.ok() || a.message() == null) return null;
         java.util.regex.Matcher m = REG_NO.matcher(a.message());
@@ -895,7 +895,7 @@ public class NactvetVerifiedJobs implements JobHandler {
         return new String(json.writeValueAsBytes(o), StandardCharsets.UTF_8);
     }
 
-    /** An index number in letters and digits only, in capitals: S0101/0001/2020 and s0101.0001.2020 are the same. */
+    /** An index number in letters and digits only, in capitals: S9999/0001/2020 and s0101.0001.2020 are the same. */
     static String key(String s) {
         return s == null ? "" : s.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
     }

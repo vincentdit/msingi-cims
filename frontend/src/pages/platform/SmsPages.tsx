@@ -143,7 +143,7 @@ function ProviderCard() {
           <Button variant="contained" disabled={save.isPending || !f.provider || !senderOk} onClick={() => save.mutate()}>Save</Button>
           <Button variant="outlined" disabled={test.isPending || !d.provider} onClick={() => test.mutate()}>Test the credentials</Button>
           <Box sx={{ flex: 1 }} />
-          <TextField size="small" label="Phone for a test SMS" placeholder="0712 345 678" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <TextField size="small" label="Phone for a test SMS" placeholder="0700 345 678" value={phone} onChange={(e) => setPhone(e.target.value)} />
           <Button variant="outlined" disabled={testSms.isPending || !d.provider || !phone.trim()} onClick={() => testSms.mutate()}>Send a test SMS</Button>
         </Stack>
         {d.updatedByName && <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1.5 }}>Last changed by {d.updatedByName} on {formatDateTime(d.updatedAt ?? undefined)}.</Typography>}

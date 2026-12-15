@@ -8,13 +8,13 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * A NECTA index number and examination year as applicants type them: {@code S0101/0001} with the year apart,
- * or all together as {@code S0101/0001/2023}; dashes, spaces and lower case are accepted.
+ * A NECTA index number and examination year as applicants type them: {@code S9999/0001} with the year apart,
+ * or all together as {@code S9999/0001/2023}; dashes, spaces and lower case are accepted.
  */
 public record NectaIndex(String indexNumber, int year) {
 
     private static final Pattern FORM = Pattern.compile("^([SP])\\s*(\\d{4})\\s*[/\\-\\s]\\s*(\\d{4})(?:\\s*[/\\-\\s]\\s*(\\d{4}))?$");
-    /** A teacher qualification's index number has the college's centre number, E0545/0045 (b120). */
+    /** A teacher qualification's index number has the college's centre number, E9999/0045 (b120). */
     private static final Pattern TEACHER_FORM = Pattern.compile("^([SPE])\\s*(\\d{4})\\s*[/\\-\\s]\\s*(\\d{4})(?:\\s*[/\\-\\s]\\s*(\\d{4}))?$");
     public static final int FIRST_YEAR = 1988;
 
@@ -22,7 +22,7 @@ public record NectaIndex(String indexNumber, int year) {
     public static NectaIndex parseTeacher(String input, Integer year) {
         Matcher m = input == null ? null : TEACHER_FORM.matcher(input.trim().toUpperCase());
         if (m == null || !m.matches()) {
-            throw new BusinessRuleException("INVALID_INDEX_NUMBER", "Enter the index number as on the certificate, e.g. E0545/0045");
+            throw new BusinessRuleException("INVALID_INDEX_NUMBER", "Enter the index number as on the certificate, e.g. E9999/0045");
         }
         return checked(m, year);
     }
@@ -35,7 +35,7 @@ public record NectaIndex(String indexNumber, int year) {
     public static NectaIndex parse(String input, Integer year) {
         Matcher m = input == null ? null : FORM.matcher(input.trim().toUpperCase());
         if (m == null || !m.matches()) {
-            throw new BusinessRuleException("INVALID_INDEX_NUMBER", "Enter your Form Four index number as on your certificate, e.g. S0101/0001");
+            throw new BusinessRuleException("INVALID_INDEX_NUMBER", "Enter your Form Four index number as on your certificate, e.g. S9999/0001");
         }
         return checked(m, year);
     }

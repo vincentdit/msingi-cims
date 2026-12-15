@@ -44,7 +44,7 @@ export default function NinCard({ studentId, canEdit = true }: { studentId?: num
         {(save.data?.message ?? verify.data?.message) && <Alert severity={n.status === 'VALID' ? 'success' : 'warning'} sx={{ my: 1 }}>{save.data?.message ?? verify.data?.message}</Alert>}
         {canEdit && (editing || !n.last4 ? (
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 1 }}>
-            <TextField size="small" label={t('nin.label')} placeholder="19990101-12345-00001-12" value={value} onChange={(e) => setValue(e.target.value)}
+            <TextField size="small" label={t('nin.label')} placeholder="20000101-00000-00000-00" value={value} onChange={(e) => setValue(e.target.value)}
               helperText={n.nidaEnabled ? t('nin.helpNida') : t('nin.help')} sx={{ flex: 1 }} inputProps={{ inputMode: 'numeric', autoComplete: 'off' }} />
             <Box><Button variant="contained" disabled={value.replace(/\D/g, '').length !== 20 || save.isPending} onClick={() => save.mutate()}>{t('nin.save')}</Button></Box>
           </Stack>

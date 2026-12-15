@@ -72,7 +72,7 @@ public class NinService {
 
     private NinView save(Person p, String raw) {
         String nin = NidaClient.normalise(raw);
-        if (nin == null) throw new BusinessRuleException("INVALID_NIN", "A National Identification Number has 20 digits, e.g. 19990101-12345-00001-12.");
+        if (nin == null) throw new BusinessRuleException("INVALID_NIN", "A National Identification Number has 20 digits, e.g. 20000101-00000-00000-00.");
         String hash = cipher.sign("nin:" + nin);
         Integer other = jdbc.queryForObject("select count(*) from students where nin_hash = ? and id <> ?", Integer.class, hash, p.id());
         if (other != null && other > 0) {

@@ -40,10 +40,10 @@ public class DemoIptSeeder implements ApplicationRunner {
 
     private void seed() {
         if (organisations.count() == 0) {
-            organisation("Tanzania Electric Supply Company (TANESCO) - ICT Unit", "Energy", "Dar es Salaam", "Ms. Grace Mushi", "ICT Manager", "0713000101", 3);
-            organisation("Vodacom Tanzania - Network Operations", "Telecommunications", "Dar es Salaam", "Mr. Peter Kimaro", "NOC Supervisor", "0754000202", 2);
-            organisation("Mbeya Regional Referral Hospital - ICT Section", "Health", "Mbeya", "Mr. Ally Sanga", "Head of ICT", "0767000303", 2);
-            organisation("Arusha City Council - IT Department", "Local government", "Arusha", "Ms. Joyce Laizer", "IT Officer", "0688000404", null);
+            organisation("Tanzania Electric Supply Company (TANESCO) - ICT Unit", "Energy", "Dar es Salaam", "Ms. Grace Mushi", "ICT Manager", "0700000101", 3);
+            organisation("Vodacom Tanzania - Network Operations", "Telecommunications", "Dar es Salaam", "Mr. Peter Kimaro", "NOC Supervisor", "0700000202", 2);
+            organisation("Mbeya Regional Referral Hospital - ICT Section", "Health", "Mbeya", "Mr. Ally Sanga", "Head of ICT", "0700000303", 2);
+            organisation("Arusha City Council - IT Department", "Local government", "Arusha", "Ms. Joyce Laizer", "IT Officer", "0700000404", null);
         }
         if (periods.count() > 0) return;
         LocalDate today = LocalDate.now(ZoneId.of("Africa/Dar_es_Salaam"));

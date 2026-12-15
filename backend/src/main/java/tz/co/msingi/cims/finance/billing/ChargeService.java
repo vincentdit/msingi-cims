@@ -58,7 +58,7 @@ public class ChargeService {
     // ------------------------------------------------------------------ customers
 
     public record CustomerRequest(@NotBlank @Size(min = 2, max = 200) String name,
-                                  @Pattern(regexp = "^$|" + PHONE, message = "Enter a Tanzanian mobile number, e.g. 0712345678") String phone,
+                                  @Pattern(regexp = "^$|" + PHONE, message = "Enter a Tanzanian mobile number, e.g. 0700345678") String phone,
                                   @Email @Size(max = 150) String email,
                                   @Pattern(regexp = "^$|\\d{3}-?\\d{3}-?\\d{3}", message = "A TIN has 9 digits, e.g. 123-456-789") String tin,
                                   @Size(max = 300) String address, boolean active) {

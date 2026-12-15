@@ -78,7 +78,7 @@ public class OtherAwardReading {
         // the applicant's names on the certificate (or the transcript)
         Applicant a = q.getApplicant();
         List<String> found = new ArrayList<>(), missing = new ArrayList<>();
-        // b360: as written by hand too: OCR misreads a letter or two, splits a name ("M WALEMWE") or adds a mark ("RASHID!")
+        // b360: as written by hand too: OCR misreads a letter or two, splits a name ("M KILEMBE") or adds a mark ("HAMID!")
         List<String> words = words(all);
         for (String n : names(a)) (upper.contains(" " + n + " ") || nameIn(n, words) ? found : missing).add(n);
         boolean first = a.getFirstName() != null && found.contains(norm(a.getFirstName()).trim());
@@ -447,7 +447,7 @@ public class OtherAwardReading {
         return n;
     }
 
-    /** b360: the words of the scans in capitals, each also joined to the next (OCR splits handwritten names: "M WALEMWE", "ABUBA KARI"). */
+    /** b360: the words of the scans in capitals, each also joined to the next (OCR splits handwritten names: "M KILEMBE", "ABUBA KARI"). */
     static List<String> words(String text) {
         String[] w = text.toUpperCase(Locale.ROOT).replaceAll("[^A-Z]+", " ").trim().split(" ");
         List<String> out = new ArrayList<>();
@@ -461,7 +461,7 @@ public class OtherAwardReading {
 
     /**
      * b360: whether a name is among the words, allowing what OCR does to handwriting (a wrong letter in five, two in eight) and the
-     * spellings of one name (Rashid and Rashidi, Abdallah and Abdalla: a final vowel added or dropped).
+     * spellings of one name (Hamid and Hamidi, Abdallah and Abdalla: a final vowel added or dropped).
      */
     static boolean nameIn(String name, List<String> words) {
         int n = name.length();

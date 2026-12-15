@@ -9,7 +9,7 @@ import java.util.List;
  */
 public interface TamisemiClient {
 
-    /** One selected student as NACTVET gives them; username is the Form Four index number (e.g. S0101/0023/2024). */
+    /** One selected student as NACTVET gives them; username is the Form Four index number (e.g. S9999/0023/2024). */
     record Selected(String username, String fullName, Integer applicationYear, String programmeName, String programmeId, String institutionName,
                     String institutionId, String sex, String dateOfBirth, String phone, String email, String address, String district, String region,
                     String nextOfKinName, String nextOfKinPhone, String relationship) {

@@ -65,11 +65,11 @@ export function NactvetDetailsForm({ details, path, realm, onSaved, onCancel }: 
           </TextField>
         </Grid>
         <Grid size={{ xs: 12, sm: 6 }}>{field('Email', 'email', { type: 'email' })}</Grid>
-        <Grid size={{ xs: 12, sm: 6 }}>{field('Mobile number', 'mobile', { placeholder: '0712345678' })}</Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>{field('Mobile number', 'mobile', { placeholder: '0700345678' })}</Grid>
         <Grid size={{ xs: 12, sm: 6 }}>{field('Nationality', 'nationality')}</Grid>
         <Grid size={12}><Typography variant="subtitle2" sx={{ mt: 1 }}>Next of kin</Typography></Grid>
         <Grid size={{ xs: 12, sm: 6 }}>{field("Next of kin's name", 'nextOfKinName')}</Grid>
-        <Grid size={{ xs: 12, sm: 6 }}>{field("Next of kin's phone", 'nextOfKinPhone', { placeholder: '0712345678' })}</Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>{field("Next of kin's phone", 'nextOfKinPhone', { placeholder: '0700345678' })}</Grid>
         <Grid size={{ xs: 6, sm: 6 }}>
           <TextField select fullWidth size="small" label="Next of kin's relationship" value={f.nextOfKinRelationship ?? ''} onChange={set('nextOfKinRelationship')}
             error={need("Next of kin's relationship") && !f.nextOfKinRelationship}>

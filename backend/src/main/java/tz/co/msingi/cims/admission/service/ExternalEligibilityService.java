@@ -295,7 +295,7 @@ public class ExternalEligibilityService implements JobHandler {
         String reg = req.registrationNumber().trim().toUpperCase(Locale.ROOT).replaceAll("\\s+", "").replace('-', '/');
         // b124: the format and the years checked as for applicants, before NACTVET is asked
         if (!reg.matches("[A-Z]{1,4}\\d{3,5}/\\d{3,5}/\\d{4}|\\d{2}[A-Z]{2,5}\\d{3,6}[A-Z]{0,3}")) {
-            throw new BusinessRuleException("INVALID_REGISTRATION_NUMBER", "Use NACTVET's format, e.g. NS0816/0129/2015");
+            throw new BusinessRuleException("INVALID_REGISTRATION_NUMBER", "Use NACTVET's format, e.g. NS9999/0129/2015");
         }
         ApplicantProfileService.notInFuture(req.graduationYear(), "The year of the award");
         if (reg.matches(".*/\\d{4}") && req.graduationYear() < Integer.parseInt(reg.substring(reg.length() - 4))) {

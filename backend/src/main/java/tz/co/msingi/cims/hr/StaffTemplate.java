@@ -58,7 +58,7 @@ public class StaffTemplate {
             new Col("First appointed", false, 15, "yyyy-mm-dd: the date the person first joined the institution.", "2019-07-01", null),
             new Col("Contract ends", false, 14, "yyyy-mm-dd. Required when Employment is Contract.", "", null),
             new Col("Email", false, 28, "The person's own address: the sign-in details are sent there too.", "juma.mwakyusa@example.com", null),
-            new Col("Phone", false, 15, "The person's own mobile, 0712345678 or +255712345678: the sign-in details are sent there by SMS.", "0712345678", null),
+            new Col("Phone", false, 15, "The person's own mobile, 0700345678 or +255700345678: the sign-in details are sent there by SMS.", "0700345678", null),
             new Col("Create sign-in account", false, 12, "Yes to make a CIMS account for a person who has none: the username (firstname.lastname) and a temporary password that works for 30 minutes are sent by SMS and email. Needs the phone or the email. Only when the Institution Administrator imports.", "Yes", "yesno"),
             new Col("CIMS role", false, 30, "What the person does in CIMS: choose from the list. Empty means Lecturer / Tutor for academic staff. Head of Department needs the Department. Administrator and executive roles are given under Users & roles.", "Lecturer / Tutor", "role"),
             new Col("Username (filled by CIMS)", false, 22, "For information only: the person's CIMS username, filled in when you download the staff with their details. Leave it as it is.", "", null));

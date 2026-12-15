@@ -203,7 +203,7 @@ function UserDialog({ user, roles, readOnly, onClose, onIssued }: {
             <JobTitleField value={f.jobTitle} onChange={(v) => setF((x) => ({ ...x, jobTitle: v }))} roles={Object.keys(grants)} used={usedTitles} disabled={readOnly} />
           </Grid>
           <Grid size={{ xs: 12, sm: 4 }}>{tf('email', 'Email')}</Grid>
-          <Grid size={{ xs: 12, sm: 4 }}>{tf('phone', 'Mobile number', { placeholder: '0712345678' })}</Grid>
+          <Grid size={{ xs: 12, sm: 4 }}>{tf('phone', 'Mobile number', { placeholder: '0700345678' })}</Grid>
         </Grid>
         <Typography variant="subtitle1" sx={{ mt: 3, mb: 0.5, fontWeight: 600 }}>Roles</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>Choose everything this person does. Their menu shows the pages these roles use.</Typography>

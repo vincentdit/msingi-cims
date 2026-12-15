@@ -276,7 +276,7 @@ function AskForm({ mode, base, realm, onDone, onCancel }: {
           {mode === 'public' && (
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField label="Your name" required value={f.name} onChange={set('name')} fullWidth inputProps={{ maxLength: 150 }} />
-              <TextField label="Mobile number" required value={f.phone} onChange={set('phone')} fullWidth placeholder="0712 345 678" helperText="We send the request number and a code here" />
+              <TextField label="Mobile number" required value={f.phone} onChange={set('phone')} fullWidth placeholder="0700 345 678" helperText="We send the request number and a code here" />
             </Stack>
           )}
           {mode === 'public' && <TextField label="Email (optional)" type="email" value={f.email} onChange={set('email')} inputProps={{ maxLength: 120 }} />}

@@ -48,7 +48,7 @@ export function explainReason(reason: string, qualifications: Qualification[] = 
       title: `NECTA has no ${TEACHER[m[1]]} results for ${m[2]} (${m[3]})`,
       body: `The applicant typed in this teacher qualification. ${EXACT} Until it is confirmed it does not count towards the entry level.`,
       todo: [
-        'Compare the examination, the index number and the year with the original certificate. Teacher numbers start with the college’s E number (E0545/0045).',
+        'Compare the examination, the index number and the year with the original certificate. Teacher numbers start with the college’s E number (E9999/0045).',
         'If one is wrong: under Results from NECTA choose the right examination, enter the right number and year, and press Read from NECTA.',
         'If all three are right (older certificates are sometimes missing from NECTA’s online results): see the original certificate, then press Accept beside the qualification. CIMS checks again at once.',
         'If you cannot confirm it: take it off with the bin; the applicant is then judged on the other qualifications.',

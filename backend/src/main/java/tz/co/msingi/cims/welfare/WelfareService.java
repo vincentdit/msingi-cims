@@ -512,7 +512,7 @@ public class WelfareService {
     private static String phone(String p) {
         if (p == null || p.isBlank()) return null;
         String d = p.replaceAll("[\\s-]", "");
-        if (!d.matches("(\\+?255|0)[67]\\d{8}")) throw new BusinessRuleException("PHONE_INVALID", "Give a mobile number such as 0712 345 678");
+        if (!d.matches("(\\+?255|0)[67]\\d{8}")) throw new BusinessRuleException("PHONE_INVALID", "Give a mobile number such as 0700 345 678");
         return d;
     }
 

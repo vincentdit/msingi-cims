@@ -574,7 +574,7 @@ export function IdCardBatchDialog({ open, onClose, programmes }: { open: boolean
                 {p.missingPhoto.length > 8 && <>and {p.withoutPhoto - 8} more</>}
                 <Typography variant="body2" sx={{ mt: 1 }}>
                   Upload their photos all at once: name each photo file with the student's registration number, with _ or - in place of /
-                  (for example NS4855_0034_2022.jpg), then select them all. Large or wide photos are made smaller and cropped to fit the card.
+                  (for example NS9999_0034_2022.jpg), then select them all. Large or wide photos are made smaller and cropped to fit the card.
                 </Typography>
                 <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
                   <Button size="small" variant="contained" color="inherit" component="label" startIcon={<PhotoCameraIcon />} disabled={photosUp.isPending}>
