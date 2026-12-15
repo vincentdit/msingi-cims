@@ -35,6 +35,8 @@ import NactvetCorrectionDialog from './NactvetCorrectionDialog';
 
 const staff = { realm: 'staff' as const };
 const OFFER_STATUSES = ['OFFERED', 'ACCEPTED', 'DECLINED', 'OFFER_LAPSED'];
+// b385: how the applicant gave the office their answer
+const ANSWERED_HOW: Record<string, string> = { PHONE: 'by phone', VISIT: 'in person at the office', LETTER: 'by letter', EMAIL: 'by email', OTHER: 'another way' };
 const MAX_FILE_BYTES = 2_000_000;
 
 type TabKey = 'ready' | 'submissions' | 'queries' | 'offers' | 'rejected';
@@ -47,6 +49,7 @@ export default function VerificationPage() {
   const roles = useSession().user('staff')?.roles ?? [];
   const office = roles.some((r) => r === ROLES.ADMIN || r === ROLES.ADMISSIONS);          // submit, outcomes, queries, letters
   const revoker = roles.some((r) => r === ROLES.ADMIN || r === ROLES.ACADEMIC);           // revoke a letter
+  const answerer = roles.some((r) => r === ROLES.ADMIN || r === ROLES.ADMISSIONS || r === ROLES.REGISTRAR);   // b385: answer an offer for the applicant
   const uploadKey = useUploadKey();
   const win = useQuery({ queryKey: ['staff', 'window', id], queryFn: () => api<AdmissionWindow>(`/api/admission/windows/${id}`, staff) });
   const ov = useQuery({ queryKey: ['staff', 'verification', id], queryFn: () => api<VerificationOverview>(`/api/admission/windows/${id}/verification`, staff) });
@@ -71,6 +74,8 @@ export default function VerificationPage() {
   // b150: one applicant, those ticked, or (null) every applicant who is ready
   const [ticked, setTicked] = useState<number[]>([]);
   const [correcting, setCorrecting] = useState<number | null>(null);   // b267: a correction sent to NACTVET
+  const [answering, setAnswering] = useState<VerificationApplicantRow | null>(null);   // b385: the office records the answer
+  const [extending, setExtending] = useState<VerificationApplicantRow | null>(null);
   const [filling, setFilling] = useState<number | null>(null);   // b151: completing the contacts NACTVET needs
   const [chosen, setChosen] = useState<number[] | null>(null);
   const openSubmit = (ids: number[] | null) => { submit.reset(); setChosen(ids); setSubmitOpen(true); };
@@ -448,8 +453,20 @@ export default function VerificationPage() {
                 </Stack>
               ) : office && r.status === 'ACCEPTED' && d.joiningInstructionsSet ? (
                 <Button size="small" onClick={() => setLetterAction({ kind: 'reissue', row: r })}>Issue letter</Button>
+              ) : answerer && r.status === 'OFFERED' && !r.offerExpired ? (
+                <Stack direction="row" spacing={0.5} sx={{ ml: -0.75 }} flexWrap="wrap" useFlexGap>
+                  <Button size="small" onClick={() => setAnswering(r)}>Record answer</Button>
+                  <Button size="small" color="inherit" onClick={() => setExtending(r)}>Extend</Button>
+                </Stack>
+              ) : answerer && (r.status === 'OFFER_LAPSED' || (r.status === 'OFFERED' && r.offerExpired)) ? (
+                <Button size="small" onClick={() => setExtending(r)}>Extend offer</Button>
               ) : null} />
           </Section>
+          {answering && <AnswerForApplicantDialog row={answering} onClose={() => setAnswering(null)}
+            onDone={(m) => { setAnswering(null); setNotice(m); refresh(); }} />}
+          {extending && <ExtendOfferDialog row={extending} onClose={() => setExtending(null)}
+            onDone={(m) => { setExtending(null); setNotice(m); refresh(); }} />}
+
         </Stack>
       )}
 
@@ -666,6 +683,13 @@ function ApplicantTable({ rows, columns, action, actionInColumn }: {
             </Tooltip>
           )}
           {r.declineReason && <Typography variant="caption" display="block" color="text.secondary">{r.declineReason}</Typography>}
+          {r.answeredByName && (
+            <Tooltip title={r.answeredNote ?? ''}>
+              <Typography variant="caption" display="block" color="text.secondary">
+                {`Recorded by ${r.answeredByName}, ${ANSWERED_HOW[r.answeredHow ?? 'OTHER']}`}
+              </Typography>
+            </Tooltip>
+          )}
         </>;
     }
   };
@@ -868,4 +892,94 @@ function readyOrder(issues: string[]): number {
   if (issues.some((i) => i.startsWith('Already verified by NACTVET'))) return 3;
   if (issues.some((i) => i.startsWith('Not eligible'))) return 2;
   return 1;
+}
+
+/**
+ * b385: the admissions office records the applicant's answer to the offer for them (given by phone, in person, by letter or email):
+ * an acceptance works as in the portal (letter, fees, hand-over to Registry); NACTVET's confirmation code is still needed for an
+ * applicant admitted by more than one institution, and the applicant is told by SMS that the office recorded it.
+ */
+function AnswerForApplicantDialog({ row, onClose, onDone }: { row: VerificationApplicantRow; onClose: () => void; onDone: (message: string) => void }) {
+  const [answer, setAnswer] = useState<'accept' | 'decline'>('accept');
+  const [how, setHow] = useState('PHONE');
+  const [note, setNote] = useState('');
+  const [code, setCode] = useState('');
+  const [reason, setReason] = useState('');
+  const m = useMutation({
+    mutationFn: () => api(`/api/admission/applications/${row.applicationId}/offer/${answer === 'accept' ? 'accept-for-applicant' : 'decline-for-applicant'}`, {
+      ...staff, method: 'POST',
+      body: answer === 'accept' ? { how, note: note.trim(), confirmationCode: code.trim() || undefined } : { how, note: note.trim(), reason: reason.trim() || undefined },
+    }),
+    onSuccess: () => onDone(answer === 'accept'
+      ? `${row.applicantName}'s acceptance is recorded. The admission letter is issued, the first-year fees are billed and ${row.applicantName.split(' ')[0]} is told by SMS.`
+      : `${row.applicantName} declined the place; the decline is recorded and the place is free for the next selection round.`),
+  });
+  const needsCode = answer === 'accept' && row.multipleAdmission;
+  return (
+    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>Record the applicant&apos;s answer</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" sx={{ mb: 2 }}>
+          {row.applicantName} ({row.referenceNo}) · {row.programmeName}. Use this when the applicant answered the office directly. They are told by SMS that the office recorded their answer.
+        </Typography>
+        <RadioGroup row value={answer} onChange={(e) => setAnswer(e.target.value as 'accept' | 'decline')} sx={{ mb: 1 }}>
+          <FormControlLabel value="accept" control={<Radio />} label="Accepts the place" />
+          <FormControlLabel value="decline" control={<Radio />} label="Declines the place" />
+        </RadioGroup>
+        <Stack spacing={2}>
+          <TextField select size="small" label="How the applicant answered" value={how} onChange={(e) => setHow(e.target.value)}>
+            {Object.entries(ANSWERED_HOW).map(([k, v]) => <MenuItem key={k} value={k}>{v.charAt(0).toUpperCase() + v.slice(1)}</MenuItem>)}
+          </TextField>
+          <TextField size="small" label="Note" required multiline minRows={2} value={note} onChange={(e) => setNote(e.target.value)} inputProps={{ maxLength: 500 }}
+            helperText="For the record: when, and how you know it was the applicant (e.g. called on 16 Dec from the number on the application)." />
+          {needsCode && (
+            <TextField size="small" label="NACTVET confirmation code" required value={code} onChange={(e) => setCode(e.target.value)} inputProps={{ maxLength: 40 }}
+              helperText="Admitted by more than one institution: ask the applicant to read out the code NACTVET sent them by SMS. It is checked with NACTVET." />
+          )}
+          {answer === 'decline' && (
+            <TextField size="small" label="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} inputProps={{ maxLength: 300 }}
+              helperText="E.g. joined another college." />
+          )}
+        </Stack>
+        <Box sx={{ mt: 2 }}><ErrorAlert error={m.error} /></Box>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="contained" color={answer === 'decline' ? 'warning' : 'primary'} disabled={!note.trim() || (needsCode && !code.trim()) || m.isPending}
+          onClick={() => m.mutate()}>{answer === 'accept' ? 'Record acceptance' : 'Record decline'}</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/** b385: more days to answer the offer; a lapsed offer opens again. The applicant is told the new date by SMS. */
+function ExtendOfferDialog({ row, onClose, onDone }: { row: VerificationApplicantRow; onClose: () => void; onDone: (message: string) => void }) {
+  const [days, setDays] = useState(7);
+  const [reason, setReason] = useState('');
+  const lapsed = row.status === 'OFFER_LAPSED' || row.offerExpired;
+  const m = useMutation({
+    mutationFn: () => api(`/api/admission/applications/${row.applicationId}/offer/extend`, { ...staff, method: 'POST', body: { days, reason: reason.trim() } }),
+    onSuccess: () => onDone(`${row.applicantName} has ${days} more day(s) to answer the offer, and is told the new date by SMS.`),
+  });
+  return (
+    <Dialog open onClose={onClose} maxWidth="xs" fullWidth>
+      <DialogTitle>{lapsed ? 'Open the offer again' : 'Extend the offer'}</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" sx={{ mb: 2 }}>
+          {row.applicantName} ({row.referenceNo}){lapsed ? '. The offer lapsed and its place was released: make sure the programme still has a place before opening it again.' : `. Now open until ${formatDate(row.offerExpiresAt)}.`}
+        </Typography>
+        <Stack spacing={2}>
+          <TextField size="small" type="number" label="More days" value={days} onChange={(e) => setDays(Math.max(1, Math.min(60, Number(e.target.value) || 1)))}
+            inputProps={{ min: 1, max: 60 }} helperText={lapsed ? 'Counted from today' : 'Added to the current deadline'} />
+          <TextField size="small" label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)} inputProps={{ maxLength: 300 }}
+            helperText="Kept in the audit trail (e.g. was in hospital and could not answer)." />
+        </Stack>
+        <Box sx={{ mt: 2 }}><ErrorAlert error={m.error} /></Box>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="contained" disabled={!reason.trim() || m.isPending} onClick={() => m.mutate()}>{lapsed ? 'Open again' : 'Extend'}</Button>
+      </DialogActions>
+    </Dialog>
+  );
 }

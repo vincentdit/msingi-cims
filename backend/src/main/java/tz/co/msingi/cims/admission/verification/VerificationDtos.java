@@ -50,7 +50,9 @@ public final class VerificationDtos {
                                boolean multipleAdmission, String reason, String remarks, OffsetDateTime verifiedAt,
                                OffsetDateTime offerExpiresAt, OffsetDateTime offerRespondedAt, String declineReason,
                                boolean offerExpired, String letterNo, Integer letterEdition, OffsetDateTime letterIssuedAt,
-                               OffsetDateTime provisionallyAcceptedAt) {
+                               OffsetDateTime provisionallyAcceptedAt,
+                               /* b385: the office recorded the answer for the applicant: who, how (PHONE, VISIT, LETTER, EMAIL, OTHER), the note */
+                               String answeredByName, String answeredHow, String answeredNote) {
     }
 
     public record Overview(Long windowId, short offerAcceptanceDays, String institutionNactvetNo,

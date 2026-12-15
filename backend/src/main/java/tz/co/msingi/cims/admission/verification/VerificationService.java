@@ -1360,7 +1360,8 @@ public class VerificationService {
                 a.getStatus().name(), indexNumber, a.getNactvetVerificationNo(), a.isMultipleAdmission(), a.getVerificationReason(),
                 a.getVerificationRemarks(), a.getVerifiedAt(), a.getOfferExpiresAt(), a.getOfferRespondedAt(),
                 a.getOfferDeclineReason(), expired, letter == null ? null : letter.getLetterNo(),
-                letter == null ? null : (int) letter.getEdition(), letter == null ? null : letter.getIssuedAt(), a.getProvisionallyAcceptedAt());
+                letter == null ? null : (int) letter.getEdition(), letter == null ? null : letter.getIssuedAt(), a.getProvisionallyAcceptedAt(),
+                a.getOfferAnsweredByName(), a.getOfferAnsweredHow(), a.getOfferAnsweredNote());
     }
 
     private static String programmeName(Application a) {

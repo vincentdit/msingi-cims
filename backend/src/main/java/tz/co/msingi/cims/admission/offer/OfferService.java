@@ -126,23 +126,39 @@ public class OfferService {
      */
     @Transactional(noRollbackFor = BusinessRuleException.class)
     public void accept(Long applicationId, String confirmationCode) {
-        Application app = ownOffer(applicationId);
+        accept(ownOffer(applicationId), confirmationCode, false);
+    }
+
+    /**
+     * The acceptance itself, by the applicant in the portal or (b385) by the admissions office for them. The office checks NACTVET's
+     * code as the applicant would (NACTVET needs it whoever types it) but is not held by the applicant's five-attempt lock, which is
+     * what the applicant is sent to the office for.
+     */
+    private void accept(Application app, String confirmationCode, boolean byOffice) {
         OffsetDateTime now = OffsetDateTime.now();
         if (!app.isOfferOpen(now)) {
-            throw new BusinessRuleException("OFFER_EXPIRED", "The deadline to accept this offer has passed. Please contact the admissions office.");
+            throw new BusinessRuleException("OFFER_EXPIRED", byOffice
+                    ? "The deadline to accept this offer has passed. Extend the offer first (with the reason), then record the acceptance."
+                    : "The deadline to accept this offer has passed. Please contact the admissions office.");
         }
         if (app.isMultipleAdmission()) {
-            if (app.getConfirmationAttempts() >= MAX_CONFIRMATION_ATTEMPTS) {
+            if (!byOffice && app.getConfirmationAttempts() >= MAX_CONFIRMATION_ATTEMPTS) {
                 throw new BusinessRuleException("CONFIRMATION_LOCKED",
                         "Too many wrong confirmation codes. Please visit or call the admissions office to confirm your admission.");
             }
             if (confirmationCode == null || confirmationCode.isBlank()) {
-                throw new BusinessRuleException("CONFIRMATION_CODE_REQUIRED",
-                        "You were admitted by more than one institution. Enter the confirmation code NACTVET sent you by SMS.");
+                throw new BusinessRuleException("CONFIRMATION_CODE_REQUIRED", byOffice
+                        ? "This applicant was admitted by more than one institution: enter the confirmation code NACTVET sent them by SMS (ask them to read it out)."
+                        : "You were admitted by more than one institution. Enter the confirmation code NACTVET sent you by SMS.");
             }
             Tenant tenant = currentTenant();
             String index = cseeIndex(app.getApplicant()).orElse("");
-            if (!nactvet.confirmAdmission(tenant.getNactvetRegNo(), index, confirmationCode)) {
+            if (!nactvet.confirmAdmission(tenant.getNactvetRegNo(), index, confirmationCode.trim())) {
+                if (byOffice) {
+                    audit.record("OFFER_CONFIRMATION_FAILED", "Application", app.getId(), Map.of("byOffice", true));
+                    throw new BusinessRuleException("INVALID_CONFIRMATION_CODE",
+                            "NACTVET does not accept that confirmation code for this applicant. Check it with them (it came from NACTVET by SMS) and try again.");
+                }
                 app.setConfirmationAttempts((short) (app.getConfirmationAttempts() + 1));
                 int left = MAX_CONFIRMATION_ATTEMPTS - app.getConfirmationAttempts();
                 audit.record("OFFER_CONFIRMATION_FAILED", "Application", app.getId(), Map.of("attempt", app.getConfirmationAttempts()));
@@ -153,10 +169,108 @@ public class OfferService {
         }
         app.setStatus(Status.ACCEPTED);
         app.setOfferRespondedAt(now);
-        audit.record("OFFER_ACCEPTED", "Application", app.getId(), Map.of("multipleAdmission", app.isMultipleAdmission()));
-        messaging.event("OFFER_ACCEPTED", app.getApplicant().getPhone(), Map.of("programme", programme(app), "institution", currentTenant().getName()));
+        if (!byOffice) {
+            audit.record("OFFER_ACCEPTED", "Application", app.getId(), Map.of("multipleAdmission", app.isMultipleAdmission()));
+            messaging.event("OFFER_ACCEPTED", app.getApplicant().getPhone(), Map.of("programme", programme(app), "institution", currentTenant().getName()));
+        }
         events.publishEvent(new OfferAcceptedEvent(app.getTenantId(), app.getId(), app.getApplicant().getId(),
                 app.getSelectedWindowProgramme().getId()));
+    }
+
+    // ------------------------------------------------------------------ b385: the admissions office, on the applicant's behalf
+
+    /** How the applicant gave the office their answer. */
+    public enum AnsweredHow {
+        PHONE("by phone"), VISIT("in person at the office"), LETTER("by letter"), EMAIL("by email"), OTHER("another way");
+
+        public final String words;
+
+        AnsweredHow(String words) {
+            this.words = words;
+        }
+    }
+
+    /**
+     * b385: the admissions office records the applicant's acceptance, given by phone, in person, by letter or email: the same as an
+     * acceptance in the portal (admission letter, first-year fees, hand-over to Registry), with who recorded it, how and the note kept
+     * on the application and in the audit trail, and the applicant told by SMS that the office recorded it.
+     */
+    @Transactional
+    public void acceptForApplicant(Long applicationId, AnsweredHow how, String note, String confirmationCode) {
+        Application app = officeOffer(applicationId);
+        String who = recorder();
+        accept(app, confirmationCode, true);
+        answered(app, who, how, note);
+        audit.record("OFFER_ACCEPTED_BY_OFFICE", "Application", app.getId(), Map.of("how", how.name(), "note", clean(note),
+                "multipleAdmission", app.isMultipleAdmission()));
+        messaging.event("OFFER_ACCEPTED_BY_OFFICE", app.getApplicant().getPhone(), Map.of("programme", programme(app),
+                "institution", currentTenant().getName()));
+    }
+
+    /** b385: the office records that the applicant declines the place (told by phone, in person, by letter or email). */
+    @Transactional
+    public void declineForApplicant(Long applicationId, AnsweredHow how, String note, String reason) {
+        Application app = officeOffer(applicationId);
+        String who = recorder();
+        app.setStatus(Status.DECLINED);
+        app.setOfferRespondedAt(OffsetDateTime.now());
+        app.setOfferDeclineReason(reason == null || reason.isBlank() ? null : reason.trim());
+        answered(app, who, how, note);
+        audit.record("OFFER_DECLINED_BY_OFFICE", "Application", app.getId(), Map.of("how", how.name(), "note", clean(note),
+                "reason", app.getOfferDeclineReason() == null ? "" : app.getOfferDeclineReason()));
+        messaging.event("OFFER_DECLINED_BY_OFFICE", app.getApplicant().getPhone(), Map.of("programme", programme(app),
+                "institution", currentTenant().getName()));
+    }
+
+    /**
+     * b385: the office gives an applicant more days to answer, with the reason: an open offer runs longer; a lapsed one is open again
+     * (its place had been released, so the office checks it is still free). Either way the applicant is told the new deadline.
+     */
+    @Transactional
+    public void extend(Long applicationId, int days, String reason) {
+        if (days < 1 || days > 60) throw new BusinessRuleException("EXTENSION_DAYS", "Extend by 1 to 60 days.");
+        if (reason == null || reason.isBlank()) throw new BusinessRuleException("REASON_REQUIRED", "Give the reason for the extension.");
+        Application app = applications.findById(applicationId).orElseThrow(() -> new NotFoundException("Application", applicationId));
+        if (app.getStatus() != Status.OFFERED && app.getStatus() != Status.OFFER_LAPSED) {
+            throw new BusinessRuleException("NO_OFFER_TO_EXTEND", "Only an open or lapsed offer can be extended.");
+        }
+        OffsetDateTime before = app.getOfferExpiresAt();
+        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime from = before != null && before.isAfter(now) ? before : now;
+        app.setOfferExpiresAt(from.atZoneSameInstant(ZONE).toLocalDate().plusDays(days).atTime(23, 59, 59).atZone(ZONE).toOffsetDateTime());
+        boolean reopened = app.getStatus() == Status.OFFER_LAPSED;
+        if (reopened) app.setStatus(Status.OFFERED);
+        audit.record(reopened ? "OFFER_REOPENED" : "OFFER_EXTENDED", "Application", app.getId(), Map.of("days", days, "reason", reason.trim(),
+                "before", before == null ? "" : before.toString(), "until", app.getOfferExpiresAt().toString()));
+        messaging.event("OFFER_EXTENDED", app.getApplicant().getPhone(), Map.of("programme", programme(app),
+                "institution", currentTenant().getName(), "deadline", app.getOfferExpiresAt()));
+    }
+
+    private Application officeOffer(Long applicationId) {
+        Application app = applications.findById(applicationId).orElseThrow(() -> new NotFoundException("Application", applicationId));
+        if (app.getStatus() != Status.OFFERED) {
+            throw new BusinessRuleException("NO_OPEN_OFFER", app.getStatus() == Status.OFFER_LAPSED
+                    ? "This offer has lapsed. Extend it first (with the reason), then record the applicant's answer."
+                    : "There is no open admission offer on this application.");
+        }
+        return app;
+    }
+
+    private static String recorder() {
+        String n = tz.co.msingi.cims.platform.security.CurrentUser.name();
+        return n == null || n.isBlank() ? "Admissions office" : n;
+    }
+
+    private static void answered(Application app, String who, AnsweredHow how, String note) {
+        app.setOfferAnsweredByName(who);
+        app.setOfferAnsweredHow(how.name());
+        app.setOfferAnsweredNote(clean(note).isEmpty() ? null : clean(note));
+    }
+
+    private static String clean(String note) {
+        if (note == null) return "";
+        String n = note.trim();
+        return n.length() > 500 ? n.substring(0, 500) : n;
     }
 
     @Transactional

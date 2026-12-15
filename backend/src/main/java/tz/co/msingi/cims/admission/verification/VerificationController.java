@@ -44,6 +44,7 @@ public class VerificationController {
     private final VerificationService service;
     private final NactvetContactsWorkbook workbook;
     private final NactvetUploadKeyService uploadKey;
+    private final tz.co.msingi.cims.admission.offer.OfferService offers;
 
     public record UploadKeyRequest(String key) {
     }
@@ -285,5 +286,46 @@ public class VerificationController {
     @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER','REGISTRAR')")
     public VerificationService.CorrectionDraft sendCorrection(@PathVariable Long applicationId, @Valid @RequestBody CorrectionRequest req) {
         return service.sendCorrection(applicationId, req.paymentReference(), req.note());
+    }
+
+    // ------------------------------------------------------------------ b385: the office answers an offer for the applicant
+
+    private static final String OFFERS = "hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER','REGISTRAR')";
+
+    public record OfficeAcceptRequest(@jakarta.validation.constraints.NotNull tz.co.msingi.cims.admission.offer.OfferService.AnsweredHow how,
+                                      @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 500) String note,
+                                      @jakarta.validation.constraints.Size(max = 40) String confirmationCode) {
+    }
+
+    public record OfficeDeclineRequest(@jakarta.validation.constraints.NotNull tz.co.msingi.cims.admission.offer.OfferService.AnsweredHow how,
+                                       @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 500) String note,
+                                       @jakarta.validation.constraints.Size(max = 300) String reason) {
+    }
+
+    public record ExtendRequest(int days, @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 300) String reason) {
+    }
+
+    @Operation(summary = "b385: record the applicant's acceptance of the offer on their behalf (phone, visit, letter, email)")
+    @PostMapping("/applications/{applicationId}/offer/accept-for-applicant")
+    @PreAuthorize(OFFERS)
+    public ResponseEntity<Void> acceptForApplicant(@PathVariable Long applicationId, @Valid @RequestBody OfficeAcceptRequest req) {
+        offers.acceptForApplicant(applicationId, req.how(), req.note(), req.confirmationCode());
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "b385: record that the applicant declines the offer, on their behalf")
+    @PostMapping("/applications/{applicationId}/offer/decline-for-applicant")
+    @PreAuthorize(OFFERS)
+    public ResponseEntity<Void> declineForApplicant(@PathVariable Long applicationId, @Valid @RequestBody OfficeDeclineRequest req) {
+        offers.declineForApplicant(applicationId, req.how(), req.note(), req.reason());
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "b385: give the applicant more days to answer the offer (a lapsed offer opens again)")
+    @PostMapping("/applications/{applicationId}/offer/extend")
+    @PreAuthorize(OFFERS)
+    public ResponseEntity<Void> extendOffer(@PathVariable Long applicationId, @Valid @RequestBody ExtendRequest req) {
+        offers.extend(applicationId, req.days(), req.reason());
+        return ResponseEntity.noContent().build();
     }
 }

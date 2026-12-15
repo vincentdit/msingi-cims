@@ -650,6 +650,75 @@ class VerificationIT {
     }
 
     @Test
+    void theOfficeRecordsTheApplicantsAnswerForThem() throws Exception {
+        // b385: an applicant answers by phone; the admissions office records the acceptance for them
+        Applicant a = s.apply("S0101/0001");
+        s.selectAndApprove(officer, chair);
+        long id = s.body(submit("API")).get("id").asLong();
+        s.call(post("/api/admission/nactvet-submissions/" + id + "/fetch-outcomes"), officer, null);
+        assertThat(statusOf(a)).isEqualTo("OFFERED");
+        String path = "/api/admission/applications/" + a.applicationId() + "/offer/";
+
+        s.call(post(path + "accept-for-applicant"), officer, "{\"how\":\"PHONE\",\"note\":\"\"}").andExpect(status().isBadRequest());
+        s.call(post(path + "accept-for-applicant"), officer, "{\"how\":\"PHONE\",\"note\":\"Called on 16 Dec from the number on the application\"}")
+                .andExpect(status().isNoContent());
+        assertThat(statusOf(a)).isEqualTo("ACCEPTED");
+        JsonNode row = null;
+        for (JsonNode r : overview().get("applicants")) if (r.get("applicationId").asLong() == a.applicationId()) row = r;
+        assertThat(row).isNotNull();
+        assertThat(row.get("answeredHow").asString()).isEqualTo("PHONE");
+        assertThat(row.get("answeredByName").asString()).isNotBlank();
+        assertThat(row.get("answeredNote").asString()).contains("Called on 16 Dec");
+        s.call(post(path + "accept-for-applicant"), officer, "{\"how\":\"PHONE\",\"note\":\"again\"}")
+                .andExpect(jsonPath("$.code").value("NO_OPEN_OFFER"));
+    }
+
+    @Test
+    void theOfficeConfirmsALockedMultipleAdmissionWithNactvetsCode() throws Exception {
+        Applicant a = s.applyEligibleEndingIn(3, 300);
+        s.selectAndApprove(officer, chair);
+        long id = s.body(submit("API")).get("id").asLong();
+        s.call(post("/api/admission/nactvet-submissions/" + id + "/fetch-outcomes"), officer, null);
+        String code = app(a).at("/offer/devConfirmationCode").asString();
+        for (int i = 0; i < OfferService.MAX_CONFIRMATION_ATTEMPTS; i++) accept(a, "999999".equals(code) ? "111111" : "999999");
+        accept(a, code).andExpect(jsonPath("$.code").value("CONFIRMATION_LOCKED"));
+
+        // the applicant comes to the office: the code is still checked with NACTVET, but the online lock does not hold the office
+        String path = "/api/admission/applications/" + a.applicationId() + "/offer/accept-for-applicant";
+        s.call(post(path), officer, "{\"how\":\"VISIT\",\"note\":\"Came to the office with ID\"}")
+                .andExpect(jsonPath("$.code").value("CONFIRMATION_CODE_REQUIRED"));
+        s.call(post(path), officer, "{\"how\":\"VISIT\",\"note\":\"Came to the office\",\"confirmationCode\":\"" + ("999999".equals(code) ? "111111" : "999999") + "\"}")
+                .andExpect(jsonPath("$.code").value("INVALID_CONFIRMATION_CODE"));
+        s.call(post(path), officer, "{\"how\":\"VISIT\",\"note\":\"Came to the office\",\"confirmationCode\":\"" + code + "\"}")
+                .andExpect(status().isNoContent());
+        assertThat(statusOf(a)).isEqualTo("ACCEPTED");
+    }
+
+    @Test
+    void aLapsedOfferIsExtendedThenDeclinedThroughTheOffice() throws Exception {
+        Applicant a = s.apply("S0101/0001");
+        s.selectAndApprove(officer, chair);
+        long id = s.body(submit("API")).get("id").asLong();
+        s.call(post("/api/admission/nactvet-submissions/" + id + "/fetch-outcomes"), officer, null);
+        TenantContext.runAs(s.inst.info(), () -> tx.executeWithoutResult(t ->
+                applications.findById(a.applicationId()).orElseThrow().setOfferExpiresAt(OffsetDateTime.now().minusMinutes(1))));
+        TenantContext.callAs(s.inst.info(), offers::lapseExpired);
+        assertThat(statusOf(a)).isEqualTo("OFFER_LAPSED");
+        String path = "/api/admission/applications/" + a.applicationId() + "/offer/";
+
+        s.call(post(path + "accept-for-applicant"), officer, "{\"how\":\"PHONE\",\"note\":\"late call\"}")
+                .andExpect(jsonPath("$.code").value("NO_OPEN_OFFER"));
+        s.call(post(path + "extend"), officer, "{\"days\":5,\"reason\":\"\"}").andExpect(status().isBadRequest());
+        s.call(post(path + "extend"), officer, "{\"days\":5,\"reason\":\"Was in hospital and could not answer\"}").andExpect(status().isNoContent());
+        assertThat(statusOf(a)).isEqualTo("OFFERED");
+        assertThat(app(a).at("/offer/open").asBoolean()).isTrue();
+
+        s.call(post(path + "decline-for-applicant"), officer, "{\"how\":\"LETTER\",\"note\":\"Letter received 17 Dec\",\"reason\":\"Joined another college\"}")
+                .andExpect(status().isNoContent());
+        assertThat(statusOf(a)).isEqualTo("DECLINED");
+    }
+
+    @Test
     void preValidationHoldsBackRecordsNactvetWouldQuery() throws Exception {
         s.apply("S0101/0001");
         s.selectAndApprove(officer, chair);

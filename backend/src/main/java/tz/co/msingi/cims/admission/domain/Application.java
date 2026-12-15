@@ -95,6 +95,10 @@ public class Application extends BaseEntity {
     /** b178: accepted by the applicant while NACTVET verifies (fees can be paid); the offer counts as accepted once verified. */
     private OffsetDateTime provisionallyAcceptedAt;
     private String offerDeclineReason;
+    /** b385: recorded by the admissions office on the applicant's behalf (who, how the applicant answered, the note); null in the portal */
+    private String offerAnsweredByName;
+    private String offerAnsweredHow;
+    private String offerAnsweredNote;
 
     @Column(nullable = false)
     private short confirmationAttempts;

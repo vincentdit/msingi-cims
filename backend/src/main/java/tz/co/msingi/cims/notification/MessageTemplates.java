@@ -132,6 +132,19 @@ public final class MessageTemplates {
                 List.of("programme", "institution"), Set.of(),
                 "You have declined your admission offer to {programme}. Thank you for letting us know.",
                 "Umekataa nafasi ya udahili katika {programme}. Asante kwa kutujulisha.", s);
+        // b385: the admissions office records the applicant's answer for them, and extends an offer
+        add("OFFER_ACCEPTED_BY_OFFICE", "Offer accepted through the office", "The admissions office records an applicant's acceptance for them", "Admission",
+                List.of("programme", "institution"), Set.of(),
+                "The admissions office of {institution} has recorded your acceptance of admission to {programme}, as you asked. Your admission letter and joining instructions will be available in the portal.",
+                "Ofisi ya udahili ya {institution} imerekodi kukubali kwako udahili katika {programme}, kama ulivyoomba. Barua ya udahili na maelekezo ya kujiunga vitapatikana kwenye mfumo.", s);
+        add("OFFER_DECLINED_BY_OFFICE", "Offer declined through the office", "The admissions office records that an applicant declines the offer", "Admission",
+                List.of("programme", "institution"), Set.of(),
+                "The admissions office of {institution} has recorded that you decline your admission offer to {programme}, as you told them. Thank you for letting us know.",
+                "Ofisi ya udahili ya {institution} imerekodi kwamba umekataa nafasi ya udahili katika {programme}, kama ulivyowaeleza. Asante kwa kutujulisha.", s);
+        add("OFFER_EXTENDED", "Offer extended", "The admissions office gives more time to answer an offer", "Admission",
+                List.of("programme", "institution", "deadline"), Set.of(),
+                "{institution}: you now have until {deadline} to accept your admission to {programme}. Sign in to the portal to accept it.",
+                "{institution}: sasa una hadi {deadline} kukubali udahili wako katika {programme}. Ingia kwenye mfumo ukubali nafasi yako.", s);
         add("OFFER_LAPSED", "Offer lapsed", "An offer is not accepted by the deadline", "Admission",
                 List.of("programme", "institution"), Set.of(),
                 "Your admission offer to {programme} has lapsed because it was not accepted by the deadline. Contact the admissions office if you need help.",

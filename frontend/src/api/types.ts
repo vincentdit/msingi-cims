@@ -561,6 +561,8 @@ export interface VerificationApplicantRow {
   letterEdition?: number;
   letterIssuedAt?: string;
   provisionallyAcceptedAt?: string | null;
+  /** b385: the office recorded the applicant's answer for them */
+  answeredByName?: string | null; answeredHow?: 'PHONE' | 'VISIT' | 'LETTER' | 'EMAIL' | 'OTHER' | null; answeredNote?: string | null;
 }
 
 export interface VerificationOverview {
