@@ -144,7 +144,8 @@
         <dependency>
             <groupId>org.apache.kafka</groupId>
             <artifactId>kafka-clients</artifactId>
-            <version>3.7.1</version>
+            <!-- b402: 3.9.2 (CVE-2026-35554 in 3.7.1); same 3.x client API, and it talks to the 3.8 broker in the compose file -->
+            <version>3.9.2</version>
         </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>

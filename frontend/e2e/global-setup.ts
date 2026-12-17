@@ -64,6 +64,10 @@ export default async function globalSetup() {
   await call('PUT', '/api/applicant/profile', applicant, {
     firstName: 'E2E', surname: 'Student', sex: 'F', dateOfBirth: '2006-01-01', nationality: 'Tanzanian', region: 'Dodoma',
     nextOfKinName: 'Parent', nextOfKinPhone: '0713000111',
+    // b401: since b335 a profile needs every detail before an application can be submitted (as TestProfiles in the backend tests)
+    email: 'e2e.student@example.tz', disability: 'None', district: 'Dodoma CBD', ward: 'Hazina', street: 'Itega', postalAddress: 'P.O. Box 1',
+    primarySchool: 'Test Primary School', olevelSchool: 'TEST SECONDARY SCHOOL', nextOfKinRelation: 'Father', nextOfKinAddress: 'P.O. Box 1',
+    nextOfKinRegion: 'Dodoma', nextOfKinDistrict: 'Dodoma CBD', nextOfKinWard: 'Hazina', nextOfKinStreet: 'Itega',
   });
   const app = await call('POST', '/api/applicant/applications', applicant, { windowId: window.id });
   if (detail.applicationFee > 0) {

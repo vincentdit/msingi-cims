@@ -4,6 +4,9 @@ misconfigurations:
   - id: DS002
     paths:
       - "deploy/backup/Dockerfile"
+      - "deploy/nginx/Dockerfile"
     statement: >-
       The backup container runs busybox crond, which must run as root to switch to its schedule. It publishes no port,
-      is reachable by no other service, and only holds encrypted backups.
+      is reachable by no other service, and only holds encrypted backups. b402: the proxy's nginx master process starts as
+      root only to open ports 80 and 443 and read the certificates; every request is served by worker processes running as
+      the unprivileged nginx user (the image's default). The web app and backend images run as non-root users.
