@@ -49,6 +49,7 @@ class SmsBundlePurchaseIT {
     @Autowired PlatformUserRepository platformUsers;
     @Autowired PasswordEncoder encoder;
     @Autowired MsingiPhonePaymentJob phoneJob;
+    @Autowired MessageDispatcher dispatcher;
 
     AdmissionScenario s;
     String tenant, admin, bursar, platform, suffix;
@@ -56,6 +57,7 @@ class SmsBundlePurchaseIT {
 
     @BeforeEach
     void setUp() throws Exception {
+        dispatcher.resume();   // b401: start without the shared "out of credit" pause an earlier test class may have left
         suffix = UUID.randomUUID().toString().substring(0, 6);
         tenant = "S" + suffix.toUpperCase();
         TestData.Institution inst = data.institution(tenant, BigDecimal.ZERO);

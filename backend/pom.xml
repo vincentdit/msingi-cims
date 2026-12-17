@@ -202,6 +202,9 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
+                    <!-- b401: the tests run in the server's time zone (docker-compose.prod.yml sets the same), so class times and
+                         biometric punches read the same on a UTC CI runner as in production -->
+                    <argLine>-Duser.timezone=Africa/Dar_es_Salaam</argLine>
                     <includes>
                         <include>**/*Test.java</include>
                         <include>**/*IT.java</include>

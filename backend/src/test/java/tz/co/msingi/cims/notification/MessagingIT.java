@@ -53,6 +53,9 @@ class MessagingIT {
 
     @BeforeEach
     void setUp() throws Exception {
+        // b401: the provider's "out of credit" pause is shared by the whole application; a phone ending in 888 anywhere in an
+        // earlier test class pauses sending, and in CI's test order that made all of these fail. Each test starts unpaused.
+        dispatcher.resume();
         String tenant = "M" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
         TestData.Institution inst = data.institution(tenant, BigDecimal.ZERO);
         data.staff(inst.tenant(), "admin", Role.INSTITUTION_ADMIN);
