@@ -3,6 +3,7 @@
 #   backup.sh        daily: logical dump (pg_dump -Fc) and physical base backup (pg_basebackup), both encrypted; prune; ship
 #   backup.sh wal    move archived WAL segments into the encrypted WAL store; ship
 #   backup.sh compact  once, after b141: compress the WAL segments stored before it and prune by the new retention
+#   backup.sh prune    b399: only the tidying (thin to one backup a day past 2 days, then the retention), and ship
 #
 # Files (all AES-256-CBC with PBKDF2, passphrase from BACKUP_PASSPHRASE_FILE):
 #   $BACKUP_DIR/daily/cims-YYYYMMDD-HHMM.dump.enc        kept BACKUP_DAILY_KEEP_DAYS (35)
@@ -53,7 +54,21 @@ wal() {
   return 0
 }
 
+# b399: every deploy and test takes a backup too (up to 30 a day while releasing), and each kept for the full retention filled the
+# disk (10 GB). Past THIN_DAYS only the last dump and the last base backup of each day are kept; the days themselves keep their full
+# retention, and point-in-time recovery still reaches back PITR_DAYS from the last base backup of each day.
+THIN_DAYS="${BACKUP_THIN_AFTER_DAYS:-2}"
+thin() {
+  local n
+  n=$(find "$DIR/daily" -name "$1-*.enc" -mtime +"$THIN_DAYS" | sort | awk -F/ '{ f = $NF; d = substr(f, index(f, "-") + 1, 8); if (d == day) print prev; day = d; prev = $0 }' \
+      | while read -r f; do rm -f -- "$f" && echo x; done | wc -l)
+  [ "$n" -gt 0 ] && log "thinned: $n extra $1 backup(s) of days before the last $THIN_DAYS (the last of each day kept)"
+  return 0
+}
+
 prune() {
+  thin cims
+  thin base
   log "pruning: dumps older than $DAYS days, base backups older than $PITR_DAYS days, monthly older than $MONTHS months"
   find "$DIR/daily" -name 'cims-*.enc' -mtime +"$DAYS" -print -delete
   # keep at least the newest base backup whatever its age
@@ -85,6 +100,7 @@ compact() {
 
 if [ "${1:-}" = "wal" ]; then wal; exit 0; fi
 if [ "${1:-}" = "compact" ]; then compact; exit 0; fi
+if [ "${1:-}" = "prune" ]; then prune; ship; exit 0; fi   # b399: tidy without taking a backup
 
 STAMP=$(date +%Y%m%d-%H%M)
 DUMP="$DIR/daily/cims-$STAMP.dump.enc"

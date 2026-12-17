@@ -116,7 +116,7 @@ checks() {
   done
   if [ "$COPY" != none ]; then
     local dump wal
-    dump=$(find "$COPY/daily" -name 'cims-*.dump.enc' -mmin -1560 2>/dev/null | head -1)
+    dump=$(find "$COPY/daily" -name 'cims-*.dump.enc' -mmin -1560 2>/dev/null | sort | tail -1)
     wal=$(find "$COPY/wal" -name '*.enc' -mmin -120 2>/dev/null | head -1)
     if [ -n "$dump" ]; then record "backup copy" ok "newest dump $(basename "$dump")"
     else record "backup copy" fail "no dump has arrived in $COPY/daily in the last 26 hours"; fi
