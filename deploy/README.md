@@ -69,6 +69,7 @@ with the domain's registrar (an A record per host, pointing at the server). Ever
 | Certificates renewed without stopping the proxy | `scripts/certs.sh setup` once, then `scripts/certs.sh add <host>` for each new college |
 | Backups proved: backup, restore test, counts, disk | `scripts/check-backups.sh` (quarterly, and after any backup change) |
 | Second location for the backups (Storage Box over SFTP, SSH key) | `scripts/offsite-setup.sh` (once), `scripts/offsite-setup.sh check`, `scripts/offsite-setup.sh restore-test` (quarterly), `scripts/offsite-setup.sh passphrase` |
+| Watch from outside (b397): alerts when the CIMS server is down, a certificate is near its end, or backups stop arriving | on the backup server: `remote-watch.sh install` (once), `cims-remote-watch status`, `cims-remote-watch test` |
 | Alerts by email: site, services, disk, backups, second location, certificate; weekly report | `scripts/cims-watch.sh install` (once; `CIMS_ALERT_EMAIL` in `.env`) |
 | Security check: image and library vulnerabilities, npm packages, TLS and headers per host, open ports, sign-in protection | `scripts/security-scan.sh --save` (monthly, and before each go-live) |
 | Email through a mailbox (Duhosting) | `scripts/set-email.sh` |
