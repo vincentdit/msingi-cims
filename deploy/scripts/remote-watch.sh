@@ -22,8 +22,8 @@ install_it() {
   command -v curl >/dev/null && command -v openssl >/dev/null || { echo "Needs curl and openssl: apt-get install -y curl openssl"; exit 1; }
   read -p "Sites to watch, space-separated [https://stimat.cims.ac.tz https://cims.taborapolytechnic.ac.tz]: " SITES
   SITES=${SITES:-https://stimat.cims.ac.tz https://cims.taborapolytechnic.ac.tz}
-  read -p "Folder of the backup copy on this server [/home/cimsbackup/cims-backups] (empty: none): " COPY
-  COPY=${COPY-/home/cimsbackup/cims-backups}; [ -n "$COPY" ] || COPY=none
+  read -p "Folder of the backup copy on this server [/home/cimsbackup/cims-backups] (type none if it holds no copy): " COPY
+  COPY=${COPY:-/home/cimsbackup/cims-backups}
   read -p "Mail server [msingi.co.tz]: " H; H=${H:-msingi.co.tz}
   read -p "Mailbox (login and sender) [ops@msingi.co.tz]: " U; U=${U:-ops@msingi.co.tz}
   read -s -p "Mailbox password: " P; echo
@@ -91,9 +91,13 @@ record() {
 checks() {
   local site
   for site in $SITES; do
-    local code; code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$site/actuator/health/readiness" || true)
-    if [ "$code" = 200 ]; then record "site $site" ok "answers (HTTP 200)"
-    else record "site $site" fail "does not answer its readiness check (HTTP ${code:-none})"; fi
+    # b397: the backend's readiness AND the page people open (the web app is served by its own service)
+    local code page
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$site/actuator/health/readiness" || true)
+    page=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$site/" || true)
+    if [ "$code" = 200 ] && [ "$page" = 200 ]; then record "site $site" ok "answers (backend and web page, HTTP 200)"
+    elif [ "$code" != 200 ]; then record "site $site" fail "the backend does not answer its readiness check (HTTP ${code:-none})"
+    else record "site $site" fail "the web page does not open (HTTP ${page:-none}) though the backend answers"; fi
     # the certificate, once a day (or whenever status is asked)
     [[ "$site" == https://* ]] || continue
     local stamp="$STATE/cert_$(echo "$site" | tr -c 'A-Za-z0-9' '_')"
