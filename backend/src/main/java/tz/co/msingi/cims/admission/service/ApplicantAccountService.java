@@ -132,7 +132,14 @@ public class ApplicantAccountService {
     public String resolveLogin(String login) {
         String l = login.trim();
         if (l.contains("@")) return l;
-        if (!NectaIndex.looksLikeIndex(l)) return PhoneNumbers.normalise(l);
+        if (!NectaIndex.looksLikeIndex(l)) {
+            // b394: a staff username or a student's registration number typed here is not a mistyped phone number
+            if (l.matches(".*[A-Za-z].*")) {
+                throw new BusinessRuleException("NOT_APPLICANT_LOGIN", "This sign-in is for applicants: use your mobile number, email or Form Four "
+                        + "index number. Staff sign in on the staff page, students on the student page.");
+            }
+            return PhoneNumbers.normalise(l);
+        }
         String index = NectaIndex.indexOnly(l);
         Integer year = NectaIndex.embeddedYear(l);
         List<Applicant> found = applicants.findByNectaIndexNumber(index).stream()

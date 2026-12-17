@@ -121,8 +121,10 @@ public class LiveNactvetGateway implements NactvetGateway {
 
     private String send(String path, String kind, Heading heading, List<Candidate> candidates) {
         // b145: the heading NACTVET accepts - the institution's own upload key as "authorization", without api_code or institution_id
-        Map<String, Object> batch = NactvetTemplate.batch(heading, candidates,
-                heading.uploadKey() != null && !heading.uploadKey().isBlank() ? heading.uploadKey().trim() : authorization);
+        String key = heading.uploadKey() != null && !heading.uploadKey().isBlank() ? heading.uploadKey().trim() : authorization;
+        // b395: the error correction writes the intake as SEPT / MAR (NACTVET's Postman request for it); the upload keeps SEPTEMBER
+        Map<String, Object> batch = "correction".equals(kind) ? NactvetTemplate.correctionBatch(heading, candidates, key)
+                : NactvetTemplate.batch(heading, candidates, key);
         String what = kind + " of " + candidates.size() + " applicant(s) for programme " + heading.programmeId();
 
         String raw;

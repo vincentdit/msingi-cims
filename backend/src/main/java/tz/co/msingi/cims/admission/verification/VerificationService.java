@@ -684,7 +684,7 @@ public class VerificationService {
                 a.getVerificationRemarks(), quals.get(applicantId), programmeId);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("url", "https://www.nacte.go.tz/nacteapi/index.php/api-out-service/error-correction");
-        out.put("body", List.of(tz.co.msingi.cims.integration.nactvet.NactvetTemplate.batch(heading, List.of(c), "PASTE THE COLLEGE'S UPLOAD KEY")));
+        out.put("body", List.of(tz.co.msingi.cims.integration.nactvet.NactvetTemplate.correctionBatch(heading, List.of(c), "PASTE THE COLLEGE'S UPLOAD KEY")));
         return out;
     }
 

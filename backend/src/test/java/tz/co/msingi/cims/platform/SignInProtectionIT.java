@@ -55,6 +55,11 @@ class SignInProtectionIT {
         // the time passes: the right password works again, and the count starts afresh
         sql.accept("update user_accounts set locked_until = now() - interval '1 second' where username = ?");
         s.call(post("/api/auth/login"), null, right).andExpect(status().isOk());
+        // b394: a staff username typed at the applicants' sign-in points to the right sign-in; a mistyped number still reads as one
+        s.call(post("/api/applicant-auth/login"), null, "{\"login\":\"vincent\",\"password\":\"Whatever@2026\"}")
+                .andExpect(jsonPath("$.code").value("NOT_APPLICANT_LOGIN"));
+        s.call(post("/api/applicant-auth/login"), null, "{\"login\":\"0700 12\",\"password\":\"Whatever@2026\"}")
+                .andExpect(jsonPath("$.code").value("INVALID_PHONE"));
         assertThat(one(inst, "select failed_logins from user_accounts where username = ?", Integer.class, user)).isZero();
 
         // fifteen wrong in a row (three lock-outs): locked until the administrator unlocks it

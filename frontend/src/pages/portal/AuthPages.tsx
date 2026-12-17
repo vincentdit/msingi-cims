@@ -250,12 +250,15 @@ export function LoginPage() {
   const perks = useApplicantPerks();
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
+  // b394: a staff username or a student's registration number typed here gets the way to the right sign-in, not a phone number error
+  const [elsewhere, setElsewhere] = useState(false);
   const m = useMutation({
     mutationFn: () => api<TokenResponse>('/api/applicant-auth/login', { method: 'POST', body: { login, password } }),
     onSuccess: (tok) => { signIn('applicant', tok); navigate(from); },
     onError: (e: unknown) => {
       const code = (e as { problem?: { code?: string } }).problem?.code;
       if (code === 'ACCOUNT_NOT_VERIFIED') navigate('/verify-phone', { state: /^[SP]\d{4}/i.test(login.trim()) ? {} : { phone: login } });
+      if (code === 'NOT_APPLICANT_LOGIN') setElsewhere(true);
     },
   });
 
@@ -266,7 +269,7 @@ export function LoginPage() {
           <SignInMessage sx={{ mb: 2 }} />
           <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
             <Stack spacing={2.25} sx={signInFieldsSx}>
-              <TextField label={t('auth.login')} value={login} onChange={(e) => setLogin(e.target.value)} required autoComplete="username" autoFocus
+              <TextField label={t('auth.login')} value={login} onChange={(e) => { setLogin(e.target.value); setElsewhere(false); }} required autoComplete="username" autoFocus
                 helperText={t('auth.loginHint')}
                 slotProps={{ input: { startAdornment: <InputAdornment position="start"><PersonOutlineIcon color="action" /></InputAdornment> } }} />
               <Box>
@@ -276,7 +279,16 @@ export function LoginPage() {
                   <Link component={RouterLink} to="/forgot-password" underline="hover" variant="body2" sx={{ fontWeight: 600 }}>{t('auth.forgot')}</Link>
                 </Box>
               </Box>
-              <ErrorAlert error={m.error} />
+              {elsewhere ? (
+                <Alert severity="info" onClose={() => { setElsewhere(false); m.reset(); }}>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>{t('auth.notApplicantTitle')}</Typography>
+                  <Typography variant="body2">{t('auth.notApplicantText')}</Typography>
+                  <Stack direction="row" spacing={2} sx={{ mt: 1 }}>
+                    <Link href="/staff/login" sx={{ fontWeight: 700 }}>{t('auth.staffSignIn')}</Link>
+                    <Link href="/student/login" sx={{ fontWeight: 700 }}>{t('auth.studentSignIn')}</Link>
+                  </Stack>
+                </Alert>
+              ) : <ErrorAlert error={m.error} />}
               <Button type="submit" variant="contained" size="large" disabled={m.isPending} endIcon={!m.isPending && <ArrowForwardIcon />}
                 sx={signInButtonSx}>
                 {m.isPending ? t('auth.signingIn') : t('auth.signIn')}

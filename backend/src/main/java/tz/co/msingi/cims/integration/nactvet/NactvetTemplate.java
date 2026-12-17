@@ -64,6 +64,18 @@ public final class NactvetTemplate {
         return batch;
     }
 
+    /**
+     * b395: the error correction's batch: as the upload, with the intake as NACTVET's own Postman request for it writes it (SEPT, and
+     * MAR for March), not as the upload takes it (SEPTEMBER).
+     */
+    public static Map<String, Object> correctionBatch(NactvetGateway.Heading heading, List<Candidate> candidates, String authorization) {
+        Map<String, Object> batch = batch(heading, candidates, authorization);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> h = (Map<String, Object>) batch.get("heading");
+        h.put("intake", LiveNactvetGateway.feedbackIntake(heading.intake()));
+        return batch;
+    }
+
     /** One applicant's particulars as the upload API takes them, every field present (empty when unknown), in {@link #PARTICULARS} order. */
     public static Map<String, Object> particulars(Candidate c) {
         Background b = c.background() == null ? Background.NONE : c.background();

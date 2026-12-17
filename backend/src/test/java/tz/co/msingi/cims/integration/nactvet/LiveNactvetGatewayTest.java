@@ -105,6 +105,7 @@ class LiveNactvetGatewayTest {
         assertThat(sent.isArray()).isTrue();
         assertThat(sent.get(0).path("heading").path("authorization").asString()).isEqualTo("college-key-1234");
         assertThat(sent.get(0).path("heading").path("payment_reference_number").asString()).isEqualTo("926306503150382");
+        assertThat(sent.get(0).path("heading").path("intake").asString()).isEqualTo("SEPT");   // b395: as NACTVET's Postman request for it
         assertThat(sent.get(0).path("students").get(0).path("particulars").path("firstname").asString()).isEqualTo("Asha");
         assertThat(received).doesNotContainKey(UPLOAD);
     }
