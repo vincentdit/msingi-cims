@@ -61,9 +61,14 @@ case "${1:-}" in
 esac
 
 read -p "SFTP host (Storage Box: uNNNNNN.your-storagebox.de): " HOST
-read -p "User (Storage Box: uNNNNNN, or a sub-account uNNNNNN-sub1): " USER_
+read -p "User (Storage Box: uNNNNNN, or a sub-account uNNNNNN-sub1; on a server, a user made for the backups, not root): " USER_
 read -p "Port [23 for a Storage Box, 22 otherwise]: " PORT; PORT=${PORT:-23}
 [ -n "$HOST" ] && [ -n "$USER_" ] || { echo "Host and user are both needed. Nothing changed."; exit 1; }
+if [ "$USER_" = "root" ]; then
+  echo "Warning: with root, anyone who takes over this server can also delete everything on the second one."
+  read -p "Better: a user made only for the backups (see deploy/README.md). Go on with root anyway? [y/N]: " ROOTOK
+  [[ "${ROOTOK:-N}" =~ ^[Yy] ]] || { echo "Nothing changed."; exit 1; }
+fi
 read -p "Sign in with an SSH key (recommended; the password is then typed once and not kept) [Y/n]: " USEKEY; USEKEY=${USEKEY:-Y}
 
 mkdir -p "$SECRETS"
@@ -77,8 +82,14 @@ if [[ "$USEKEY" =~ ^[Yy] ]]; then
   [ -s "$KEY" ] || ssh-keygen -q -t ed25519 -N '' -C "cims-backup@$(hostname)" -f "$KEY"
   chmod 600 "$KEY"
   echo "Installing the key on the account: type the account's password when ssh asks for it (it is not kept)."
-  if ! ssh -p "$PORT" -o UserKnownHostsFile="$KNOWN" -o StrictHostKeyChecking=yes -o PubkeyAuthentication=no "$USER_@$HOST" install-ssh-key < "$KEY.pub"; then
-    echo "The key could not be installed (wrong password, or the account has no install-ssh-key command)."
+  # b395: a Storage Box takes the key with its install-ssh-key command; an ordinary server, in the account's authorized_keys
+  if [[ "$HOST" == *your-storagebox.de ]]; then
+    INSTALL="install-ssh-key"
+  else
+    INSTALL="umask 077; mkdir -p ~/.ssh; grep -qxF '$(cat "$KEY.pub")' ~/.ssh/authorized_keys 2>/dev/null || cat >> ~/.ssh/authorized_keys"
+  fi
+  if ! ssh -p "$PORT" -o UserKnownHostsFile="$KNOWN" -o StrictHostKeyChecking=yes -o PubkeyAuthentication=no "$USER_@$HOST" "$INSTALL" < "$KEY.pub"; then
+    echo "The key could not be installed (wrong password, or the account does not allow it)."
     echo "Run this script again and answer n to sign in with the password instead. Nothing changed."
     exit 1
   fi
@@ -104,13 +115,14 @@ CONF
 chmod 600 "$SECRETS/rclone.conf"
 
 echo "Checking the account..."
-if ! cims run --rm --no-deps -T --entrypoint rclone backup mkdir "$REMOTE:$DIR"; then
+if ! cims run --rm --no-deps -T --entrypoint sh backup -c "rclone mkdir $REMOTE:$DIR && rclone mkdir $REMOTE:$REMOVED"; then
   echo "The account refused the connection: check the host, user, port and that SSH support is on for the Storage Box."
   exit 1
 fi
 
 # what this server deletes is kept 30 days at the second location, and one run deletes at most 500 files there
-CMD="rclone sync /backups $REMOTE:$DIR --backup-dir $REMOTE:$REMOVED --max-delete 500 --transfers 2 --retries 3 && rclone delete $REMOTE:$REMOVED --min-age 30d --rmdirs"
+# b395: clearing old removed copies is housekeeping: if it fails the copy itself still counts as made (and the next run tries again)
+CMD="rclone sync /backups $REMOTE:$DIR --backup-dir $REMOTE:$REMOVED --max-delete 500 --transfers 2 --retries 3 && { rclone delete $REMOTE:$REMOVED --min-age 30d --rmdirs 2>/dev/null || true; }"
 cp deploy/.env deploy/.env.bak
 grep -v -E '^BACKUP_OFFSITE_CMD=' deploy/.env > /tmp/env.new || true
 echo "BACKUP_OFFSITE_CMD=$CMD" >> /tmp/env.new

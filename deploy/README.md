@@ -77,6 +77,16 @@ with the domain's registrar (an A record per host, pointing at the server). Ever
 | GePG simulated with no keys installed | leave the four `CIMS_GEPG_*` key settings empty |
 | Rehearsing payments | `CIMS_ALLOW_PAYMENT_SIMULATION=true` (off by default in production; CIMS warns at start-up while it is on) |
 
+**Second location on an ordinary server (b395)** instead of a Storage Box: give the backups their own user there, never root, so
+a takeover of the CIMS server cannot reach the rest of that server. On the second server, as root:
+
+```
+useradd -m -s /bin/bash cimsbackup && passwd cimsbackup
+```
+
+Then run `scripts/offsite-setup.sh` with that user and port 22, and answer Y to the key: the password is typed once to install
+the key and is not kept. Afterwards the password can be locked (`passwd -l cimsbackup`): the key still works.
+
 Updating the server from a Windows PC (only `backend`, `frontend` and `deploy` are sent; `.env`, `secrets` and `certs` stay
 on the server):
 
