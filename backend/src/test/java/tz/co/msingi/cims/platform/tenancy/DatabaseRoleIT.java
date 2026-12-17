@@ -23,6 +23,10 @@ class DatabaseRoleIT {
     void theApplicationRoleOwnsNothingAndCannotLiftTheSafeguards() {
         String me = jdbc.queryForObject("select current_user", String.class);
         String owner = jdbc.queryForObject("select tableowner from pg_tables where tablename = 'students'", String.class);
+        // b401 (review R-7): CI sets CIMS_TEST_EXPECT_APP_ROLE, so there signing in as the owner fails the build instead of skipping
+        if ("true".equalsIgnoreCase(System.getenv("CIMS_TEST_EXPECT_APP_ROLE"))) {
+            assertThat(me).as("CI must sign in as cims_app, not as the owner of the tables").isNotEqualTo(owner).isEqualTo("cims_app");
+        }
         assumeFalse(me.equals(owner), "the backend signs in as the owner here (" + me + ")");
 
         assertThat(jdbc.queryForObject("select count(*) from pg_tables where schemaname = 'public' and tableowner = current_user", Integer.class)).isZero();

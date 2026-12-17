@@ -29,18 +29,24 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    # b401 (review R-7): as in production, Flyway changes the schema as the owner (cims) and the backend works as cims_app, which
+    # owns nothing and cannot lift row-level security; DatabaseRoleIT fails (not skips) here if the tests ever sign in as the owner
     env:
       CIMS_TEST_DB_URL: jdbc:postgresql://localhost:5432/cims_test
-      CIMS_TEST_DB_USER: cims
-      CIMS_TEST_DB_PASSWORD: cims
+      CIMS_TEST_DB_USER: cims_app
+      CIMS_TEST_DB_PASSWORD: cims-app-test
+      CIMS_DB_USER: cims
+      CIMS_DB_PASSWORD: cims
+      CIMS_TEST_EXPECT_APP_ROLE: "true"
     steps:
       - uses: actions/checkout@v5
-      - name: Application role without superuser or BYPASSRLS, as in production
+      - name: Owner and application roles without superuser or BYPASSRLS, as in production
         env:
           PGPASSWORD: postgres
         run: |
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 \
             -c "CREATE ROLE cims LOGIN PASSWORD 'cims' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS" \
+            -c "CREATE ROLE cims_app LOGIN PASSWORD 'cims-app-test' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS" \
             -c "CREATE DATABASE cims_test OWNER cims"
       - uses: actions/setup-java@v5
         with:
