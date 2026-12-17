@@ -64,8 +64,18 @@ jobs:
         run: |
           mvn -B -ntp -DskipTests package
           nohup java -jar target/cims-backend-*.jar --spring.profiles.active=dev > ../backend.log 2>&1 &
-          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8085/api/public/institution > /dev/null && exit 0; sleep 3; done
-          echo "backend did not start"; tail -100 ../backend.log; exit 1
+          # b402: ready = the readiness probe answers and the demo college answers (named by X-Tenant, as the tests do);
+          # on failure the last answer is shown, not only the log
+          code=""
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:8085/actuator/health/readiness > /dev/null; then
+              code=$(curl -s -o /tmp/institution.json -w '%{http_code}' -H 'X-Tenant: DEMO' http://127.0.0.1:8085/api/public/institution)
+              [ "$code" = 200 ] && { echo "backend ready after $((i * 3)) s"; exit 0; }
+            fi
+            sleep 3
+          done
+          echo "backend did not become ready (last answer from /api/public/institution: ${code:-none})"; cat /tmp/institution.json 2>/dev/null; echo
+          tail -100 ../backend.log; exit 1
 
       - uses: actions/setup-node@v5
         with:
