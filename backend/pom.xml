@@ -24,9 +24,45 @@
         <postgresql.version>42.7.12</postgresql.version>
         <springdoc.version>3.0.3</springdoc.version>
         <openhtmltopdf.version>1.0.10</openhtmltopdf.version>
+        <!-- b400 (review R-4/R-5): libraries pulled in by POI and openhtmltopdf, raised past their known flaws.
+             commons-compress 1.25.0 -> 1.28.0 (CVE-2024-25710, CVE-2024-26308; needs commons-io 2.20 and lang3 3.18+);
+             PDFBox 2.0.24 -> 2.0.36, the last of the 2.0 line that openhtmltopdf 1.0.10 is built on. -->
+        <commons-compress.version>1.28.0</commons-compress.version>
+        <commons-io.version>2.20.0</commons-io.version>
+        <pdfbox.version>2.0.36</pdfbox.version>
         <zxing.version>3.5.3</zxing.version>
         <its.exclude>none</its.exclude>
     </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-compress</artifactId>
+                <version>${commons-compress.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>commons-io</groupId>
+                <artifactId>commons-io</artifactId>
+                <version>${commons-io.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.pdfbox</groupId>
+                <artifactId>pdfbox</artifactId>
+                <version>${pdfbox.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.pdfbox</groupId>
+                <artifactId>fontbox</artifactId>
+                <version>${pdfbox.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.pdfbox</groupId>
+                <artifactId>xmpbox</artifactId>
+                <version>${pdfbox.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
     <dependencies>
         <!-- Spring Boot 4 splits auto-configuration into modules; the classic starters bring them all, as 3.x did -->

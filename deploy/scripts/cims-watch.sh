@@ -15,7 +15,8 @@ source deploy/scripts/cims-env.sh
 STATE=/var/lib/cims-watch; mkdir -p "$STATE"
 LOG=/var/log/cims-watch.log
 env_get() { grep -E "^$1=" deploy/.env | tail -1 | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//'; }
-URL=$(env_get CIMS_WATCH_URL); URL=${URL:-https://app.cims.ac.tz}
+# b400: CIMS_WATCH_URL may list several sites, space-separated (one per college); each is checked with its own certificate
+URLS=$(env_get CIMS_WATCH_URL); URLS=${URLS:-https://app.cims.ac.tz}
 TO=$(env_get CIMS_ALERT_EMAIL)
 HOSTNAME_=$(hostname)
 
@@ -29,7 +30,7 @@ send() {   # subject, body
   scheme=smtp; [ "$ssl" = "true" ] && scheme=smtps
   local msg; msg=$(mktemp)
   { echo "From: CIMS server <$from>"; echo "To: $TO"; echo "Subject: [CIMS] $subject"; echo "Date: $(date -R)"
-    echo "Content-Type: text/plain; charset=UTF-8"; echo; echo "$body"; echo; echo "-- cims-watch on $HOSTNAME_ ($URL)"; } > "$msg"
+    echo "Content-Type: text/plain; charset=UTF-8"; echo; echo "$body"; echo; echo "-- cims-watch on $HOSTNAME_ (watching: $URLS)"; } > "$msg"
   local rcpts=(); IFS=',' read -ra list <<< "$TO"; for r in "${list[@]}"; do rcpts+=(--mail-rcpt "$(echo "$r" | xargs)"); done
   curl -sS --max-time 30 --url "$scheme://$host:${port:-587}" --ssl-reqd --user "$user:$pass" --mail-from "$from" "${rcpts[@]}" -T "$msg" >> "$LOG" 2>&1 \
     || echo "  email FAILED" >> "$LOG"
@@ -38,9 +39,12 @@ send() {   # subject, body
 
 checks() {   # prints one line per problem; with "all", also what is fine
   local all="${1:-}" p
-  # the site
-  if curl -fsS --max-time 15 "$URL/actuator/health/readiness" >/dev/null 2>&1; then [ -n "$all" ] && echo "ok   site answers ($URL)"
-  else echo "FAIL the site does not answer: $URL/actuator/health/readiness"; fi
+  # the sites
+  local URL
+  for URL in $URLS; do
+    if curl -fsS --max-time 15 "$URL/actuator/health/readiness" >/dev/null 2>&1; then [ -n "$all" ] && echo "ok   site answers ($URL)"
+    else echo "FAIL the site does not answer: $URL/actuator/health/readiness"; fi
+  done
   # services
   local want running
   want=$(cims config --services 2>/dev/null | sort); running=$(cims ps --status running --services 2>/dev/null | sort)
@@ -57,15 +61,17 @@ checks() {   # prints one line per problem; with "all", also what is fine
   if [ -z "$(env_get BACKUP_OFFSITE_CMD)" ]; then echo "FAIL backups are only on this server (BACKUP_OFFSITE_CMD empty: run deploy/scripts/offsite-setup.sh)"
   elif cims logs --since 3h backup 2>/dev/null | grep -q "OFFSITE COPY FAILED"; then echo "FAIL copying the backups to the second location failed in the last 3 hours"
   else [ -n "$all" ] && echo "ok   backups copied to the second location"; fi
-  # certificate
+  # certificates
   local host end days
-  host=$(echo "$URL" | sed -E 's#^https?://##; s#/.*##')
-  end=$(echo | timeout 15 openssl s_client -connect "$host:443" -servername "$host" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
-  if [ -z "$end" ]; then echo "FAIL could not read the HTTPS certificate of $host"
-  else days=$(( ($(date -d "$end" +%s) - $(date +%s)) / 86400 ))
-    if [ "$days" -lt 14 ]; then echo "FAIL the HTTPS certificate of $host expires in $days days (run deploy/scripts/certs.sh check)"
-    else [ -n "$all" ] && echo "ok   HTTPS certificate valid for $days more days"; fi
-  fi
+  for URL in $URLS; do
+    host=$(echo "$URL" | sed -E 's#^https?://##; s#/.*##')
+    end=$(echo | timeout 15 openssl s_client -connect "$host:443" -servername "$host" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
+    if [ -z "$end" ]; then echo "FAIL could not read the HTTPS certificate of $host"
+    else days=$(( ($(date -d "$end" +%s) - $(date +%s)) / 86400 ))
+      if [ "$days" -lt 14 ]; then echo "FAIL the HTTPS certificate of $host expires in $days days (run deploy/scripts/certs.sh check)"
+      else [ -n "$all" ] && echo "ok   HTTPS certificate of $host valid for $days more days"; fi
+    fi
+  done
   # memory, for the report
   [ -n "$all" ] && echo "info memory: $(free -m | awk '/Mem:/ {print $3 " MB used of " $2 " MB"}'); load: $(cut -d' ' -f1-3 /proc/loadavg)"
   return 0
