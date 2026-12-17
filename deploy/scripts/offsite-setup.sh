@@ -54,7 +54,7 @@ case "${1:-}" in
     for db in cims cims_restore_test; do
       echo "-- $db"; cims exec -T db psql -U postgres -d "$db" -Atc "$q" 2>&1 | sed 's/|/: /' || true
     done
-    echo "Restore test from the second location done on $(date '+%d %b %Y %H:%M'). Record it (quarterly restore test, deploy/README.md)."
+    echo "Restore test from the second location done on $(TZ=Africa/Dar_es_Salaam date '+%d %b %Y %H:%M') EAT. Record it (quarterly restore test, deploy/README.md)."
     exit 0 ;;
   "") ;;
   *) echo "Use: offsite-setup.sh [check | restore-test | passphrase]"; exit 1 ;;
