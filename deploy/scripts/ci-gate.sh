@@ -59,6 +59,18 @@ elif [ "$concl" != success ]; then
 fi
 echo "CI for $short: passed"
 
+# b409 (R-14): the package must be the newest commit on main, so an older package left on the PC is not deployed by mistake;
+# CIMS_ALLOW_OLDER=1 deploys an older commit on purpose (going back to a known good release)
+head=$(curl -fsS --max-time 20 -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$REPO/commits/main" 2>/dev/null \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])' 2>/dev/null)
+if [ -n "$head" ] && [ "$head" != "$sha" ]; then
+  if [ "${CIMS_ALLOW_OLDER:-}" = 1 ]; then
+    echo "older than main (${head:0:7}): deployed on purpose (CIMS_ALLOW_OLDER=1)"; echo "$(date -u +%FT%TZ) OLDER $sha (main ${head:0:7})" >> "$LOG"
+  else
+    echo "STOP: the package is $short but main is at ${head:0:7} - make the package again from the newest commit (git pull, then deploy.ps1)"; exit 1
+  fi
+fi
+
 IFS='|' read -r st concl url <<< "$e2e"
 if [ -z "$e2e" ]; then echo "E2E and security for $short: no run found (deploying anyway)"
 elif [ "$st" != completed ]; then echo "E2E and security for $short: still running (deploying anyway; check it later: $url)"

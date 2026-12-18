@@ -128,6 +128,8 @@ jobs:
       - name: Shell scripts
         run: |
           shellcheck -S warning deploy/backup/*.sh deploy/db-init/*.sh
+          # b409: the deploy scripts at least parse (deploy.sh runs every release)
+          for f in deploy/scripts/*.sh; do bash -n "$f" || exit 1; done
       - name: Compose files
         run: |
           cp deploy/.env.example deploy/.env

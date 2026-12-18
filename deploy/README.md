@@ -141,6 +141,13 @@ git pull && docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.
 Flyway applies new migrations at start-up. Take a backup first (`exec backup backup.sh`). Announce maintenance outside
 07:00–22:00 EAT (NFR-AVL-01).
 
+**One deploy script (b409, review R-14).** Every release is deployed with the same two files in the repository, not a new
+`bNNN.sh` per batch. On the PC, in `C:\dev\msingi-cims`, once the commit is pushed and its CI has passed:
+`powershell -ExecutionPolicy Bypass -File .\deploy\scripts\deploy.ps1`. It refuses uncommitted or unpushed work, packs HEAD
+with `git archive`, copies it to the server and runs `deploy/scripts/deploy.sh` there: CI check, unpack, back-up, build,
+start, roll back if the backend does not start, then the checks (including the newest migration applied). `-SkipCiCheck`
+is for emergencies; `-AllowOlder` deploys an older commit on purpose.
+
 **Only green commits (b404, review R-8).** Before a deploy script changes anything on the server it runs
 `deploy/scripts/ci-gate.sh` on the package: it reads the commit id that `git archive` wrote into it and asks GitHub how
 that commit's workflows ended. The **CI** workflow must have passed, otherwise the deploy stops (still running: wait and
