@@ -141,6 +141,13 @@ git pull && docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.
 Flyway applies new migrations at start-up. Take a backup first (`exec backup backup.sh`). Announce maintenance outside
 07:00–22:00 EAT (NFR-AVL-01).
 
+**Only green commits (b404, review R-8).** Before a deploy script changes anything on the server it runs
+`deploy/scripts/ci-gate.sh` on the package: it reads the commit id that `git archive` wrote into it and asks GitHub how
+that commit's workflows ended. The **CI** workflow must have passed, otherwise the deploy stops (still running: wait and
+run it again; failed: fix it first). **E2E and security** ends about 8 minutes later, so it is only reported. For an
+emergency fix that cannot wait, deploy with `CIMS_SKIP_CI_CHECK=1` (for example
+`... | ssh root@<server> "tr -d '\r' | CIMS_SKIP_CI_CHECK=1 bash -s"`); each skip is written to `/var/log/cims/ci-gate.log`.
+
 ## Monitoring
 
 - Uptime monitor on `https://<any institution domain>/actuator/health/readiness` (expects `{"status":"UP"}`), every minute.
