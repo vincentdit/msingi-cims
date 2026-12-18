@@ -33,7 +33,8 @@ export async function staffSignIn(page: Page, user: keyof typeof STAFF_PASSWORD 
 
 export async function studentSignIn(page: Page) {
   await page.goto('/student/login');
-  await page.getByLabel('Registration number or mobile number').fill(STUDENT.login);
+  // b403: the field reads "Registration no., phone or index no." since the student sign-in took index numbers too
+  await page.getByLabel(/^Registration no\./).fill(STUDENT.login);
   await page.locator('input[type=password]').fill(STUDENT.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   // signed in: the sign-in form is gone and the portal shows the student's registration number

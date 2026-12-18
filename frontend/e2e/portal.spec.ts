@@ -30,7 +30,8 @@ test('the help page answers questions and takes a request without an account', a
   await page.getByLabel('Request number').fill('HD-2000-00001');
   await page.getByLabel('Your code').fill('ABCDEFGH');
   await page.getByRole('button', { name: 'Open my request' }).click();
-  await expect(page.getByText('The request number or code is not right', { exact: false })).toBeVisible();
+  // b403: the message shows in the alert and is read out to screen readers too, so two elements carry it
+  await expect(page.getByText('The request number or code is not right', { exact: false }).first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -43,7 +44,8 @@ test('a programme page shows the fee and requirements, and its short link opens 
   await expect(page.getByRole('heading', { name: 'Entry requirements' })).toBeVisible();
   const code = new URL(page.url()).pathname.split('/').pop();
   await page.goto(`/p/${code}?lang=sw&src=e2e`);
-  await expect(page).toHaveURL(new RegExp(`/programmes/${code}\\?lang=sw`));
+  // b403: the short link now lands on the programme's readable address (its name, not its number)
+  await expect(page).toHaveURL(/\/programmes\/[^/?]+\?lang=sw/);
   await expect(page.getByRole('heading', { name: 'Sifa za kujiunga' })).toBeVisible();
   await page.getByRole('button', { name: 'EN', exact: true }).click();
   expect(errors).toEqual([]);
