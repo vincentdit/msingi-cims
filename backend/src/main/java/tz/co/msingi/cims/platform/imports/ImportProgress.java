@@ -12,6 +12,7 @@ import java.util.Map;
  * Kept in the shared cache for an hour so any backend instance can answer; the work reports through {@link #current()}, so the checks
  * and the applying report without passing anything along. Reports at most a few times a second.
  */
+@lombok.extern.slf4j.Slf4j
 public final class ImportProgress {
 
     /** The stages of signing off, and the share of the bar each takes. */
@@ -95,6 +96,7 @@ public final class ImportProgress {
         try {
             cache.put(key, JSON.writeValueAsBytes(m), Duration.ofHours(1));
         } catch (Exception ignored) {
+            log.debug("Import progress bar not updated: {}", ignored.toString());   // b408 (R-13)
             // the bar is a convenience: the work goes on without it
         }
     }
@@ -106,6 +108,7 @@ public final class ImportProgress {
                 Map<String, Object> m = JSON.readValue(new String(b, StandardCharsets.UTF_8), Map.class);
                 return m;
             } catch (Exception e) {
+                log.debug("Import progress could not be read: {}", e.toString());   // b408 (R-13)
                 return Map.<String, Object>of("state", "NONE");
             }
         }).orElse(Map.of("state", "NONE"));

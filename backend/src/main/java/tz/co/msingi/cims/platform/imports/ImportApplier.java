@@ -22,6 +22,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 /** Writes a checked import into CIMS (inside the sign-off transaction). */
+@lombok.extern.slf4j.Slf4j
 @Component
 @RequiredArgsConstructor
 class ImportApplier {
@@ -437,6 +438,7 @@ class ImportApplier {
                     try {
                         t = necta.fetchResults(exam, r.get("teacherIndexNumber"), ty);
                     } catch (RuntimeException e) {
+                        log.warn("NECTA lookup for a teacher certificate failed during an import, left unchecked: {}", e.toString());   // b408 (R-13)
                         t = java.util.Optional.empty();
                     }
                     if (t.isPresent()) {

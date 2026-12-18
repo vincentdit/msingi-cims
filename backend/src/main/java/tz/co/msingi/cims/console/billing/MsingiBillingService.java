@@ -657,6 +657,7 @@ public class MsingiBillingService {
             stored = json.readValue(jdbc.queryForObject("select pay_methods from platform_billing_settings where id = 1", String.class),
                     new tools.jackson.core.type.TypeReference<Map<String, String>>() { });
         } catch (Exception e) {
+            log.warn("Msingi's saved payment methods could not be read: {}", e.toString());   // b408 (R-13)
             stored = Map.of();
         }
         Map<String, String> out = new LinkedHashMap<>();
@@ -1344,6 +1345,7 @@ public class MsingiBillingService {
         try {
             return s == null ? List.of() : json.readValue(s, new TypeReference<List<Channel>>() { });
         } catch (Exception e) {
+            log.warn("Saved payment channels could not be read: {}", e.toString());   // b408 (R-13)
             return List.of();
         }
     }

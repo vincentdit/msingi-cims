@@ -259,6 +259,7 @@ public class ReportScheduleService {
         try {
             filters = mapper.readValue(rs.getString("filters"), Map.class);
         } catch (Exception e) {
+            log.warn("Saved filters of a report schedule could not be read, shown without them: {}", e.toString());   // b408 (R-13)
             filters = Map.of();
         }
         return new ScheduleView(rs.getLong("id"), rs.getString("report_code"), rs.getString("title"), filters, rs.getString("format"),

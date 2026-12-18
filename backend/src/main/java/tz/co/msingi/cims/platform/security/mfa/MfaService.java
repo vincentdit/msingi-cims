@@ -38,6 +38,7 @@ import java.util.Set;
  * gives the six-digit code (or a recovery code, or a code sent by SMS). The institution's policy says who must use it: everyone,
  * privileged roles (administration, registry, examinations, finance, audit) or nobody; until they set it up those users can only set it up.
  */
+@lombok.extern.slf4j.Slf4j
 @Service
 @RequiredArgsConstructor
 public class MfaService {
@@ -246,6 +247,7 @@ public class MfaService {
         try {
             return mapper.readValue(u.getMfaRecoveryCodes(), new TypeReference<List<String>>() { });
         } catch (Exception e) {
+            log.warn("Stored two-step recovery codes could not be read: {}", e.toString());   // b408 (R-13)
             return List.of();
         }
     }

@@ -39,6 +39,7 @@ import java.util.stream.Collectors;
  * response. The column layout follows the information NACTVET asks institutions for (student identity, verification number,
  * module grades, GPA and remark); it is to be aligned with NACTVET's current template when the institution provides it.
  */
+@lombok.extern.slf4j.Slf4j
 @Service
 @RequiredArgsConstructor
 public class NactvetResultsService {
@@ -401,6 +402,7 @@ public class NactvetResultsService {
                 q = JSON.readValue(x.getQueries(), new tools.jackson.core.type.TypeReference<>() {
                 });
             } catch (tools.jackson.core.JacksonException e) {
+                log.warn("Stored NACTVET queries of a results upload could not be read: {}", e.toString());   // b408 (R-13)
                 q = java.util.List.of();
             }
         }

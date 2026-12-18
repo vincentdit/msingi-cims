@@ -13,6 +13,7 @@ import java.util.*;
  * the provider (Hostinger, Google, Microsoft, Zoho, cPanel hosting, …), which gives its SMTP host; each candidate is then tried from
  * this server on 465 (SSL) and 587 (STARTTLS), so the college sees which one CIMS can actually reach. Nothing is sent or signed in.
  */
+@lombok.extern.slf4j.Slf4j
 @Service
 public class MailSettingsFinder {
 
@@ -103,6 +104,7 @@ public class MailSettingsFinder {
             rows.sort(Comparator.comparingInt(r -> Integer.parseInt(r[0])));
             return rows.stream().map(r -> r[1].endsWith(".") ? r[1].substring(0, r[1].length() - 1) : r[1]).distinct().toList();
         } catch (Exception e) {
+            log.debug("DNS lookup for mail server settings failed: {}", e.toString());   // b408 (R-13)
             return List.of();
         }
     }

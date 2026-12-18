@@ -574,6 +574,7 @@ public class OtherAwardReading {
                         try {
                             return ocr(img, psm, true);
                         } catch (Exception e) {
+                            log.debug("Scan reading (OCR) of a transcript table failed: {}", e.toString());   // b408 (R-13)
                             return "";
                         }
                     }));
@@ -716,6 +717,7 @@ public class OtherAwardReading {
             try {
                 return ocr(img, psm);
             } catch (Exception e) {
+                log.debug("Scan reading (OCR) of a page failed: {}", e.toString());   // b408 (R-13)
                 return "";
             }
         });
@@ -843,6 +845,7 @@ public class OtherAwardReading {
                 p.getInputStream().readAllBytes();
                 tesseract = p.waitFor(10, TimeUnit.SECONDS) && p.exitValue() == 0;
             } catch (Exception e) {
+                log.warn("Tesseract (scan reading) is not available: {}", e.toString());   // b408 (R-13)
                 tesseract = false;
             }
         }

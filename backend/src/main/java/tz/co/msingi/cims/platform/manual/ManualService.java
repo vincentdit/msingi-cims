@@ -40,6 +40,7 @@ import java.util.regex.Pattern;
  * portal) and a staff member's (getting started, the features all staff share, and the chapter of each of their roles), under the
  * college's name and logo, with contents and page numbers.
  */
+@lombok.extern.slf4j.Slf4j
 @Service
 @RequiredArgsConstructor
 public class ManualService {
@@ -218,6 +219,7 @@ public class ManualService {
             byte[] drawn = brand == null ? jpeg : ManualImages.draw(jpeg, marks, brand);
             return "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(drawn);
         } catch (IOException | RuntimeException e) {
+            log.debug("User manual page not read: {}", e.toString());   // b408 (R-13)
             return "";
         }
     }
@@ -230,6 +232,7 @@ public class ManualService {
             try {
                 img = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(logo.data()));
             } catch (IOException | RuntimeException e) {
+                log.debug("User manual image not read: {}", e.toString());   // b408 (R-13)
                 img = null;
             }
         }
@@ -244,6 +247,7 @@ public class ManualService {
             try (InputStream in = new ClassPathResource("manual/marks.json").getInputStream()) {
                 m = json.readTree(in);
             } catch (IOException e) {
+                log.debug("User manual index not read: {}", e.toString());   // b408 (R-13)
                 m = json.createObjectNode();
             }
             marks = m;

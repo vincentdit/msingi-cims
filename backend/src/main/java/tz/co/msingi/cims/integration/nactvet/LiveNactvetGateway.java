@@ -541,6 +541,7 @@ public class LiveNactvetGateway implements NactvetGateway {
             if (n != null && n.isArray() && n.size() == 1 && n.get(0).isObject()) n = n.get(0);   // some answers come wrapped in an array
             return n;
         } catch (Exception e) {
+            log.debug("An answer from NACTVET is not JSON: {}", e.toString());   // b408 (R-13)
             return null;
         }
     }

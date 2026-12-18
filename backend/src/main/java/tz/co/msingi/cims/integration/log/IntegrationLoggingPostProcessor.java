@@ -22,6 +22,7 @@ import java.util.Optional;
  * auditor's integration log). Works the same for the live and the simulated adapters; the mode is taken from the adapter.
  * Only references are logged (an index number, a bill id, a masked phone number), never what was sent or received.
  */
+@lombok.extern.slf4j.Slf4j
 @Component
 public class IntegrationLoggingPostProcessor implements BeanPostProcessor {
 
@@ -170,6 +171,7 @@ public class IntegrationLoggingPostProcessor implements BeanPostProcessor {
                 case SMS -> args.length >= 1 ? mask(String.valueOf(args[0])) + (args.length >= 4 && args[3] != null ? " · " + args[3] : "") : null;
             };
         } catch (RuntimeException e) {
+            log.debug("Summary for the integration log not built: {}", e.toString());   // b408 (R-13)
             return null;
         }
     }

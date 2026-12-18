@@ -31,6 +31,7 @@ import java.util.Set;
  * bursary fetches HESLB's beneficiaries, which become HESLB sponsorships capped at what HESLB pays the institution, and HESLB's
  * disbursements, which the Accountant records against the HESLB sponsor invoice. Every exchange is kept with what came of it.
  */
+@lombok.extern.slf4j.Slf4j
 @Service
 @RequiredArgsConstructor
 public class HeslbService {
@@ -244,6 +245,7 @@ public class HeslbService {
         try {
             return s == null ? List.of() : List.of(mapper.readValue(s, Problem[].class));
         } catch (JacksonException e) {
+            log.warn("The problems HESLB reported could not be read: {}", e.toString());   // b408 (R-13)
             return List.of();
         }
     }

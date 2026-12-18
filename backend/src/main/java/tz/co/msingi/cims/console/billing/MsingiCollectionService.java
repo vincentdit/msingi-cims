@@ -34,6 +34,7 @@ import java.util.Optional;
  * invoice (an SMS bundle, a licence) can have their phone prompted, and the money goes to Msingi. Credentials are encrypted and
  * never shown again; notifications are believed only at Msingi's own address, with its secret part.
  */
+@lombok.extern.slf4j.Slf4j
 @Service
 @RequiredArgsConstructor
 public class MsingiCollectionService {
@@ -263,6 +264,7 @@ public class MsingiCollectionService {
         try {
             return JSON.readValue(s, new TypeReference<LinkedHashMap<String, String>>() { });
         } catch (Exception e) {
+            log.warn("Msingi's saved collection settings could not be read: {}", e.toString());   // b408 (R-13)
             return Map.of();
         }
     }

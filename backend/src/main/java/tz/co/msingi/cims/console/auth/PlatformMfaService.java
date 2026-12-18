@@ -27,6 +27,7 @@ import java.util.List;
  * sign-in and can do nothing else until it has. It works like the institution staff's MFA (same TOTP, same encryption of the
  * secret with cims.security.data-key), with its own signed challenge so an institution challenge never opens the console.
  */
+@lombok.extern.slf4j.Slf4j
 @Service
 public class PlatformMfaService {
 
@@ -165,6 +166,7 @@ public class PlatformMfaService {
         try {
             return mapper.readValue(u.getMfaRecoveryCodes(), new TypeReference<List<String>>() { });
         } catch (Exception e) {
+            log.warn("Stored two-step recovery codes of a Msingi user could not be read: {}", e.toString());   // b408 (R-13)
             return List.of();
         }
     }

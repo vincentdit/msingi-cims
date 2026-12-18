@@ -13,6 +13,7 @@ import java.util.Locale;
  * HTTPS for college addresses (b100). The console asks for it here; the server's {@code deploy/scripts/certs.sh sync} (cron, every
  * 5 minutes) checks each address points at the server, adds it to the Let's Encrypt certificate and writes the outcome back.
  */
+@lombok.extern.slf4j.Slf4j
 @Component
 @RequiredArgsConstructor
 public class HttpsHosts {
@@ -56,6 +57,7 @@ public class HttpsHosts {
                 if (a instanceof java.net.Inet4Address) return a.getHostAddress();
             }
         } catch (Exception e) {
+            log.debug("Address of a web address could not be resolved: {}", e.toString());   // b408 (R-13)
             return null;
         }
         return null;

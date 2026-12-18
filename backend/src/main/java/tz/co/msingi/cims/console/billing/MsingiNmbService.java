@@ -258,6 +258,7 @@ public class MsingiNmbService {
         try {
             return json.readValue(cipher.decrypt(enc), new tools.jackson.core.type.TypeReference<Map<String, String>>() {});
         } catch (RuntimeException e) {
+            log.warn("Msingi's NMB keys could not be decrypted or read: {}", e.toString());   // b408 (R-13)
             return Map.of();
         }
     }

@@ -345,6 +345,7 @@ public class MessageDispatcher {
                     report = providers.client(a.get().provider()).status(a.get(), m.getProviderRef(), m.getPhone())
                             .map(x -> new SmsGateway.DeliveryReport(null, m.getProviderRef(), x.status(), x.error()));
                 } catch (RuntimeException e) {
+                    log.warn("Delivery report from a college's own SMS account not read, asked again later: {}", e.toString());   // b408 (R-13)
                     continue;
                 }
             } else {

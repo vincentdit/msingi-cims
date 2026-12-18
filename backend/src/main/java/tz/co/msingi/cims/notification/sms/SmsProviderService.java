@@ -33,6 +33,7 @@ import java.util.Optional;
  * encrypted, never shown again), test or live, Msingi's own sender name (used for an institution whose name is not approved yet)
  * and the address the provider posts delivery reports to.
  */
+@lombok.extern.slf4j.Slf4j
 @Service
 @RequiredArgsConstructor
 public class SmsProviderService {
@@ -256,6 +257,7 @@ public class SmsProviderService {
         try {
             return SmsHttp.JSON.readValue(s, new TypeReference<LinkedHashMap<String, String>>() { });
         } catch (Exception e) {
+            log.warn("Saved SMS provider settings could not be read: {}", e.toString());   // b408 (R-13)
             return Map.of();
         }
     }

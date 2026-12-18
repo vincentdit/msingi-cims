@@ -364,6 +364,7 @@ public class NactvetMarksService {
             raw.forEach((k, v) -> out.put(k, v instanceof Number n ? new BigDecimal(n.toString()) : null));
             return out;
         } catch (RuntimeException e) {
+            log.warn("Stored NACTVET marks could not be read: {}", e.toString());   // b408 (R-13)
             return Map.of();
         }
     }

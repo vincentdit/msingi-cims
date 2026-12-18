@@ -30,6 +30,7 @@ import java.util.regex.Pattern;
  * Msingi invoice's payment reference (or its BillPay control number) is recorded against the invoice, at once and only once,
  * with what that delivers (an SMS bundle, access restored). The other lines are listed for Msingi to look at.
  */
+@lombok.extern.slf4j.Slf4j
 @Service
 @RequiredArgsConstructor
 public class MsingiStatementService {
@@ -132,6 +133,7 @@ public class MsingiStatementService {
             try {
                 lines = JSON.readValue(rs.getString("result"), new TypeReference<List<Line>>() { });
             } catch (Exception e) {
+                log.warn("The result of a bank statement import could not be read: {}", e.toString());   // b408 (R-13)
                 lines = List.of();
             }
             return new ImportView(rs.getLong("id"), rs.getString("file_name"), rs.getString("provider"), rs.getInt("total_lines"), rs.getInt("recorded"),

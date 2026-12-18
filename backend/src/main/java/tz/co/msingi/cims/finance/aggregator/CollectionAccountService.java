@@ -30,6 +30,7 @@ import java.util.Optional;
  * carries a secret token of the institution's own, so a notification is believed only when it comes to the right address (and,
  * where the aggregator signs or can be asked, only when the signature or the aggregator's own answer agrees).
  */
+@lombok.extern.slf4j.Slf4j
 @Service
 @RequiredArgsConstructor
 public class CollectionAccountService {
@@ -240,6 +241,7 @@ public class CollectionAccountService {
         try {
             return AggregatorHttp.JSON.readValue(s, new TypeReference<LinkedHashMap<String, String>>() { });
         } catch (Exception e) {
+            log.warn("Saved collection account settings could not be read: {}", e.toString());   // b408 (R-13)
             return Map.of();
         }
     }

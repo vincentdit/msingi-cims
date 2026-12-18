@@ -24,6 +24,7 @@ import java.util.function.Supplier;
  * nobody can guess, and only the person who started it reads it. The work runs as that person in that college, in its own transaction
  * (all or nothing, as when run in the request); what it returns is given back as the job's result.
  */
+@lombok.extern.slf4j.Slf4j
 @Service
 @RequiredArgsConstructor
 public class JobService {
@@ -118,6 +119,7 @@ public class JobService {
         try {
             return json.readValue(new String(b, StandardCharsets.UTF_8), Map.class);
         } catch (Exception e) {
+            log.debug("Job progress could not be read: {}", e.toString());   // b408 (R-13)
             return Map.of("state", "NONE");
         }
     }
@@ -180,6 +182,7 @@ public class JobService {
             try {
                 cache.put(key, json.writeValueAsBytes(m), Duration.ofDays(1));
             } catch (Exception e) {
+                log.debug("Job progress bar not updated: {}", e.toString());   // b408 (R-13)
                 // the bar is a convenience: the work goes on without it
             }
         }

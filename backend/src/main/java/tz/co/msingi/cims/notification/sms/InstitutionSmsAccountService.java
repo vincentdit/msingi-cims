@@ -34,6 +34,7 @@ import java.util.Optional;
  * from Msingi. Otherwise (none, or switched off) they go through Msingi's account, the default. Secrets are encrypted and never
  * shown again.
  */
+@lombok.extern.slf4j.Slf4j
 @Service
 @RequiredArgsConstructor
 public class InstitutionSmsAccountService {
@@ -288,6 +289,7 @@ public class InstitutionSmsAccountService {
         try {
             return SmsHttp.JSON.readValue(s, new TypeReference<LinkedHashMap<String, String>>() { });
         } catch (Exception e) {
+            log.warn("Saved settings of a college's own SMS account could not be read: {}", e.toString());   // b408 (R-13)
             return Map.of();
         }
     }
