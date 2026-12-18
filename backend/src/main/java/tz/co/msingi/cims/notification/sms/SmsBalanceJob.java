@@ -37,6 +37,7 @@ public class SmsBalanceJob {
     private final MessagingAdminService messaging;
     private final EmailGateway gateway;
     private final EmailProperties emailProps;
+    private final tz.co.msingi.cims.console.health.OpsAlertRecipients opsRecipients;
 
     @Value("${cims.sms.low-balance-alert:5000}")
     private long alertBelow;
@@ -95,13 +96,13 @@ public class SmsBalanceJob {
                 fee reminders keep going out. The balance is checked again every three hours.
 
                 — CIMS""", provider, balance, outstanding, alertBelow);
-        List<Map<String, Object>> staff = jdbc.queryForList("select email, full_name from platform_users where status = 'ACTIVE' and email is not null");
-        for (Map<String, Object> s : staff) {
+        // b407: to the operations address as well as Msingi's staff (no staff account had an email, so this reached nobody)
+        for (var s : opsRecipients.all()) {
             try {
-                gateway.send(new EmailGateway.Outgoing(emailProps.from(), "CIMS", (String) s.get("email"), (String) s.get("full_name"), subject, body,
+                gateway.send(new EmailGateway.Outgoing(emailProps.from(), "CIMS", s.email(), s.name(), subject, body,
                         null, null, null, "sms-balance-" + System.currentTimeMillis(), null));
             } catch (RuntimeException e) {
-                log.warn("SMS balance alert to {} not sent: {}", s.get("email"), e.getMessage());
+                log.warn("SMS balance alert to {} not sent: {}", s.email(), e.getMessage());
             }
         }
         log.warn("SMS provider balance low: {} SMS left, {} held by institutions", balance, outstanding);

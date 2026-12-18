@@ -286,6 +286,9 @@ cims:
     expiry-cron: ${CIMS_OFFER_EXPIRY_CRON:0 5 * * * *}   # close expired offers hourly; "-" disables
   admission:
     fee-reminder-cron: ${CIMS_FEE_REMINDER_CRON:0 0 9 * * *}   # application-fee reminders each morning; "-" disables
+  alerts:
+    ops-email: ${CIMS_ALERT_EMAIL:}                    # b407: Msingi's operations address (the server watch's too); receives CIMS's own alerts
+    integration-cron: ${CIMS_INTEGRATION_ALERT_CRON:0 20 7 * * *}   # R-9: outside systems failing over 10% of calls in 24 hours, each morning
   sms:
     mode: ${CIMS_SMS_MODE:simulated}             # simulated = messages written to the log; live = the SMS provider set in the Msingi console
     callback-secret: ${CIMS_SMS_CALLBACK_SECRET:change-me}   # HMAC key for delivery reports
