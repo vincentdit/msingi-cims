@@ -34,31 +34,31 @@ public class NactvetContactsWorkbook {
     static final String REF = "Application Ref";
 
     /** A column the office fills in: its heading, whether NACTVET needs it, its width, and how to read it from CIMS. */
-    record Col(String heading, boolean required, int width, Function<VerificationService.Contacts, String> get) {
+    record Col(String heading, boolean required, int width, Function<ApplicantContactsService.Contacts, String> get) {
     }
 
     static final List<Col> FIELDS = List.of(
-            new Col("Email", true, 30, VerificationService.Contacts::email),
-            new Col("Address (P.O. Box)", true, 22, VerificationService.Contacts::address),
-            new Col("Region", true, 18, VerificationService.Contacts::region),
-            new Col("District", true, 20, VerificationService.Contacts::district),
-            new Col("Next of kin's name", true, 26, VerificationService.Contacts::nextOfKinName),
-            new Col("Relationship", true, 15, VerificationService.Contacts::nextOfKinRelation),
-            new Col("Next of kin's phone", true, 18, VerificationService.Contacts::nextOfKinPhone),
-            new Col("Next of kin's email (optional)", false, 30, VerificationService.Contacts::nextOfKinEmail),
-            new Col("Next of kin's address", true, 22, VerificationService.Contacts::nextOfKinAddress),
-            new Col("Next of kin's region", true, 18, VerificationService.Contacts::nextOfKinRegion));
+            new Col("Email", true, 30, ApplicantContactsService.Contacts::email),
+            new Col("Address (P.O. Box)", true, 22, ApplicantContactsService.Contacts::address),
+            new Col("Region", true, 18, ApplicantContactsService.Contacts::region),
+            new Col("District", true, 20, ApplicantContactsService.Contacts::district),
+            new Col("Next of kin's name", true, 26, ApplicantContactsService.Contacts::nextOfKinName),
+            new Col("Relationship", true, 15, ApplicantContactsService.Contacts::nextOfKinRelation),
+            new Col("Next of kin's phone", true, 18, ApplicantContactsService.Contacts::nextOfKinPhone),
+            new Col("Next of kin's email (optional)", false, 30, ApplicantContactsService.Contacts::nextOfKinEmail),
+            new Col("Next of kin's address", true, 22, ApplicantContactsService.Contacts::nextOfKinAddress),
+            new Col("Next of kin's region", true, 18, ApplicantContactsService.Contacts::nextOfKinRegion));
 
     /** The columns before the ones to fill in: who the applicant is, what is missing and any other issue. */
     static final String[] INFO = {REF, "Applicant", "Phone", "Programme", "CSEE index / year", "Missing for NACTVET", "Other issues (fix in CIMS)"};
     static final int[] INFO_WIDTH = {24, 28, 15, 34, 18, 36, 40};
     static final int HEADER_ROW = 3;
 
-    private final VerificationService service;
+    private final ApplicantContactsService service;   // b410 (R-10): was VerificationService
     private final GeographyService geography;
 
     public byte[] download(Long windowId, boolean all) {
-        List<VerificationService.ContactRow> rows = service.contactRows(windowId, all);
+        List<ApplicantContactsService.ContactRow> rows = service.contactRows(windowId, all);
         try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             XSSFSheet s = wb.createSheet(SHEET);
             XSSFColor teal = new XSSFColor(new byte[]{(byte) 0x0B, (byte) 0x4D, (byte) 0x4A}, null);
@@ -101,7 +101,7 @@ public class NactvetContactsWorkbook {
                 s.setColumnWidth(INFO.length + i, c.width() * 256);
             }
             int r = HEADER_ROW + 1;
-            for (VerificationService.ContactRow x : rows) {
+            for (ApplicantContactsService.ContactRow x : rows) {
                 Row row = s.createRow(r++);
                 String[] values = {x.referenceNo(), x.applicantName(), tz.co.msingi.cims.integration.nactvet.NactvetTemplate.phone(x.phone()), x.programme(), x.index(),
                         x.missing().isEmpty() ? "Complete" : String.join(", ", x.missing()), String.join("; ", x.otherIssues())};
@@ -187,10 +187,10 @@ public class NactvetContactsWorkbook {
     }
 
     /** Reads the filled-in workbook and saves it: each row by its application reference. */
-    public VerificationService.ContactsImport load(Long windowId, MultipartFile file) {
+    public ApplicantContactsService.ContactsImport load(Long windowId, MultipartFile file) {
         if (file == null || file.isEmpty()) throw new BusinessRuleException("FILE_REQUIRED", "Choose the filled-in workbook.");
         if (file.getSize() > 5_000_000) throw new BusinessRuleException("FILE_TOO_LARGE", "The workbook is larger than 5 MB.");
-        List<VerificationService.FilledRow> rows = new ArrayList<>();
+        List<ApplicantContactsService.FilledRow> rows = new ArrayList<>();
         try (InputStream in = file.getInputStream(); Workbook wb = WorkbookFactory.create(in)) {
             Sheet s = wb.getSheet(SHEET);
             if (s == null) s = wb.getSheetAt(0);
@@ -230,7 +230,7 @@ public class NactvetContactsWorkbook {
                     if (FIELDS.get(k).heading().contains("phone") && x.matches("[1-9]\\d{8}")) x = "0" + x;
                     v[k] = x.isEmpty() ? null : x;
                 }
-                rows.add(new VerificationService.FilledRow(i + 1, ref, new VerificationService.Contacts(null, v[0], v[1], v[2], v[3], v[4], v[8], v[7],
+                rows.add(new ApplicantContactsService.FilledRow(i + 1, ref, new ApplicantContactsService.Contacts(null, v[0], v[1], v[2], v[3], v[4], v[8], v[7],
                         v[6], v[9], v[5])));
             }
         } catch (IOException | org.apache.poi.EncryptedDocumentException e) {

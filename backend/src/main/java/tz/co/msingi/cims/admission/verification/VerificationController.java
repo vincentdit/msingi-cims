@@ -42,6 +42,8 @@ public class VerificationController {
 
     private final tz.co.msingi.cims.platform.jobs.JobService jobs;
     private final VerificationService service;
+    private final NactvetCorrectionService corrections;   // b410 (R-10)
+    private final ApplicantContactsService contacts;      // b410 (R-10)
     private final NactvetContactsWorkbook workbook;
     private final NactvetUploadKeyService uploadKey;
     private final tz.co.msingi.cims.admission.offer.OfferService offers;
@@ -212,7 +214,7 @@ public class VerificationController {
     @GetMapping("/nactvet-payment-balance")
     @PreAuthorize(OFFICE)
     public tz.co.msingi.cims.integration.nactvet.NactvetGateway.PaymentBalance paymentBalance(@RequestParam String reference) {
-        return service.paymentBalance(reference);
+        return corrections.paymentBalance(reference);
     }
 
     @Operation(summary = "b157: the contacts NACTVET needs, for the applicants waiting to be submitted, as a coloured workbook to fill in")
@@ -229,7 +231,7 @@ public class VerificationController {
     @Operation(summary = "b157: load the filled-in contacts workbook; rows with a wrong value are reported and left as they were")
     @PostMapping(value = "/windows/{windowId}/nactvet-contacts", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize(OFFICE)
-    public VerificationService.ContactsImport loadContacts(@PathVariable Long windowId,
+    public ApplicantContactsService.ContactsImport loadContacts(@PathVariable Long windowId,
                                                            @org.springframework.web.bind.annotation.RequestPart("file") org.springframework.web.multipart.MultipartFile file) {
         return workbook.load(windowId, file);
     }
@@ -237,15 +239,15 @@ public class VerificationController {
     @Operation(summary = "b151: the contacts and next of kin NACTVET needs, as CIMS has them")
     @GetMapping("/applications/{applicationId}/nactvet-contacts")
     @PreAuthorize(OFFICE)
-    public VerificationService.Contacts contacts(@PathVariable Long applicationId) {
-        return service.contacts(applicationId);
+    public ApplicantContactsService.Contacts contacts(@PathVariable Long applicationId) {
+        return contacts.contacts(applicationId);
     }
 
     @Operation(summary = "b151: complete the contacts and next of kin NACTVET needs (an empty field keeps what CIMS has)")
     @PutMapping("/applications/{applicationId}/nactvet-contacts")
     @PreAuthorize(OFFICE)
-    public VerificationService.Contacts saveContacts(@PathVariable Long applicationId, @RequestBody VerificationService.Contacts c) {
-        return service.saveContacts(applicationId, c);
+    public ApplicantContactsService.Contacts saveContacts(@PathVariable Long applicationId, @RequestBody ApplicantContactsService.Contacts c) {
+        return contacts.saveContacts(applicationId, c);
     }
 
     @Operation(summary = "Record how a NACTVET query was resolved; the applicant is included in the next submission")
@@ -262,30 +264,30 @@ public class VerificationController {
     @Operation(summary = "b267: what a NACTVET correction of the applicant would go with, and the corrections sent before")
     @GetMapping("/applications/{applicationId}/nactvet-correction")
     @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER','REGISTRAR')")
-    public VerificationService.CorrectionDraft correction(@PathVariable Long applicationId) {
-        return service.correctionDraft(applicationId);
+    public NactvetCorrectionService.CorrectionDraft correction(@PathVariable Long applicationId) {
+        return corrections.correctionDraft(applicationId);
     }
 
     @Operation(summary = "b273: the request a correction of the applicant sends to NACTVET, with the upload key left out")
     @GetMapping("/applications/{applicationId}/nactvet-correction/payload")
     @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER','REGISTRAR')")
     public Map<String, Object> correctionPayload(@PathVariable Long applicationId, @RequestParam(required = false) String paymentReference) {
-        return service.correctionPayload(applicationId, paymentReference);
+        return corrections.correctionPayload(applicationId, paymentReference);
     }
 
     @Operation(summary = "b268: the applicants of a year and intake whose corrections can be sent to NACTVET at once")
     @GetMapping("/nactvet-corrections/candidates")
     @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER','REGISTRAR')")
-    public List<VerificationService.CorrectionCandidate> correctionCandidates(@RequestParam(required = false) String year,
+    public List<NactvetCorrectionService.CorrectionCandidate> correctionCandidates(@RequestParam(required = false) String year,
                                                                              @RequestParam(required = false) String intake) {
-        return service.correctionCandidates(year, intake);
+        return corrections.correctionCandidates(year, intake);
     }
 
     @Operation(summary = "b267: send the applicant's corrected particulars to NACTVET (api-out-service/error-correction)")
     @PostMapping("/applications/{applicationId}/nactvet-correction")
     @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','ADMISSIONS_OFFICER','REGISTRAR')")
-    public VerificationService.CorrectionDraft sendCorrection(@PathVariable Long applicationId, @Valid @RequestBody CorrectionRequest req) {
-        return service.sendCorrection(applicationId, req.paymentReference(), req.note());
+    public NactvetCorrectionService.CorrectionDraft sendCorrection(@PathVariable Long applicationId, @Valid @RequestBody CorrectionRequest req) {
+        return corrections.sendCorrection(applicationId, req.paymentReference(), req.note());
     }
 
     // ------------------------------------------------------------------ b385: the office answers an offer for the applicant

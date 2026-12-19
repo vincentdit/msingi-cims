@@ -80,7 +80,6 @@ public class VerificationService {
     private final AuditService audit;
     private final tz.co.msingi.cims.academic.curriculum.NactvetCurriculumImporter curricula;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
-    private final tz.co.msingi.cims.reference.GeographyService geography;
 
     // ------------------------------------------------------------------ queries
 
@@ -582,7 +581,7 @@ public class VerificationService {
     // ------------------------------------------------------------------ pre-validation
 
     /** Problems NACTVET would query or reject, so they are fixed before submission. */
-    private List<String> issues(Application a, Map<Long, String> index, Tenant tenant, Map<Long, Verified> done) {
+    List<String> issues(Application a, Map<Long, String> index, Tenant tenant, Map<Long, Verified> done) {
         List<String> out = new ArrayList<>();
         Verified v = done.get(a.getId());
         if (v != null) out.add(ALREADY_PREFIX + (v.svid() == null ? "" : " (SVID " + v.svid() + ")")
@@ -593,7 +592,7 @@ public class VerificationService {
         if (ap.getSex() == null) out.add("Sex not stated");
         if (ap.getDateOfBirth() == null) out.add("Date of birth missing");
         if (blank(ap.getNationality())) out.add("Nationality missing");
-        List<String> missing = missingContacts(ap);
+        List<String> missing = ApplicantContactsService.missingContacts(ap);
         if (!missing.isEmpty()) out.add(MISSING_PREFIX + String.join(", ", missing));
         if (a.getSelectedWindowProgramme() == null) {
             out.add("No selected programme");
@@ -609,261 +608,8 @@ public class VerificationService {
         return out;
     }
 
-    // ------------------------------------------------------------------ b267: corrections after NACTVET's feedback
-
-    /** A correction sent to NACTVET for an applicant it did not verify or found not eligible, with NACTVET's answer. */
-    public record CorrectionRow(Long id, String paymentReference, String reasonBefore, String note, boolean ok, String answer, String sentByName,
-                                OffsetDateTime sentAt) {
-    }
-
-    /** What a correction would go with, and what was sent before: for the office to check before sending. */
-    public record CorrectionDraft(Long applicationId, String referenceNo, String applicantName, String status, String reason, String programme,
-                                  String programmeId, String paymentReference, List<String> issues, List<CorrectionRow> sent) {
-    }
-
-    private static final Set<Status> CORRECTABLE = Set.of(Status.SELECTED, Status.PENDING_VERIFICATION, Status.QUERIED, Status.NACTVET_REJECTED);
-
-    /** b267: what a correction of this applicant would go with (their particulars as CIMS has them now) and the corrections sent before. */
-    @Transactional(readOnly = true)
-    public CorrectionDraft correctionDraft(Long applicationId) {
-        Application a = requireApplication(applicationId);
-        return draft(a);
-    }
-
-    private CorrectionDraft draft(Application a) {
-        Map<Long, List<ApplicantQualification>> quals = qualificationsOf(List.of(a));
-        Map<Long, String> index = new HashMap<>();
-        csee(quals).forEach((k, q) -> index.put(k, q.getIndexNumber()));
-        List<String> issues = new ArrayList<>(issues(a, index, currentTenant(), Map.of()));
-        if (!CORRECTABLE.contains(a.getStatus())) issues.add(0, "The application is " + a.getStatus().name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ')
-                + ": only applicants waiting for NACTVET, queried or not verified are corrected");
-        var wp = a.getSelectedWindowProgramme();
-        String reason = a.getVerificationReason();
-        if (blank(reason)) {
-            reason = jdbc.queryForList("""
-                    select nullif(concat_ws(' · ', nullif(v.eligibility, ''), nullif(v.remarks, '')), '') from nactvet_verified_applicants v
-                    where v.applicant_id = ? and v.outcome <> 'VERIFIED' order by v.changed_at desc limit 1""", String.class,
-                    a.getApplicant().getId()).stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
-        }
-        return new CorrectionDraft(a.getId(), a.getReferenceNo(), a.getApplicant().fullName(), a.getStatus().name(), reason,
-                wp == null ? null : wp.getProgramme().getName(), wp == null ? null : nactvetId(wp.getProgramme()), lastPaymentReference(a.getId()),
-                issues, corrections(a.getId()));
-    }
-
-    private String lastPaymentReference(Long applicationId) {
-        return items.findByApplicationIdOrderByIdDesc(applicationId).stream().map(i -> i.getSubmission().getPaymentReference())
-                .filter(x -> !blank(x)).findFirst().orElse(null);
-    }
-
-    private List<CorrectionRow> corrections(Long applicationId) {
-        return jdbc.query("""
-                select id, payment_reference, reason_before, note, ok, answer, sent_by_name, sent_at from nactvet_corrections
-                where application_id = ? order by sent_at desc""", (rs, i) -> new CorrectionRow(rs.getLong(1), rs.getString(2), rs.getString(3),
-                rs.getString(4), rs.getBoolean(5), rs.getString(6), rs.getString(7), rs.getObject(8, OffsetDateTime.class)), applicationId);
-    }
-
-    /**
-     * b273: the request a correction of this applicant sends to NACTVET's error correction, as CIMS has the record now, with the
-     * college's upload key left out: for checking it, or trying it in Postman.
-     */
-    @Transactional(readOnly = true)
-    public Map<String, Object> correctionPayload(Long applicationId, String paymentReference) {
-        Application a = requireApplication(applicationId);
-        var wp = a.getSelectedWindowProgramme();
-        if (wp == null) throw new BusinessRuleException("NO_PROGRAMME", "The applicant has no selected programme");
-        AdmissionWindow window = a.getWindow();
-        var programme = wp.getProgramme();
-        String programmeId = nactvetId(programme);
-        String payment = !blank(paymentReference) ? paymentReference.trim() : lastPaymentReference(a.getId());
-        Map<Long, List<ApplicantQualification>> quals = qualificationsOf(List.of(a));
-        Map<Long, ApplicantQualification> csee = csee(quals);
-        Long applicantId = a.getApplicant().getId();
-        NactvetGateway.Heading heading = new NactvetGateway.Heading(nactvetIntake(window), programmeId, applicationYear(window),
-                String.valueOf(programme.getAwardLevel()), payment == null ? "" : payment);
-        Candidate c = candidate(a, csee.get(applicantId), csee.get(applicantId) == null ? null : csee.get(applicantId).getIndexNumber(),
-                a.getVerificationRemarks(), quals.get(applicantId), programmeId);
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("url", "https://www.nacte.go.tz/nacteapi/index.php/api-out-service/error-correction");
-        out.put("body", List.of(tz.co.msingi.cims.integration.nactvet.NactvetTemplate.correctionBatch(heading, List.of(c), "PASTE THE COLLEGE'S UPLOAD KEY")));
-        return out;
-    }
-
-    /** b268: one applicant the office may send a correction for, with what still stops it. */
-    public record CorrectionCandidate(Long applicationId, String referenceNo, String applicantName, String reason, String paymentReference,
-                                      List<String> issues) {
-    }
-
-    /**
-     * b268: everyone of a year and intake whom NACTVET did not verify or found not eligible, linked to an application CIMS can correct,
-     * with no correction taken since NACTVET's latest decision: for sending all corrections at once.
-     */
-    @Transactional(readOnly = true)
-    public List<CorrectionCandidate> correctionCandidates(String year, String intake) {
-        List<Long> ids = jdbc.queryForList("""
-                select distinct a.id from nactvet_verified_applicants v
-                join applications a on a.applicant_id = v.applicant_id and a.tenant_id = v.tenant_id
-                where v.outcome <> 'VERIFIED' and (cast(? as text) is null or v.academic_year = ?) and (cast(? as text) is null or v.intake = ?)
-                  and a.status in ('SELECTED', 'PENDING_VERIFICATION', 'QUERIED', 'NACTVET_REJECTED')
-                  and not exists (select 1 from nactvet_corrections c where c.application_id = a.id and c.ok and c.sent_at > v.changed_at)
-                order by a.id limit 500""", Long.class, blankToNull(year), blankToNull(year), blankToNull(intake), blankToNull(intake));
-        return ids.stream().map(id -> {
-            CorrectionDraft d = draft(requireApplication(id));
-            List<String> issues = new ArrayList<>(d.issues());
-            if (blank(d.paymentReference())) issues.add("No payment reference on record: send this one by itself and enter it");
-            return new CorrectionCandidate(d.applicationId(), d.referenceNo(), d.applicantName(), d.reason(), d.paymentReference(), issues);
-        }).toList();
-    }
-
-    private static String blankToNull(String x) {
-        return x == null || x.isBlank() ? null : x.trim();
-    }
-
-    /**
-     * b267: sends the applicant's particulars, corrected in CIMS, to NACTVET's error correction (api-out-service/error-correction) in the
-     * upload's form, under the payment reference they were first paid with. NACTVET's answer is kept; once it takes the correction the
-     * applicant waits for NACTVET's outcome again.
-     */
-    @Transactional
-    public CorrectionDraft sendCorrection(Long applicationId, String paymentReference, String note) {
-        Application a = requireApplication(applicationId);
-        CorrectionDraft d = draft(a);
-        if (!d.issues().isEmpty()) {
-            throw new BusinessRuleException("NOT_READY_FOR_CORRECTION", "Correct these first: " + String.join("; ", d.issues()));
-        }
-        String payment = !blank(paymentReference) ? paymentReference.trim() : d.paymentReference();
-        if (blank(payment)) {
-            throw new BusinessRuleException("PAYMENT_REFERENCE_REQUIRED", "Enter the payment reference the applicant was verified under");
-        }
-        AdmissionWindow window = a.getWindow();
-        var programme = a.getSelectedWindowProgramme().getProgramme();
-        String programmeId = nactvetId(programme);
-        Map<Long, List<ApplicantQualification>> quals = qualificationsOf(List.of(a));
-        Map<Long, ApplicantQualification> csee = csee(quals);
-        Long applicantId = a.getApplicant().getId();
-        String cleanNote = blank(note) ? null : note.trim().length() > 500 ? note.trim().substring(0, 500) : note.trim();
-        NactvetGateway.Heading heading = new NactvetGateway.Heading(nactvetIntake(window), programmeId, applicationYear(window),
-                String.valueOf(programme.getAwardLevel()), payment, nactvetInstitutionId(), uploadKeys.current());
-        Candidate c = candidate(a, csee.get(applicantId), csee.get(applicantId) == null ? null : csee.get(applicantId).getIndexNumber(),
-                cleanNote, quals.get(applicantId), programmeId);
-        String answer;
-        boolean ok;
-        try {
-            answer = nactvet.correct(heading, List.of(c));
-            ok = true;
-        } catch (NactvetUnavailableException e) {
-            answer = e.getMessage();
-            ok = false;
-        }
-        String cut = answer == null ? null : answer.length() > 1000 ? answer.substring(0, 1000) : answer;
-        jdbc.update("""
-                insert into nactvet_corrections (tenant_id, application_id, programme_id, payment_reference, reason_before, note, ok, answer, sent_by_name)
-                values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, ?)""", a.getId(), programmeId, payment,
-                d.reason() == null ? null : d.reason().length() > 1000 ? d.reason().substring(0, 1000) : d.reason(), cleanNote, ok, cut, CurrentUser.name());
-        if (ok) {
-            // NACTVET looks at the applicant again: the outcome of their last submission is open once more
-            if (a.getStatus() == Status.QUERIED || a.getStatus() == Status.NACTVET_REJECTED) a.setStatus(Status.PENDING_VERIFICATION);
-            items.findByApplicationIdOrderByIdDesc(a.getId()).stream().findFirst().ifPresent(i -> {
-                i.setOutcome(NactvetSubmissionItem.Outcome.PENDING);
-                i.setOutcomeAt(null);
-            });
-            if (cleanNote != null) a.setVerificationRemarks(cleanNote);
-        }
-        audit.record(ok ? "NACTVET_CORRECTION_SENT" : "NACTVET_CORRECTION_FAILED", "Application", a.getId(),
-                Map.of("paymentReference", payment, "programmeId", String.valueOf(programmeId), "answer", String.valueOf(cut)));
-        return draft(a);
-    }
-
-    // ------------------------------------------------------------------ b163: the verification fee's balance
-
-    /** What is left of the verification fee paid under a payment reference, as NACTVET says, asked with the college's upload key. */
-    public NactvetGateway.PaymentBalance paymentBalance(String reference) {
-        if (reference == null || reference.isBlank()) throw new BusinessRuleException("PAYMENT_REF_REQUIRED", "Enter the payment reference.");
-        // b165: the college's payment key; without it, its upload key
-        String key = uploadKeys.current(NactvetUploadKeyService.Purpose.PAYMENT);
-        NactvetGateway.PaymentBalance b = nactvet.paymentBalance(reference.trim(), key != null ? key : uploadKeys.current());
-        audit.record("NACTVET_PAYMENT_BALANCE_CHECKED", "NactvetPayment", null,
-                Map.of("reference", reference.trim(), "found", b.found(), "balance", b.balance() == null ? "" : b.balance().toPlainString()));
-        return b;
-    }
-
-    // ------------------------------------------------------------------ b157: the contacts workbook
-
-    /** An applicant waiting to be submitted, for the contacts workbook: what NACTVET still needs, and any other issue. */
-    public record ContactRow(Long applicationId, String referenceNo, String applicantName, String phone, String programme, String index,
-                             Contacts contacts, List<String> missing, List<String> otherIssues) {
-    }
-
-    /** One row read back from the workbook: the application reference and what the office filled in. */
-    public record FilledRow(int rowNo, String referenceNo, Contacts contacts) {
-    }
-
-    public record RowProblem(int rowNo, String referenceNo, String applicantName, String problem) {
-    }
-
-    public record ContactsImport(int rows, int updated, int unchanged, int nowReady, int stillMissing, List<RowProblem> problems) {
-    }
-
-    /** The applicants of the window waiting to be submitted (or queried), those missing contacts first unless all are asked for. */
-    @Transactional(readOnly = true)
-    public List<ContactRow> contactRows(Long windowId, boolean all) {
-        requireWindow(windowId);
-        Tenant tenant = currentTenant();
-        List<Application> apps = applications.findByWindowIdAndStatusInOrderByReferenceNoAsc(windowId, Set.of(Status.SELECTED, Status.QUERIED));
-        Map<Long, ApplicantQualification> cseeQ = csee(qualificationsOf(apps));
-        Map<Long, String> index = new HashMap<>();
-        cseeQ.forEach((k, q) -> index.put(k, q.getIndexNumber()));
-        List<ContactRow> out = new ArrayList<>();
-        for (Application a : apps) {
-            Applicant ap = a.getApplicant();
-            List<String> missing = missingContacts(ap);
-            if (!all && missing.isEmpty()) continue;
-            List<String> other = issues(a, index, tenant, Map.of()).stream().filter(i -> !i.startsWith(MISSING_PREFIX)).toList();
-            ApplicantQualification q = cseeQ.get(ap.getId());
-            out.add(new ContactRow(a.getId(), a.getReferenceNo(), ap.fullName(), ap.getPhone(), programmeName(a),
-                    q == null ? null : NactvetTemplate.withYear(q.getIndexNumber(), year(q)),
-                    new Contacts(ap.fullName(), ap.getEmail(), ap.getPostalAddress(), ap.getRegion(), ap.getDistrict(), ap.getNextOfKinName(),
-                            ap.getNextOfKinAddress(), ap.getNextOfKinEmail(), ap.getNextOfKinPhone(), ap.getNextOfKinRegion(), ap.getNextOfKinRelation()),
-                    missing, other));
-        }
-        return out;
-    }
-
-    /**
-     * Applies the filled-in workbook: each row by its application reference, only applicants of this window still waiting to be
-     * submitted. A row with a wrong value is left as it was and reported with the reason; the others are saved.
-     */
-    @Transactional
-    public ContactsImport importContacts(Long windowId, List<FilledRow> rows) {
-        requireWindow(windowId);
-        Map<String, Application> byRef = new HashMap<>();
-        applications.findByWindowIdAndStatusInOrderByReferenceNoAsc(windowId, Set.of(Status.SELECTED, Status.QUERIED))
-                .forEach(a -> byRef.put(a.getReferenceNo().trim().toUpperCase(Locale.ROOT), a));
-        int updated = 0, unchanged = 0, ready = 0, still = 0;
-        List<RowProblem> problems = new ArrayList<>();
-        for (FilledRow r : rows) {
-            Application a = r.referenceNo() == null ? null : byRef.get(r.referenceNo().trim().toUpperCase(Locale.ROOT));
-            if (a == null) {
-                problems.add(new RowProblem(r.rowNo(), r.referenceNo(), null, "Not an applicant of this window waiting to be submitted (already sent, or the reference was changed)"));
-                continue;
-            }
-            Applicant ap = a.getApplicant();
-            try {
-                List<String> changed = applyContacts(ap, r.contacts());
-                if (changed.isEmpty()) unchanged++;
-                else {
-                    updated++;
-                    audit.record("NACTVET_CONTACTS_COMPLETED", "Application", a.getId(), Map.of("fields", String.join(", ", changed), "by", "workbook"));
-                }
-                if (missingContacts(ap).isEmpty()) ready++;
-                else still++;
-            } catch (BusinessRuleException e) {
-                problems.add(new RowProblem(r.rowNo(), a.getReferenceNo(), ap.fullName(), e.getMessage()));
-            }
-        }
-        audit.record("NACTVET_CONTACTS_WORKBOOK_LOADED", "AdmissionWindow", windowId,
-                Map.of("rows", rows.size(), "updated", updated, "problems", problems.size()));
-        return new ContactsImport(rows.size(), updated, unchanged, ready, still, problems);
-    }
+    /** Applicants whose particulars may still be corrected (b267): waiting for NACTVET, queried or not verified. */
+    static final Set<Status> CORRECTABLE = Set.of(Status.SELECTED, Status.PENDING_VERIFICATION, Status.QUERIED, Status.NACTVET_REJECTED);
 
     /** b151: how the missing-contacts issue starts (the page offers Fill in on it). */
     static final String MISSING_PREFIX = "Missing for NACTVET: ";
@@ -1031,133 +777,12 @@ public class VerificationService {
         return new ListOutcomes(v, q, r, waitingInWindow(windowId), v + q + r + waitingInWindow(windowId), 0);
     }
 
-    /**
-     * b151: NACTVET's upload answers 405 "Check mandatory field" unless the contacts and next of kin are filled in (tested with
-     * Postman: the same applicant was accepted once the email, the next of kin's email and the relationship were filled). Every
-     * contact field NACTVET's sample fills is checked here, except (b154) the next of kin's email, which is optional.
-     */
-    static List<String> missingContacts(Applicant ap) {
-        List<String> m = new ArrayList<>();
-        if (!isEmail(ap.getEmail())) m.add(blank(ap.getEmail()) ? "email" : "email (not an email address)");
-        if (blank(ap.getPostalAddress())) m.add("address");
-        if (blank(ap.getRegion())) m.add("region");
-        if (blank(ap.getDistrict())) m.add("district");
-        if (blank(ap.getNextOfKinName())) m.add("next of kin's name");
-        if (blank(ap.getNextOfKinAddress())) m.add("next of kin's address");
-        if (blank(ap.getNextOfKinPhone())) m.add("next of kin's phone");
-        if (blank(ap.getNextOfKinRegion())) m.add("next of kin's region");
-        if (blank(ap.getNextOfKinRelation())) m.add("next of kin's relationship");
-        return m;
-    }
-
-    public record Contacts(String applicantName, String email, String address, String region, String district, String nextOfKinName,
-                           String nextOfKinAddress, String nextOfKinEmail, String nextOfKinPhone, String nextOfKinRegion, String nextOfKinRelation) {
-    }
-
-    /** b151: the contacts NACTVET needs, as CIMS has them, for the office to complete. */
-    @Transactional(readOnly = true)
-    public Contacts contacts(Long applicationId) {
-        Applicant ap = requireApplication(applicationId).getApplicant();
-        return new Contacts(ap.fullName(), ap.getEmail(), ap.getPostalAddress(), ap.getRegion(), ap.getDistrict(), ap.getNextOfKinName(),
-                ap.getNextOfKinAddress(), ap.getNextOfKinEmail(), ap.getNextOfKinPhone(), ap.getNextOfKinRegion(), ap.getNextOfKinRelation());
-    }
-
-    /** b151: the office completes the contacts NACTVET needs (from the applicant's form or a phone call), before submitting. */
-    @Transactional
-    public Contacts saveContacts(Long applicationId, Contacts c) {
-        Application app = requireApplication(applicationId);
-        if (!CORRECTABLE.contains(app.getStatus())) {   // b267: also while NACTVET looks, or after it did not verify, to send a correction
-            throw new BusinessRuleException("NOT_AWAITING_SUBMISSION", "Only applicants waiting for or corrected after NACTVET's verification can be completed here");
-        }
-        List<String> changed = applyContacts(app.getApplicant(), c);
-        if (!changed.isEmpty()) {
-            audit.record("NACTVET_CONTACTS_COMPLETED", "Application", applicationId, Map.of("fields", String.join(", ", changed)));
-        }
-        return contacts(applicationId);
-    }
-
-    /**
-     * b157: checks the contacts the office filled in (the dialog or the workbook) and sets them on the applicant; an empty value
-     * keeps what CIMS has. Everything is checked before anything is set, so a wrong value changes nothing. Returns what changed.
-     */
-    List<String> applyContacts(Applicant ap, Contacts c) {
-        String email = clean(c.email(), 120), kinEmail = clean(c.nextOfKinEmail(), 120);
-        // b153: say which field is wrong (a name typed, or imported, into an email field)
-        if (email != null && !isEmail(email)) {
-            throw new BusinessRuleException("INVALID_EMAIL", "Email: \"" + email + "\" is not an email address (like name@example.com)");
-        }
-        if (kinEmail != null && !isEmail(kinEmail)) {
-            throw new BusinessRuleException("INVALID_EMAIL", "Next of kin's email: \"" + kinEmail + "\" is not an email address (like name@example.com)");
-        }
-        String kinPhone = clean(c.nextOfKinPhone(), 20);
-        if (kinPhone != null) {
-            try {
-                kinPhone = tz.co.msingi.cims.admission.service.PhoneNumbers.normalise(kinPhone);
-            } catch (RuntimeException ex) {
-                throw new BusinessRuleException("INVALID_PHONE", "Next of kin's phone: \"" + kinPhone + "\" is not a phone number (07XXXXXXXX or 2557XXXXXXXX)");
-            }
-        }
-        String region = region(clean(c.region(), 60), "Region");
-        String district = district(clean(c.district(), 60), region != null ? region : ap.getRegion());
-        String kinRegion = region(clean(c.nextOfKinRegion(), 60), "Next of kin's region");
-        String relation = clean(c.nextOfKinRelation(), 40);
-        if (relation != null) {
-            String r = relation;
-            relation = tz.co.msingi.cims.reference.ProfileOptions.RELATIONSHIPS.stream().filter(x -> x.equalsIgnoreCase(r)).findFirst()
-                    .orElseThrow(() -> new BusinessRuleException("INVALID_RELATIONSHIP", "Relationship: \"" + r + "\" is not one of "
-                            + String.join(", ", tz.co.msingi.cims.reference.ProfileOptions.RELATIONSHIPS)));
-        }
-        List<String> changed = new ArrayList<>();
-        changed.addAll(set(email, ap.getEmail(), ap::setEmail, "email"));
-        changed.addAll(set(clean(c.address(), 200), ap.getPostalAddress(), ap::setPostalAddress, "address"));
-        changed.addAll(set(region, ap.getRegion(), ap::setRegion, "region"));
-        changed.addAll(set(district, ap.getDistrict(), ap::setDistrict, "district"));
-        changed.addAll(set(clean(c.nextOfKinName(), 120), ap.getNextOfKinName(), ap::setNextOfKinName, "nextOfKinName"));
-        changed.addAll(set(clean(c.nextOfKinAddress(), 200), ap.getNextOfKinAddress(), ap::setNextOfKinAddress, "nextOfKinAddress"));
-        changed.addAll(set(kinEmail, ap.getNextOfKinEmail(), ap::setNextOfKinEmail, "nextOfKinEmail"));
-        changed.addAll(set(kinPhone, ap.getNextOfKinPhone(), ap::setNextOfKinPhone, "nextOfKinPhone"));
-        changed.addAll(set(kinRegion, ap.getNextOfKinRegion(), ap::setNextOfKinRegion, "nextOfKinRegion"));
-        changed.addAll(set(relation, ap.getNextOfKinRelation(), ap::setNextOfKinRelation, "nextOfKinRelation"));
-        return changed;
-    }
-
-    /** A region of Tanzania as the address lists write it; with the lists not loaded, as typed. */
-    private String region(String value, String field) {
-        if (value == null || !geography.loaded()) return value;
-        return geography.region(value).orElseThrow(() -> new BusinessRuleException("INVALID_REGION", field + ": \"" + value + "\" is not a region of Tanzania"));
-    }
-
-    /** A district of the region as the address lists write it; with the region unknown or the lists not loaded, as typed. */
-    private String district(String value, String region) {
-        if (value == null || region == null || !geography.loaded() || geography.region(region).isEmpty()) return value;
-        List<String> options = geography.districts(geography.region(region).get());
-        return tz.co.msingi.cims.reference.GeographyService.match(options, value).orElseThrow(() -> new BusinessRuleException("INVALID_DISTRICT",
-                "District: \"" + value + "\" is not a district of " + region + " (" + String.join(", ", options) + ")"));
-    }
-
-    static boolean isEmail(String e) {
-        return e != null && e.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
-    }
-
-    private static String clean(String v, int max) {
-        if (v == null || v.isBlank()) return null;
-        String t = v.trim().replaceAll("\\s+", " ");
-        return t.length() > max ? t.substring(0, max) : t;
-    }
-
-    /** Sets a field the office filled in; an empty value leaves what CIMS has. */
-    private static List<String> set(String value, String old, java.util.function.Consumer<String> setter, String name) {
-        if (value == null || value.equals(old)) return List.of();
-        setter.accept(value);
-        return List.of(name);
-    }
-
-    private Application requireApplication(Long applicationId) {
+    Application requireApplication(Long applicationId) {
         return applications.findById(applicationId).orElseThrow(() -> new NotFoundException("Application", applicationId));
     }
 
     /** NACTVET's programme id in full (as NOAS sends it), or null when CIMS does not know it whole. */
-    private String nactvetId(tz.co.msingi.cims.academic.domain.Programme p) {
+    String nactvetId(tz.co.msingi.cims.academic.domain.Programme p) {
         if (p == null) return null;
         return curricula.nactvetIdOf(p).map(String::trim).filter(x -> !x.isEmpty()).orElseGet(() -> {
             // a code under 30 characters was not cut short, so it can be the whole id; one of 30 may be cut, so it is not sent
@@ -1176,21 +801,21 @@ public class VerificationService {
     }
 
     /** (b138) The college's institution id at NACTVET for the upload heading: only when it has exactly one, otherwise empty. */
-    private String nactvetInstitutionId() {
+    String nactvetInstitutionId() {
         List<String> ids = jdbc.queryForList("select distinct trim(nactvet_id) from nactvet_institutions where tenant_id = cims_current_tenant()"
                 + " and nactvet_id is not null and trim(nactvet_id) <> ''", String.class);
         return ids.size() == 1 ? ids.get(0) : null;
     }
 
     /** Every qualification of the applicants, per applicant. */
-    private Map<Long, List<ApplicantQualification>> qualificationsOf(List<Application> apps) {
+    Map<Long, List<ApplicantQualification>> qualificationsOf(List<Application> apps) {
         if (apps.isEmpty()) return Map.of();
         return qualifications.findByApplicantIdIn(apps.stream().map(a -> a.getApplicant().getId()).distinct().toList()).stream()
                 .collect(Collectors.groupingBy(q -> q.getApplicant().getId()));
     }
 
     /** The CSEE sitting used for NACTVET, per applicant: the latest verified one. */
-    private static Map<Long, ApplicantQualification> csee(Map<Long, List<ApplicantQualification>> quals) {
+    static Map<Long, ApplicantQualification> csee(Map<Long, List<ApplicantQualification>> quals) {
         Map<Long, ApplicantQualification> out = new HashMap<>();
         quals.forEach((applicantId, list) -> latest(list, ApplicantQualification.Type.CSEE, null, true)
                 .ifPresent(q -> out.put(applicantId, q)));
@@ -1217,7 +842,7 @@ public class VerificationService {
 
     // ------------------------------------------------------------------ helpers
 
-    private static Candidate candidate(Application a, ApplicantQualification q, String indexNumber, String remarks,
+    static Candidate candidate(Application a, ApplicantQualification q, String indexNumber, String remarks,
                                        List<ApplicantQualification> quals, String programmeId) {
         Applicant ap = a.getApplicant();
         var p = a.getSelectedWindowProgramme().getProgramme();
@@ -1244,7 +869,7 @@ public class VerificationService {
                 nta5.map(ApplicantQualification::getIndexNumber).orElse(null), nta5.map(VerificationService::year).orElse(null),
                 ap.getEmail(), ap.getPostalAddress(), ap.getRegion(), ap.getDistrict(),
                 // b154: the next of kin's email is optional; one that is not an email address (a name) is sent empty
-                ap.getNextOfKinName(), ap.getNextOfKinAddress(), isEmail(ap.getNextOfKinEmail()) ? ap.getNextOfKinEmail().trim() : null, ap.getNextOfKinPhone(),
+                ap.getNextOfKinName(), ap.getNextOfKinAddress(), ApplicantContactsService.isEmail(ap.getNextOfKinEmail()) ? ap.getNextOfKinEmail().trim() : null, ap.getNextOfKinPhone(),
                 ap.getNextOfKinRegion(), ap.getNextOfKinRelation(),
                 others(quals, ApplicantQualification.Type.CSEE, form4.orElse(null)), others(quals, ApplicantQualification.Type.ACSEE, acsee.orElse(null)),
                 teaching);
@@ -1265,7 +890,7 @@ public class VerificationService {
         return new NactvetGateway.Sitting(q.getIndexNumber().trim(), year(q));
     }
 
-    private static Integer year(ApplicantQualification q) {
+    static Integer year(ApplicantQualification q) {
         return q.getExamYear() == null ? null : (int) q.getExamYear();
     }
 
@@ -1364,11 +989,11 @@ public class VerificationService {
                 a.getOfferAnsweredByName(), a.getOfferAnsweredHow(), a.getOfferAnsweredNote());
     }
 
-    private static String programmeName(Application a) {
+    static String programmeName(Application a) {
         return a.getSelectedWindowProgramme() == null ? null : a.getSelectedWindowProgramme().getProgramme().getName();
     }
 
-    private AdmissionWindow requireWindow(Long id) {
+    AdmissionWindow requireWindow(Long id) {
         return windows.findById(id).orElseThrow(() -> new NotFoundException("Admission window", id));
     }
 
@@ -1376,7 +1001,7 @@ public class VerificationService {
         return submissions.findById(id).orElseThrow(() -> new NotFoundException("NACTVET submission", id));
     }
 
-    private Tenant currentTenant() {
+    Tenant currentTenant() {
         return tenants.findById(TenantContext.requireTenantId()).orElseThrow();
     }
 
@@ -1393,7 +1018,7 @@ public class VerificationService {
         return s == null ? "" : s;
     }
 
-    private static boolean blank(String s) {
+    static boolean blank(String s) {
         return s == null || s.isBlank();
     }
 

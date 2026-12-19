@@ -1,19 +1,6 @@
 package tz.co.msingi.cims.exams;
 
 import lombok.RequiredArgsConstructor;
-import org.apache.poi.ss.usermodel.Cell;
-import org.apache.poi.ss.usermodel.CellStyle;
-import org.apache.poi.ss.usermodel.CellType;
-import org.apache.poi.ss.usermodel.DataFormatter;
-import org.apache.poi.ss.usermodel.FillPatternType;
-import org.apache.poi.ss.usermodel.Font;
-import org.apache.poi.ss.usermodel.IndexedColors;
-import org.apache.poi.ss.usermodel.Row;
-import org.apache.poi.ss.usermodel.Sheet;
-import org.apache.poi.ss.usermodel.SheetVisibility;
-import org.apache.poi.ss.usermodel.Workbook;
-import org.apache.poi.ss.usermodel.WorkbookFactory;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,8 +23,6 @@ import tz.co.msingi.cims.exams.ExamDtos.SetupResult;
 import tz.co.msingi.cims.exams.ExamDtos.StaffOption;
 import tz.co.msingi.cims.exams.ExamDtos.Stats;
 import tz.co.msingi.cims.exams.ExamDtos.StudentRow;
-import tz.co.msingi.cims.exams.ExamDtos.UploadError;
-import tz.co.msingi.cims.exams.ExamDtos.UploadResult;
 import tz.co.msingi.cims.exams.ExamRepositories.AssessmentScoreRepository;
 import tz.co.msingi.cims.exams.ExamRepositories.ModuleOfferingRepository;
 import tz.co.msingi.cims.exams.ExamRepositories.ModuleResultRepository;
@@ -51,9 +36,6 @@ import tz.co.msingi.cims.registry.Student;
 import tz.co.msingi.cims.registry.semester.ModuleRegistration;
 import tz.co.msingi.cims.registry.semester.SemesterRegistration;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -84,7 +66,7 @@ public class OfferingService {
 
     static final ZoneId ZONE = ZoneId.of("Africa/Dar_es_Salaam");
     static final String TEMPLATE_SHEET = "_cims";
-    private static final SemesterRegistration.Status APPROVED = SemesterRegistration.Status.APPROVED;
+    static final SemesterRegistration.Status APPROVED = SemesterRegistration.Status.APPROVED;
 
     private final ModuleOfferingRepository offerings;
     private final ApprovalStageService stages;
@@ -336,7 +318,7 @@ public class OfferingService {
         return view(o);
     }
 
-    private static void requireApprovedPlan(ModuleOffering o) {
+    static void requireApprovedPlan(ModuleOffering o) {
         if (o.getPlanStatus() != ModuleOffering.PlanStatus.APPROVED) {
             throw new BusinessRuleException("PLAN_NOT_APPROVED", "The assessment plan of " + o.getModule().getCode()
                     + " must be approved by the Head of Department before marks are entered");
@@ -966,161 +948,6 @@ public class OfferingService {
         return f.max(BigDecimal.ZERO).min(BigDecimal.ONE);
     }
 
-    /** An Excel sheet with the class list and one column per assessment item; a hidden sheet identifies the module and items. */
-    @Transactional(readOnly = true)
-    public byte[] template(Long id) {
-        ModuleOffering o = require(id);
-        requireRead(o);
-        List<ModuleRegistration> regs = registrations.students(o.getSemester().getId(), o.getModule().getId(), APPROVED);
-        Map<String, AssessmentScore> current = scores.findByOffering(o.getId()).stream()
-                .collect(Collectors.toMap(s -> key(s.getComponent().getId(), s.getModuleRegistrationId()), Function.identity()));
-        try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Sheet sh = wb.createSheet(safeSheetName(o.getModule().getCode() + " marks"));
-            CellStyle head = wb.createCellStyle();
-            Font bold = wb.createFont();
-            bold.setBold(true);
-            head.setFont(bold);
-            head.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
-            head.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-            Row h = sh.createRow(0);
-            String[] fixed = {"Registration no.", "Name", "Programme"};
-            for (int i = 0; i < fixed.length; i++) cell(h, i, fixed[i], head);
-            for (int i = 0; i < o.getComponents().size(); i++) {
-                AssessmentComponent c = o.getComponents().get(i);
-                cell(h, 3 + i, c.getName() + " (" + c.getCategory() + ", out of " + Grading.plain(c.getMaxScore()) + ")", head);
-            }
-            int r = 1;
-            for (ModuleRegistration m : regs) {
-                Row row = sh.createRow(r++);
-                Student s = m.getRegistration().getStudent();
-                row.createCell(0).setCellValue(s.getRegistrationNo());
-                row.createCell(1).setCellValue(s.fullName());
-                row.createCell(2).setCellValue(s.getProgramme().label());
-                for (int i = 0; i < o.getComponents().size(); i++) {
-                    AssessmentScore sc = current.get(key(o.getComponents().get(i).getId(), m.getId()));
-                    if (sc == null) continue;
-                    if (sc.isAbsent()) row.createCell(3 + i).setCellValue("ABS");
-                    else row.createCell(3 + i).setCellValue(sc.getScore().doubleValue());
-                }
-            }
-            sh.createFreezePane(3, 1);
-            sh.setColumnWidth(0, 24 * 256);
-            sh.setColumnWidth(1, 32 * 256);
-            sh.setColumnWidth(2, 12 * 256);
-            for (int i = 0; i < o.getComponents().size(); i++) sh.setColumnWidth(3 + i, 26 * 256);
-            Row note = sh.createRow(r + 1);
-            note.createCell(0).setCellValue("Enter marks out of the number shown. Type ABS for absent. Leave a cell empty to keep it unchanged.");
-            Sheet meta = wb.createSheet(TEMPLATE_SHEET);
-            Row m0 = meta.createRow(0);
-            m0.createCell(0).setCellValue("offering");
-            m0.createCell(1).setCellValue(o.getId());
-            Row m1 = meta.createRow(1);
-            m1.createCell(0).setCellValue("components");
-            for (int i = 0; i < o.getComponents().size(); i++) m1.createCell(1 + i).setCellValue(o.getComponents().get(i).getId());
-            wb.setSheetVisibility(wb.getSheetIndex(meta), SheetVisibility.VERY_HIDDEN);
-            tz.co.msingi.cims.common.ProgrammeCodes.scrub(wb);
-            wb.write(out);
-            return out.toByteArray();
-        } catch (IOException e) {
-            throw new IllegalStateException("Could not build the marks template", e);
-        }
-    }
-
-    /** Reads a filled template. All rows are checked first; nothing is saved unless the whole file is valid. */
-    @Transactional
-    public UploadResult upload(Long id, byte[] file) {
-        ModuleOffering o = require(id);
-        Map<Long, Boolean> eligibleNow = eligibleByRegistration(o);
-        requireLecturer(o);
-        requireApprovedPlan(o);
-        List<UploadError> errors = new ArrayList<>();
-        List<ScoreEntry> entries = new ArrayList<>();
-        Map<String, ModuleRegistration> byRegNo = registrations.students(o.getSemester().getId(), o.getModule().getId(), APPROVED).stream()
-                .collect(Collectors.toMap(m -> m.getRegistration().getStudent().getRegistrationNo().toUpperCase(), Function.identity()));
-        Map<Long, AssessmentComponent> comps = o.getComponents().stream().collect(Collectors.toMap(AssessmentComponent::getId, Function.identity()));
-        Window w = window(o.getSemester());
-        Map<String, AssessmentScore> stored = scores.findByOffering(o.getId()).stream()
-                .collect(Collectors.toMap(s -> key(s.getComponent().getId(), s.getModuleRegistrationId()), Function.identity()));
-        boolean hasCa = o.getComponents().stream().anyMatch(c -> c.getCategory() == AssessmentComponent.Category.CA);
-        Map<Long, List<String>> notCleared = o.getCaClosedAt() == null ? Map.of() : clearance(o);
-        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(file))) {
-            Sheet meta = wb.getSheet(TEMPLATE_SHEET);
-            if (meta == null || meta.getRow(0) == null || (long) meta.getRow(0).getCell(1).getNumericCellValue() != o.getId()) {
-                throw new BusinessRuleException("WRONG_TEMPLATE", "This is not the marks template of " + o.getModule().getCode()
-                        + " " + o.getSemester().getName() + ". Download the template from this page and fill it in.");
-            }
-            Row ids = meta.getRow(1);
-            List<Long> columns = new ArrayList<>();
-            for (int i = 1; i < ids.getLastCellNum(); i++) columns.add((long) ids.getCell(i).getNumericCellValue());
-            for (Long cid : columns) {
-                if (!comps.containsKey(cid)) throw new BusinessRuleException("PLAN_CHANGED", "The assessment plan changed after this template was downloaded. Download it again.");
-            }
-            Sheet sh = wb.getSheetAt(0);
-            DataFormatter fmt = new DataFormatter();
-            Set<String> seen = new HashSet<>();
-            for (int r = 1; r <= sh.getLastRowNum(); r++) {
-                Row row = sh.getRow(r);
-                if (row == null) continue;
-                String regNo = fmt.formatCellValue(row.getCell(0)).trim();
-                if (regNo.isEmpty() || regNo.startsWith("Enter marks")) continue;
-                ModuleRegistration m = byRegNo.get(regNo.toUpperCase());
-                if (m == null) {
-                    errors.add(new UploadError(r + 1, regNo + " is not registered for " + o.getModule().getCode()));
-                    continue;
-                }
-                if (!seen.add(regNo.toUpperCase())) {
-                    errors.add(new UploadError(r + 1, regNo + " appears more than once"));
-                    continue;
-                }
-                for (int i = 0; i < columns.size(); i++) {
-                    AssessmentComponent c = comps.get(columns.get(i));
-                    Cell cell = row.getCell(3 + i);
-                    if (cell == null || cell.getCellType() == CellType.BLANK) continue;
-                    String text = fmt.formatCellValue(cell).trim();
-                    if (text.isEmpty()) continue;
-                    boolean absent = text.equalsIgnoreCase("ABS") || text.equalsIgnoreCase("AB") || text.equalsIgnoreCase("ABSENT");
-                    BigDecimal score = null;
-                    if (!absent) {
-                        try {
-                            score = cell.getCellType() == CellType.NUMERIC ? BigDecimal.valueOf(cell.getNumericCellValue()) : new BigDecimal(text);
-                        } catch (NumberFormatException ex) {
-                            errors.add(new UploadError(r + 1, regNo + ", " + c.getName() + ": \"" + text + "\" is not a mark (use a number or ABS)"));
-                            continue;
-                        }
-                        score = score.setScale(2, RoundingMode.HALF_UP);
-                    }
-                    if (!changes(stored.get(key(c.getId(), m.getId())), new ScoreEntry(m.getId(), c.getId(), score, absent))) continue;
-                    try {
-                        checkWindow(w, c);
-                        checkStage(o, c, hasCa);
-                        checkScore(c, score, absent);
-                    } catch (BusinessRuleException ex) {
-                        errors.add(new UploadError(r + 1, regNo + ", " + c.getName() + ": " + ex.getMessage()));
-                        continue;
-                    }
-                    List<String> why = notCleared.get(m.getId());
-                    if (c.getCategory() == AssessmentComponent.Category.SE && why != null && !why.isEmpty()) {
-                        errors.add(new UploadError(r + 1, regNo + ", " + c.getName() + ": not cleared for the semester examination ("
-                                + String.join("; ", why) + "): leave it blank"));
-                        continue;
-                    }
-                    if (c.getCategory() == AssessmentComponent.Category.SE && score != null && Boolean.FALSE.equals(eligibleNow.get(m.getId()))) {
-                        errors.add(new UploadError(r + 1, regNo + ", " + c.getName() + ": not eligible to sit the examination (leave blank or ABS)"));
-                        continue;
-                    }
-                    entries.add(new ScoreEntry(m.getId(), c.getId(), score, absent));
-                }
-            }
-        } catch (IOException | RuntimeException e) {
-            if (e instanceof BusinessRuleException b) throw b;
-            throw new BusinessRuleException("UNREADABLE_FILE", "The file could not be read as an Excel workbook (.xlsx).");
-        }
-        if (!errors.isEmpty()) return new UploadResult(0, errors);
-        if (!entries.isEmpty()) saveScores(id, entries);
-        audit.record("MARKS_UPLOADED", "ModuleOffering", o.getId(), Map.of("module", o.getModule().getCode(), "entries", entries.size()));
-        return new UploadResult(entries.size(), List.of());
-    }
-
     // ------------------------------------------------------------------ approval route (BP-08 steps 3-5)
 
     @Transactional
@@ -1388,7 +1215,7 @@ public class OfferingService {
     }
 
     /** CA marks change only while the coursework is open; SE marks go in only after it is closed (when the module has coursework). */
-    private static void checkStage(ModuleOffering o, AssessmentComponent c, boolean hasCa) {
+    static void checkStage(ModuleOffering o, AssessmentComponent c, boolean hasCa) {
         if (c.getCategory() == AssessmentComponent.Category.CA && o.getCaClosedAt() != null) {
             throw new BusinessRuleException("COURSEWORK_CLOSED", "The coursework of " + o.getModule().getCode() + " is closed, so "
                     + display(c) + " marks can no longer change. Ask the Head of Department to reopen it.");
@@ -1413,7 +1240,7 @@ public class OfferingService {
         return s.length() <= n ? s : s.substring(0, n - 1) + "…";
     }
 
-    private static boolean changes(AssessmentScore s, ScoreEntry e) {
+    static boolean changes(AssessmentScore s, ScoreEntry e) {
         if (s == null) return e.absent() || e.score() != null;
         if (s.isAbsent() != e.absent()) return true;
         if (e.absent()) return false;
@@ -1589,7 +1416,7 @@ public class OfferingService {
         return new Window(!closed, seOpen, note);
     }
 
-    private static void checkWindow(Window w, AssessmentComponent c) {
+    static void checkWindow(Window w, AssessmentComponent c) {
         if (c.getEntryOpens() != null || c.getEntryCloses() != null) {
             // this item has its own window (FR-EXM-02)
             if (!componentOpen(c)) throw new BusinessRuleException("MARKS_ENTRY_CLOSED", componentNote(w, c));
@@ -1637,7 +1464,7 @@ public class OfferingService {
         return targets.size();
     }
 
-    private static void checkScore(AssessmentComponent c, BigDecimal score, boolean absent) {
+    static void checkScore(AssessmentComponent c, BigDecimal score, boolean absent) {
         if (absent && score != null) throw new BusinessRuleException("INVALID_SCORE", "A student marked absent has no score");
         if (score != null && (score.signum() < 0 || score.compareTo(c.getMaxScore()) > 0)) {
             throw new BusinessRuleException("INVALID_SCORE", Grading.plain(score) + " is outside 0–" + Grading.plain(c.getMaxScore()));
@@ -1647,7 +1474,7 @@ public class OfferingService {
     // ------------------------------------------------------------------ access
 
     /** Eligibility from the latest list (FR-EXM-04); students with no entry have no list yet and may be given marks. */
-    private Map<Long, Boolean> eligibleByRegistration(ModuleOffering o) {
+    Map<Long, Boolean> eligibleByRegistration(ModuleOffering o) {
         return eligibility.findByOfferingId(o.getId()).stream()
                 .collect(Collectors.toMap(e -> e.getModuleRegistrationId(), e -> e.isEligible()));
     }
@@ -1677,14 +1504,14 @@ public class OfferingService {
         };
     }
 
-    private void requireLecturer(ModuleOffering o) {
+    void requireLecturer(ModuleOffering o) {
         if (!isMine(o, access.me())) throw new AccessDeniedException("Only the module's lecturers enter its marks");
         if (o.getStatus() != ModuleOffering.Status.DRAFT) {
             throw new BusinessRuleException("RESULTS_SUBMITTED", "These results have been submitted. They can change only if returned to you.");
         }
     }
 
-    private void requireRead(ModuleOffering o) {
+    void requireRead(ModuleOffering o) {
         if (isMine(o, access.me()) || access.follows(o.getModule())) return;
         throw new AccessDeniedException("Not your module");
     }
@@ -1720,18 +1547,7 @@ public class OfferingService {
         return plan.stream().filter(c -> c.category() == cat).map(ComponentDto::weight).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    private static String key(Long componentId, Long moduleRegistrationId) {
+    static String key(Long componentId, Long moduleRegistrationId) {
         return componentId + "/" + moduleRegistrationId;
-    }
-
-    private static void cell(Row r, int i, String v, CellStyle style) {
-        Cell c = r.createCell(i);
-        c.setCellValue(v);
-        c.setCellStyle(style);
-    }
-
-    private static String safeSheetName(String s) {
-        String clean = s.replaceAll("[\\\\/*?:\\[\\]]", " ");
-        return clean.length() > 31 ? clean.substring(0, 31) : clean;
     }
 }

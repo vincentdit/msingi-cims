@@ -493,7 +493,7 @@ function LetterDownload({ app }: { app: Application }) {
 }
 
 /** BP-04 step 5: accept (with NACTVET's confirmation code if admitted elsewhere) or decline before the deadline. */
-function OfferPanel({ app }: { app: Application }) {
+export function OfferPanel({ app }: { app: Application }) {   // exported for its component test (R-11)
   const { t } = useTranslation();
   const qc = useQueryClient();
   const offer = app.offer!;

@@ -76,6 +76,7 @@ public class ExamController {
     private final ApprovalStageService approvalStages;
     private final ResultTrendsService trends;
     private final OfferingService offerings;
+    private final MarkSheetWorkbook markSheets;   // b410 (R-10)
     private final PlanTemplateService templates;
     private final CaReportService caReports;
     private final ResultSheetService sheets;
@@ -219,7 +220,7 @@ public class ExamController {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(name).build().toString())
                 .contentType(MediaType.parseMediaType(XLSX))
-                .body(offerings.template(id));
+                .body(markSheets.template(id));
     }
 
     /** b214: the module's CA in NACTVET's upload template (.xls): groups with their weights, items by NACTVET code, CWA. */
@@ -245,7 +246,7 @@ public class ExamController {
     @PostMapping(value = "/api/exams/offerings/{id}/marks-upload", consumes = {XLSX, MediaType.APPLICATION_OCTET_STREAM_VALUE})
     @PreAuthorize(STAFF)
     public UploadResult upload(@PathVariable Long id, @RequestBody byte[] file) {
-        return offerings.upload(id, file);
+        return markSheets.upload(id, file);
     }
 
     @PostMapping("/api/exams/offerings/{id}/submit")

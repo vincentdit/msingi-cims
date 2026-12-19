@@ -74,6 +74,11 @@ export function useSimulatePayments(): boolean {
   return import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV_TOOLS === 'true' || !!inst?.paymentSimulation;
 }
 
+/** For component tests (R-11): puts a known institution in place of the one InstitutionProvider loads from the server. */
+export function InstitutionTestProvider({ value, children }: { value: Institution; children: ReactNode }) {
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
 export function useInstitution(): Institution {
   const v = useContext(Ctx);
   if (!v) throw new Error('useInstitution outside InstitutionProvider');

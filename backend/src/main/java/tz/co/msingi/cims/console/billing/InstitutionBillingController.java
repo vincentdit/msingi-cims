@@ -17,6 +17,7 @@ import tz.co.msingi.cims.platform.tenancy.TenantContext;
 public class InstitutionBillingController {
 
     private final MsingiBillingService service;
+    private final MsingiSmsBundleService smsBundles;   // b410 (R-10)
     private final MsingiCollectionService collection;
     private final MsingiPhonePaymentService phone;
     private final MsingiServicesService services;
@@ -59,9 +60,9 @@ public class InstitutionBillingController {
     /** What an SMS bundle costs, how to pay Msingi, and the SMS invoices still waiting for payment (administrators and bursars). */
     @GetMapping("/sms-offer")
     @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','BURSAR')")
-    public MsingiBillingService.SmsOffer smsOffer() {
+    public MsingiSmsBundleService.SmsOffer smsOffer() {
         MsingiCollectionService.Prompt p = collection.prompt();
-        return service.smsOffer(p.enabled(), p.needsNetwork(), p.provider());
+        return smsBundles.smsOffer(p.enabled(), p.needsNetwork(), p.provider());
     }
 
     public record PayOptions(boolean phonePrompt, boolean phoneNetwork, String phoneProvider, boolean canSimulate) {
@@ -98,7 +99,7 @@ public class InstitutionBillingController {
     @PostMapping("/sms-bundles")
     @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','BURSAR')")
     public InvoiceView buySms(@RequestBody BuySms req) {
-        return service.buySms(req.units(), tz.co.msingi.cims.platform.security.CurrentUser.name());
+        return smsBundles.buySms(req.units(), tz.co.msingi.cims.platform.security.CurrentUser.name());
     }
 
     /** Sends a mobile money prompt to a phone for what is left to pay on one of the institution's Msingi invoices. */

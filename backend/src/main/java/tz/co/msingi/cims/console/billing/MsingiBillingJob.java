@@ -33,6 +33,7 @@ public class MsingiBillingJob {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final MsingiBillingService billing;
+    private final MsingiSmsBundleService smsBundles;   // b410 (R-10)
     private final InstitutionService institutions;
 
     @Scheduled(cron = "${cims.billing.cron:0 15 6 * * *}", zone = "Africa/Dar_es_Salaam")
@@ -66,7 +67,7 @@ public class MsingiBillingJob {
                 where i.status in ('ISSUED', 'PARTLY_PAID') and i.due_date is not null
                   and i.kind not in ('SMS', 'SERVICE')""");   // a bundle or service is optional: not chased, cancelled when left unpaid
         try {
-            Integer lapsed = tx.execute(s -> billing.cancelStaleSmsInvoices());
+            Integer lapsed = tx.execute(s -> smsBundles.cancelStaleSmsInvoices());
             if (lapsed != null && lapsed > 0) log.info("{} unpaid SMS bundle invoice(s) cancelled", lapsed);
         } catch (RuntimeException e) {
             log.error("Cancelling unpaid SMS invoices failed", e);

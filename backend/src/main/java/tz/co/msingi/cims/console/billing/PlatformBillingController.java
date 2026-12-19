@@ -21,6 +21,7 @@ import java.util.Map;
 public class PlatformBillingController {
 
     private final MsingiBillingService service;
+    private final MsingiSmsBundleService smsBundles;   // b410 (R-10)
     private final MsingiBillingJob job;
     private final tz.co.msingi.cims.platform.pages.MenuPlanService menuPlans;
     private final MsingiCollectionService collection;
@@ -98,13 +99,13 @@ public class PlatformBillingController {
     }
 
     @GetMapping("/sms-pricing")
-    public MsingiBillingService.SmsPricing smsPricing() {
-        return service.smsPricing();
+    public MsingiSmsBundleService.SmsPricing smsPricing() {
+        return smsBundles.smsPricing();
     }
 
     @PutMapping("/sms-pricing")
-    public MsingiBillingService.SmsPricing saveSmsPricing(@RequestBody MsingiBillingService.SmsPricing p) {
-        return service.saveSmsPricing(p);
+    public MsingiSmsBundleService.SmsPricing saveSmsPricing(@RequestBody MsingiSmsBundleService.SmsPricing p) {
+        return smsBundles.saveSmsPricing(p);
     }
 
     public record ContractSmsPrice(java.math.BigDecimal pricePerSms) {
@@ -112,13 +113,13 @@ public class PlatformBillingController {
 
     @GetMapping("/contracts/{tenantId}/sms-price")
     public ContractSmsPrice contractSmsPrice(@PathVariable Long tenantId) {
-        return new ContractSmsPrice(service.contractSmsPrice(tenantId));
+        return new ContractSmsPrice(smsBundles.contractSmsPrice(tenantId));
     }
 
     @PutMapping("/contracts/{tenantId}/sms-price")
     public ContractSmsPrice setContractSmsPrice(@PathVariable Long tenantId, @RequestBody ContractSmsPrice p) {
-        service.setContractSmsPrice(tenantId, p.pricePerSms());
-        return new ContractSmsPrice(service.contractSmsPrice(tenantId));
+        smsBundles.setContractSmsPrice(tenantId, p.pricePerSms());
+        return new ContractSmsPrice(smsBundles.contractSmsPrice(tenantId));
     }
 
     @GetMapping("/collection")
