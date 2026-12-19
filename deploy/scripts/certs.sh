@@ -129,7 +129,7 @@ case "${1:-}" in
   install-sync)
     cat > /etc/cron.d/cims-certs <<CRONEOF
 # HTTPS for college addresses asked for in the Msingi console (deploy/scripts/certs.sh sync)
-*/5 * * * * root CIMS_HOME=$CIMS_HOME $CIMS_HOME/deploy/scripts/certs.sh sync >> /var/log/cims-certs.log 2>&1
+*/5 * * * * root CIMS_HOME=$CIMS_HOME bash $CIMS_HOME/deploy/scripts/certs.sh sync >> /var/log/cims-certs.log 2>&1
 CRONEOF
     chmod 644 /etc/cron.d/cims-certs
     echo "installed /etc/cron.d/cims-certs (every 5 minutes, log /var/log/cims-certs.log)"

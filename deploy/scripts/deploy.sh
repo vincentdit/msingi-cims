@@ -29,6 +29,10 @@ SHA=$(gzip -dc /root/cims-update.tar.gz | head -c 4096 | grep -ao 'comment=[0-9a
 rm -f backend/src/main/java/tz/co/msingi/cims/exams/AssessmentSchemeService.java frontend/src/pages/staff/AssessmentSchemeDialog.tsx \
       frontend/src/pages/staff/assessmentScheme.ts frontend/src/pages/staff/assessmentScheme.test.ts
 echo "package $SHA unpacked"
+# b414: git archive from Windows keeps no execute bits, so a script a cron job runs directly (certs.sh) stopped running after b409;
+# every script is made executable again, and the HTTPS job is rewritten to run through bash
+chmod 755 deploy/scripts/*.sh deploy/backup/*.sh 2>/dev/null
+[ -f /etc/cron.d/cims-certs ] && ! grep -q 'bash .*certs.sh' /etc/cron.d/cims-certs && bash deploy/scripts/certs.sh install-sync
 # switch the results upload on (the line is replaced, or added when missing); a copy of .env is kept first
 ENVBAK="deploy/.env.pre-$SHA.$(date +%Y%m%d%H%M%S)"; cp -p deploy/.env "$ENVBAK"   # b412: the rollback puts this copy back
 if grep -q '^CIMS_NACTVET_EXAMS_MODE=' deploy/.env; then sed -i 's/^CIMS_NACTVET_EXAMS_MODE=.*/CIMS_NACTVET_EXAMS_MODE=live/' deploy/.env; else echo 'CIMS_NACTVET_EXAMS_MODE=live' >> deploy/.env; fi
