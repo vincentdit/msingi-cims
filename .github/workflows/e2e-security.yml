@@ -21,6 +21,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # b419b: every mvn in this workflow reads CI's own settings: Google's mirror of Maven Central (Central refuses GitHub's runners with 429)
+  MAVEN_ARGS: -s ${{ github.workspace }}/.github/maven-settings.xml
+
 jobs:
   e2e:
     name: Browsers, accessibility and ZAP baseline
@@ -63,6 +67,7 @@ jobs:
         working-directory: backend
         run: |
           # b419: Maven Central sometimes refuses GitHub's runners (HTTP 429, too many requests): wait a minute and try once more
+          # b419b: Maven goes through Google's mirror of Maven Central (MAVEN_ARGS below); one more try after a refusal
           mvn -B -ntp -DskipTests package || { echo "build failed - trying again in 60 s"; sleep 60; mvn -B -ntp -DskipTests package; }
           nohup java -jar target/cims-backend-*.jar --spring.profiles.active=dev > ../backend.log 2>&1 &
           # b402: ready = the readiness probe answers and the demo college answers (named by X-Tenant, as the tests do);

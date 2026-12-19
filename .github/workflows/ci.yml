@@ -15,6 +15,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # b419b: every mvn in this workflow reads CI's own settings: Google's mirror of Maven Central (Central refuses GitHub's runners with 429)
+  MAVEN_ARGS: -s ${{ github.workspace }}/.github/maven-settings.xml
+
 jobs:
   backend:
     name: Backend tests
@@ -55,6 +59,9 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      - name: Dependencies (b419b, from Google's mirror of Maven Central; up to 3 tries)
+        working-directory: backend
+        run: for i in 1 2 3; do mvn -B -ntp -q dependency:go-offline && exit 0; echo "download refused - trying again in 60 s"; sleep 60; done; exit 1
       - name: Test
         working-directory: backend
         run: |
@@ -85,6 +92,9 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      - name: Dependencies (b419b, from Google's mirror of Maven Central; up to 3 tries)
+        working-directory: ${{ matrix.project }}
+        run: for i in 1 2 3; do mvn -B -ntp -q dependency:go-offline && exit 0; echo "download refused - trying again in 60 s"; sleep 60; done; exit 1
       - name: Test
         working-directory: ${{ matrix.project }}
         run: |
