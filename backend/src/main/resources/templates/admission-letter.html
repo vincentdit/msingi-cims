@@ -40,7 +40,8 @@
   .code { font-family: Courier, monospace; font-size: 11pt; font-weight: bold; color: #111827; margin: 1pt 0 2pt 0; }
   .tiny { font-size: 7.5pt; line-height: 1.3; }
   h2 { font-size: 13pt; color: {{primaryColor}}; margin: 0 0 8pt 0; }
-  h3 { font-size: 10.5pt; margin: 12pt 0 4pt 0; color: #111827; }
+  h3 { font-size: 10.5pt; margin: 12pt 0 4pt 0; color: #111827; page-break-after: avoid; }
+  .keep { page-break-inside: avoid; }   /* b420: a heading is never left alone at the foot of a page */
   .page-break { page-break-before: always; }
   .notice { border-left: 3pt solid {{primaryColor}}; background: #f3f4f6; padding: 6pt 8pt; margin: 8pt 0; }
 </style>
@@ -120,9 +121,11 @@
 {{{feesBlock}}}
 {{{notesBlock}}}
 
+<div class="keep">
 <h3>Contacts</h3>
 <p style="text-align: left;">For any question about your admission contact the Admissions Office: {{contactLine}}.</p>
 {{{paymentNotice}}}
+</div>
 
 </body>
 </html>

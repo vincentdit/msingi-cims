@@ -93,6 +93,13 @@ elif ! bash deploy/scripts/rehearse-migrations.sh; then
 fi
 T0=$(date -u +%Y-%m-%dT%H:%M:%SZ)   # b412: the backend's start is looked for only after this moment
 cims up -d backend frontend backup
+# b420: compose may leave a container on its old image when the tag now names an image downloaded from GitHub (seen for backup
+# after b419); any service whose container is not on its tagged image is restarted on it
+for svc in backend frontend backup; do
+  cid=$(cims ps -q "$svc" 2>/dev/null | head -1); [ -n "$cid" ] || continue
+  want=$(docker image inspect -f '{{.Id}}' "$(docker inspect -f '{{.Config.Image}}' "$cid")" 2>/dev/null); have=$(docker inspect -f '{{.Image}}' "$cid")
+  if [ -n "$want" ] && [ "$want" != "$have" ]; then echo "$svc was still on its previous image: restarting it on the new one"; cims up -d --no-deps --force-recreate "$svc"; fi
+done
 echo "== waiting for the backend"
 ok=""
 # b412: a release that leaves the backend image unchanged does not restart it; then the running backend must be healthy.
@@ -115,7 +122,7 @@ if [ -z "$ok" ]; then
 fi
 cims logs --tail=400 backend | grep -m1 "Migrating schema" ; cims logs --tail=400 backend | grep -m1 "Spring Boot ::"
 echo "BACKEND STARTED"
-echo "libraries in the new backend (want commons-compress-1.28.0 commons-io-2.20.0 fontbox-2.0.36 kafka-clients-3.9.2 pdfbox-2.0.36 xmpbox-2.0.36): $(cims exec -T backend sh -c "grep -aoE 'BOOT-INF/lib/(commons-compress|commons-io|kafka-clients|pdfbox|fontbox|xmpbox)-[0-9.]+[0-9]' /app/app.jar | sed 's#BOOT-INF/lib/##' | sort -u | tr '\n' ' '" </dev/null)"
+echo "libraries in the new backend (want commons-compress-1.28.0 commons-io-2.20.0 fontbox-3.0.8 kafka-clients-3.9.2 pdfbox-3.0.8 xmpbox-3.0.8): $(cims exec -T backend sh -c "grep -aoE 'BOOT-INF/lib/(commons-compress|commons-io|kafka-clients|pdfbox|fontbox|xmpbox)-[0-9.]+[0-9]' /app/app.jar | sed 's#BOOT-INF/lib/##' | sort -u | tr '\n' ' '" </dev/null)"
 echo "R-9 alerts go to (CIMS_ALERT_EMAIL): $(grep '^CIMS_ALERT_EMAIL=' deploy/.env | cut -d= -f2-)  - outside systems each morning at 07:20 when any failed over 10% of calls"
 echo "the backend signs in as: $(cims exec -T db psql -U postgres -d cims -At -c "select string_agg(distinct usename, ', ') from pg_stat_activity where datname = 'cims' and application_name like 'PostgreSQL JDBC%'" </dev/null)  (want cims_app)"
 echo "cims_app owns $(cims exec -T db psql -U postgres -d cims -At -c "select count(*) from pg_tables where schemaname = 'public' and tableowner = 'cims_app'" </dev/null) tables (want 0) and may change data in $(cims exec -T db psql -U postgres -d cims -At -c "select count(*) from pg_tables where schemaname = 'public' and has_table_privilege('cims_app', schemaname || '.' || tablename, 'delete')" </dev/null) of $(cims exec -T db psql -U postgres -d cims -At -c "select count(*) from pg_tables where schemaname = 'public'" </dev/null) (want all but flyway_schema_history)"
