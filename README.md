@@ -254,7 +254,7 @@ Integration tests run against real PostgreSQL so that row-level security, trigge
 
 `frontend/src/locale/coverage.test.ts` runs with the web app's tests (`npm test`, and in CI with every push). It reads every screen the way the Kiswahili runtime meets it (text between tags, label props such as `label` and `title`, strings and templates placed as children, `tr('…')`) and looks each one up in `src/locale/staff-sw.json`. Msingi's own console (`pages/platform`) has no Kiswahili switch and is left out.
 
-- Text still in English is listed in `src/locale/sw-missing.json` and does not fail the build; the CI summary shows the count each run. Since b413 a text counts as translated only when it reads in Kiswahili all through: a broad pattern that leaves the rest of the sentence in English does not count (710 of 5,604 texts waiting at b413, after about 450 more were translated).
+- Text still in English is listed in `src/locale/sw-missing.json` and does not fail the build; the CI summary shows the count each run. Since b413 a text counts as translated only when it reads in Kiswahili all through: a broad pattern that leaves the rest of the sentence in English does not count (710 of 5,604 texts waiting at b413; 10 at b415, after the rest were translated: the 10 are fragments that read best left to the sentence around them).
 - **New** screen text with no Kiswahili fails the build, naming the text, the file and the line. Add an entry to `staff-sw.json` (English as the key; `{0}`, `{1}` for values, e.g. `"{0} students waiting": "wanafunzi {0} wanasubiri"`).
 - After translating some of the waiting text, refresh the list (PowerShell, in `frontend`): `$env:SW_BASELINE='write'; npx vitest run src/locale/coverage.test.ts; Remove-Item Env:SW_BASELINE`
 

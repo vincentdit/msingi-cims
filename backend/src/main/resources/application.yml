@@ -247,7 +247,7 @@ cims:
     password: ${CIMS_REDIS_PASSWORD:}
   minio:
     enabled: ${CIMS_MINIO_ENABLED:false}
-    endpoint: ${CIMS_MINIO_ENDPOINT:http://minio:9000}
+    endpoint: ${CIMS_MINIO_ENDPOINT:}               # b415 (R-15): any S3-compatible store; CIMS runs no MinIO of its own
     bucket: ${CIMS_MINIO_BUCKET:cims}
     access-key: ${CIMS_MINIO_ACCESS_KEY:}
     secret-key: ${CIMS_MINIO_SECRET_KEY:}
