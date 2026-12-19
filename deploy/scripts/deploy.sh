@@ -30,7 +30,7 @@ rm -f backend/src/main/java/tz/co/msingi/cims/exams/AssessmentSchemeService.java
       frontend/src/pages/staff/assessmentScheme.ts frontend/src/pages/staff/assessmentScheme.test.ts
 echo "package $SHA unpacked"
 # switch the results upload on (the line is replaced, or added when missing); a copy of .env is kept first
-cp -p deploy/.env "deploy/.env.pre-$SHA.$(date +%Y%m%d%H%M%S)"
+ENVBAK="deploy/.env.pre-$SHA.$(date +%Y%m%d%H%M%S)"; cp -p deploy/.env "$ENVBAK"   # b412: the rollback puts this copy back
 if grep -q '^CIMS_NACTVET_EXAMS_MODE=' deploy/.env; then sed -i 's/^CIMS_NACTVET_EXAMS_MODE=.*/CIMS_NACTVET_EXAMS_MODE=live/' deploy/.env; else echo 'CIMS_NACTVET_EXAMS_MODE=live' >> deploy/.env; fi
 echo "deploy/.env: $(grep '^CIMS_NACTVET_EXAMS_MODE=' deploy/.env)"
 echo "== database role for the backend (M-4): cims_app, data rights only"
@@ -60,17 +60,26 @@ echo "== build"
 timeout 2400 bash -c 'source deploy/scripts/cims-env.sh && cims build --pull backend frontend backup'; rc=$?
 [ $rc -eq 124 ] && { echo "STOP: the build took more than 40 minutes and was stopped - the running system is unchanged; send this output to Claude"; exit 1; }
 [ $rc -ne 0 ] && { echo "STOP: build failed - the running system is unchanged"; exit 1; }
+T0=$(date -u +%Y-%m-%dT%H:%M:%SZ)   # b412: the backend's start is looked for only after this moment
 cims up -d backend frontend backup
 echo "== waiting for the backend"
 ok=""
-for i in $(seq 1 30); do sleep 5; if cims logs --tail=120 backend 2>/dev/null | grep -q "Started CimsApplication"; then ok=1; break; fi; done
+# b412: a release that leaves the backend image unchanged does not restart it; then the running backend must be healthy.
+# Otherwise the new backend must log its start after T0 (the old check read the last 120 lines and could miss it).
+cid=$(cims ps -q backend); started=$(docker inspect -f '{{.State.StartedAt}}' "$cid" 2>/dev/null | cut -c1-19)
+for i in $(seq 1 30); do sleep 5
+  if [ -n "$started" ] && [[ "${started}Z" < "$T0" ]]; then
+    [ "$(docker inspect -f '{{.State.Health.Status}}' "$cid" 2>/dev/null)" = healthy ] && { ok=1; echo "backend image unchanged: the running backend (started $started UTC) is healthy and was left running"; break; }
+  elif cims logs --since "$T0" backend 2>/dev/null | grep -q "Started CimsApplication"; then ok=1; break; fi
+done
 cims ps
 if [ -z "$ok" ]; then
   echo "BACKEND DID NOT START - last log lines:"; cims logs --tail=80 backend
   echo "== putting the previous backend back"
-  sed -i 's/^CIMS_NACTVET_EXAMS_MODE=.*/CIMS_NACTVET_EXAMS_MODE=simulated/' deploy/.env
-  sed -i '/^CIMS_DB_APP_USER=/d' deploy/.env && echo "the backend signs in as the owner again"
-  docker tag msingi/cims-backend:pre-$SHA msingi/cims-backend:latest && cims up -d backend
+  # b412: the settings from before this deploy come back as they were (the backend keeps signing in as cims_app, NACTVET
+  # stays as it was); the old lines switched to the owner and to simulated NACTVET, left from before cims_app existed
+  cp -p "$ENVBAK" deploy/.env && echo "deploy/.env put back as it was before this deploy ($ENVBAK)"
+  docker tag msingi/cims-backend:pre-$SHA msingi/cims-backend:latest && cims up -d --force-recreate backend
   echo "Previous backend restored. Send the log above to Claude. (If this release added a migration, the previous backend may refuse the newer database: then fix forward.)"; exit 1
 fi
 cims logs --tail=400 backend | grep -m1 "Migrating schema" ; cims logs --tail=400 backend | grep -m1 "Spring Boot ::"
