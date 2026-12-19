@@ -15,7 +15,6 @@ import tz.co.msingi.cims.exams.ExamAccess;
 import tz.co.msingi.cims.exams.ExamRegistrationQueries;
 import tz.co.msingi.cims.exams.ExamRepositories.ModuleOfferingRepository;
 import tz.co.msingi.cims.exams.ModuleOffering;
-import tz.co.msingi.cims.exams.OfferingService;
 import tz.co.msingi.cims.ipt.IptDtos.AssessmentRequest;
 import tz.co.msingi.cims.ipt.IptDtos.DecisionRequest;
 import tz.co.msingi.cims.ipt.IptDtos.EligibleStudent;
@@ -110,7 +109,7 @@ public class IptService {
     private final ModuleRepository modules;
     private final ExamRegistrationQueries registrations;
     private final ModuleOfferingRepository offerings;
-    private final OfferingService offeringService;
+    private final tz.co.msingi.cims.exams.OutsideMarks outsideMarks;   // b414 (R-10): was OfferingService
     private final StudentRepository students;
     private final UserAccountRepository users;
     private final TenantRepository tenants;
@@ -524,7 +523,7 @@ public class IptService {
             sent.add(pl);
         }
         if (marks.isEmpty()) throw new BusinessRuleException("NOTHING_TO_TRANSFER", "No placement has all three marks yet");
-        int n = offeringService.transferMarks(o.getId(), marks, "IPT");
+        int n = outsideMarks.transferMarks(o.getId(), marks, "IPT");
         OffsetDateTime now = OffsetDateTime.now();
         sent.forEach(pl -> pl.setTransferredAt(now));
         p.setResultsTransferredAt(now);

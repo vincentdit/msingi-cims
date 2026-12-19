@@ -55,6 +55,15 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static tz.co.msingi.cims.exams.AssessmentPlans.starting;
+import static tz.co.msingi.cims.exams.AssessmentPlans.kindOf;
+import static tz.co.msingi.cims.exams.AssessmentPlans.numberOf;
+import static tz.co.msingi.cims.exams.AssessmentPlans.roman;
+import static tz.co.msingi.cims.exams.AssessmentPlans.formatCode;
+import static tz.co.msingi.cims.exams.AssessmentPlans.codeKey;
+import static tz.co.msingi.cims.exams.AssessmentPlans.ownGroupName;
+import static tz.co.msingi.cims.exams.AssessmentPlans.label;
+
 /**
  * Module offerings and their results up to department approval (FR-TCH-01, FR-EXM-01/02/03/05, BP-08 steps 1-5): set up from
  * approved semester registrations, lecturers allocated, assessment plan, marks on screen or by Excel, live grading, submission,
@@ -64,6 +73,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class OfferingService {
 
+    static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
     static final ZoneId ZONE = ZoneId.of("Africa/Dar_es_Salaam");
     static final String TEMPLATE_SHEET = "_cims";
     static final SemesterRegistration.Status APPROVED = SemesterRegistration.Status.APPROVED;
@@ -123,127 +133,6 @@ public class OfferingService {
         }
     }
 
-    /**
-     * b213: the plan the curriculum suggests. CA: NACTVET's CA item codes for the module when it holds marks for them (WR I, WR II,
-     * Assgm I ...), sharing the CA weight equally; otherwise one written test. SE: the written and the practical paper when the
-     * curriculum splits the examination, else one theory paper. Weights are shares of the total mark.
-     */
-    static List<ComponentDto> starting(Module m, Grading.Rules rules, List<String> nactvetCaCodes) {
-        List<ComponentDto> out = new ArrayList<>();
-        if (rules.caWeight().signum() > 0) {
-            List<String> codes = nactvetCaCodes.isEmpty() ? List.of("WR I") : nactvetCaCodes;
-            List<BigDecimal> shares = split(rules.caWeight(), codes.size());
-            for (int i = 0; i < codes.size(); i++) {
-                AssessmentComponent.Kind k = kindOf(codes.get(i));
-                out.add(new ComponentDto(null, label(k, AssessmentComponent.Category.CA) + " " + roman(numberOf(codes.get(i))), AssessmentComponent.Category.CA,
-                        shares.get(i), HUNDRED, null, null, null, HALF_OF_HUNDRED, false, k, codes.get(i), null, null, null));
-            }
-        }
-        if (m != null && rules.own() && m.examSplit()) {
-            out.add(new ComponentDto(null, "Written examination", AssessmentComponent.Category.SE, m.getSeWrittenWeight(), HUNDRED, null, null, null,
-                    HALF_OF_HUNDRED, false, AssessmentComponent.Kind.THEORY, "WR", null, null, null));
-            out.add(new ComponentDto(null, "Practical examination", AssessmentComponent.Category.SE, m.getSePracticalWeight(), HUNDRED, null, null, null,
-                    HALF_OF_HUNDRED, false, AssessmentComponent.Kind.PRACTICAL, "PR", null, null, null));
-        } else if (rules.seWeight().signum() > 0) {
-            out.add(new ComponentDto(null, "Semester examination", AssessmentComponent.Category.SE, rules.seWeight(), HUNDRED, null, null, null,
-                    HALF_OF_HUNDRED, false, AssessmentComponent.Kind.THEORY, "WR", null, null, null));
-        }
-        return out;
-    }
-
-    private static final BigDecimal HALF_OF_HUNDRED = new BigDecimal("50");
-
-    /** A total split into n shares of two decimals, the last taking what is left (40 in 3: 13.33, 13.33, 13.34). */
-    static List<BigDecimal> split(BigDecimal total, int n) {
-        List<BigDecimal> out = new ArrayList<>();
-        BigDecimal each = total.divide(BigDecimal.valueOf(n), 2, java.math.RoundingMode.DOWN), used = BigDecimal.ZERO;
-        for (int i = 0; i < n; i++) {
-            BigDecimal v = i == n - 1 ? total.subtract(used) : each;
-            out.add(v);
-            used = used.add(v);
-        }
-        return out;
-    }
-
-    private static final java.util.regex.Pattern NUMERAL = java.util.regex.Pattern.compile("^(.*?)\\s*([IVX]+|\\d+)$");
-
-    /** The type of a NACTVET item code: WR I is written, Assgm II an assignment, PR I practical ... (unknown stems count as written). */
-    static AssessmentComponent.Kind kindOf(String code) {
-        String c = code == null ? "" : code.trim();
-        java.util.regex.Matcher mt = NUMERAL.matcher(c);
-        String stem = (mt.matches() ? mt.group(1) : c).trim().toUpperCase(java.util.Locale.ROOT);
-        for (AssessmentComponent.Kind k : AssessmentComponent.Kind.values()) {
-            if (k.codeStem().toUpperCase(java.util.Locale.ROOT).equals(stem)) return k;
-        }
-        if (stem.startsWith("ASS")) return AssessmentComponent.Kind.ASSIGNMENT;
-        return AssessmentComponent.Kind.THEORY;
-    }
-
-    /** "WRII" or "WR II" → 2; no numeral → 1. */
-    static int numberOf(String code) {
-        java.util.regex.Matcher mt = NUMERAL.matcher(code == null ? "" : code.trim());
-        if (!mt.matches()) return 1;
-        String r = mt.group(2);
-        if (r.chars().allMatch(Character::isDigit)) return Integer.parseInt(r);
-        int total = 0, prev = 0;
-        for (int i = r.length() - 1; i >= 0; i--) {
-            int v = switch (r.charAt(i)) { case 'I' -> 1; case 'V' -> 5; default -> 10; };
-            total += v < prev ? -v : v;
-            prev = Math.max(prev, v);
-        }
-        return total;
-    }
-
-    static String roman(int n) {
-        String[] r = {"", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV"};
-        return n > 0 && n < r.length ? r[n] : String.valueOf(n);
-    }
-
-    /** "WRII" → "WR II", "AssgmI" → "Assgm I", as Form 2 prints them. */
-    static String formatCode(String code) {
-        String c = code == null ? "" : code.trim().replaceAll("\\s+", " ");
-        java.util.regex.Matcher mt = java.util.regex.Pattern.compile("^([A-Za-z]*?[a-z]|[A-Z]+?)\\s?([IVX]+)$").matcher(c);
-        return mt.matches() ? mt.group(1) + " " + mt.group(2) : c;
-    }
-
-    /** The same code however it is spaced or cased: "WRI" and "wr i" are one code. */
-    static String codeKey(String code) {
-        return code == null ? "" : code.replaceAll("\\s+", "").toUpperCase(java.util.Locale.ROOT);
-    }
-
-    /** b371: a group name that is only the type's own name (Written, Written test, Practical paper (OSPE)): no group of its own. */
-    static boolean ownGroupName(AssessmentComponent.Kind k, AssessmentComponent.Category cat, String name) {
-        if (k == null) return false;
-        String n = name.trim().toLowerCase(java.util.Locale.ROOT);
-        boolean ca = cat == AssessmentComponent.Category.CA;
-        String page = switch (k) {   // the names the plan page shows
-            case THEORY -> ca ? "written" : "theory paper";
-            case ASSIGNMENT -> "assignment";
-            case PRACTICAL -> ca ? "practical (ospe)" : "practical paper (ospe)";
-            case CLINICAL -> ca ? "clinical (osce)" : "clinical paper (osce)";
-            case ORAL -> ca ? "oral" : "oral examination";
-            case PROJECT -> ca ? "project" : "project / operational research";
-            case FIELD_WORK -> "field work";
-            case LOGBOOK -> "logbook";
-        };
-        return n.equals(page) || n.equals(label(k, cat).toLowerCase(java.util.Locale.ROOT));
-    }
-
-    static String label(AssessmentComponent.Kind k, AssessmentComponent.Category cat) {
-        if (k == null) return cat == AssessmentComponent.Category.CA ? "Coursework" : "Semester examination";
-        boolean ca = cat == AssessmentComponent.Category.CA;
-        return switch (k) {
-            case THEORY -> ca ? "Written test" : "Theory paper";
-            case ASSIGNMENT -> "Assignment";
-            case PRACTICAL -> ca ? "Practical test" : "Practical examination";
-            case CLINICAL -> ca ? "Clinical test" : "Clinical examination";
-            case ORAL -> ca ? "Oral test" : "Oral examination";
-            case PROJECT -> "Project work";
-            case FIELD_WORK -> "Field work";
-            case LOGBOOK -> "Logbook";
-        };
-    }
-
     /** b213: the plan the module's curriculum and NACTVET's CA items suggest (Load from curriculum). */
     @Transactional(readOnly = true)
     public PlanSuggestion suggestion(Long id) {
@@ -254,8 +143,8 @@ public class OfferingService {
         List<String> codes = jdbc.queryForList("""
                 select distinct jsonb_object_keys(ca_components) from nactvet_student_marks
                 where module_code = ? and ca_components is not null and jsonb_typeof(ca_components) = 'object'""", String.class, m.getCode())
-                .stream().map(OfferingService::formatCode).filter(c -> !c.isBlank()).distinct()
-                .sorted(Comparator.comparing((String c) -> kindOf(c).ordinal()).thenComparing(OfferingService::numberOf)).toList();
+                .stream().map(AssessmentPlans::formatCode).filter(c -> !c.isBlank()).distinct()
+                .sorted(Comparator.comparing((String c) -> kindOf(c).ordinal()).thenComparing(AssessmentPlans::numberOf)).toList();
         List<String> notes = new ArrayList<>();
         notes.add((rules.own() ? "NACTVET curriculum of " + m.getCode() : o.getRegulationSet().getName()) + ": CA " + Grading.plain(rules.caWeight())
                 + "%, SE " + Grading.plain(rules.seWeight()) + "%" + (rules.own() && m.examSplit() ? " (written paper " + Grading.plain(m.getSeWrittenWeight())
@@ -811,141 +700,6 @@ public class OfferingService {
         audit.record("MARKS_ENTERED", "ModuleOffering", o.getId(), Map.of("module", o.getModule().getCode(), "entries", entries.size(),
                 "students", touched.size()));
         return view(o);
-    }
-
-    /**
-     * Marks produced outside the marks sheet (e.g. industrial practical training, FR-IPT-03), out of 100 per student: every
-     * assessment item gets the same share of its maximum, so the module total equals the mark. The caller checks who may do this;
-     * results already submitted cannot change. Returns the number of students given marks.
-     */
-    @Transactional
-    public int transferMarks(Long offeringId, Map<Long, BigDecimal> marks, String source) {
-        ModuleOffering o = require(offeringId);
-        if (o.getStatus() != ModuleOffering.Status.DRAFT) {
-            throw new BusinessRuleException("RESULTS_SUBMITTED", "The results of " + o.getModule().getCode() + " have been submitted and can change only if returned");
-        }
-        Set<Long> regs = registrations.students(o.getSemester().getId(), o.getModule().getId(), APPROVED).stream().map(ModuleRegistration::getId)
-                .collect(Collectors.toSet());
-        Map<String, AssessmentScore> current = scores.findByOffering(o.getId()).stream()
-                .collect(Collectors.toMap(sc -> key(sc.getComponent().getId(), sc.getModuleRegistrationId()), Function.identity()));
-        Set<Long> touched = new HashSet<>();
-        for (Map.Entry<Long, BigDecimal> e : marks.entrySet()) {
-            if (!regs.contains(e.getKey())) continue;
-            for (AssessmentComponent c : o.getComponents()) {
-                AssessmentScore sc = current.get(key(c.getId(), e.getKey()));
-                if (sc == null) {
-                    sc = new AssessmentScore();
-                    sc.setComponent(c);
-                    sc.setModuleRegistrationId(e.getKey());
-                }
-                sc.setScore(e.getValue().multiply(c.getMaxScore()).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP));
-                sc.setAbsent(false);
-                sc.setEnteredByName(CurrentUser.name() + " (" + source + ")");
-                sc.setEnteredAt(OffsetDateTime.now());
-                scores.save(sc);
-            }
-            touched.add(e.getKey());
-        }
-        scores.flush();
-        recompute(o, touched);
-        audit.record("MARKS_TRANSFERRED", "ModuleOffering", o.getId(), Map.of("module", o.getModule().getCode(), "students", touched.size(), "source", source));
-        return touched.size();
-    }
-
-    /**
-     * One student's marks from NACTVET for a module: {@code ca} out of the module's CA weight, {@code se} out of its SE weight, and the
-     * written and practical papers in per cent. An empty {@code ca} or {@code se} is left as it is.
-     */
-    public record NactvetEntry(Long moduleRegistrationId, BigDecimal ca, BigDecimal se, BigDecimal written, BigDecimal practical) {
-    }
-
-    /** {@code students}: students whose marks changed; {@code kept}: marks already in CIMS left as they were. */
-    public record NactvetApplied(int students, int marks, int kept) {
-    }
-
-    /**
-     * Puts NACTVET's marks into a module's mark sheet before it is submitted (FR-EXM-16). Coursework is spread over the CA items in
-     * proportion (26.5 of 40 is 66.25% of every item), so the CA total is NACTVET's. The examination goes to the written and practical
-     * items by their percentages when the module has both, otherwise in proportion like coursework. Marks already in CIMS are kept unless
-     * {@code replace}. Results are then worked out again; moderation and approval follow as usual.
-     */
-    @Transactional
-    public NactvetApplied applyNactvetMarks(Long offeringId, List<NactvetEntry> entries, boolean replace) {
-        access.require("put marks from NACTVET into a mark sheet", ExamAccess.EXAMS_OFFICE);
-        ModuleOffering o = require(offeringId);
-        if (o.getStatus() != ModuleOffering.Status.DRAFT) {
-            throw new BusinessRuleException("RESULTS_SUBMITTED", "The results of " + o.getModule().getCode() + " have been submitted and can change only if returned");
-        }
-        Grading.Rules rules = Grading.rules(o.getRegulationSet(), o.getModule());
-        List<AssessmentComponent> caItems = o.getComponents().stream().filter(c -> c.getCategory() == AssessmentComponent.Category.CA).toList();
-        List<AssessmentComponent> seItems = o.getComponents().stream().filter(c -> c.getCategory() == AssessmentComponent.Category.SE).toList();
-        // b213: the written and the practical paper by their type (WR / PR), else by name
-        AssessmentComponent writtenItem = seItems.size() == 2 ? seItems.stream().filter(c -> c.getKind() != null ? !c.practical()
-                : c.getName().toLowerCase(Locale.ROOT).contains("writ")).findFirst().orElse(null) : null;
-        AssessmentComponent practicalItem = seItems.size() == 2 ? seItems.stream().filter(c -> c.getKind() != null ? c.practical()
-                : c.getName().toLowerCase(Locale.ROOT).contains("pract")).findFirst().orElse(null) : null;
-        Set<Long> regs = registrations.students(o.getSemester().getId(), o.getModule().getId(), APPROVED).stream().map(ModuleRegistration::getId)
-                .collect(Collectors.toSet());
-        Map<String, AssessmentScore> current = scores.findByOffering(o.getId()).stream()
-                .collect(Collectors.toMap(sc -> key(sc.getComponent().getId(), sc.getModuleRegistrationId()), Function.identity()));
-        Set<Long> touched = new HashSet<>();
-        int marks = 0, kept = 0;
-        for (NactvetEntry e : entries) {
-            if (!regs.contains(e.moduleRegistrationId())) continue;
-            Map<AssessmentComponent, BigDecimal> put = new LinkedHashMap<>();
-            if (e.ca() != null && rules.caWeight().signum() > 0) {
-                BigDecimal share = fraction(e.ca(), rules.caWeight());
-                for (AssessmentComponent c : caItems) put.put(c, c.getMaxScore().multiply(share));
-            }
-            if (e.se() != null && rules.seWeight().signum() > 0) {
-                if (writtenItem != null && practicalItem != null && writtenItem != practicalItem && e.written() != null && e.practical() != null) {
-                    put.put(writtenItem, writtenItem.getMaxScore().multiply(fraction(e.written(), HUNDRED)));
-                    put.put(practicalItem, practicalItem.getMaxScore().multiply(fraction(e.practical(), HUNDRED)));
-                } else {
-                    BigDecimal share = fraction(e.se(), rules.seWeight());
-                    for (AssessmentComponent c : seItems) put.put(c, c.getMaxScore().multiply(share));
-                }
-            }
-            for (Map.Entry<AssessmentComponent, BigDecimal> p : put.entrySet()) {
-                AssessmentComponent c = p.getKey();
-                AssessmentScore sc = current.get(key(c.getId(), e.moduleRegistrationId()));
-                BigDecimal value = p.getValue().setScale(2, RoundingMode.HALF_UP);
-                if (sc != null && (sc.getScore() != null || sc.isAbsent())) {
-                    if (!sc.isAbsent() && sc.getScore().compareTo(value) == 0) continue;
-                    if (!replace) {
-                        kept++;
-                        continue;
-                    }
-                }
-                if (sc == null) {
-                    sc = new AssessmentScore();
-                    sc.setComponent(c);
-                    sc.setModuleRegistrationId(e.moduleRegistrationId());
-                }
-                sc.setScore(value);
-                sc.setAbsent(false);
-                sc.setEnteredByName(CurrentUser.name() + " (NACTVET)");
-                sc.setEnteredAt(OffsetDateTime.now());
-                scores.save(sc);
-                marks++;
-                touched.add(e.moduleRegistrationId());
-            }
-        }
-        scores.flush();
-        if (!touched.isEmpty()) {
-            recompute(o, touched);
-            audit.record("MARKS_FROM_NACTVET", "ModuleOffering", o.getId(), Map.of("module", o.getModule().getCode(), "students", touched.size(),
-                    "marks", marks, "kept", kept, "replace", replace));
-        }
-        return new NactvetApplied(touched.size(), marks, kept);
-    }
-
-    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
-
-    /** part / whole, between 0 and 1. */
-    private static BigDecimal fraction(BigDecimal part, BigDecimal whole) {
-        BigDecimal f = part.divide(whole, 8, RoundingMode.HALF_UP);
-        return f.max(BigDecimal.ZERO).min(BigDecimal.ONE);
     }
 
     // ------------------------------------------------------------------ approval route (BP-08 steps 3-5)

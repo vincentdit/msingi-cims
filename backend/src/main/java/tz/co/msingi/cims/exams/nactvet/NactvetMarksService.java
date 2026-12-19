@@ -15,7 +15,6 @@ import tz.co.msingi.cims.academic.domain.Programme;
 import tz.co.msingi.cims.common.exception.BusinessRuleException;
 import tz.co.msingi.cims.common.exception.NotFoundException;
 import tz.co.msingi.cims.exams.ExamAccess;
-import tz.co.msingi.cims.exams.OfferingService;
 import tz.co.msingi.cims.integration.nactvet.NactvetMarksClient;
 import tz.co.msingi.cims.integration.nactvet.NactvetUnavailableException;
 import tz.co.msingi.cims.platform.audit.AuditService;
@@ -54,7 +53,7 @@ public class NactvetMarksService {
     private final NactvetCurriculumImporter curricula;
     private final SemesterRepository semesters;
     private final ProgrammeRepository programmes;
-    private final OfferingService offerings;
+    private final tz.co.msingi.cims.exams.OutsideMarks outsideMarks;   // b414 (R-10): was OfferingService
     private final ExamAccess access;
     private final AuditService audit;
     private final PlatformTransactionManager txm;
@@ -303,11 +302,11 @@ public class NactvetMarksService {
         int modules = 0, students = 0, marks = 0, kept = 0;
         List<Long> applied = new ArrayList<>();
         for (Map.Entry<Long, List<Line>> e : byOffering.entrySet()) {
-            List<OfferingService.NactvetEntry> entries = e.getValue().stream().map(l -> {
+            List<tz.co.msingi.cims.exams.OutsideMarks.NactvetEntry> entries = e.getValue().stream().map(l -> {
                 boolean se = l.se() != null && confirmed(l.seStatus());
-                return new OfferingService.NactvetEntry(l.moduleRegistrationId(), l.ca(), se ? l.se() : null, se ? l.written() : null, se ? l.practical() : null);
+                return new tz.co.msingi.cims.exams.OutsideMarks.NactvetEntry(l.moduleRegistrationId(), l.ca(), se ? l.se() : null, se ? l.written() : null, se ? l.practical() : null);
             }).toList();
-            OfferingService.NactvetApplied r = write(x -> offerings.applyNactvetMarks(e.getKey(), entries, replace));
+            tz.co.msingi.cims.exams.OutsideMarks.NactvetApplied r = write(x -> outsideMarks.applyNactvetMarks(e.getKey(), entries, replace));
             modules++;
             students += r.students();
             marks += r.marks();

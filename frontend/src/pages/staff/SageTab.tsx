@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { api, download, formatDate, formatDateTime, formatTzs } from '../../api/client';
 import { ErrorAlert, Loading } from '../../components/common';
 import { TableBody } from '../../components/PagedTableBody';
+import { SageOneCard, SageOneSend } from './SageOneCard';
 
 const staff = { realm: 'staff' as const };
 
@@ -30,7 +31,7 @@ interface ExportRow { id: number; exportNo: string; product: Product; upTo: stri
 const PRODUCTS: Record<Product, string> = {
   PASTEL: 'Sage Pastel (Partner, Xpress, Evolution)',
   SAGE300: 'Sage 300 (Accpac)',
-  SBCA: 'Sage Business Cloud Accounting',
+  SBCA: 'Sage Business Cloud Accounting (Sage One)',
 };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const TYPES: Record<string, string> = {
@@ -49,8 +50,9 @@ export default function SageTab({ canEdit, canExport }: { canEdit: boolean; canE
   return (
     <Stack spacing={2}>
       <SetupCard setup={s} canEdit={canEdit} />
+      {s.settings?.product === 'SBCA' && <SageOneCard canEdit={canEdit} />}
       {s.settings && canExport && <ExportCard product={s.settings.product} lastUpTo={s.lastUpTo} />}
-      {s.settings && <HistoryCard product={s.settings.product} customers={s.customers} />}
+      {s.settings && <HistoryCard product={s.settings.product} customers={s.customers} canSend={canExport} />}
     </Stack>
   );
 }
@@ -224,7 +226,7 @@ function ExportCard({ product, lastUpTo }: { product: Product; lastUpTo?: string
   );
 }
 
-function HistoryCard({ product, customers }: { product: Product; customers: number }) {
+function HistoryCard({ product, customers, canSend }: { product: Product; customers: number; canSend: boolean }) {
   const list = useQuery({ queryKey: ['sage-exports'], queryFn: () => api<ExportRow[]>('/api/sage/exports', staff) });
   const [err, setErr] = useState<unknown>(null);
   const get = (x: ExportRow, what: string, name: string) => {
@@ -243,7 +245,7 @@ function HistoryCard({ product, customers }: { product: Product; customers: numb
         <Typography variant="body2" color="text.secondary">
           {product === 'PASTEL' && 'Import the journal (Process › Journals › Batch › Import) if Pastel keeps only the totals, or the customer batch so each student’s account carries their invoices and receipts — not both. Create new customers first.'}
           {product === 'SAGE300' && 'Import either the GL journal workbook (GL Journal Entry › File › Import) if Sage 300 keeps only the totals, or the A/R workbooks so each student’s account carries their invoices and receipts — not both: customers first (A/R Customers), then the invoice batch (A/R Invoice Entry) and the receipt batch (A/R Receipt Entry). Check the first import with your Sage 300 administrator.'}
-          {product === 'SBCA' && 'Import the journal under Journals › Import journals. The register lists every invoice and receipt per customer.'}
+          {product === 'SBCA' && 'Send each export to Sage One with its Sage One button, or import the journal under Journals › Import journals — not both. The register lists every invoice and receipt per customer.'}
         </Typography>
         <ErrorAlert error={err} />
       </CardContent>
@@ -265,6 +267,7 @@ function HistoryCard({ product, customers }: { product: Product; customers: numb
                   {product === 'SAGE300' && <Button size="small" onClick={() => get(x, 'ar-receipts', 'ar-receipts.xlsx')}>A/R receipts</Button>}
                   {x.newCustomers > 0 && <Button size="small" onClick={() => get(x, 'customers', `customers.${ext}`)}>New customers ({x.newCustomers})</Button>}
                   <Button size="small" onClick={() => get(x, 'register', 'register.xlsx')}>Register</Button>
+                  {product === 'SBCA' && <SageOneSend exportId={x.id} exportNo={x.exportNo} canSend={canSend} />}
                 </Stack>
               </TableCell>
             </TableRow>

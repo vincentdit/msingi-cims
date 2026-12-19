@@ -128,6 +128,12 @@ cims:
   collection:                       # private and faith-based institutions: fees paid into their own mobile money and bank accounts
     mode: ${CIMS_COLLECTION_MODE:simulated}   # simulated | statement (confirm from the day's statement until a collector adapter is added)
     callback-secret: ${CIMS_COLLECTION_CALLBACK_SECRET:change-me}
+  sage-one:
+    # b413: Sage One (Sage Business Cloud Accounting, South Africa) API 2.0.0, for colleges that send their Sage exports to it directly.
+    # simulated (development, tests) or live; live needs the API key Sage issued to Msingi. Each college signs in with its own Sage One user.
+    mode: ${CIMS_SAGE_ONE_MODE:simulated}
+    url: ${CIMS_SAGE_ONE_URL:https://accounting.sageone.co.za/api/2.0.0}
+    api-key: ${CIMS_SAGE_ONE_API_KEY:}
   necta:
     # simulated (development) or live: the NECTA results API used by NOAS. Live needs NECTA_API_KEY.
     mode: ${CIMS_NECTA_MODE:simulated}
