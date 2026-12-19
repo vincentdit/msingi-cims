@@ -132,6 +132,15 @@ decrypt the WAL segments after it into a directory (segments ending `.gz.enc`, f
 `openssl enc -d … < X.gz.enc | gunzip > /restore-wal/X`); set
 `restore_command = 'cp /restore-wal/%f %p'` and, if needed, `recovery_target_time`; create `recovery.signal`; start PostgreSQL.
 
+### Monthly restore test (b419, review R-1)
+
+On the 2nd of each month at 03:40, `deploy/scripts/restore-check.sh` fetches the newest dump back from the second location,
+restores it into the scratch database `cims_restore_test` (the live database is not touched), compares the number of colleges,
+applications, students and payments with the live database, drops the scratch database and emails the result, passed or failed,
+to `CIMS_ALERT_EMAIL`. The copy may be up to a day old, so it passes when every count is between 90 % and 100 % of live and the
+dump is under 26 hours old. cims-watch reports a problem when no restore has passed for 40 days. The deploy puts the cron job in
+place; to run it now: `bash deploy/scripts/restore-check.sh --print`.
+
 ## Upgrades
 
 ```bash

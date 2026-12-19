@@ -62,7 +62,8 @@ jobs:
       - name: Build and start the backend (demo institution)
         working-directory: backend
         run: |
-          mvn -B -ntp -DskipTests package
+          # b419: Maven Central sometimes refuses GitHub's runners (HTTP 429, too many requests): wait a minute and try once more
+          mvn -B -ntp -DskipTests package || { echo "build failed - trying again in 60 s"; sleep 60; mvn -B -ntp -DskipTests package; }
           nohup java -jar target/cims-backend-*.jar --spring.profiles.active=dev > ../backend.log 2>&1 &
           # b402: ready = the readiness probe answers and the demo college answers (named by X-Tenant, as the tests do);
           # on failure the last answer is shown, not only the log

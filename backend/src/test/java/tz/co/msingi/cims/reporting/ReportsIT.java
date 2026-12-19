@@ -2,6 +2,7 @@ package tz.co.msingi.cims.reporting;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.poi.ss.usermodel.CellType;
@@ -201,7 +202,7 @@ class ReportsIT {
         }
         byte[] pdf = s.call(get("/api/reports/ADM-06/export?format=pdf"), admin, null).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsByteArray();
-        try (PDDocument doc = PDDocument.load(pdf)) {
+        try (PDDocument doc = Loader.loadPDF(pdf)) {
             String text = new PDFTextStripper().getText(doc);
             assertThat(text).contains("Offers and acceptance rate").contains(s.tenant + " Technical College").contains("100.0%");
         }

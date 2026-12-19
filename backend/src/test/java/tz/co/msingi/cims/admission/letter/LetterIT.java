@@ -6,6 +6,7 @@ import com.google.zxing.BinaryBitmap;
 import com.google.zxing.client.j2se.BufferedImageLuminanceSource;
 import com.google.zxing.common.HybridBinarizer;
 import com.google.zxing.qrcode.QRCodeReader;
+import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -77,7 +78,7 @@ class LetterIT {
                 .andExpect(header().string("Content-Type", "application/pdf"))
                 .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
                 .andReturn().getResponse().getContentAsByteArray();
-        try (PDDocument doc = PDDocument.load(pdf)) {
+        try (PDDocument doc = Loader.loadPDF(pdf)) {
             String text = new PDFTextStripper().getText(doc);
             assertThat(text).contains(holder, "Basic Technician Certificate in IT (" + s.tenant + ")", code,
                     s.tenant + "/ADM/2027/000001", "Monday, 27 September 2027", "Main Hall", "Dr. Amina Salum", "Joining instructions");
@@ -206,7 +207,7 @@ class LetterIT {
         Applicant a = acceptedApplicant("S0101/0001");
         String path = "/api/applicant/applications/" + a.applicationId() + "/admission-letter";
         byte[] first = s.call(get(path), a.token(), null).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
-        try (PDDocument doc = PDDocument.load(first)) {
+        try (PDDocument doc = Loader.loadPDF(first)) {
             assertThat(new PDFTextStripper().getText(doc)).contains("Dr. Neema Mushi", "Principal").doesNotContain("Dr. Amina Salum");
             int images = 0;
             for (var n : doc.getPage(0).getResources().getXObjectNames()) if (doc.getPage(0).getResources().isImageXObject(n)) images++;
@@ -219,16 +220,16 @@ class LetterIT {
                 .andExpect(jsonPath("$.changes").value(4));
         assertThat(s.body(s.call(get(base + "/history"), admin, null)).size()).isEqualTo(4);
         byte[] again = s.call(get(path), a.token(), null).andReturn().getResponse().getContentAsByteArray();
-        try (PDDocument doc = PDDocument.load(again)) {
+        try (PDDocument doc = Loader.loadPDF(again)) {
             assertThat(new PDFTextStripper().getText(doc)).contains("Dr. Neema Mushi").doesNotContain("Mr. Juma Hassan");
         }
         // a corrected letter is a new issue, signed by the Principal in office
         s.call(post("/api/admission/applications/" + a.applicationId() + "/admission-letter/reissue"), officer, "{\"reason\":\"Name corrected\"}")
                 .andExpect(status().isOk());
-        try (PDDocument doc = PDDocument.load(s.call(get(path), a.token(), null).andReturn().getResponse().getContentAsByteArray())) {
+        try (PDDocument doc = Loader.loadPDF(s.call(get(path), a.token(), null).andReturn().getResponse().getContentAsByteArray())) {
             assertThat(new PDFTextStripper().getText(doc)).contains("Mr. Juma Hassan").doesNotContain("Dr. Neema Mushi");
         }
-        try (PDDocument doc = PDDocument.load(s.call(get(base + "/sample"), admin, null).andExpect(status().isOk())
+        try (PDDocument doc = Loader.loadPDF(s.call(get(base + "/sample"), admin, null).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsByteArray())) {
             assertThat(new PDFTextStripper().getText(doc)).contains("Mr. Juma Hassan", "SAMPLE/ADM/2027/000001");
         }

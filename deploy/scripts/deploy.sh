@@ -155,6 +155,9 @@ cat > /etc/cron.d/cims-security-scan <<'CRON'
 17 3 1 * * root cd /opt/msingi-cims && bash deploy/scripts/security-scan.sh --save > /var/log/cims/security-scan-last.log 2>&1
 CRON
 chmod 644 /etc/cron.d/cims-security-scan && mkdir -p /var/log/cims && echo "scheduled: $(cat /etc/cron.d/cims-security-scan | tail -1 | cut -c1-40)..."
+echo "== monthly restore test (b419, review R-1): the 2nd of each month at 03:40, result emailed to CIMS_ALERT_EMAIL"
+bash deploy/scripts/restore-check.sh install
+[ -f /var/lib/cims-watch/restore-ok ] && echo "last restore test passed: $(cat /var/lib/cims-watch/restore-ok)" || echo "no restore test has run yet: the first is on the 2nd, or now: bash deploy/scripts/restore-check.sh"
 echo "Assessment group names (V177): $(cims exec -T db psql -U postgres -d cims -At -c "select count(*) from information_schema.columns where table_name = 'assessment_components' and column_name = 'group_name'" </dev/null) of 1"
 echo "CRDB biller tables (V174): $(cims exec -T db psql -U postgres -d cims -At -c "select count(*) from information_schema.tables where table_name in ('crdb_billers', 'crdb_transactions', 'msingi_crdb_biller', 'msingi_crdb_transactions')" </dev/null) of 4"
 echo "scan reading (OCR): $(cims exec -T backend tesseract --version 2>&1 </dev/null | head -1 || echo 'TESSERACT MISSING - send this output to Claude')"

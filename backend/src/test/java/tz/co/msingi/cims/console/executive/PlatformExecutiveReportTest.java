@@ -28,7 +28,7 @@ class PlatformExecutiveReportTest {
         assertThat(new String(pdf, 0, 5, java.nio.charset.StandardCharsets.ISO_8859_1)).isEqualTo("%PDF-");
         String out = System.getProperty("cims.report.out");
         if (out != null) java.nio.file.Files.write(java.nio.file.Path.of(out), pdf);
-        try (var doc = org.apache.pdfbox.pdmodel.PDDocument.load(pdf)) {
+        try (var doc = org.apache.pdfbox.Loader.loadPDF(pdf)) {
             String text = new org.apache.pdfbox.text.PDFTextStripper().getText(doc);
             assertThat(text).contains("Colleges live", "Below target", "Tabora East Africa", "Colleges with SMS waiting for a bundle",
                     "Business plan 2026 <draft> & more");

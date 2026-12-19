@@ -2,6 +2,7 @@ package tz.co.msingi.cims.admission.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
@@ -551,7 +552,7 @@ public class OtherAwardReading {
         try {
             List<BufferedImage> pages = new ArrayList<>();
             if ("application/pdf".equals(type)) {
-                try (PDDocument doc = PDDocument.load(data)) {
+                try (PDDocument doc = Loader.loadPDF(data)) {
                     PDFTextStripper stripper = new PDFTextStripper();
                     stripper.setEndPage(MAX_PAGES);
                     String t = stripper.getText(doc);

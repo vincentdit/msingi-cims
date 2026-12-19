@@ -1,5 +1,6 @@
 package tz.co.msingi.cims.admission.advert;
 
+import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
@@ -57,7 +58,7 @@ public final class PosterRenderer {
     /** The poster as a PNG image, 1080 pixels wide. */
     public static byte[] png(Advert a, Institution inst, String link, Format f, boolean sw) {
         byte[] pdf = pdf(a, inst, link, f, sw);
-        try (PDDocument doc = PDDocument.load(pdf); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+        try (PDDocument doc = Loader.loadPDF(pdf); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             BufferedImage img = new PDFRenderer(doc).renderImageWithDPI(0, 96f, ImageType.RGB);
             ImageIO.write(img, "png", out);
             return out.toByteArray();

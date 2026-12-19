@@ -2,6 +2,7 @@ package tz.co.msingi.cims.portal;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.BeforeEach;
@@ -250,7 +251,7 @@ class StudentPortalIT {
         byte[] pdf = s.call(get("/api/student/receipt.pdf?no=" + receiptNo), token, null)
                 .andExpect(status().isOk()).andExpect(content().contentType("application/pdf"))
                 .andReturn().getResponse().getContentAsByteArray();
-        try (PDDocument doc = PDDocument.load(pdf)) {
+        try (PDDocument doc = Loader.loadPDF(pdf)) {
             String text = new PDFTextStripper().getText(doc).replaceAll("\\s+", " ");
             assertThat(text).contains("RECEIPT").contains(receiptNo).contains(aRegNo).contains("TZS 120,500")
                     .contains("Tanzanian shillings one hundred twenty thousand five hundred only").contains("Registration fee");

@@ -23,13 +23,14 @@
         <!-- PostgreSQL JDBC driver at least 42.7.12 (CVE-2025-49146, CVE-2026-42198, CVE-2026-54291), above older Spring Boot defaults -->
         <postgresql.version>42.7.12</postgresql.version>
         <springdoc.version>3.0.3</springdoc.version>
-        <openhtmltopdf.version>1.0.10</openhtmltopdf.version>
+        <openhtmltopdf.version>1.2.9</openhtmltopdf.version>
         <!-- b400 (review R-4/R-5): libraries pulled in by POI and openhtmltopdf, raised past their known flaws.
              commons-compress 1.25.0 -> 1.28.0 (CVE-2024-25710, CVE-2024-26308; needs commons-io 2.20 and lang3 3.18+);
-             PDFBox 2.0.24 -> 2.0.36, the last of the 2.0 line that openhtmltopdf 1.0.10 is built on. -->
+             b419 (rest of R-5): documents are made with the maintained openhtmltopdf fork (io.github.openhtmltopdf 1.2.9),
+             built on PDFBox 3; the old com.openhtmltopdf 1.0.10 had no release since 2021 and kept PDFBox on the 2.0 line. -->
         <commons-compress.version>1.28.0</commons-compress.version>
         <commons-io.version>2.20.0</commons-io.version>
-        <pdfbox.version>2.0.36</pdfbox.version>
+        <pdfbox.version>3.0.8</pdfbox.version>
         <zxing.version>3.5.3</zxing.version>
         <its.exclude>none</its.exclude>
     </properties>
@@ -49,6 +50,11 @@
             <dependency>
                 <groupId>org.apache.pdfbox</groupId>
                 <artifactId>pdfbox</artifactId>
+                <version>${pdfbox.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.pdfbox</groupId>
+                <artifactId>pdfbox-io</artifactId>
                 <version>${pdfbox.version}</version>
             </dependency>
             <dependency>
@@ -125,7 +131,7 @@
             <version>5.2.5</version>
         </dependency>
         <dependency>
-            <groupId>com.openhtmltopdf</groupId>
+            <groupId>io.github.openhtmltopdf</groupId>
             <artifactId>openhtmltopdf-pdfbox</artifactId>
             <version>${openhtmltopdf.version}</version>
         </dependency>

@@ -2,6 +2,7 @@ package tz.co.msingi.cims.exams;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -171,7 +172,7 @@ class ResitsAndTranscriptsIT {
         byte[] pdf = mvc.perform(get("/api/student/transcript").header("Authorization", "Bearer " + tok[1]).header("X-Tenant", s.tenant))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
         String text;
-        try (PDDocument doc = PDDocument.load(pdf)) {
+        try (PDDocument doc = Loader.loadPDF(pdf)) {
             text = new PDFTextStripper().getText(doc);
         }
         assertThat(text).contains("PROVISIONAL TRANSCRIPT", reg[1], "ITU 04102", "after supplementary", "Pass");

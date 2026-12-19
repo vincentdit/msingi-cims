@@ -1,5 +1,6 @@
 package tz.co.msingi.cims.platform;
 
+import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,7 @@ class ManualsAndBrochureIT {
     @Autowired TestData data;
 
     private static String text(byte[] pdf) throws Exception {
-        try (PDDocument d = PDDocument.load(pdf)) {
+        try (PDDocument d = Loader.loadPDF(pdf)) {
             return new PDFTextStripper().getText(d).replaceAll("\\s+", " ");
         }
     }

@@ -4,6 +4,7 @@ import com.google.zxing.BinaryBitmap;
 import com.google.zxing.client.j2se.BufferedImageLuminanceSource;
 import com.google.zxing.common.HybridBinarizer;
 import com.google.zxing.qrcode.QRCodeReader;
+import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -41,7 +42,7 @@ class AdmissionLetterRendererTest {
         byte[] pdf = AdmissionLetterRenderer.pdf(sample("Asha <b>O'Neil</b> & Mussa"), OfficialMarks.typed(null, "Dr. Amina Salum", "Principal"));
         Path out = Path.of(System.getProperty("java.io.tmpdir"), "cims-letter-sample.pdf");
         Files.write(out, pdf);
-        try (PDDocument doc = PDDocument.load(pdf)) {
+        try (PDDocument doc = Loader.loadPDF(pdf)) {
             assertThat(doc.getNumberOfPages()).isEqualTo(2);
             String text = new PDFTextStripper().getText(doc);
             assertThat(text).contains("Asha <b>O'Neil</b> & Mussa")           // escaped, printed literally
@@ -68,7 +69,7 @@ class AdmissionLetterRendererTest {
         assertThat(html).contains("alt=\"Logo\"", "alt=\"Signature\"", "alt=\"Stamp\"", "Dr. Neema Mushi").doesNotContain("class=\"badge\"");
         byte[] pdf = AdmissionLetterRenderer.pdf(sample("Asha"), marks);
         Files.write(Path.of(System.getProperty("java.io.tmpdir"), "cims-letter-signed.pdf"), pdf);
-        try (PDDocument doc = PDDocument.load(pdf)) {
+        try (PDDocument doc = Loader.loadPDF(pdf)) {
             assertThat(new PDFTextStripper().getText(doc)).contains("Dr. Neema Mushi", "Principal", "For: Msingi Demo Technical College");
             int images = 0;
             for (var name : doc.getPage(0).getResources().getXObjectNames()) {

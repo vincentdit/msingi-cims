@@ -8,6 +8,7 @@
 #   cims-watch.sh           check now (what cron runs)
 #   cims-watch.sh report    the weekly report: everything checked, fine or not
 #   cims-watch.sh test      send a test email
+#   cims-watch.sh mail S    send stdin as an email with subject S (used by restore-check.sh)
 set -uo pipefail
 HOME_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$HOME_DIR"
@@ -61,6 +62,11 @@ checks() {   # prints one line per problem; with "all", also what is fine
   if [ -z "$(env_get BACKUP_OFFSITE_CMD)" ]; then echo "FAIL backups are only on this server (BACKUP_OFFSITE_CMD empty: run deploy/scripts/offsite-setup.sh)"
   elif cims logs --since 3h backup 2>/dev/null | grep -q "OFFSITE COPY FAILED"; then echo "FAIL copying the backups to the second location failed in the last 3 hours"
   else [ -n "$all" ] && echo "ok   backups copied to the second location"; fi
+  # b419: the monthly restore test (restore-check.sh) must have passed within 40 days
+  local rok; rok=$(cat "$STATE/restore-ok" 2>/dev/null)
+  if [ -z "$rok" ]; then [ -n "$all" ] && echo "info no monthly restore test yet (the 2nd of the month, or now: bash deploy/scripts/restore-check.sh)"
+  elif [ $(( ($(date +%s) - $(date -d "$rok" +%s)) / 86400 )) -gt 40 ]; then echo "FAIL no restore test has passed since $rok (bash deploy/scripts/restore-check.sh --print)"
+  else [ -n "$all" ] && echo "ok   restore test passed on $rok"; fi
   # certificates
   local host end days
   for URL in $URLS; do
@@ -90,6 +96,7 @@ CRON
   test)
     send "Test from the CIMS server watch" "If you can read this, alerts from the CIMS server reach you."; echo "Test sent to ${TO:-(nobody: CIMS_ALERT_EMAIL is empty)}; see $LOG" ;;
   report-print) checks all ;;
+  mail) send "$2" "$(cat)" ;;   # b419: other scripts mail through here (restore-check.sh): cims-watch.sh mail SUBJECT < body
   report)
     out=$(checks all); n=$(echo "$out" | grep -c '^FAIL')
     send "Weekly report: $( [ "$n" -eq 0 ] && echo 'all fine' || echo "$n problem(s)")" "$out" ;;

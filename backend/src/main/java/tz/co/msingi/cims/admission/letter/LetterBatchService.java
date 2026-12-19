@@ -1,7 +1,8 @@
 package tz.co.msingi.cims.admission.letter;
 
 import lombok.extern.slf4j.Slf4j;
-import org.apache.pdfbox.io.MemoryUsageSetting;
+import org.apache.pdfbox.io.IOUtils;
+import org.apache.pdfbox.io.RandomAccessReadBuffer;
 import org.apache.pdfbox.multipdf.PDFMergerUtility;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.concurrent.DelegatingSecurityContextRunnable;
@@ -17,7 +18,6 @@ import tz.co.msingi.cims.platform.infra.SharedCache;
 import tz.co.msingi.cims.platform.security.CurrentUser;
 import tz.co.msingi.cims.platform.tenancy.TenantContext;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -159,10 +159,10 @@ public class LetterBatchService {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         merger.setDestinationStream(out);
         for (AdmissionLetter l : repo.findAllById(ids).stream().sorted(Comparator.comparing(x -> ids.indexOf(x.getId()))).toList()) {
-            merger.addSource(new ByteArrayInputStream(letters.pdf(l)));
+            merger.addSource(new RandomAccessReadBuffer(letters.pdf(l)));
         }
         try {
-            merger.mergeDocuments(MemoryUsageSetting.setupTempFileOnly());
+            merger.mergeDocuments(IOUtils.createTempFileOnlyStreamCache());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

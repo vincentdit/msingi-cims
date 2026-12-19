@@ -3,6 +3,7 @@ package tz.co.msingi.cims.admission.document;
 import tz.co.msingi.cims.support.TestProfiles;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.BeforeEach;
@@ -151,7 +152,7 @@ class DocumentsAndLettersIT {
         s.call(delete("/api/letter-templates/ADMISSION_LETTER_INTRO"), admin, null).andExpect(jsonPath("$.customised").value(false));
         byte[] pdf = s.call(get("/api/applicant/applications/" + a.applicationId() + "/admission-letter"), a.token(), null)
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
-        try (PDDocument doc = PDDocument.load(pdf)) {
+        try (PDDocument doc = Loader.loadPDF(pdf)) {
             String text = new PDFTextStripper().getText(doc).replaceAll("\\s+", " ");
             assertThat(text).contains("Karibu sana", "this September").doesNotContain("We are pleased to inform you");
             assertThat(text).contains("Fees are paid only through a GePG control number");

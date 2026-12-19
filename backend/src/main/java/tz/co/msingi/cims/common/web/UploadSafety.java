@@ -1,5 +1,6 @@
 package tz.co.msingi.cims.common.web;
 
+import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.cos.COSBase;
 import org.apache.pdfbox.cos.COSDictionary;
 import org.apache.pdfbox.cos.COSName;
@@ -46,7 +47,7 @@ public final class UploadSafety {
     // ------------------------------------------------------------------ PDF
 
     static void checkPdf(byte[] data, String name) {
-        try (PDDocument doc = PDDocument.load(data, "", null, null, MemoryUsageSetting.setupMainMemoryOnly(32L * 1024 * 1024))) {
+        try (PDDocument doc = Loader.loadPDF(data, "", null, null, MemoryUsageSetting.setupMainMemoryOnly(32L * 1024 * 1024).streamCache)) {
             COSDictionary catalog = doc.getDocumentCatalog().getCOSObject();
             COSDictionary names = dict(catalog.getDictionaryObject(COSName.NAMES));
             if (names != null && names.getDictionaryObject(COSName.JAVA_SCRIPT) != null) refuse(name, "contains JavaScript");

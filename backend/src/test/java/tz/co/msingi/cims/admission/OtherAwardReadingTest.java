@@ -45,7 +45,7 @@ class OtherAwardReadingTest {
             doc.addPage(page);
             try (PDPageContentStream c = new PDPageContentStream(doc, page)) {
                 c.beginText();
-                c.setFont(PDType1Font.HELVETICA, 12);
+                c.setFont(new PDType1Font(org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName.HELVETICA), 12);
                 c.setLeading(16);
                 c.newLineAtOffset(50, 720);
                 for (String l : lines) {
