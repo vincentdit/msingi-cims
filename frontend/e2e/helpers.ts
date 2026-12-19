@@ -15,8 +15,12 @@ export function watchErrors(page: Page): string[] {
   const errors: string[] = [];
   // WebKit reports "Importing a module script failed." when a script load is cut short by the next navigation; a page
   // whose code really failed to load is still caught by expectPageWorks (blank page or the error screen).
+  // b416: likewise WebKit reports "Fetch API cannot load …/api/… due to access control checks." for a request still in flight
+  // when the test moves to the next page (seen on /api/finance/dashboard and /sw-assets.json): the request was cut short, not refused.
   page.on('pageerror', (e) => {
-    if (!/^Importing a module script failed\.?$/.test(e.message)) errors.push(e.message);
+    if (/^Importing a module script failed\.?$/.test(e.message)) return;
+    if (/due to access control checks\.?$/.test(e.message) && /127\.0\.0\.1|localhost/.test(e.message)) return;
+    errors.push(e.message);
   });
   return errors;
 }
