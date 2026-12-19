@@ -155,6 +155,18 @@ run it again; failed: fix it first). **E2E and security** ends about 8 minutes l
 emergency fix that cannot wait, deploy with `CIMS_SKIP_CI_CHECK=1` (for example
 `... | ssh root@<server> "tr -d '\r' | CIMS_SKIP_CI_CHECK=1 bash -s"`); each skip is written to `/var/log/cims/ci-gate.log`.
 
+### Migrations tried on a copy first (b417, review R-2)
+
+Before a release restarts the backend, `deploy.sh` runs `deploy/scripts/rehearse-migrations.sh`: when the package has migrations the
+live database has not had yet, it copies the live database into a temporary one (`cims_rehearsal`, same server, owners and row-level
+security as they are), runs Flyway on the copy as the owner (the same check of already-applied migrations the backend makes), reports
+how long it took, and drops the copy. If the migrations fail on the copy, the deploy stops: the backend keeps running the previous
+release and the live database is untouched. Nothing else runs on the copy (no backend, jobs, SMS or e-mail).
+
+- `bash deploy/scripts/rehearse-migrations.sh check` on the server runs the whole thing even with nothing new, to prove it works.
+- `deploy.ps1 -SkipRehearsal` skips it in an emergency (logged in `/var/log/cims/ci-gate.log`).
+- The copy needs free disk of about twice the database's size; the script stops if there is not enough.
+
 ## Monitoring
 
 - Uptime monitor on `https://<any institution domain>/actuator/health/readiness` (expects `{"status":"UP"}`), every minute.

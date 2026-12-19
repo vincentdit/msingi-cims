@@ -64,6 +64,13 @@ echo "== build"
 timeout 2400 bash -c 'source deploy/scripts/cims-env.sh && cims build --pull backend frontend backup'; rc=$?
 [ $rc -eq 124 ] && { echo "STOP: the build took more than 40 minutes and was stopped - the running system is unchanged; send this output to Claude"; exit 1; }
 [ $rc -ne 0 ] && { echo "STOP: build failed - the running system is unchanged"; exit 1; }
+echo "== migration rehearsal (b417, review R-2): new migrations run on a copy of the live database first"
+if [ "${CIMS_SKIP_REHEARSAL:-}" = "1" ]; then
+  echo "rehearsal skipped (CIMS_SKIP_REHEARSAL=1)"; echo "$(date -Is) rehearsal skipped for $SHA" >> /var/log/cims/ci-gate.log
+elif ! bash deploy/scripts/rehearse-migrations.sh; then
+  docker tag msingi/cims-backend:pre-$SHA msingi/cims-backend:latest
+  echo "STOP: the migrations failed on the copy - the running system and the live database are unchanged. Send this output to Claude."; exit 1
+fi
 T0=$(date -u +%Y-%m-%dT%H:%M:%SZ)   # b412: the backend's start is looked for only after this moment
 cims up -d backend frontend backup
 echo "== waiting for the backend"
