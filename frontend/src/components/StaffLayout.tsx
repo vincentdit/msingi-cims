@@ -82,7 +82,7 @@ import { setLanguage } from '../i18n';
 import {
   AppBar, Box, Divider, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Toolbar, Tooltip, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, Suspense } from 'react';
 import NextIcon from '@mui/icons-material/NavigateNext';
 import { Breadcrumbs, Link as MuiLink, Stack } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
@@ -448,7 +448,7 @@ export default function StaffLayout() {
             <strong>{turnedOff.label}</strong> is turned off for the college: {turnedOff.reasonText.toLowerCase()}{turnedOff.note ? ` (${turnedOff.note})` : ''}.
             {' '}Ask the institution administrator, who can contact Msingi through Ask for help.
           </Alert>
-        ) : allowed ? (codesReady ? <Box key={lang}><Outlet /></Box> : <LinearProgress />) : (
+        ) : allowed ? (codesReady ? <Box key={lang}><Suspense fallback={<LinearProgress />}><Outlet /></Suspense></Box> : <LinearProgress />) : (
           <Alert severity="info" sx={{ maxWidth: 640 }} action={<Button color="inherit" onClick={() => navigate(homeFor(roles))}>Go to my pages</Button>}>
             This page is not part of your role. Ask the institution administrator if you need it.
           </Alert>

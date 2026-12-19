@@ -28,7 +28,19 @@ const swAssets: Plugin = {
   generateBundle(_, bundle) {
     // the back-office, console and family apps (and the back-office's Kiswahili) are not the student's: left to load when used;
     // b357: nor the PDF viewer (1.6 MB), loaded the first time a PDF is shown
-    const files = Object.keys(bundle).filter((f) => /\.(js|css|woff2|svg|png)$/.test(f) && !/^assets\/(StaffApp|PlatformApp|FamilyApp|staff-sw)-/.test(f) && !/^assets\/pdf[-.]/.test(f))
+    // b418: the back-office now loads page by page, so its pages are separate files: the student keeps only the scripts the
+    // student-side apps can reach from the entry without passing through the back-office, the console, the family app or the PDF viewer
+    const skip = (f: string) => /^assets\/(StaffApp|PlatformApp|FamilyApp|staff-sw)-/.test(f) || /^assets\/pdf[-.]/.test(f);
+    const reach = new Set<string>();
+    const todo = Object.values(bundle).filter((c) => c.type === 'chunk' && c.isEntry).map((c) => c.fileName);
+    while (todo.length) {
+      const f = todo.pop()!;
+      if (reach.has(f) || skip(f)) continue;
+      reach.add(f);
+      const c = bundle[f];
+      if (c && c.type === 'chunk') todo.push(...c.imports, ...c.dynamicImports);
+    }
+    const files = Object.keys(bundle).filter((f) => /\.(css|woff2|svg|png)$/.test(f) ? !skip(f) : reach.has(f) && f.endsWith('.js'))
       .sort().map((f) => `/${f}`);
     let h = 0;
     for (const f of files) for (let i = 0; i < f.length; i++) h = (h * 31 + f.charCodeAt(i)) | 0;

@@ -26,6 +26,20 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
 });
 
+// b418: pages load in parts; after a new release the parts an open tab knew are gone, so a page that cannot load its part
+// reloads once to get the new release (not more than once a minute, so a real network failure does not loop)
+window.addEventListener('vite:preloadError', (e) => {
+  try {
+    const last = Number(sessionStorage.getItem('cims-reloaded-at') ?? 0);
+    if (Date.now() - last < 60_000) return;
+    sessionStorage.setItem('cims-reloaded-at', String(Date.now()));
+  } catch {
+    return;
+  }
+  e.preventDefault();
+  window.location.reload();
+});
+
 // a saved choice of Kiswahili: fetch the back-office dictionary before the first screen
 const ready = i18n.language === 'sw' ? loadUiDictionary() : Promise.resolve();
 

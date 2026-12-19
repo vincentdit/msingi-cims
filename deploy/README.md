@@ -167,6 +167,14 @@ release and the live database is untouched. Nothing else runs on the copy (no ba
 - `deploy.ps1 -SkipRehearsal` skips it in an emergency (logged in `/var/log/cims/ci-gate.log`).
 - The copy needs free disk of about twice the database's size; the script stops if there is not enough.
 
+### Images built by GitHub (b418, review R-2)
+
+Every commit pushed to `main` has its images (backend, frontend, backup) built by the CI workflow's *Docker images* job and pushed to
+GitHub's container registry as `ghcr.io/vincentdit/cims-<name>:<full commit id>`. The deploy downloads the three images of the commit
+it deploys and gives them the local names the compose file uses; only if they cannot be downloaded does the server build them
+itself, as before. The images must be readable by the server: make the three packages public once (GitHub › your profile ›
+Packages › each package › Package settings › Change visibility › Public), or sign the server in with a read-only token.
+
 ## Monitoring
 
 - Uptime monitor on `https://<any institution domain>/actuator/health/readiness` (expects `{"status":"UP"}`), every minute.

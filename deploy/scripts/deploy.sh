@@ -59,11 +59,31 @@ avail=$(df --output=avail -k / | tail -1); [ "$avail" -lt 3000000 ] && { echo "S
 echo "== backup script (b315: each run removes only its own half-written files)"
 cims cp deploy/backup/backup.sh backup:/usr/local/bin/backup.sh && cims exec -T backup chmod +x /usr/local/bin/backup.sh || { echo "STOP: could not update the backup script"; exit 1; }
 echo "== backup"; cims exec -T backup backup.sh || { echo "STOP: backup failed"; exit 1; }
-echo "== build"
-# cims is a shell function, so timeout runs it in a new bash that loads it first
-timeout 2400 bash -c 'source deploy/scripts/cims-env.sh && cims build --pull backend frontend backup'; rc=$?
-[ $rc -eq 124 ] && { echo "STOP: the build took more than 40 minutes and was stopped - the running system is unchanged; send this output to Claude"; exit 1; }
-[ $rc -ne 0 ] && { echo "STOP: build failed - the running system is unchanged"; exit 1; }
+# b418 (review R-2): GitHub's CI builds the images of every commit on main; the server downloads them (seconds, and no
+# compiling on the machine the colleges use). Only when they cannot be downloaded does it build them itself, as before.
+FULLSHA=$(gzip -dc /root/cims-update.tar.gz | head -c 4096 | grep -ao 'comment=[0-9a-f]\{40\}' | head -1 | cut -d= -f2)
+REG="${CIMS_REGISTRY:-ghcr.io/vincentdit}"
+PREFIX=$(grep -E '^CIMS_IMAGE_PREFIX=' deploy/.env | tail -1 | cut -d= -f2 | sed 's/[[:space:]]*#.*$//'); PREFIX="${PREFIX:-msingi}"
+echo "== images from GitHub ($REG, commit $SHA)"
+pulled=1
+for img in cims-backend cims-frontend cims-backup; do
+  if ! timeout 900 docker pull -q "$REG/$img:$FULLSHA" >/dev/null 2>/tmp/cims-pull.err; then
+    pulled=0; echo "  $img: not available ($(tail -1 /tmp/cims-pull.err | cut -c1-160))"; break
+  fi
+  echo "  $img: downloaded"
+done
+if [ "$pulled" = 1 ]; then
+  docker tag "$REG/cims-backend:$FULLSHA" "$PREFIX/cims-backend:latest" && docker tag "$REG/cims-frontend:$FULLSHA" "$PREFIX/cims-frontend:latest" \
+    && docker tag "$REG/cims-backup:$FULLSHA" cims-backup:latest || { echo "STOP: could not tag the downloaded images - the running system is unchanged"; exit 1; }
+  # the downloaded copies stay under their local names only; their registry names would pile up release after release
+  docker rmi "$REG/cims-backend:$FULLSHA" "$REG/cims-frontend:$FULLSHA" "$REG/cims-backup:$FULLSHA" >/dev/null 2>&1
+else
+  echo "== build on the server (the images could not be downloaded)"
+  # cims is a shell function, so timeout runs it in a new bash that loads it first
+  timeout 2400 bash -c 'source deploy/scripts/cims-env.sh && cims build --pull backend frontend backup'; rc=$?
+  [ $rc -eq 124 ] && { echo "STOP: the build took more than 40 minutes and was stopped - the running system is unchanged; send this output to Claude"; exit 1; }
+  [ $rc -ne 0 ] && { echo "STOP: build failed - the running system is unchanged"; exit 1; }
+fi
 echo "== migration rehearsal (b417, review R-2): new migrations run on a copy of the live database first"
 if [ "${CIMS_SKIP_REHEARSAL:-}" = "1" ]; then
   echo "rehearsal skipped (CIMS_SKIP_REHEARSAL=1)"; echo "$(date -Is) rehearsal skipped for $SHA" >> /var/log/cims/ci-gate.log
