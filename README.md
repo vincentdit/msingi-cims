@@ -250,6 +250,14 @@ Integration tests run against real PostgreSQL so that row-level security, trigge
 - `SponsorsAndAdjustmentsIT` — sponsors and sponsorships, CSV import, the sponsor invoice capped at what each student owes, bank remittance and duplicate references, shares moved onto students' invoices, sponsor-pending in clearance, the sponsor officer's scope, waivers and refunds with the threshold and two levels, own-request refusal, credit notes and refund vouchers, finance dashboard and targets;
 - `DatabaseRoleGuardTest` — start-up refuses a role that bypasses row-level security.
 
+### Kiswahili coverage (b411, review R-12)
+
+`frontend/src/locale/coverage.test.ts` runs with the web app's tests (`npm test`, and in CI with every push). It reads every screen the way the Kiswahili runtime meets it (text between tags, label props such as `label` and `title`, strings and templates placed as children, `tr('…')`) and looks each one up in `src/locale/staff-sw.json`. Msingi's own console (`pages/platform`) has no Kiswahili switch and is left out.
+
+- Text already in English before b411 is listed in `src/locale/sw-missing.json` (1,058 of 5,575 texts at b411) and does not fail the build; the CI summary shows the count each run.
+- **New** screen text with no Kiswahili fails the build, naming the text, the file and the line. Add an entry to `staff-sw.json` (English as the key; `{0}`, `{1}` for values, e.g. `"{0} students waiting": "wanafunzi {0} wanasubiri"`).
+- After translating some of the waiting text, refresh the list (PowerShell, in `frontend`): `$env:SW_BASELINE='write'; npx vitest run src/locale/coverage.test.ts; Remove-Item Env:SW_BASELINE`
+
 ## Configuration
 
 | Variable | Default | Purpose |

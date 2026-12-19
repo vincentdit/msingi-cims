@@ -97,7 +97,9 @@ echo "deploy/.env: $(grep '^CIMS_WATCH_URL=' deploy/.env)"
 echo "inside watch, checked now:"; bash deploy/scripts/cims-watch.sh report-print 2>/dev/null | sed 's/^/  /' || true
 echo "second location for backups: $(grep -q '^BACKUP_OFFSITE_CMD=.' deploy/.env && echo set || echo 'NOT SET YET - run deploy/scripts/offsite-setup.sh once the Storage Box is ordered')"
 chmod 750 deploy/scripts/ssh-keys-only.sh
-echo "keys-only SSH (M-2): $(sshd -T 2>/dev/null | grep -E '^passwordauthentication ' || echo '?') - deploy/scripts/ssh-keys-only.sh is ready for when your key works"
+pa=$(sshd -T 2>/dev/null | awk '$1=="passwordauthentication"{print $2}')   # b411: says plainly whether passwords are still accepted
+if [ "$pa" = "no" ]; then echo "keys-only SSH (M-2, R-6): passwords refused, keys only (want keys only)"
+else echo "keys-only SSH (M-2, R-6): WARNING - passwordauthentication is '${pa:-?}'; run deploy/scripts/ssh-keys-only.sh once your key works"; fi
 echo "== proxy (b376, again in case b376.sh was not run): forwarding headers and X-Tenant set by the proxy only"
 if cims run --rm --no-deps -T proxy nginx -t > /tmp/nginx-t.log 2>&1; then
   cims up -d --no-deps frontend proxy >/dev/null && echo "proxy restarted with the new configuration"
@@ -155,7 +157,8 @@ echo "disk after: $(df -h / | tail -1)"
 { [ -f /etc/cron.d/cims-watch ] || crontab -l 2>/dev/null | grep -q cims-watch; } && echo "disk/backup watcher (cims-watch): installed" || echo "disk/backup watcher (cims-watch): NOT installed - set CIMS_ALERT_EMAIL in deploy/.env, then: bash deploy/scripts/cims-watch.sh install"
 ip=$(grep '^NACTE_PREFER_IP=' deploy/.env | cut -d= -f2)
 echo "NACTVET reachable from the server${ip:+ at $ip}: $(curl ${ip:+--resolve www.nacte.go.tz:443:$ip} -s -o /dev/null -m 15 -w '%{http_code}' https://www.nacte.go.tz/)  (want 200 or 30x; 000 means the server cannot reach NACTVET)"
-echo "replies for colleges with no contact email go to: $(grep -E '^CIMS_EMAIL_REPLY_TO=' deploy/.env | tail -1 | cut -d= -f2- | sed 's/[[:space:]]*#.*$//')"
+rt=$(grep -E '^CIMS_EMAIL_REPLY_TO=' deploy/.env | tail -1 | cut -d= -f2- | sed 's/[[:space:]]*#.*$//')   # b411: an empty value is named, not left blank
+echo "replies for colleges with no contact email go to: ${rt:-nowhere (CIMS_EMAIL_REPLY_TO is not set in deploy/.env; their mails say please do not reply)}"
 echo "registered applicants with the year NACTVET registered them under (filled in by the next Check at NACTVET): $(cims exec -T db psql -U postgres -d cims -At -c "select count(*) filter (where nactvet_reg_year is not null) || ' with the year known' from nactvet_verified_applicants where reg_state = 'REGISTERED'" </dev/null)"
 echo "approved applicants registered at NACTVET but not linked to a CIMS student, per list (linked at the next Check on that list): $(cims exec -T db psql -U postgres -d cims -At -c "select coalesce(string_agg(academic_year || ' ' || intake || ': ' || n, ', ' order by academic_year desc, intake), 'none') from (select academic_year, intake, count(*) n from nactvet_verified_applicants where outcome = 'VERIFIED' and nactvet_reg_no is not null and student_id is null group by 1, 2) q" </dev/null)"
 echo "Done."
