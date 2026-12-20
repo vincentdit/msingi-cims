@@ -25,6 +25,7 @@ import type { Programme } from '../../api/types';
 import { ROLES } from '../../auth/access';
 import { useSession } from '../../auth/session';
 import { ErrorAlert, Loading, PageTitle, snStart } from '../../components/common';
+import { LeftOutPanel, leftOutOf, type LeftOutReport } from '../../components/LeftOutPanel';
 import { NactvetDetailsDialog } from '../../components/NactvetDetails';
 import NactvetCorrectionDialog, { BulkCorrectionDialog } from './NactvetCorrectionDialog';
 
@@ -572,7 +573,7 @@ function Registration({ r, onDetails, onTry }: { r: Row; onDetails: () => void; 
 }
 
 interface StudentsPreview { academicYear: string; intake: string; toMake: number; linked: number; active: number; completed: number; left: string[]; waitingBatchNo?: string }
-interface Brought { batchId: number; batchNo: string; rows: number; errorRows: number; linked: number; left: string[] }
+interface Brought { batchId: number; batchNo: string; rows: number; errorRows: number; linked: number; left: string[]; leftOut?: LeftOutReport }
 
 /** Applicants NACTVET registered made CIMS students (b111): a Students file of Data import, signed off there by someone else. */
 function ToStudentsDialog({ s, onClose }: { s: Summary; onClose: () => void }) {
@@ -594,7 +595,7 @@ function ToStudentsDialog({ s, onClose }: { s: Summary; onClose: () => void }) {
       <DialogTitle>Make CIMS students: {s.academicYear} · {intakeName}</DialogTitle>
       <DialogContent>
         {preview.isLoading && <Loading />}
-        <ErrorAlert error={preview.error ?? bring.error} />
+        {leftOutOf(bring.error) ? <LeftOutPanel {...leftOutOf(bring.error)!} severity="error" /> : <ErrorAlert error={preview.error ?? bring.error} />}
         {p && !b && (
           <Stack spacing={1.5}>
             <Typography variant="body2">
@@ -622,7 +623,7 @@ function ToStudentsDialog({ s, onClose }: { s: Summary; onClose: () => void }) {
               Data import file {b.batchNo} made with {b.rows} student(s){b.linked ? `; ${b.linked} already in CIMS were linked` : ''}. Ask someone else to check
               and sign it off under Administration › Data import.
             </Alert>
-            {b.left.map((l) => <Alert key={l} severity="warning">{l}</Alert>)}
+            {b.leftOut ? <LeftOutPanel summary={`${b.left.length} left out of the file`} report={b.leftOut} /> : b.left.map((l) => <Alert key={l} severity="warning">{l}</Alert>)}
           </Stack>
         )}
       </DialogContent>

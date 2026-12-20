@@ -28,7 +28,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessRuleException.class)
     public ProblemDetail businessRule(BusinessRuleException ex) {
-        return problem(HttpStatus.UNPROCESSABLE_CONTENT, ex.getCode(), ex.getMessage());
+        ProblemDetail pd = problem(HttpStatus.UNPROCESSABLE_CONTENT, ex.getCode(), ex.getMessage());
+        if (ex.getDetails() != null) pd.setProperty("details", ex.getDetails());
+        return pd;
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

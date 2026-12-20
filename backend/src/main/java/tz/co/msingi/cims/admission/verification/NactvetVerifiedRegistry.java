@@ -53,7 +53,8 @@ public class NactvetVerifiedRegistry {
     public record Preview(String academicYear, String intake, int toMake, int linked, int active, int completed, List<String> left, String waitingBatchNo) {
     }
 
-    public record Brought(Long batchId, String batchNo, int rows, int errorRows, int linked, List<String> left) {
+    public record Brought(Long batchId, String batchNo, int rows, int errorRows, int linked, List<String> left,
+                          tz.co.msingi.cims.platform.imports.LeftOut.Report leftOut) {
     }
 
     private record Plan(List<Map<String, String>> rows, int linked, List<String> left) {
@@ -78,10 +79,12 @@ public class NactvetVerifiedRegistry {
         int linked = link(year, in);
         Plan p = read.execute(x -> plan(year, in));
         List<String> left = new ArrayList<>(p.left());
+        tz.co.msingi.cims.platform.imports.LeftOut out = new tz.co.msingi.cims.platform.imports.LeftOut();   // b424
+        left.forEach(out::programme);
         if (p.rows().isEmpty()) {
             throw new BusinessRuleException("NOTHING_TO_BRING", left.isEmpty()
                     ? "Every applicant NACTVET registered for " + year + " " + in + " is already a student in CIMS" + (linked > 0 ? " (" + linked + " linked now)" : "")
-                    : "None can be brought in: " + String.join("; ", left));
+                    : out.summary(true), left.isEmpty() ? null : out.report());
         }
         // rows the import would refuse (a missing date of birth, say) are left out and listed, so the file can be signed off
         ImportService.Checked checked = imports.precheck(ImportService.Kind.STUDENTS, csv(p.rows()).getBytes(StandardCharsets.UTF_8));
@@ -102,17 +105,16 @@ public class NactvetVerifiedRegistry {
                 clean.add(without);
                 continue;
             }
-            left.add(r.get("nactvet_reg_no") + " " + String.join(" ", Stream.of(r.get("first_name"), r.get("surname")).filter(Objects::nonNull).toList())
-                    + " (" + String.join("; ", wrong) + "): add by hand");
+            out.student(r, wrong);
         }
-        if (clean.isEmpty()) throw new BusinessRuleException("NOTHING_TO_BRING", "None can be brought in: " + String.join("; ", left));
+        if (clean.isEmpty()) throw new BusinessRuleException("NOTHING_TO_BRING", out.summary(true), out.report());
         ImportService.BatchView b = imports.upload(ImportService.Kind.STUDENTS, fileName(year, in), csv(clean).getBytes(StandardCharsets.UTF_8), null, null);
         write.execute(x -> {
             audit.record("NACTVET_REGISTERED_TO_REGISTRY", "ImportBatch", b.id(), Map.of("year", year, "intake", in, "rows", b.totalRows(),
-                    "linked", linked, "left", left.size()));
+                    "linked", linked, "left", out.report().total()));
             return null;
         });
-        return new Brought(b.id(), b.batchNo(), b.totalRows(), b.errorRows(), linked, left);
+        return new Brought(b.id(), b.batchNo(), b.totalRows(), b.errorRows(), linked, out.lines(), out.isEmpty() ? null : out.report());
     }
 
     /** Rows of applicants NACTVET registered that are already CIMS students by NACTVET's number get linked to them. */

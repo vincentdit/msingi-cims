@@ -6,6 +6,8 @@ export interface Problem {
   detail?: string;
   code?: string;
   errors?: Record<string, string>;
+  /** b424: structured detail a screen may show instead of the sentence (e.g. the students a bring-in left out) */
+  details?: unknown;
 }
 
 export interface TokenResponse {

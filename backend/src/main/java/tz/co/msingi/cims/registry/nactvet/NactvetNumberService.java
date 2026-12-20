@@ -203,7 +203,8 @@ public class NactvetNumberService {
 
     // ------------------------------------------------------------------ bringing students CIMS does not have into CIMS
 
-    public record Brought(Long batchId, String batchNo, int rows, int errorRows, List<String> left) {
+    public record Brought(Long batchId, String batchNo, int rows, int errorRows, List<String> left,
+                          tz.co.msingi.cims.platform.imports.LeftOut.Report leftOut) {
     }
 
     /**
@@ -276,9 +277,11 @@ public class NactvetNumberService {
                     + " (or has no NACTVET programme ID)"));
             return out;
         });
+        tz.co.msingi.cims.platform.imports.LeftOut out = new tz.co.msingi.cims.platform.imports.LeftOut();   // b424
+        left.forEach(out::programme);
         if (rows.isEmpty()) {
             throw new BusinessRuleException("NOTHING_TO_BRING", left.isEmpty() ? "Every student NACTVET listed is already in CIMS"
-                    : "None can be brought in: " + String.join("; ", left));
+                    : out.summary(true), left.isEmpty() ? null : out.report());
         }
         // students with a problem (a missing date of birth or sex, say) are left out and listed, so the file can be signed off
         tz.co.msingi.cims.platform.imports.ImportService.Checked checked = imports.precheck(tz.co.msingi.cims.platform.imports.ImportService.Kind.STUDENTS,
@@ -289,16 +292,15 @@ public class NactvetNumberService {
         for (int i = 0; i < rows.size(); i++) {
             List<String> wrong = problems.get(i + 2);                    // row 1 is the header
             if (wrong == null) clean.add(rows.get(i));
-            else left.add(rows.get(i).get("nactvet_reg_no") + " " + String.join(" ", java.util.stream.Stream.of(rows.get(i).get("first_name"),
-                    rows.get(i).get("surname")).filter(Objects::nonNull).toList()) + " (" + String.join("; ", wrong) + "): add by hand");
+            else out.student(rows.get(i), wrong);
         }
-        if (clean.isEmpty()) throw new BusinessRuleException("NOTHING_TO_BRING", "None can be brought in: " + String.join("; ", left));
+        if (clean.isEmpty()) throw new BusinessRuleException("NOTHING_TO_BRING", out.summary(true), out.report());
         String csvText = csv(clean);
         String name = "NACTVET " + year.replace('/', '-') + " " + scan.get("intake") + ".csv";
         tz.co.msingi.cims.platform.imports.ImportService.BatchView b = imports.upload(tz.co.msingi.cims.platform.imports.ImportService.Kind.STUDENTS,
                 name, csvText.getBytes(java.nio.charset.StandardCharsets.UTF_8), null, null);
         tx(write, x -> jdbc.update("update nactvet_number_scans set import_batch_id = ? where id = ?", b.id(), scanId));
-        return new Brought(b.id(), b.batchNo(), b.totalRows(), b.errorRows(), left);
+        return new Brought(b.id(), b.batchNo(), b.totalRows(), b.errorRows(), out.lines(), out.isEmpty() ? null : out.report());
     }
 
     private static final List<String> COLUMNS = List.of("registration_no", "first_name", "middle_name", "surname", "sex", "date_of_birth", "programme_code",

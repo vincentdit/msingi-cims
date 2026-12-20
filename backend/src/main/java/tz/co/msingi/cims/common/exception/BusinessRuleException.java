@@ -9,9 +9,16 @@ import lombok.Getter;
 @Getter
 public class BusinessRuleException extends RuntimeException {
     private final String code;
+    /** b424: optional structured detail the screen shows instead of a long sentence (null for most). */
+    private final Object details;
 
     public BusinessRuleException(String code, String message) {
+        this(code, message, null);
+    }
+
+    public BusinessRuleException(String code, String message, Object details) {
         super(message);
         this.code = code;
+        this.details = details;
     }
 }

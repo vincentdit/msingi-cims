@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, formatDateTime } from '../../api/client';
 import { ErrorAlert } from '../../components/common';
+import { LeftOutPanel, leftOutOf, type LeftOutReport } from '../../components/LeftOutPanel';
 import type { AcademicYear } from '../../api/types';
 
 const staff = { realm: 'staff' as const };
@@ -45,7 +46,7 @@ export default function NactvetNumbersDialog({ onClose }: { onClose: () => void 
   const [intake, setIntake] = useState('SEPT');
   const [error, setError] = useState<unknown>(null);
   const [accepting, setAccepting] = useState<Record<number, string>>({});
-  const [brought, setBrought] = useState<{ batchNo: string; rows: number; errorRows: number; left: string[] } | null>(null);
+  const [brought, setBrought] = useState<{ batchNo: string; rows: number; errorRows: number; left: string[]; leftOut?: LeftOutReport } | null>(null);
   const [bringing, setBringing] = useState(false);
   const navigate = useNavigate();
   const scan = useQuery({
@@ -76,7 +77,7 @@ export default function NactvetNumbersDialog({ onClose }: { onClose: () => void 
     if (!s) return;
     setError(null); setBringing(true);
     try {
-      setBrought(await api<{ batchNo: string; rows: number; errorRows: number; left: string[] }>(`/api/registry/nactvet-numbers/scans/${s.id}/bring-in`, { ...staff, method: 'POST' }));
+      setBrought(await api<{ batchNo: string; rows: number; errorRows: number; left: string[]; leftOut?: LeftOutReport }>(`/api/registry/nactvet-numbers/scans/${s.id}/bring-in`, { ...staff, method: 'POST' }));
       await scan.refetch();
     } catch (e) { setError(e); } finally { setBringing(false); }
   };
@@ -118,7 +119,7 @@ export default function NactvetNumbersDialog({ onClose }: { onClose: () => void 
             <MenuItem value="SEPT">September</MenuItem><MenuItem value="MARCH">March</MenuItem>
           </TextField>
         </Stack>
-        <ErrorAlert error={years.error ?? scan.error ?? lines.error ?? error} />
+        {leftOutOf(error) ? <LeftOutPanel {...leftOutOf(error)!} severity="error" /> : <ErrorAlert error={years.error ?? scan.error ?? lines.error ?? error} />}
         {s && !s.institutionRef && (
           <Alert severity="warning" sx={{ mb: 2 }}>
             This college is not linked to its NACTVET institution record, so only students with a Form Four index number in CIMS can be found.
@@ -147,8 +148,10 @@ export default function NactvetNumbersDialog({ onClose }: { onClose: () => void 
             action={<Button color="inherit" size="small" onClick={() => navigate('/staff/imports')}>Open Data import</Button>}>
             {brought.rows} student{brought.rows === 1 ? '' : 's'} put in Data import file {brought.batchNo}
             {brought.errorRows ? `; ${brought.errorRows} with problems to correct` : ''}. Someone other than you checks and signs it off there.
-            {brought.left.map((l) => <Box key={l} component="span" sx={{ display: 'block' }}>Left out: {l}</Box>)}
           </Alert>
+        )}
+        {brought?.leftOut && (
+          <LeftOutPanel summary={`${brought.left.length} left out of the file`} report={brought.leftOut} />
         )}
         {!brought && waiting && (
           <Alert severity="info" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={() => navigate('/staff/imports')}>Open Data import</Button>}>

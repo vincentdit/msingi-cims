@@ -227,7 +227,10 @@ class NactvetNumbersIT {
         assertThat(brought.get("rows").asInt()).isEqualTo(1);
         assertThat(brought.get("errorRows").asInt()).isZero();
         // a student CIMS cannot take as NACTVET gives them is left out of the file and listed, so the file can be signed off
-        assertThat(brought.get("left").toString()).contains("NS0387/0029/2021", "date_of_birth");
+        assertThat(brought.get("left").toString()).contains("NS0387/0029/2021", "Date of birth from NACTVET is not likely");
+        // b424: grouped by reason for the screen, each student with the row to complete and import
+        assertThat(brought.get("leftOut").get("reasons").get(0).get("reason").asString()).startsWith("Date of birth from NACTVET is not likely");
+        assertThat(brought.get("leftOut").get("students").get(0).get("row").get("nactvet_reg_no").asString()).isEqualTo("NS0387/0029/2021");
         s.call(post("/api/registry/nactvet-numbers/scans/" + r.get("id").asLong() + "/bring-in"), registrar, null)
                 .andExpect(jsonPath("$.code").value("ALREADY_BROUGHT"));
         JsonNode batch2 = s.body(s.call(get("/api/imports/batches/" + brought.get("batchId").asLong()), admin, null));
