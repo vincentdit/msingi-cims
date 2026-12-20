@@ -124,6 +124,8 @@ class NactvetNumbersIT {
         nactvet.give(year, "SEPT", at("NS0388/0002/2022", "MOLLEL", null, "GRACE", LocalDate.of(2003, 4, 4), me));   // the other way round
         nactvet.give(year, "SEPT", at("NS0388/0003/2022", "HAMIS", null, "KOMBO", LocalDate.of(2001, 6, 6), me));    // two Kombos born that day
         nactvet.give(year, "SEPT", at("NS0388/0004/2022", "FATUMA", null, "OMARY", LocalDate.of(1999, 9, 9), me));   // another person
+        // b425: NACTVET's stand-in date for a birth date it does not have: read as none, so the same names are suggested
+        nactvet.give(year, "SEPT", at("NS0388/0005/2022", "Hamisi", null, "Kombo", LocalDate.of(2025, 3, 1), me));
         s.call(post("/api/registry/nactvet-numbers/scans"), registrar, start).andExpect(status().isOk());
         JsonNode r = finished();
         assertThat(r.get("status").asString()).isEqualTo("DONE");
@@ -138,6 +140,9 @@ class NactvetNumbersIT {
         assertThat(byNumber.get("NS0388/0003/2022").get("outcome").asString()).isEqualTo("NOT_IN_CIMS");
         assertThat(byNumber.get("NS0388/0003/2022").get("reason").asString()).contains("2 students in CIMS have a similar name");
         assertThat(byNumber.get("NS0388/0004/2022").get("outcome").asString()).isEqualTo("NOT_IN_CIMS");
+        assertThat(byNumber.get("NS0388/0005/2022").get("outcome").asString()).isEqualTo("SUGGESTED");
+        assertThat(byNumber.get("NS0388/0005/2022").get("registrationNo").asString()).isEqualTo("OLD/22/0003");
+        assertThat(byNumber.get("NS0388/0005/2022").get("reason").asString()).contains("no date of birth from NACTVET");
         // nothing is filled in on a near match: the Registrar accepts it
         assertThat(db(() -> jdbc.queryForObject("select count(*) from students where nactvet_reg_no like 'NS0388/%'", Integer.class))).isZero();
         // only the other person is brought in; the two Kombos wait for someone to check them
@@ -227,9 +232,9 @@ class NactvetNumbersIT {
         assertThat(brought.get("rows").asInt()).isEqualTo(1);
         assertThat(brought.get("errorRows").asInt()).isZero();
         // a student CIMS cannot take as NACTVET gives them is left out of the file and listed, so the file can be signed off
-        assertThat(brought.get("left").toString()).contains("NS0387/0029/2021", "Date of birth from NACTVET is not likely");
+        assertThat(brought.get("left").toString()).contains("NS0387/0029/2021", "No date of birth from NACTVET");   // b425: an impossible date is no date
         // b424: grouped by reason for the screen, each student with the row to complete and import
-        assertThat(brought.get("leftOut").get("reasons").get(0).get("reason").asString()).startsWith("Date of birth from NACTVET is not likely");
+        assertThat(brought.get("leftOut").get("reasons").get(0).get("reason").asString()).isEqualTo("No date of birth from NACTVET");
         assertThat(brought.get("leftOut").get("students").get(0).get("row").get("nactvet_reg_no").asString()).isEqualTo("NS0387/0029/2021");
         s.call(post("/api/registry/nactvet-numbers/scans/" + r.get("id").asLong() + "/bring-in"), registrar, null)
                 .andExpect(jsonPath("$.code").value("ALREADY_BROUGHT"));

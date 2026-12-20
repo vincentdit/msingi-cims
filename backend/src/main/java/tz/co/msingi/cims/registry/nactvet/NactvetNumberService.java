@@ -381,7 +381,8 @@ public class NactvetNumberService {
     private void match(Long scanId, int pageNo, NactvetEnrolmentClient.Page p, Institution inst, Map<String, List<Ours>> byIndex,
                        Map<String, Long> byNumber, List<Ours> everyone, Set<String> seen, String year, String intake, Long userId, String by) {
         int ours = 0, filled = 0, same = 0, rowsOfOthers = 0;
-        for (Enrolled e : p.students()) {
+        for (Enrolled given : p.students()) {
+            Enrolled e = plausibleBirthDate(given);
             boolean ourInstitution = inst.has(e.institutionId());
             if (e.institutionId() != null && !ourInstitution) rowsOfOthers++;
             Ours match = byIndex(e, byIndex);
@@ -530,6 +531,19 @@ public class NactvetNumberService {
         if (e.firstName() == null || e.surname() == null) return false;
         if (!norm(o.first()).equals(norm(e.firstName())) || !norm(o.surname()).equals(norm(e.surname()))) return false;
         return o.dob() == null || e.dateOfBirth() == null || o.dob().equals(e.dateOfBirth());
+    }
+
+    /**
+     * b425: NACTVET's enrolment list gives 1 March 2025 for most of TEAPC's students, and nothing for others: a date that makes someone
+     * under 10 or over 90 is no date of birth. Kept, it made a student CIMS has under the same names look new (the dates never agreed)
+     * and stopped every one being brought in; read as unknown, the names are suggested for the Registrar to confirm instead.
+     */
+    static Enrolled plausibleBirthDate(Enrolled e) {
+        LocalDate d = e.dateOfBirth();
+        LocalDate today = LocalDate.now();
+        if (d == null || (!d.isAfter(today.minusYears(10)) && !d.isBefore(today.minusYears(90)))) return e;
+        return new Enrolled(e.registrationNumber(), e.indexNumber(), e.firstName(), e.middleName(), e.surname(), e.sex(), null, e.programmeId(),
+                e.programmeName(), e.level(), e.institutionId(), e.status(), e.academicYear());
     }
 
     /** b423: why a CIMS student whose names differ from NACTVET's may still be the same person, or null when they are not. */
