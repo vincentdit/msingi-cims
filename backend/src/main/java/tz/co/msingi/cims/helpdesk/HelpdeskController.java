@@ -24,7 +24,7 @@ import java.util.List;
 @Tag(name = "Help (requesters)")
 @RestController
 @RequestMapping("/api/help")
-@PreAuthorize("isAuthenticated() and !hasRole('PLATFORM_ADMIN')")
+@PreAuthorize("isAuthenticated() and !hasAnyRole('PLATFORM_ADMIN','PLATFORM_SUPPORT','PLATFORM_FINANCE','PLATFORM_VIEWER')")
 @RequiredArgsConstructor
 public class HelpdeskController {
 

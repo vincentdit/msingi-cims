@@ -55,6 +55,12 @@ public class PlatformUser {
     private OffsetDateTime mfaEnabledAt;
     private String mfaRecoveryCodes;
     private String createdByName;
+    // b430: what they may do in the console, and which of Msingi's mails they receive
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private PlatformRole platformRole = PlatformRole.ADMINISTRATOR;
+    private boolean receivesBriefing = true;
+    private boolean receivesAlerts = true;
 
     @Column(nullable = false, updatable = false)
     private OffsetDateTime createdAt;

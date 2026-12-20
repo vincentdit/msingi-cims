@@ -1,6 +1,7 @@
 package tz.co.msingi.cims.console.billing;
 
 import io.swagger.v3.oas.annotations.Operation;
+import tz.co.msingi.cims.console.auth.PlatformAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -28,7 +29,6 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class MsingiCrdbController {
 
-    private static final String ADMIN = "hasRole('PLATFORM_ADMIN')";
 
     private final MsingiCrdbService crdb;
     private final CrdbEndpoint endpoint;
@@ -40,43 +40,43 @@ public class MsingiCrdbController {
     }
 
     @GetMapping("/api/platform/billing/crdb")
-    @PreAuthorize(ADMIN)
+    @PreAuthorize(PlatformAccess.FINANCE)
     public CrdbService.View view() {
         return crdb.view();
     }
 
     @PutMapping("/api/platform/billing/crdb")
-    @PreAuthorize(ADMIN)
+    @PreAuthorize(PlatformAccess.ADMIN)
     public CrdbService.View save(@Valid @RequestBody CrdbService.SaveRequest req) {
         return crdb.save(req);
     }
 
     @PostMapping("/api/platform/billing/crdb/key")
-    @PreAuthorize(ADMIN)
+    @PreAuthorize(PlatformAccess.ADMIN)
     public CrdbService.View newKey() {
         return crdb.newKey();
     }
 
     @PostMapping("/api/platform/billing/crdb/address")
-    @PreAuthorize(ADMIN)
+    @PreAuthorize(PlatformAccess.ADMIN)
     public CrdbService.View newAddress() {
         return crdb.newAddress();
     }
 
     @PostMapping("/api/platform/billing/crdb/try")
-    @PreAuthorize(ADMIN)
+    @PreAuthorize(PlatformAccess.FINANCE)
     public Map<String, Object> tryReference(@Valid @RequestBody TryRequest req) {
         return CrdbProtocol.answerOf(crdb.verify(req.reference().replaceAll("[\\s-]", "")));
     }
 
     @GetMapping("/api/platform/billing/crdb/transactions")
-    @PreAuthorize(ADMIN)
+    @PreAuthorize(PlatformAccess.FINANCE)
     public List<CrdbService.Line> transactions(@RequestParam(required = false) String status) {
         return crdb.lines(status);
     }
 
     @PostMapping("/api/platform/billing/crdb/transactions/{id}/aside")
-    @PreAuthorize(ADMIN)
+    @PreAuthorize(PlatformAccess.FINANCE)
     public Map<String, String> aside(@PathVariable Long id, @Valid @RequestBody AsideRequest req) {
         crdb.setAside(id, req.reason());
         return Map.of("status", "SET_ASIDE");

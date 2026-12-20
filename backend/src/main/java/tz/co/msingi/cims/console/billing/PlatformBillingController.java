@@ -1,6 +1,7 @@
 package tz.co.msingi.cims.console.billing;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
+import tz.co.msingi.cims.console.auth.PlatformAccess;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
@@ -16,8 +17,8 @@ import java.util.Map;
 @Tag(name = "Msingi billing (platform)")
 @RestController
 @RequestMapping("/api/platform/billing")
-@PreAuthorize("hasRole('PLATFORM_ADMIN')")
 @RequiredArgsConstructor
+@PreAuthorize(PlatformAccess.FINANCE)
 public class PlatformBillingController {
 
     private final MsingiBillingService service;
@@ -128,6 +129,7 @@ public class PlatformBillingController {
     }
 
     @PutMapping("/collection")
+    @PreAuthorize(PlatformAccess.ADMIN)
     public MsingiCollectionService.View saveCollection(@jakarta.validation.Valid @RequestBody MsingiCollectionService.SaveRequest req) {
         return collection.save(req);
     }
@@ -138,6 +140,7 @@ public class PlatformBillingController {
     }
 
     @PostMapping("/collection/notify-address")
+    @PreAuthorize(PlatformAccess.ADMIN)
     public MsingiCollectionService.View newNotifyAddress() {
         return collection.newNotifyAddress();
     }

@@ -1,6 +1,7 @@
 package tz.co.msingi.cims.platform.pages;
 
 import io.swagger.v3.oas.annotations.Operation;
+import tz.co.msingi.cims.console.auth.PlatformAccess;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -55,7 +56,7 @@ public class PageSwitchController {
 
     @Operation(summary = "The parts of CIMS (staff menu items) and which are off for the institution")
     @GetMapping("/api/platform/institutions/{id}/pages")
-    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize(PlatformAccess.STAFF)
     public Pages pages(@PathVariable Long id) {
         Tenant t = tenant(id);
         Map<String, PageSwitches.Off> off = work.read(t, () -> switches.offNow(t.getId()));
@@ -71,7 +72,7 @@ public class PageSwitchController {
 
     @Operation(summary = "Turn a part of CIMS on or off for the institution (off needs a reason)")
     @PutMapping("/api/platform/institutions/{id}/pages/{page}")
-    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize(PlatformAccess.SUPPORT)
     public Pages set(@PathVariable Long id, @PathVariable String page, @RequestBody SwitchRequest req) {
         Tenant t = tenant(id);
         String by = CurrentUser.platformName();

@@ -1,6 +1,7 @@
 package tz.co.msingi.cims.console.usage;
 
 import io.swagger.v3.oas.annotations.Operation;
+import tz.co.msingi.cims.console.auth.PlatformAccess;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -13,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Platform console")
 @RestController
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('PLATFORM_ADMIN')")
+@PreAuthorize(PlatformAccess.STAFF)
 public class UsageController {
 
     private final UsageService usage;

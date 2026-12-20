@@ -27,7 +27,7 @@ public class RemarkController {
 
     @Operation(summary = "Suggestions for a remark field; other query parameters are the record's context")
     @GetMapping("/suggestions")
-    @PreAuthorize("isAuthenticated() and !hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize("isAuthenticated() and !hasAnyRole('PLATFORM_ADMIN','PLATFORM_SUPPORT','PLATFORM_FINANCE','PLATFORM_VIEWER')")
     public List<RemarkService.Suggestion> suggest(@RequestParam String field, @RequestParam Map<String, String> params) {
         Map<String, String> ctx = new HashMap<>(params);
         ctx.remove("field");
@@ -36,14 +36,14 @@ public class RemarkController {
 
     @Operation(summary = "Remember remarks that went out with a saved form")
     @PostMapping("/used")
-    @PreAuthorize("isAuthenticated() and !hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize("isAuthenticated() and !hasAnyRole('PLATFORM_ADMIN','PLATFORM_SUPPORT','PLATFORM_FINANCE','PLATFORM_VIEWER')")
     public Map<String, Integer> used(@RequestBody UsedRequest r) {
         return Map.of("remembered", service.used(r.items()));
     }
 
     @Operation(summary = "Stop offering a suggestion in a field")
     @PostMapping("/hide")
-    @PreAuthorize("isAuthenticated() and !hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize("isAuthenticated() and !hasAnyRole('PLATFORM_ADMIN','PLATFORM_SUPPORT','PLATFORM_FINANCE','PLATFORM_VIEWER')")
     public void hide(@RequestBody HideRequest r) {
         service.hide(r.field(), r.text());
     }

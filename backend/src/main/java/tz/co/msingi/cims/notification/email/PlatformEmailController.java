@@ -1,6 +1,7 @@
 package tz.co.msingi.cims.notification.email;
 
 import io.swagger.v3.oas.annotations.Operation;
+import tz.co.msingi.cims.console.auth.PlatformAccess;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -26,7 +27,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/platform/email")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('PLATFORM_ADMIN')")
+@PreAuthorize(PlatformAccess.SUPPORT)
 public class PlatformEmailController {
 
     public record Status(String mode, String from, String host, Integer port, boolean auth, boolean starttls, boolean ssl, String username,

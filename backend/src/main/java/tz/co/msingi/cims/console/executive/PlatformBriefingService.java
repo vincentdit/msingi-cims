@@ -164,7 +164,7 @@ public class PlatformBriefingService {
     private List<Recipient> recipients(String extraEmails) {
         List<Recipient> out = new ArrayList<>(jdbc.query("""
                 select full_name, nullif(btrim(email), ''), nullif(btrim(phone), '') from platform_users
-                where status = 'ACTIVE' and (nullif(btrim(email), '') is not null or nullif(btrim(phone), '') is not null) order by full_name""",
+                where status = 'ACTIVE' and receives_briefing and (nullif(btrim(email), '') is not null or nullif(btrim(phone), '') is not null) order by full_name""",
                 (rs, i) -> new Recipient(rs.getString(1), rs.getString(2), rs.getString(3))));
         Set<String> seen = new HashSet<>();
         out.forEach(r -> { if (r.email() != null) seen.add(r.email().toLowerCase(Locale.ROOT)); });

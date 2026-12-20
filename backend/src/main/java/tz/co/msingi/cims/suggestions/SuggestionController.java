@@ -1,6 +1,7 @@
 package tz.co.msingi.cims.suggestions;
 
 import io.swagger.v3.oas.annotations.Operation;
+import tz.co.msingi.cims.console.auth.PlatformAccess;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,14 +22,14 @@ public class SuggestionController {
 
     @Operation(summary = "Send a suggestion to the college's management (staff or student)")
     @PostMapping("/api/suggestions")
-    @PreAuthorize("isAuthenticated() and !hasRole('PLATFORM_ADMIN') and !hasRole('FAMILY')")
+    @PreAuthorize("isAuthenticated() and !hasAnyRole('PLATFORM_ADMIN','PLATFORM_SUPPORT','PLATFORM_FINANCE','PLATFORM_VIEWER') and !hasRole('FAMILY')")
     public SuggestionService.Suggestion send(@RequestBody SuggestionService.NewSuggestion s) {
         return service.toManagement(s);
     }
 
     @Operation(summary = "My suggestions and their answers")
     @GetMapping("/api/suggestions/mine")
-    @PreAuthorize("isAuthenticated() and !hasRole('PLATFORM_ADMIN') and !hasRole('FAMILY')")
+    @PreAuthorize("isAuthenticated() and !hasAnyRole('PLATFORM_ADMIN','PLATFORM_SUPPORT','PLATFORM_FINANCE','PLATFORM_VIEWER') and !hasRole('FAMILY')")
     public List<SuggestionService.Suggestion> mine() {
         return service.mine();
     }
@@ -77,14 +78,14 @@ public class SuggestionController {
 
     @Operation(summary = "Suggestions from the institutions to Msingi")
     @GetMapping("/api/platform/suggestions")
-    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize(PlatformAccess.SUPPORT)
     public SuggestionService.Inbox msingiInbox(@RequestParam(required = false) String status) {
         return service.msingiInbox(status);
     }
 
     @Operation(summary = "Answer a suggestion sent to Msingi")
     @PutMapping("/api/platform/suggestions/{id}")
-    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize(PlatformAccess.SUPPORT)
     public SuggestionService.Suggestion msingiAnswer(@PathVariable Long id, @RequestBody SuggestionService.Answer a) {
         return service.msingiAnswer(id, a);
     }

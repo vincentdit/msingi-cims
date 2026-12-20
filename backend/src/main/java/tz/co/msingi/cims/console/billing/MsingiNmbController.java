@@ -1,6 +1,7 @@
 package tz.co.msingi.cims.console.billing;
 
 import io.swagger.v3.oas.annotations.Operation;
+import tz.co.msingi.cims.console.auth.PlatformAccess;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
@@ -40,43 +41,43 @@ public class MsingiNmbController {
     }
 
     @GetMapping("/api/platform/billing/nmb")
-    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize(PlatformAccess.FINANCE)
     public MsingiNmbService.View view() {
         return nmb.view();
     }
 
     @PutMapping("/api/platform/billing/nmb")
-    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize(PlatformAccess.ADMIN)
     public MsingiNmbService.View save(@Valid @RequestBody MsingiNmbService.SaveRequest req) {
         return nmb.save(req);
     }
 
     @PostMapping("/api/platform/billing/nmb/test")
-    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize(PlatformAccess.FINANCE)
     public MsingiNmbService.View test() {
         return nmb.test();
     }
 
     @PostMapping("/api/platform/billing/nmb/notify-address")
-    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize(PlatformAccess.ADMIN)
     public MsingiNmbService.View newAddress() {
         return nmb.newNotifyAddress();
     }
 
     @PostMapping("/api/platform/billing/nmb/fetch")
-    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize(PlatformAccess.FINANCE)
     public MsingiNmbService.Fetched fetch() {
         return nmb.fetch();
     }
 
     @GetMapping("/api/platform/billing/nmb/credits")
-    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize(PlatformAccess.FINANCE)
     public List<MsingiNmbService.Line> credits() {
         return nmb.lines();
     }
 
     @PostMapping("/api/platform/billing/nmb/credits/{id}/aside")
-    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize(PlatformAccess.FINANCE)
     public Map<String, String> aside(@PathVariable Long id, @Valid @RequestBody AsideRequest req) {
         nmb.setAside(id, req.reason());
         return Map.of("status", "SET_ASIDE");

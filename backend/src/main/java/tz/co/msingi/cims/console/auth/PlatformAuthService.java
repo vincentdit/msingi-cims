@@ -18,7 +18,6 @@ import tz.co.msingi.cims.console.auth.PlatformAuthDtos.Me;
 import tz.co.msingi.cims.console.auth.PlatformAuthDtos.TokenResponse;
 import tz.co.msingi.cims.platform.security.CimsSecurityProperties;
 import tz.co.msingi.cims.platform.security.CurrentUser;
-import tz.co.msingi.cims.platform.security.Role;
 import tz.co.msingi.cims.platform.security.SessionGuard;
 import tz.co.msingi.cims.platform.security.TokenService;
 
@@ -165,7 +164,7 @@ public class PlatformAuthService {
                 .issuedAt(now)
                 .expiresAt(expires)
                 .claim(TokenService.CLAIM_USER_ID, u.getId())
-                .claim(TokenService.CLAIM_ROLES, List.of(Role.PLATFORM_ADMIN.name()))
+                .claim(TokenService.CLAIM_ROLES, u.getPlatformRole().authorities())
                 .claim(TokenService.CLAIM_USER_TYPE, TokenService.TYPE_PLATFORM)
                 .claim(TokenService.CLAIM_NAME, u.getFullName())
                 .claim(TokenService.CLAIM_MUST_CHANGE_PASSWORD, u.isMustChangePassword())
@@ -182,6 +181,7 @@ public class PlatformAuthService {
     }
 
     private Me toMe(PlatformUser u) {
-        return new Me(u.getId(), u.getUsername(), u.getFullName(), u.isMustChangePassword(), mfa.setupRequired(u));
+        return new Me(u.getId(), u.getUsername(), u.getFullName(), u.isMustChangePassword(), mfa.setupRequired(u),
+                u.getPlatformRole().name(), u.getPlatformRole().authorities());
     }
 }

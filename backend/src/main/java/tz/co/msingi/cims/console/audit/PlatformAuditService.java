@@ -53,6 +53,11 @@ public class PlatformAuditService {
 
     @SuppressWarnings("unchecked")
     public EntryPage page(Long tenantId, String action, int page, int size) {
+        return page(tenantId, action, null, null, page, size);
+    }
+
+    /** b430: also by who did it (a platform user's activity) and by a word in the action, the record or its details. */
+    public EntryPage page(Long tenantId, String action, Long actorId, String q, int page, int size) {
         int s = Math.min(Math.max(size, 1), 200);
         int p = Math.max(page, 0);
         StringBuilder where = new StringBuilder(" where 1=1");
@@ -64,6 +69,15 @@ public class PlatformAuditService {
         if (action != null && !action.isBlank()) {
             where.append(" and a.action = ?");
             args.add(action.trim());
+        }
+        if (actorId != null) {
+            where.append(" and a.actor_id = ?");
+            args.add(actorId);
+        }
+        if (q != null && !q.isBlank()) {
+            String like = "%" + q.trim().toLowerCase(java.util.Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+            where.append(" and (lower(a.action) like ? or lower(a.entity) like ? or lower(a.actor_name) like ? or lower(coalesce(a.details::text, '')) like ?)");
+            for (int i = 0; i < 4; i++) args.add(like);
         }
         Long total = jdbc.queryForObject("select count(*) from platform_audit_logs a" + where, Long.class, args.toArray());
         List<Object> pageArgs = new ArrayList<>(args);

@@ -24,7 +24,27 @@ export const collectionText = (o?: string) => o === 'PUBLIC'
 // ============================================================ types (mirroring the platform API)
 
 /** mfaSetupRequired (b376): the account has no authenticator app yet and may only set one up */
-export interface PlatformMe { id: number; username: string; fullName: string; mustChangePassword: boolean; mfaSetupRequired?: boolean }
+export interface PlatformMe {
+  id: number; username: string; fullName: string; mustChangePassword: boolean; mfaSetupRequired?: boolean;
+  /** b430: ADMINISTRATOR, SUPPORT, FINANCE or VIEWER, and the authorities it gives */
+  role?: PlatformRoleCode; authorities?: string[];
+}
+export type PlatformRoleCode = 'ADMINISTRATOR' | 'SUPPORT' | 'FINANCE' | 'VIEWER';
+/** b430: which part of the console the person may use. A session from before b430 carries no authorities: it was an administrator's. */
+export type PlatformArea = 'admin' | 'support' | 'finance' | 'staff' | 'any';
+export function platformCan(me: PlatformMe | null | undefined, area: PlatformArea): boolean {
+  if (!me) return false;
+  const a = me.authorities ?? ['PLATFORM_ADMIN', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE', 'PLATFORM_VIEWER'];
+  const has = (x: string) => a.includes(x);
+  switch (area) {
+    case 'admin': return has('PLATFORM_ADMIN');
+    case 'support': return has('PLATFORM_ADMIN') || has('PLATFORM_SUPPORT');
+    case 'finance': return has('PLATFORM_ADMIN') || has('PLATFORM_FINANCE');
+    case 'staff': return has('PLATFORM_ADMIN') || has('PLATFORM_SUPPORT') || has('PLATFORM_FINANCE');
+    default: return a.length > 0;
+  }
+}
+export const PLATFORM_ROLE_LABEL: Record<PlatformRoleCode, string> = { ADMINISTRATOR: 'Administrator', SUPPORT: 'Support', FINANCE: 'Finance', VIEWER: 'Viewer' };
 export interface PlatformToken { accessToken: string; tokenType: string; expiresIn: number; user: PlatformMe }
 /** A sign-in answers with a token, or (b376) only with the challenge for the authenticator code */
 export interface PlatformSignIn { accessToken?: string; tokenType?: string; expiresIn?: number; user?: PlatformMe; mfa?: { challenge: string } }
@@ -115,6 +135,8 @@ export const ACTION_LABEL: Record<string, string> = {
   PLATFORM_USER_DISABLED: 'Disabled platform user', PLATFORM_USER_ENABLED: 'Enabled platform user',
   LOGIN_PASSWORD_ACCEPTED: 'Password accepted (code next)', MFA_ENABLED: 'Set up authenticator app', MFA_RECOVERY_CODES_RENEWED: 'Renewed recovery codes',
   PLATFORM_USER_MFA_RESET: 'Reset platform user authenticator',
+  PLATFORM_USER_UPDATED: 'Changed platform user', PLATFORM_USER_UNLOCKED: 'Unlocked platform user', PLATFORM_USER_SIGNED_OUT: 'Ended platform user sessions',
+  PLATFORM_PROFILE_UPDATED: 'Changed own details',
   NACTVET_CATALOGUE_SYNCED: 'Synced NACTVET catalogue', NACTVET_CATALOGUE_SYNC_FAILED: 'NACTVET catalogue sync failed',
   NACTVET_LINKED: 'Linked to NACTVET entry', NACTVET_UNLINKED: 'Unlinked from NACTVET entry', PROGRAMMES_IMPORTED: 'Imported programmes from NACTVET',
 };

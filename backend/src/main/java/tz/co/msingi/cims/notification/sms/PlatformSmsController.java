@@ -1,6 +1,7 @@
 package tz.co.msingi.cims.notification.sms;
 
 import io.swagger.v3.oas.annotations.Operation;
+import tz.co.msingi.cims.console.auth.PlatformAccess;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -20,7 +21,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/platform/sms")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('PLATFORM_ADMIN')")
+@PreAuthorize(PlatformAccess.SUPPORT)
 public class PlatformSmsController {
 
     private final SmsProviderService providers;
@@ -39,6 +40,7 @@ public class PlatformSmsController {
     }
 
     @PutMapping("/provider")
+    @PreAuthorize(PlatformAccess.ADMIN)
     public SmsProviderService.View save(@Valid @RequestBody SmsProviderService.SaveRequest req) {
         return providers.save(req);
     }
@@ -57,6 +59,7 @@ public class PlatformSmsController {
 
     @Operation(summary = "A new delivery-report address (the old one stops working)")
     @PostMapping("/provider/notify-address")
+    @PreAuthorize(PlatformAccess.ADMIN)
     public SmsProviderService.View notifyAddress() {
         return providers.newNotifyAddress();
     }

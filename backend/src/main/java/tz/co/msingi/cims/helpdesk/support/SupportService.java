@@ -343,7 +343,7 @@ public class SupportService {
 
     @Transactional(readOnly = true)
     public List<Agent> platformAgents() {
-        return jdbc.query("select id, full_name from platform_users where status = 'ACTIVE' order by full_name", (rs, i) -> new Agent(rs.getLong(1), rs.getString(2)));
+        return jdbc.query("select id, full_name from platform_users where status = 'ACTIVE' and platform_role in ('ADMINISTRATOR', 'SUPPORT') order by full_name", (rs, i) -> new Agent(rs.getLong(1), rs.getString(2)));
     }
 
     @Transactional(readOnly = true)
@@ -493,7 +493,9 @@ public class SupportService {
 
     /** Emails Msingi staff (some, or all active ones). Email belongs to an institution, so it is queued in the ticket's institution's outbox. */
     private void toMsingi(Long tenantId, List<Long> platformUserIds, String subject, String body) {
-        List<Map<String, Object>> all = jdbc.queryForList("select id, email, full_name from platform_users where status = 'ACTIVE' and email is not null");
+        // b430: only the staff who answer tickets (administrators and Support)
+        List<Map<String, Object>> all = jdbc.queryForList("select id, email, full_name from platform_users where status = 'ACTIVE' and email is not null"
+                + " and platform_role in ('ADMINISTRATOR', 'SUPPORT')");
         List<Map<String, Object>> to = platformUserIds == null || platformUserIds.isEmpty() ? all
                 : all.stream().filter(r -> platformUserIds.contains(((Number) r.get("id")).longValue())).toList();
         if (to.isEmpty()) return;

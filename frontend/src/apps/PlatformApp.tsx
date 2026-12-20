@@ -6,7 +6,8 @@ import { RequireAuth } from '../auth/session';
 import PlatformLayout from '../pages/platform/PlatformLayout';
 import { PlatformLoginPage, PlatformPasswordPage } from '../pages/platform/PlatformAuth';
 import { InstitutionDetailPage, InstitutionsPage, OnboardPage } from '../pages/platform/InstitutionPages';
-import { IntegrationsPage, OverviewPage, PlatformAuditPage, PlatformUsersPage } from '../pages/platform/PlatformPages';
+import { IntegrationsPage, OverviewPage, PlatformAuditPage } from '../pages/platform/PlatformPages';
+import { MyAccountPage, PlatformUsersPage } from '../pages/platform/PlatformUsersPages';
 import { CataloguePage } from '../pages/platform/CataloguePages';
 import { SupportPage, SupportTicketPage } from '../pages/platform/SupportPages';
 import { BillingInvoicePage, BillingPage } from '../pages/platform/BillingPages';
@@ -37,6 +38,7 @@ export default function PlatformApp() {
         <Route path="groups" element={<GroupsPage />} />
         <Route path="support/:id" element={<SupportTicketPage />} />
         <Route path="users" element={<PlatformUsersPage />} />
+        <Route path="account" element={<MyAccountPage />} />
         <Route path="audit" element={<PlatformAuditPage />} />
         <Route path="password" element={<PlatformPasswordPage />} />
       </Route>

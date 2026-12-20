@@ -1,6 +1,7 @@
 package tz.co.msingi.cims.platform.pages;
 
 import io.swagger.v3.oas.annotations.Operation;
+import tz.co.msingi.cims.console.auth.PlatformAccess;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -15,13 +16,14 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Platform console")
 @RestController
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('PLATFORM_ADMIN')")
+@PreAuthorize(PlatformAccess.SUPPORT)
 public class MenuPlanController {
 
     private final MenuPlanService plans;
 
     @Operation(summary = "The menu plans, with the parts of CIMS they can hold")
     @GetMapping("/api/platform/menu-plans")
+    @PreAuthorize(PlatformAccess.STAFF)
     public MenuPlanService.Plans list() {
         return plans.list();
     }

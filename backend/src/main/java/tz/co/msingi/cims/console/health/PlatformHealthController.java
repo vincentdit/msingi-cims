@@ -1,6 +1,7 @@
 package tz.co.msingi.cims.console.health;
 
 import lombok.RequiredArgsConstructor;
+import tz.co.msingi.cims.console.auth.PlatformAccess;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,8 +22,8 @@ import java.util.List;
 /** Integration health across all institutions, and the platform audit trail (Msingi staff only). */
 @RestController
 @RequestMapping("/api/platform")
-@PreAuthorize("hasRole('PLATFORM_ADMIN')")
 @RequiredArgsConstructor
+@PreAuthorize(PlatformAccess.STAFF)
 public class PlatformHealthController {
 
     private static final ZoneId ZONE = ZoneId.of("Africa/Dar_es_Salaam");
@@ -35,6 +36,7 @@ public class PlatformHealthController {
     }
 
     @GetMapping("/server/disk")
+    @PreAuthorize(PlatformAccess.ANY)
     public Disk disk() {
         java.io.File root = new java.io.File("/");
         long total = root.getTotalSpace(), free = root.getUsableSpace();
@@ -60,13 +62,16 @@ public class PlatformHealthController {
     }
 
     @GetMapping("/audit")
+    @PreAuthorize(PlatformAccess.ADMIN)
     @Transactional(readOnly = true)
     public PlatformAuditService.EntryPage auditTrail(@RequestParam(required = false) Long tenantId, @RequestParam(required = false) String action,
+                                                     @RequestParam(required = false) Long actorId, @RequestParam(required = false) String q,
                                                      @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
-        return audit.page(tenantId, action, page, size);
+        return audit.page(tenantId, action, actorId, q, page, size);
     }
 
     @GetMapping("/audit/actions")
+    @PreAuthorize(PlatformAccess.ADMIN)
     @Transactional(readOnly = true)
     public List<String> auditActions() {
         return audit.actions();

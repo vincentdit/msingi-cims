@@ -1,6 +1,7 @@
 package tz.co.msingi.cims.console.health;
 
 import io.swagger.v3.oas.annotations.Operation;
+import tz.co.msingi.cims.console.auth.PlatformAccess;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -19,8 +20,8 @@ import java.util.Map;
  * names, paid services, overdue invoices, failing integrations, the server's disk), each opening the page where it is dealt with.
  */
 @RestController
-@PreAuthorize("hasRole('PLATFORM_ADMIN')")
 @RequiredArgsConstructor
+@PreAuthorize(PlatformAccess.ANY)
 public class PlatformAttentionController {
 
     private final JdbcTemplate jdbc;

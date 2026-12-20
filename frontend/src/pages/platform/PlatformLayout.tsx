@@ -18,32 +18,34 @@ import RuleIcon from '@mui/icons-material/RuleOutlined';
 import {
   Alert, AppBar, Badge, Box, Divider, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Toolbar, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { MSINGI_ACCENT } from '../../components/InstitutionContext';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/client';
-import { platform, usePlatformSession } from './shared';
+import { PLATFORM_ROLE_LABEL, platform, platformCan, usePlatformSession, type PlatformArea } from './shared';
+import PersonIcon from '@mui/icons-material/PersonOutline';
 import AttentionBell, { type AttentionItem } from '../../components/AttentionBell';
 
 const WIDTH = 248;
 const BG = '#0B2B2A';
 
-const NAV = [
-  { to: '/platform', label: 'Overview', icon: <DashboardIcon />, end: true },
-  { to: '/platform/executive', label: 'Executive', icon: <TrendingUpIcon /> },
-  { to: '/platform/institutions', label: 'Institutions', icon: <ApartmentIcon /> },
-  { to: '/platform/groups', label: 'College groups', icon: <GroupIcon /> },
-  { to: '/platform/nactvet', label: 'NACTVET catalogue', icon: <AccountBalanceIcon /> },
-  { to: '/platform/billing', label: 'Billing', icon: <ReceiptIcon /> },
-  { to: '/platform/usage', label: 'Usage', icon: <InsightsIcon /> },
-  { to: '/platform/standards', label: 'NACTVET standards', icon: <RuleIcon /> },
-  { to: '/platform/sms', label: 'SMS', icon: <SmsIcon /> },
-  { to: '/platform/support', label: 'Support', icon: <SupportAgentIcon /> },
-  { to: '/platform/suggestions', label: 'Suggestions', icon: <SuggestionIcon /> },
-  { to: '/platform/integrations', label: 'Integration health', icon: <MonitorHeartIcon /> },
-  { to: '/platform/users', label: 'Platform users', icon: <PeopleIcon /> },
-  { to: '/platform/audit', label: 'Audit trail', icon: <HistoryIcon /> },
+// b430: each item shows only to the roles that may use it (the backend checks the same)
+const NAV: { to: string; label: string; icon: ReactElement; end?: boolean; need: PlatformArea }[] = [
+  { to: '/platform', label: 'Overview', icon: <DashboardIcon />, end: true, need: 'any' },
+  { to: '/platform/executive', label: 'Executive', icon: <TrendingUpIcon />, need: 'any' },
+  { to: '/platform/institutions', label: 'Institutions', icon: <ApartmentIcon />, need: 'staff' },
+  { to: '/platform/groups', label: 'College groups', icon: <GroupIcon />, need: 'staff' },
+  { to: '/platform/nactvet', label: 'NACTVET catalogue', icon: <AccountBalanceIcon />, need: 'support' },
+  { to: '/platform/billing', label: 'Billing', icon: <ReceiptIcon />, need: 'finance' },
+  { to: '/platform/usage', label: 'Usage', icon: <InsightsIcon />, need: 'staff' },
+  { to: '/platform/standards', label: 'NACTVET standards', icon: <RuleIcon />, need: 'support' },
+  { to: '/platform/sms', label: 'SMS', icon: <SmsIcon />, need: 'support' },
+  { to: '/platform/support', label: 'Support', icon: <SupportAgentIcon />, need: 'support' },
+  { to: '/platform/suggestions', label: 'Suggestions', icon: <SuggestionIcon />, need: 'support' },
+  { to: '/platform/integrations', label: 'Integration health', icon: <MonitorHeartIcon />, need: 'staff' },
+  { to: '/platform/users', label: 'Platform users', icon: <PeopleIcon />, need: 'admin' },
+  { to: '/platform/audit', label: 'Audit trail', icon: <HistoryIcon />, need: 'admin' },
 ];
 
 /** The Msingi platform console: for Msingi Technologies staff, across all institutions. */
@@ -56,7 +58,7 @@ export default function PlatformLayout() {
   // b133: the server's disk, so it is freed before it fills (as on 26 November 2026)
   const disk = useQuery({ queryKey: ['platform', 'server', 'disk'], enabled: !!me && !me.mustChangePassword && !me.mfaSetupRequired, refetchInterval: 300_000,
     queryFn: () => api<{ totalGb: number; freeGb: number; usedPercent: number; warning: boolean }>('/api/platform/server/disk', platform) });
-  const counts = useQuery({ queryKey: ['platform', 'support', 'counts'], enabled: !!me && !me.mustChangePassword && !me.mfaSetupRequired, refetchInterval: 60_000,
+  const counts = useQuery({ queryKey: ['platform', 'support', 'counts'], enabled: !!me && !me.mustChangePassword && !me.mfaSetupRequired && platformCan(me, 'support'), refetchInterval: 60_000,
     queryFn: () => api<{ mine: number; unassigned: number }>('/api/platform/support/counts', platform) }).data;
   const waiting = (counts?.mine ?? 0) + (counts?.unassigned ?? 0);
   // b374: the bell: what waits for the Msingi team across all institutions
@@ -66,6 +68,10 @@ export default function PlatformLayout() {
   const location = useLocation();
   const onPassword = location.pathname.startsWith('/platform/password');
   if ((me?.mustChangePassword || me?.mfaSetupRequired) && !onPassword) return <Navigate to="/platform/password" replace />;
+  const nav = NAV.filter((n) => platformCan(me, n.need));
+  // b430: a page outside the person's role (a bookmark, a link) says so instead of failing piece by piece
+  const here = [...NAV].sort((a, b) => b.to.length - a.to.length).find((n) => n.end ? location.pathname === n.to : location.pathname.startsWith(n.to));
+  const outside = !!here && !platformCan(me, here.need);
 
   const brand = (
     <Box>
@@ -81,7 +87,7 @@ export default function PlatformLayout() {
       <Box sx={{ p: 2.5 }}>{brand}</Box>
       <Divider sx={{ borderColor: 'rgba(255,255,255,0.08)' }} />
       <List component="nav" aria-label="Main menu" sx={{ px: 1, pt: 1, flexGrow: 1 }} dense>
-        {NAV.map((n) => (
+        {nav.map((n) => (
           <ListItemButton key={n.to} component={NavLink} to={n.to} end={n.end} onClick={() => setOpen(false)}
             sx={{
               borderRadius: 2, my: 0.25, py: 0.75, color: 'inherit',
@@ -96,8 +102,12 @@ export default function PlatformLayout() {
       </List>
       <Box sx={{ p: 2 }}>
         <Typography variant="body2" sx={{ fontWeight: 600 }}>{me?.fullName}</Typography>
-        <Typography variant="caption" sx={{ opacity: 0.7 }}>Msingi Technologies · {me?.username}</Typography>
-        <ListItemButton component={NavLink} to="/platform/password" sx={{ mt: 1, borderRadius: 2, px: 1, color: 'inherit' }} onClick={() => setOpen(false)}>
+        <Typography variant="caption" sx={{ opacity: 0.7 }}>Msingi Technologies · {me?.username}{me?.role ? ` · ${PLATFORM_ROLE_LABEL[me.role]}` : ''}</Typography>
+        <ListItemButton component={NavLink} to="/platform/account" sx={{ mt: 1, borderRadius: 2, px: 1, color: 'inherit' }} onClick={() => setOpen(false)}>
+          <ListItemIcon sx={{ color: 'inherit', minWidth: 34 }}><PersonIcon fontSize="small" /></ListItemIcon>
+          <ListItemText primary="My account" />
+        </ListItemButton>
+        <ListItemButton component={NavLink} to="/platform/password" sx={{ borderRadius: 2, px: 1, color: 'inherit' }} onClick={() => setOpen(false)}>
           <ListItemIcon sx={{ color: 'inherit', minWidth: 34 }}><KeyIcon fontSize="small" /></ListItemIcon>
           <ListItemText primary="Password and sign-in" />
         </ListItemButton>
@@ -131,7 +141,9 @@ export default function PlatformLayout() {
             {`The server's disk is ${disk.data.usedPercent}% full (${disk.data.freeGb} GB free of ${disk.data.totalGb} GB). Free space before it fills: run free-space.sh on the server.`}
           </Alert>
         )}
-        <Outlet />
+        {outside
+          ? <Alert severity="info">{`${here?.label} is not part of your role (${me?.role ? PLATFORM_ROLE_LABEL[me.role] : ''}). A platform administrator can change your role under Platform users.`}</Alert>
+          : <Outlet />}
       </Box>
     </Box>
   );

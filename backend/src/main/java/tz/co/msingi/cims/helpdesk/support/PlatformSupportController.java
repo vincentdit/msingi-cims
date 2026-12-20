@@ -1,6 +1,7 @@
 package tz.co.msingi.cims.helpdesk.support;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
+import tz.co.msingi.cims.console.auth.PlatformAccess;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -18,8 +19,8 @@ import java.util.Map;
 @Tag(name = "Msingi support (platform)")
 @RestController
 @RequestMapping("/api/platform/support")
-@PreAuthorize("hasRole('PLATFORM_ADMIN')")
 @RequiredArgsConstructor
+@PreAuthorize(PlatformAccess.SUPPORT)
 public class PlatformSupportController {
 
     private final SupportService service;

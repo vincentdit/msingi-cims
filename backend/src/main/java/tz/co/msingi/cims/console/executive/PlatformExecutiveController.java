@@ -1,6 +1,7 @@
 package tz.co.msingi.cims.console.executive;
 
 import io.swagger.v3.oas.annotations.Operation;
+import tz.co.msingi.cims.console.auth.PlatformAccess;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -15,8 +16,8 @@ import java.util.List;
 @Tag(name = "Platform console")
 @RestController
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('PLATFORM_ADMIN')")
 @RequestMapping("/api/platform/executive")
+@PreAuthorize(PlatformAccess.ANY)
 public class PlatformExecutiveController {
 
     private final PlatformExecutiveService service;
@@ -30,6 +31,7 @@ public class PlatformExecutiveController {
 
     @Operation(summary = "Set Msingi's targets for a year (a figure without a target is cleared)")
     @PutMapping("/targets")
+    @PreAuthorize(PlatformAccess.ADMIN)
     public PlatformExecutiveService.Dashboard targets(@RequestParam Integer year, @RequestBody List<PlatformExecutiveService.TargetInput> in) {
         return service.saveTargets(year, in);
     }
@@ -49,12 +51,14 @@ public class PlatformExecutiveController {
     }
 
     @PutMapping("/briefing")
+    @PreAuthorize(PlatformAccess.ADMIN)
     public PlatformBriefingService.Settings saveBriefing(@RequestBody PlatformBriefingService.Settings s) {
         return briefing.save(s);
     }
 
     @Operation(summary = "Send the briefing now")
     @PostMapping("/briefing/send")
+    @PreAuthorize(PlatformAccess.ADMIN)
     public PlatformBriefingService.Settings sendBriefing() {
         return briefing.sendNow();
     }

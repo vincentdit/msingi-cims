@@ -29,7 +29,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class HelpdeskDeskController {
 
-    static final String STAFF = "isAuthenticated() and !hasRole('PLATFORM_ADMIN') and !hasRole('APPLICANT') and !hasRole('STUDENT')";
+    static final String STAFF = "isAuthenticated() and !hasAnyRole('PLATFORM_ADMIN','PLATFORM_SUPPORT','PLATFORM_FINANCE','PLATFORM_VIEWER') and !hasRole('APPLICANT') and !hasRole('STUDENT')";
 
     private final HelpdeskService service;
     private final HelpdeskCategoryService categories;

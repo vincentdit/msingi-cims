@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { api, download, formatDate, formatTzs } from '../../api/client';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
-import { platform } from './shared';
+import { platform, platformCan, usePlatformSession } from './shared';
 
 type Status = 'GREEN' | 'AMBER' | 'RED' | 'NONE';
 interface Kpi {
@@ -40,6 +40,8 @@ function fmt(v: number | null | undefined, unit: Kpi['unit']) {
 export function PlatformExecutivePage() {
   const [year, setYear] = useState<number | ''>('');
   const [tab, setTab] = useState(0);
+  // b430: everyone sees the dashboard; only administrators change targets and the briefing
+  const admin = platformCan(usePlatformSession().me, 'admin');
   const q = useQuery({
     queryKey: ['platform', 'executive', year],
     queryFn: () => api<Dashboard>(`/api/platform/executive${year ? `?year=${year}` : ''}`, platform),
@@ -70,15 +72,15 @@ export function PlatformExecutivePage() {
         <Tab label={`Colleges${d ? ` (${d.colleges.length})` : ''}`} />
         <Tab label={`Needs attention${d?.attention.length ? ` (${d.attention.length})` : ''}`} />
         <Tab label="Targets" />
-        <Tab label="Weekly briefing" />
+        {admin && <Tab label="Weekly briefing" />}
       </Tabs>
       <ErrorAlert error={q.error} />
       {q.isLoading && <Loading />}
       {d && tab === 0 && <Figures d={d} toTargets={() => setTab(3)} />}
       {d && tab === 1 && <Colleges d={d} />}
       {d && tab === 2 && <AttentionList items={d.attention} />}
-      {d && tab === 3 && <Targets d={d} />}
-      {tab === 4 && <Briefing />}
+      {d && tab === 3 && <Targets d={d} canEdit={admin} />}
+      {admin && tab === 4 && <Briefing />}
     </Box>
   );
 }
@@ -199,7 +201,7 @@ function AttentionList({ items }: { items: Attention[] }) {
   );
 }
 
-function Targets({ d }: { d: Dashboard }) {
+function Targets({ d, canEdit }: { d: Dashboard; canEdit: boolean }) {
   const qc = useQueryClient();
   const [rows, setRows] = useState<Record<string, { target: string; note: string }>>({});
   useEffect(() => {
@@ -246,7 +248,9 @@ function Targets({ d }: { d: Dashboard }) {
       </TableContainer>
       <CardContent>
         <ErrorAlert error={save.error} />
-        <Box sx={{ textAlign: 'right' }}><Button variant="contained" disabled={save.isPending} onClick={() => save.mutate()}>Save targets</Button></Box>
+        {canEdit
+          ? <Box sx={{ textAlign: 'right' }}><Button variant="contained" disabled={save.isPending} onClick={() => save.mutate()}>Save targets</Button></Box>
+          : <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'right' }}>A platform administrator sets the targets.</Typography>}
       </CardContent>
     </Card>
   );

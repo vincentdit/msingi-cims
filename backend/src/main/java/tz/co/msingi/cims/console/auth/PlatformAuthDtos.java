@@ -28,7 +28,9 @@ public final class PlatformAuthDtos {
     }
 
     /** mfaSetupRequired: the account has no authenticator app yet and may only set one up (b376, H-2). */
-    public record Me(Long id, String username, String fullName, boolean mustChangePassword, boolean mfaSetupRequired) {
+    /** b430: role and the authorities it gives, so the console shows only what the person may use. */
+    public record Me(Long id, String username, String fullName, boolean mustChangePassword, boolean mfaSetupRequired,
+                     String role, java.util.List<String> authorities) {
     }
 
     public record MfaCodeRequest(@NotBlank @Size(max = 200) String challenge, @NotBlank @Size(max = 20) String code) {
@@ -53,16 +55,39 @@ public final class PlatformAuthDtos {
                                         @NotBlank @Pattern(regexp = AdmissionDtos.PASSWORD_RULE, message = AdmissionDtos.PASSWORD_MESSAGE) @tz.co.msingi.cims.platform.security.NotBreached String newPassword) {
     }
 
+    /** role: ADMINISTRATOR, SUPPORT, FINANCE or VIEWER (b430); an empty role means VIEWER for a new account. */
     public record PlatformUserRequest(@NotBlank @Size(min = 3, max = 60) @Pattern(regexp = "^[A-Za-z0-9._-]+$",
             message = "Use letters, digits, dot, dash or underscore") String username,
                                       @NotBlank @Size(max = 150) String fullName,
                                       @Email @Size(max = 120) String email,
-                                      @Size(max = 20) String phone) {
+                                      @Size(max = 20) String phone,
+                                      String role, Boolean receivesBriefing, Boolean receivesAlerts) {
+        public PlatformUserRequest(String username, String fullName, String email, String phone) {
+            this(username, fullName, email, phone, null, null, null);
+        }
+    }
+
+    /** b430: an administrator changes another person's details, role and mails. */
+    public record PlatformUserUpdate(@NotBlank @Size(max = 150) String fullName,
+                                     @Email @Size(max = 120) String email,
+                                     @Size(max = 20) String phone,
+                                     @NotBlank String role, boolean receivesBriefing, boolean receivesAlerts) {
+    }
+
+    /** b430: a person's own details and mails (not their role). */
+    public record ProfileUpdate(@NotBlank @Size(max = 150) String fullName,
+                                @Email @Size(max = 120) String email,
+                                @Size(max = 20) String phone,
+                                boolean receivesBriefing, boolean receivesAlerts) {
+    }
+
+    public record RoleView(String code, String label, String description) {
     }
 
     public record PlatformUserView(Long id, String username, String fullName, String email, String phone, String status,
                                    boolean mustChangePassword, OffsetDateTime lastLoginAt, String createdByName, OffsetDateTime createdAt,
-                                   boolean self, boolean mfaEnabled) {
+                                   boolean self, boolean mfaEnabled, String role, String roleLabel, boolean receivesBriefing,
+                                   boolean receivesAlerts, int failedLogins, OffsetDateTime updatedAt) {
     }
 
     public record IssuedPassword(PlatformUserView user, String temporaryPassword) {

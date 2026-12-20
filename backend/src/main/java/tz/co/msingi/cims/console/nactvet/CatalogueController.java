@@ -1,6 +1,7 @@
 package tz.co.msingi.cims.console.nactvet;
 
 import io.swagger.v3.oas.annotations.Operation;
+import tz.co.msingi.cims.console.auth.PlatformAccess;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -19,8 +20,8 @@ import tz.co.msingi.cims.console.nactvet.CatalogueDtos.SyncRun;
 @Tag(name = "Platform console")
 @RestController
 @RequestMapping("/api/platform/nactvet")
-@PreAuthorize("hasRole('PLATFORM_ADMIN')")
 @RequiredArgsConstructor
+@PreAuthorize(PlatformAccess.SUPPORT)
 public class CatalogueController {
 
     private final CatalogueService service;

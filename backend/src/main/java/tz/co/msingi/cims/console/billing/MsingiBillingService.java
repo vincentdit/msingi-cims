@@ -1065,9 +1065,10 @@ public class MsingiBillingService {
         jdbc.update("update billing_invoices set last_reminded_at = now(), reminder_level = greatest(reminder_level, ?) where id = ?", level, invoiceId);
     }
 
-    /** Emails all active Msingi staff (from the institution's outbox, where email lives). */
+    /** Emails Msingi's administrators and Finance staff (from the institution's outbox, where email lives); b430: not Support or viewers. */
     void toMsingi(Long tenantId, String subject, String body) {
-        List<Map<String, Object>> to = jdbc.queryForList("select email, full_name from platform_users where status = 'ACTIVE' and email is not null");
+        List<Map<String, Object>> to = jdbc.queryForList("select email, full_name from platform_users where status = 'ACTIVE' and email is not null"
+                + " and platform_role in ('ADMINISTRATOR', 'FINANCE')");
         if (to.isEmpty()) return;
         asInstitution(tenantId, () -> to.forEach(r -> email.queue((String) r.get("email"), (String) r.get("full_name"), EmailMessage.Kind.EVENT, "MSINGI_BILLING",
                 subject, body + "\n\n— CIMS billing", null)));

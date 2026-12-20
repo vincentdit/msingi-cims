@@ -1,6 +1,7 @@
 package tz.co.msingi.cims.console.institutions;
 
 import io.swagger.v3.oas.annotations.Operation;
+import tz.co.msingi.cims.console.auth.PlatformAccess;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -32,23 +33,31 @@ import java.util.List;
 @Tag(name = "Platform console")
 @RestController
 @RequestMapping("/api/platform")
-@PreAuthorize("hasRole('PLATFORM_ADMIN')")
 @RequiredArgsConstructor
+@PreAuthorize(PlatformAccess.SUPPORT)
 public class InstitutionController {
 
     private final InstitutionService service;
 
     @GetMapping("/overview")
+    @PreAuthorize(PlatformAccess.ANY)
     public Overview overview() {
-        return service.overview();
+        Overview o = service.overview();
+        // b430: the latest actions come from the audit trail, which only administrators read
+        boolean admin = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_" + tz.co.msingi.cims.console.auth.PlatformRole.ADMIN_AUTHORITY));
+        return admin ? o : new Overview(o.institutions(), o.active(), o.suspended(), o.studentsActive(), o.staffActive(), o.applicationsThisYear(),
+                o.health(), o.attention(), java.util.List.of());
     }
 
     @GetMapping("/institutions")
+    @PreAuthorize(PlatformAccess.STAFF)
     public List<InstitutionRow> list() {
         return service.list();
     }
 
     @GetMapping("/institutions/{id}")
+    @PreAuthorize(PlatformAccess.STAFF)
     public InstitutionDetail detail(@PathVariable Long id) {
         return service.detail(id);
     }
@@ -117,11 +126,13 @@ public class InstitutionController {
 
     @Operation(summary = "b323: allow simulated payments for the institution's testing period (1 to 30 days), or 0 to stop")
     @PostMapping("/institutions/{id}/payment-simulation")
+    @PreAuthorize(PlatformAccess.ADMIN)
     public InstitutionDetail paymentSimulation(@PathVariable Long id, @Valid @RequestBody InstitutionDtos.PaymentSimulationRequest req) {
         return service.paymentSimulation(id, req);
     }
 
     @PostMapping("/institutions/{id}/sms-credit")
+    @PreAuthorize(PlatformAccess.FINANCE)
     public InstitutionDetail creditSms(@PathVariable Long id, @Valid @RequestBody SmsCreditRequest req) {
         return service.creditSms(id, req);
     }

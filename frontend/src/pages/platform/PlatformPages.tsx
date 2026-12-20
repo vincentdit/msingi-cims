@@ -1,16 +1,16 @@
 import AddIcon from '@mui/icons-material/Add';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, Table, TableCell, TableContainer, TableHead, TablePagination, TableRow, TextField, Typography,
+  Alert, Box, Button, Card, CardContent, Chip, MenuItem, Stack, Table, TableCell, TableContainer, TableHead, TablePagination, TableRow, TextField, Typography,
 } from '@mui/material';
 import { TableBody } from '../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, formatDateTime } from '../../api/client';
 import { ErrorAlert, Loading, PageTitle, snStart } from '../../components/common';
 import {
-  HealthChip, IssuedPasswordDialog, MODE_LABEL, StatusChip, actionLabel, detailsText, n, platform,
+  HealthChip, MODE_LABEL, StatusChip, actionLabel, detailsText, n, platform,
   type AuditEntry, type InstitutionRow, type IntegrationCall, type Overview, type PageOf, type SystemHealth,
 } from './shared';
 
@@ -236,111 +236,20 @@ export function CallsTable({ rows, showTenant, start = 0 }: { rows: IntegrationC
 
 // ============================================================ platform users
 
-interface PlatformUserView {
-  id: number; username: string; fullName: string; email?: string; phone?: string; status: 'ACTIVE' | 'LOCKED' | 'DISABLED';
-  mustChangePassword: boolean; lastLoginAt?: string; createdByName?: string; createdAt: string; self: boolean;
-  /** b376: an authenticator app is set up */
-  mfaEnabled?: boolean;
-}
-interface IssuedPlatform { user: PlatformUserView; temporaryPassword: string }
-
-export function PlatformUsersPage() {
-  const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['platform', 'users'], queryFn: () => api<PlatformUserView[]>('/api/platform/users', platform) });
-  const [adding, setAdding] = useState(false);
-  const [issued, setIssued] = useState<IssuedPlatform | null>(null);
-  const refresh = () => qc.invalidateQueries({ queryKey: ['platform', 'users'] });
-  const act = useMutation({
-    mutationFn: ({ id, action }: { id: number; action: 'disable' | 'enable' | 'reset-password' | 'mfa/reset' }) =>
-      api<PlatformUserView | IssuedPlatform>(`/api/platform/users/${id}/${action}`, { ...platform, method: 'POST' }),
-    onSuccess: (r) => { refresh(); if ('temporaryPassword' in r) setIssued(r); },
-  });
-  return (
-    <>
-      <PageTitle title="Platform users" subtitle="Msingi Technologies staff who can use this console. Keep this list short."
-        action={<Button variant="contained" startIcon={<AddIcon />} onClick={() => setAdding(true)}>Add platform user</Button>} />
-      <ErrorAlert error={q.error ?? act.error} />
-      <Card>
-        <TableContainer>
-          <Table size="small">
-            <TableHead><TableRow><TableCell>Name</TableCell><TableCell>Contact</TableCell><TableCell>Last sign-in</TableCell><TableCell>Status</TableCell><TableCell align="right" /></TableRow></TableHead>
-            <TableBody>
-              {(q.data ?? []).map((u) => (
-                <TableRow key={u.id}>
-                  <TableCell>
-                    <Typography fontWeight={600}>{u.fullName}{u.self ? ' (you)' : ''}</Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace' }}>{u.username}</Typography>
-                  </TableCell>
-                  <TableCell>{[u.email, u.phone].filter(Boolean).join(' · ') || '—'}</TableCell>
-                  <TableCell>{u.lastLoginAt ? formatDateTime(u.lastLoginAt) : 'Never'}</TableCell>
-                  <TableCell>
-                    <Chip size="small" color={u.status === 'ACTIVE' ? 'success' : u.status === 'LOCKED' ? 'warning' : 'default'}
-                      label={u.status === 'ACTIVE' ? 'Active' : u.status === 'LOCKED' ? 'Locked' : 'Disabled'} />
-                    {u.mustChangePassword && <Chip size="small" variant="outlined" label="Temporary password" sx={{ ml: 0.5 }} />}
-                    <Chip size="small" variant="outlined" color={u.mfaEnabled ? 'success' : 'warning'} label={u.mfaEnabled ? 'Authenticator on' : 'No authenticator yet'} sx={{ ml: 0.5 }} />
-                  </TableCell>
-                  <TableCell align="right">
-                    {!u.self && (
-                      <Stack direction="row" spacing={1} justifyContent="flex-end">
-                        <Button size="small" onClick={() => act.mutate({ id: u.id, action: 'reset-password' })}>Reset password</Button>
-                        {u.mfaEnabled && <Button size="small" title="For a lost phone: they set a new app up at their next sign-in"
-                          onClick={() => act.mutate({ id: u.id, action: 'mfa/reset' })}>Reset authenticator</Button>}
-                        {u.status === 'DISABLED'
-                          ? <Button size="small" onClick={() => act.mutate({ id: u.id, action: 'enable' })}>Enable</Button>
-                          : <Button size="small" color="error" onClick={() => act.mutate({ id: u.id, action: 'disable' })}>Disable</Button>}
-                      </Stack>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Card>
-      {adding && <AddPlatformUser onClose={() => setAdding(false)} onDone={(r) => { setAdding(false); refresh(); setIssued(r); }} />}
-      {issued && <IssuedPasswordDialog open title="Platform user" username={issued.user.username} password={issued.temporaryPassword} onClose={() => setIssued(null)} />}
-    </>
-  );
-}
-
-function AddPlatformUser({ onClose, onDone }: { onClose: () => void; onDone: (r: IssuedPlatform) => void }) {
-  const [f, setF] = useState({ username: '', fullName: '', email: '', phone: '' });
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
-  const m = useMutation({ mutationFn: () => api<IssuedPlatform>('/api/platform/users', { ...platform, method: 'POST',
-    body: { username: f.username.trim(), fullName: f.fullName, email: f.email || null, phone: f.phone || null } }), onSuccess: onDone });
-  return (
-    <Dialog open onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>Add a platform user</DialogTitle>
-      <DialogContent>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>They can onboard, suspend and support every institution.</Typography>
-        <Stack spacing={2}>
-          <TextField label="Username" required value={f.username} onChange={set('username')} />
-          <TextField label="Full name" required value={f.fullName} onChange={set('fullName')} />
-          <TextField label="Email" value={f.email} onChange={set('email')} />
-          <TextField label="Phone" value={f.phone} onChange={set('phone')} />
-        </Stack>
-        <ErrorAlert error={m.error} />
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" disabled={f.username.trim().length < 3 || !f.fullName.trim() || m.isPending} onClick={() => m.mutate()}>Add</Button>
-      </DialogActions>
-    </Dialog>
-  );
-}
-
 // ============================================================ platform audit trail
 
 export function PlatformAuditPage() {
   const [params, setParams] = useSearchParams();
   const tenantId = params.get('tenantId') ?? '';
   const [action, setAction] = useState('');
+  const [word, setWord] = useState('');
   const [page, setPage] = useState(0);
   const institutions = useQuery({ queryKey: ['platform', 'institutions'], queryFn: () => api<InstitutionRow[]>('/api/platform/institutions', platform) });
   const actions = useQuery({ queryKey: ['platform', 'audit-actions'], queryFn: () => api<string[]>('/api/platform/audit/actions', platform) });
   const qs = new URLSearchParams({ page: String(page), size: '50' });
   if (tenantId) qs.set('tenantId', tenantId);
   if (action) qs.set('action', action);
+  if (word.trim()) qs.set('q', word.trim());
   const q = useQuery({ queryKey: ['platform', 'audit', qs.toString()], queryFn: () => api<PageOf<AuditEntry>>(`/api/platform/audit?${qs}`, platform) });
   return (
     <>
@@ -357,6 +266,7 @@ export function PlatformAuditPage() {
           <MenuItem value="">All actions</MenuItem>
           {(actions.data ?? []).map((a) => <MenuItem key={a} value={a}>{actionLabel(a)}</MenuItem>)}
         </TextField>
+        <TextField size="small" label="Word" placeholder="A name, invoice, address…" value={word} onChange={(e) => { setWord(e.target.value); setPage(0); }} sx={{ minWidth: 240 }} />
       </Stack>
       <ErrorAlert error={q.error} />
       <Card>
