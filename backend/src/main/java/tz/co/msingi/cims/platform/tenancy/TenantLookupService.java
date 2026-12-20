@@ -19,6 +19,12 @@ import java.util.concurrent.ConcurrentHashMap;
 public class TenantLookupService {
 
     private static final Duration TTL = Duration.ofMinutes(5);
+    /**
+     * b431: "no such institution" is remembered only briefly. A health probe on 127.0.0.1 while the demo college was still being
+     * set up made the address unknown for five minutes, and every page in the first browser tests said "This address is not
+     * registered"; in production a host looked up just before its domain was added would have done the same.
+     */
+    private static final Duration UNKNOWN_TTL = Duration.ofSeconds(15);
 
     private final TenantRepository tenants;
     private final Map<String, Cached> cache = new ConcurrentHashMap<>();
@@ -58,7 +64,7 @@ public class TenantLookupService {
             return Optional.ofNullable(c.resolution);
         }
         Resolution r = loader.get().map(t -> new Resolution(t.toInfo(), "SUSPENDED".equals(t.getStatus()), t.getName())).orElse(null);
-        cache.put(key, new Cached(r, Instant.now().plus(TTL)));
+        cache.put(key, new Cached(r, Instant.now().plus(r == null ? UNKNOWN_TTL : TTL)));
         return Optional.ofNullable(r);
     }
 

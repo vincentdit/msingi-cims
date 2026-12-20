@@ -64,6 +64,8 @@ export function buildTheme(primaryIn = '#1F4E8C', accentIn = '#12715B') {
       body2: { fontSize: '0.8125rem' },
     },
     components: {
+      // b431: the spinners too (axe aria-progressbar-name, seen on the public home page while it loads)
+      MuiCircularProgress: { defaultProps: { 'aria-label': 'Loading' } },
       // b318: on a phone a list table reads as cards (components/phoneLayout.ts marks the tables)
       MuiCssBaseline: { styleOverrides: STACKED_TABLE_CSS },
       // b318: stacks space their items with gap, so a row that wraps on a phone lines up on the left

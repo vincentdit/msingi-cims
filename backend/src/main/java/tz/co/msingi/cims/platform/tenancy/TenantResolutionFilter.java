@@ -64,6 +64,11 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
                 chain.doFilter(request, response);
                 return;
             }
+            // b431: health probes and the API description belong to no college; looking one up for them only filled the cache
+            if (path.startsWith("/actuator")) {
+                chain.doFilter(request, response);
+                return;
+            }
             Optional<TenantLookupService.Resolution> tenant = resolve(request);
             if (tenant.isPresent() && tenant.get().suspended() && !isTenantless(path)) {
                 writeSuspended(response, tenant.get().name());

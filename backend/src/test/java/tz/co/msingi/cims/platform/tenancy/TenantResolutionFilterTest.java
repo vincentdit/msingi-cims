@@ -46,6 +46,17 @@ class TenantResolutionFilterTest {
         verifyNoInteractions(lookup);
     }
 
+    /** b431: a health probe never looks up a college, so it cannot leave "unknown address" in the cache while the app starts. */
+    @Test
+    void healthProbesLookUpNoCollege() throws Exception {
+        MockFilterChain probe = new MockFilterChain();
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/actuator/health/readiness");
+        req.setServerName("127.0.0.1");
+        filter.doFilter(req, new MockHttpServletResponse(), probe);
+        assertThat(probe.getRequest()).isNotNull();
+        verifyNoInteractions(lookup);
+    }
+
     @Test
     void withoutConsoleHostsAnyHostServesIt() throws Exception {
         TenantResolutionFilter open = new TenantResolutionFilter(lookup, List.of(""));

@@ -10,7 +10,8 @@ export function Loading({ label }: { label?: string }) {
   const { t } = useTranslation();
   return (
     <Stack alignItems="center" spacing={2} sx={{ py: 8 }}>
-      <CircularProgress />
+      {/* b431: a progressbar needs a name (WCAG 4.1.2, axe aria-progressbar-name) */}
+      <CircularProgress aria-label={label ?? t('common.loading')} />
       <Typography color="text.secondary">{label ?? t('common.loading')}</Typography>
     </Stack>
   );
