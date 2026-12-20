@@ -98,6 +98,57 @@ class NactvetNumbersIT {
     }
 
     @Test
+    void namesWrittenDifferentlyAreSuggestedAndNeverBroughtInTwice() throws Exception {
+        // b423: TEAPC's 2022 and 2024 lists: NACTVET writes some names differently from CIMS
+        String file = """
+                registration_no,first_name,middle_name,surname,sex,date_of_birth,phone,programme_code,entry_year,intake_code,year_of_study,nactvet_reg_no
+                OLD/22/0001,Fatuma,Hassan,Omary,F,2002-02-02,0712000021,BTCIT,2024/25,SEPTEMBER,2,
+                OLD/22/0002,Grace,,Mollel,F,2003-04-04,0712000022,BTCIT,2024/25,SEPTEMBER,2,
+                OLD/22/0003,Hamisi,,Kombo,M,2001-06-06,0712000023,BTCIT,2024/25,SEPTEMBER,2,
+                OLD/22/0004,Idd,,Kombo,M,2001-06-06,0712000024,BTCIT,2024/25,SEPTEMBER,2,
+                """;
+        var req = multipart("/api/imports/STUDENTS").file(new MockMultipartFile("file", "s.csv", "text/csv", file.getBytes(StandardCharsets.UTF_8)));
+        req.header("X-Tenant", tenant).header("Authorization", "Bearer " + registrar);
+        JsonNode batch = s.body(mvc.perform(req).andExpect(status().isCreated()));
+        assertThat(batch.get("errorRows").asInt()).as(batch.get("errors").toString()).isZero();
+        s.call(post("/api/imports/batches/" + batch.get("id").asLong() + "/apply"), admin, null).andExpect(status().isOk());
+        long yearId = db(() -> jdbc.queryForObject("select id from academic_years order by start_date desc limit 1", Long.class));
+        String start = "{\"academicYearId\":" + yearId + ",\"intake\":\"SEPT\"}";
+        String me = "002da16811883cf57051ff4a42f0f4af4bb97" + tenant.substring(0, 3).toLowerCase();
+        jdbc.update("insert into nactvet_institutions (nactvet_key, nactvet_id, code, name, tenant_id) values (?, ?, ?, 'This college', ?)",
+                me, me, tenant, inst.tenant().getId());
+        s.call(post("/api/registry/nactvet-numbers/scans"), registrar, start).andExpect(status().isOk());
+        String year = finished().get("academicYear").asString();
+
+        nactvet.give(year, "SEPT", at("NS0388/0001/2022", "FATMA", null, "OMARY", LocalDate.of(2002, 2, 2), me));    // first name spelt otherwise
+        nactvet.give(year, "SEPT", at("NS0388/0002/2022", "MOLLEL", null, "GRACE", LocalDate.of(2003, 4, 4), me));   // the other way round
+        nactvet.give(year, "SEPT", at("NS0388/0003/2022", "HAMIS", null, "KOMBO", LocalDate.of(2001, 6, 6), me));    // two Kombos born that day
+        nactvet.give(year, "SEPT", at("NS0388/0004/2022", "FATUMA", null, "OMARY", LocalDate.of(1999, 9, 9), me));   // another person
+        s.call(post("/api/registry/nactvet-numbers/scans"), registrar, start).andExpect(status().isOk());
+        JsonNode r = finished();
+        assertThat(r.get("status").asString()).isEqualTo("DONE");
+        Map<String, JsonNode> byNumber = new HashMap<>();
+        s.body(s.call(get("/api/registry/nactvet-numbers/scans/" + r.get("id").asLong() + "/lines"), registrar, null))
+                .forEach(l -> byNumber.put(l.get("nactvetRegNo").asString(), l));
+        assertThat(byNumber.get("NS0388/0001/2022").get("outcome").asString()).isEqualTo("SUGGESTED");
+        assertThat(byNumber.get("NS0388/0001/2022").get("registrationNo").asString()).isEqualTo("OLD/22/0001");
+        assertThat(byNumber.get("NS0388/0001/2022").get("reason").asString()).contains("first name differs", "Fatuma Hassan Omary");
+        assertThat(byNumber.get("NS0388/0002/2022").get("outcome").asString()).isEqualTo("SUGGESTED");
+        assertThat(byNumber.get("NS0388/0002/2022").get("reason").asString()).contains("other way round");
+        assertThat(byNumber.get("NS0388/0003/2022").get("outcome").asString()).isEqualTo("NOT_IN_CIMS");
+        assertThat(byNumber.get("NS0388/0003/2022").get("reason").asString()).contains("2 students in CIMS have a similar name");
+        assertThat(byNumber.get("NS0388/0004/2022").get("outcome").asString()).isEqualTo("NOT_IN_CIMS");
+        // nothing is filled in on a near match: the Registrar accepts it
+        assertThat(db(() -> jdbc.queryForObject("select count(*) from students where nactvet_reg_no like 'NS0388/%'", Integer.class))).isZero();
+        // only the other person is brought in; the two Kombos wait for someone to check them
+        s.call(put("/api/academic/programmes/" + inst.programmeId() + "/nactvet-programme-id"), hod,
+                "{\"nactvetProgrammeId\":\"51bb3a30123b806417c5b9407be9c33ceb2c2e4b\"}").andExpect(status().isOk());
+        JsonNode brought = s.body(s.call(post("/api/registry/nactvet-numbers/scans/" + r.get("id").asLong() + "/bring-in"), registrar, null)
+                .andExpect(status().isOk()));
+        assertThat(brought.get("rows").asInt()).isEqualTo(1);
+    }
+
+    @Test
     void numbersAreFilledByNamesAndDateOfBirthSuggestedOnWeakerMatchesAndNeverOverwritten() throws Exception {
         String file = """
                 registration_no,first_name,middle_name,surname,sex,date_of_birth,phone,programme_code,entry_year,intake_code,year_of_study,nactvet_reg_no

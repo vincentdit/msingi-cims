@@ -405,9 +405,26 @@ public class NactvetNumberService {
                     why = !dob ? "Same names; no date of birth " + (match.dob() == null ? "in CIMS" : "from NACTVET") + " to confirm"
                             : !middleAgrees(match, e) ? "Same first name, surname and date of birth; middle names differ"
                             : "Same names and date of birth";
+                } else if (named.isEmpty()) {
+                    // b423: NACTVET and CIMS often write a name differently (TEAPC's 2022 and 2024 lists): the same surname and date of birth,
+                    // the names the other way round, or a middle name used as the first name. One such student is suggested for the Registrar
+                    // to accept, never filled in; several are left for a person to sort out and kept out of "bring in", so nobody is brought in twice
+                    List<Ours> near = everyone.stream().filter(o -> nearName(o, e) != null).toList();
+                    if (near.size() == 1) {
+                        match = near.get(0);
+                        sure = false;
+                        why = nearName(match, e) + ": CIMS has " + String.join(" ", Stream.of(match.first(), match.middle(), match.surname())
+                                .filter(x -> x != null && !x.isBlank()).toList()) + " (" + match.regNo() + ")";
+                    } else if (near.size() > 1) {
+                        line(scanId, Outcome.NOT_IN_CIMS, number, nName, e, near.get(0).id(), null, near.size()
+                                + " students in CIMS have a similar name and the same date of birth: check them before bringing this student in");
+                        continue;
+                    } else {
+                        line(scanId, Outcome.NOT_IN_CIMS, number, nName, e, null, null, "No student in CIMS with these names and date of birth");
+                        continue;
+                    }
                 } else {
-                    line(scanId, Outcome.NOT_IN_CIMS, number, nName, e, null, null, named.isEmpty()
-                            ? "No student in CIMS with these names and date of birth" : named.size() + " students in CIMS have these names");
+                    line(scanId, Outcome.NOT_IN_CIMS, number, nName, e, null, null, named.size() + " students in CIMS have these names");
                     continue;
                 }
             }
@@ -511,6 +528,19 @@ public class NactvetNumberService {
         if (e.firstName() == null || e.surname() == null) return false;
         if (!norm(o.first()).equals(norm(e.firstName())) || !norm(o.surname()).equals(norm(e.surname()))) return false;
         return o.dob() == null || e.dateOfBirth() == null || o.dob().equals(e.dateOfBirth());
+    }
+
+    /** b423: why a CIMS student whose names differ from NACTVET's may still be the same person, or null when they are not. */
+    static String nearName(Ours o, Enrolled e) {
+        String f = norm(e.firstName()), m = norm(e.middleName()), sn = norm(e.surname());
+        String of = norm(o.first()), om = norm(o.middle()), os = norm(o.surname());
+        if (f.isEmpty() || sn.isEmpty() || of.isEmpty() || os.isEmpty()) return null;
+        boolean bothDob = o.dob() != null && e.dateOfBirth() != null;
+        if (bothDob && !o.dob().equals(e.dateOfBirth())) return null;
+        if (of.equals(sn) && os.equals(f)) return "First name and surname the other way round";
+        if (os.equals(sn) && ((!m.isEmpty() && of.equals(m)) || (!om.isEmpty() && om.equals(f)))) return "A middle name used as the first name";
+        if (bothDob && os.equals(sn)) return "Same surname and date of birth; the first name differs";
+        return null;
     }
 
     private static String norm(String s) {
