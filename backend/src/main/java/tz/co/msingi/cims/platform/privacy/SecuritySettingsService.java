@@ -29,6 +29,40 @@ public class SecuritySettingsService {
     public record IdleMinutes(int staff, int student, int applicant) {
     }
 
+    /** b421: one member of staff and two-step sign-in; keyStaff = covered by "administrators and key offices". */
+    public record TwoStepPerson(long id, String name, String username, List<String> roles, boolean keyStaff, java.time.Instant setUpAt,
+                                java.time.Instant lastSignInAt) {
+    }
+
+    /** b421: who would be asked to set up two-step sign-in under each rule, before a college makes it required (review R-6). */
+    public record TwoStep(String policy, long keyStaff, long keyStaffSetUp, long allStaff, long allStaffSetUp, List<TwoStepPerson> people) {
+    }
+
+    @Transactional(readOnly = true)
+    public TwoStep twoStep() {
+        java.util.Set<String> key = tz.co.msingi.cims.platform.security.mfa.MfaPolicy.PRIVILEGED.stream().map(Enum::name)
+                .collect(java.util.stream.Collectors.toSet());
+        List<TwoStepPerson> people = jdbc.query("""
+                select u.id, u.full_name, u.username, coalesce(array_agg(r.role order by r.role) filter (where r.role is not null), '{}') as roles,
+                       case when u.mfa_secret is not null then u.mfa_enabled_at end as set_up_at, u.last_login_at
+                from user_accounts u left join user_roles r on r.user_id = u.id
+                where u.user_type = 'STAFF' and u.status = 'ACTIVE'
+                group by u.id order by u.full_name""", (rs, i) -> {
+            List<String> roles = List.of((String[]) rs.getArray("roles").getArray());
+            return new TwoStepPerson(rs.getLong("id"), rs.getString("full_name"), rs.getString("username"), roles,
+                    roles.stream().anyMatch(key::contains), ts(rs, "set_up_at"), ts(rs, "last_login_at"));
+        });
+        long keyStaff = people.stream().filter(TwoStepPerson::keyStaff).count();
+        long keyOn = people.stream().filter(p -> p.keyStaff() && p.setUpAt() != null).count();
+        long on = people.stream().filter(p -> p.setUpAt() != null).count();
+        return new TwoStep(get().mfaPolicy(), keyStaff, keyOn, people.size(), on, people);
+    }
+
+    private static java.time.Instant ts(java.sql.ResultSet rs, String col) throws java.sql.SQLException {
+        java.sql.Timestamp t = rs.getTimestamp(col);
+        return t == null ? null : t.toInstant();
+    }
+
     @Transactional(readOnly = true)
     public Settings get() {
         List<Settings> r = jdbc.query("""

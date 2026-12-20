@@ -22,6 +22,12 @@ public class SecuritySettingsController {
         return service.get();
     }
 
+    @Operation(summary = "Staff and two-step sign-in: who has set it up, and who a required rule would cover (b421)")
+    @GetMapping("/two-step")
+    public SecuritySettingsService.TwoStep twoStep() {
+        return service.twoStep();
+    }
+
     @PutMapping
     public SecuritySettingsService.Settings save(@Valid @RequestBody SecuritySettingsService.Settings s) {
         return service.save(s);

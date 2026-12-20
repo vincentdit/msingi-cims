@@ -10,6 +10,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, formatDate, formatDateTime } from '../../api/client';
 import { useSession } from '../../auth/session';
+import { ROLE_LABEL } from '../../auth/access';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import type { PrivacyRequest } from '../../components/PrivacyCard';
 
@@ -82,6 +83,7 @@ function SignInTab() {
           {(Object.keys(POLICY) as Settings['mfaPolicy'][]).map((p) => <MenuItem key={p} value={p}>{POLICY[p]}</MenuItem>)}
         </TextField>
       </CardContent></Card>
+      <TwoStepCard />
       <Card><CardContent>
         <Typography variant="h6">Sign out after no activity</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>A warning shows a minute before. Shared computers in offices and labs need a short time.</Typography>
@@ -335,5 +337,64 @@ function RetentionTab() {
         )}
       </CardContent></Card>
     </Stack>
+  );
+}
+
+interface TwoStepPerson { id: number; name: string; username: string; roles: string[]; keyStaff: boolean; setUpAt?: string; lastSignInAt?: string }
+interface TwoStep { policy: Settings['mfaPolicy']; keyStaff: number; keyStaffSetUp: number; allStaff: number; allStaffSetUp: number; people: TwoStepPerson[] }
+
+/** b421 (review R-6): who has two-step sign-in, and who a required rule would stop until they set it up. */
+function TwoStepCard() {
+  const q = useQuery({ queryKey: ['security-settings', 'two-step'], queryFn: () => api<TwoStep>('/api/security-settings/two-step', staff) });
+  const [onlyMissing, setOnlyMissing] = useState(true);
+  const [keyOnly, setKeyOnly] = useState(true);
+  if (q.isLoading) return <Loading />;
+  if (q.error || !q.data) return <ErrorAlert error={q.error} />;
+  const t = q.data;
+  const shown = t.people.filter((p) => (!keyOnly || p.keyStaff) && (!onlyMissing || !p.setUpAt));
+  const roles = (p: TwoStepPerson) => p.roles.map((r) => ROLE_LABEL[r] ?? r).join(', ');
+  const csv = () => {
+    const cell = (v: string) => '"' + v.replace(/"/g, '""') + '"';
+    const lines = [['Name', 'Username', 'Roles', 'Key office', 'Two-step sign-in set up', 'Last sign-in'].map(cell).join(',')]
+      .concat(shown.map((p) => [p.name, p.username, roles(p), p.keyStaff ? 'Yes' : 'No', p.setUpAt ? formatDate(p.setUpAt) : 'No',
+        p.lastSignInAt ? formatDate(p.lastSignInAt) : 'Never'].map(cell).join(',')));
+    const url = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = url; a.download = 'two-step-sign-in.csv'; a.click(); URL.revokeObjectURL(url);
+  };
+  return (
+    <Card><CardContent>
+      <Typography variant="h6">Who has two-step sign-in</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        Before making it required, ask the people listed to set it up under My account › Two-step sign-in, so nobody is stopped at sign-in.
+      </Typography>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mb: 2 }}>
+        <Chip color={t.keyStaffSetUp === t.keyStaff ? 'success' : 'warning'}
+          label={`Administrators and key offices: ${t.keyStaffSetUp} of ${t.keyStaff} set up`} />
+        <Chip variant="outlined" label={`All staff: ${t.allStaffSetUp} of ${t.allStaff} set up`} />
+      </Stack>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }} sx={{ mb: 1 }}>
+        <FormControlLabel control={<Switch checked={keyOnly} onChange={(e) => setKeyOnly(e.target.checked)} />} label="Administrators and key offices only" />
+        <FormControlLabel control={<Switch checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} />} label="Only those not set up" />
+        <Box sx={{ flex: 1 }} />
+        <Button size="small" variant="outlined" onClick={csv} disabled={!shown.length}>Download (Excel)</Button>
+      </Stack>
+      {!shown.length ? <Alert severity="success">Everyone listed here has set it up.</Alert> : (
+        <TableContainer>
+          <Table size="small">
+            <TableHead><TableRow><TableCell>Name</TableCell><TableCell>Roles</TableCell><TableCell>Two-step sign-in</TableCell><TableCell>Last sign-in</TableCell></TableRow></TableHead>
+            <TableBody>
+              {shown.map((p) => (
+                <TableRow key={p.id}>
+                  <TableCell>{p.name}<Typography variant="caption" color="text.secondary" display="block">{p.username}</Typography></TableCell>
+                  <TableCell>{roles(p)}</TableCell>
+                  <TableCell>{p.setUpAt ? <Chip size="small" color="success" label={`Since ${formatDate(p.setUpAt)}`} /> : <Chip size="small" color="warning" label="Not set up" />}</TableCell>
+                  <TableCell>{p.lastSignInAt ? formatDateTime(p.lastSignInAt) : 'Never'}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      )}
+    </CardContent></Card>
   );
 }

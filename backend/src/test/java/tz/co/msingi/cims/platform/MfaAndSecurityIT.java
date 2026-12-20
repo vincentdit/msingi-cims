@@ -113,6 +113,29 @@ class MfaAndSecurityIT {
     }
 
     @Test
+    void theReportListsWhoAKeyOfficesRuleWouldStop() throws Exception {
+        // b421 (review R-6): before a college makes it required, the administrator sees who has not set it up
+        String admin = s.staffToken("admin");
+        JsonNode t = s.body(s.call(get("/api/security-settings/two-step"), admin, null).andExpect(status().isOk()));
+        assertThat(t.get("policy").asString()).isEqualTo("OPTIONAL");
+        // admin, admin2 and the bursar (and the college's first administrator) are key staff; the lecturer is not
+        assertThat(t.get("allStaff").asLong() - t.get("keyStaff").asLong()).isEqualTo(1);
+        assertThat(t.get("keyStaff").asLong()).isGreaterThanOrEqualTo(3);
+        assertThat(t.get("keyStaffSetUp").asLong()).isZero();
+        JsonNode lecturer = null;
+        for (JsonNode p : t.get("people")) if ("lecturer".equals(p.get("username").asString())) lecturer = p;
+        assertThat(lecturer).isNotNull();
+        assertThat(lecturer.get("keyStaff").asBoolean()).isFalse();
+
+        enrol(admin);
+        t = s.body(s.call(get("/api/security-settings/two-step"), s.staffToken("admin2"), null).andExpect(status().isOk()));
+        assertThat(t.get("keyStaffSetUp").asLong()).isEqualTo(1);
+        assertThat(t.get("allStaffSetUp").asLong()).isEqualTo(1);
+        // only the administrator may read it
+        s.call(get("/api/security-settings/two-step"), s.staffToken("bursar"), null).andExpect(status().isForbidden());
+    }
+
+    @Test
     void thePolicyMakesPrivilegedStaffSetItUpAndAnAdministratorCanResetIt() throws Exception {
         String admin2 = s.staffToken("admin2");
         String settings = """

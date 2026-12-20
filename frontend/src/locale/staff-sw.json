@@ -8952,5 +8952,13 @@
 "POST /api/oauth/token": "POST /api/oauth/token",
 "Rank": "Nafasi",
 "Last": "Ya mwisho",
-"{0} still a draft. Selected students join a published window: publish it under Admissions › Admission windows (it can open later), then come back here.": "{0} bado ni rasimu. Wanafunzi waliochaguliwa hujiunga na dirisha lililochapishwa: lichapishe chini ya Udahili › Madirisha ya udahili (linaweza kufunguliwa baadaye), kisha urudi hapa."
+"{0} still a draft. Selected students join a published window: publish it under Admissions › Admission windows (it can open later), then come back here.": "{0} bado ni rasimu. Wanafunzi waliochaguliwa hujiunga na dirisha lililochapishwa: lichapishe chini ya Udahili › Madirisha ya udahili (linaweza kufunguliwa baadaye), kisha urudi hapa.",
+"Who has two-step sign-in": "Nani ana uingiaji wa hatua mbili",
+"Before making it required, ask the people listed to set it up under My account › Two-step sign-in, so nobody is stopped at sign-in.": "Kabla ya kuufanya kuwa wa lazima, waombe walioorodheshwa wauweke katika Akaunti yangu › Uingiaji wa hatua mbili, ili mtu yeyote asizuiliwe wakati wa kuingia.",
+"Administrators and key offices: {0} of {1} set up": "Wasimamizi na ofisi muhimu: {0} kati ya {1} wameweka",
+"All staff: {0} of {1} set up": "Watumishi wote: {0} kati ya {1} wameweka",
+"Administrators and key offices only": "Wasimamizi na ofisi muhimu tu",
+"Only those not set up": "Wasioweka tu",
+"Everyone listed here has set it up.": "Kila aliyeorodheshwa hapa ameuweka.",
+"Since {0}": "Tangu {0}"
 }
