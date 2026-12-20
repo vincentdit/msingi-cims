@@ -26,9 +26,11 @@ export function watchErrors(page: Page): string[] {
 }
 
 export async function staffSignIn(page: Page, user: keyof typeof STAFF_PASSWORD | string, language: 'en' | 'sw' = 'en') {
-  await page.goto('/staff/login');
+  // b431: the language is stored from a plain file of the same address, not from the running app: reloading the app straight
+  // after made WebKit report an error from the page being thrown away ("undefined is not an object (evaluating 'e[t]')")
+  await page.goto('/sw.js');
   await page.evaluate((l) => localStorage.setItem('cims.lang', l), language);
-  await page.reload();
+  await page.goto('/staff/login');
   await page.getByLabel(language === 'sw' ? 'Jina la mtumiaji' : 'Username').fill(user);
   await page.locator('input[type=password]').fill(STAFF_PASSWORD[user]);
   await page.getByRole('button', { name: language === 'sw' ? 'Ingia' : 'Sign in' }).click();
