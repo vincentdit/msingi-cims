@@ -37,6 +37,12 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- b428: kafka-clients brings lz4-java 1.10.1 (CVE-2026-106451, code execution on crafted compressed data); 1.11.4 has the fix -->
+            <dependency>
+                <groupId>at.yawk.lz4</groupId>
+                <artifactId>lz4-java</artifactId>
+                <version>1.11.4</version>
+            </dependency>
             <dependency>
                 <groupId>org.apache.commons</groupId>
                 <artifactId>commons-compress</artifactId>

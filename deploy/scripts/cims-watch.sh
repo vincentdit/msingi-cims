@@ -67,6 +67,11 @@ checks() {   # prints one line per problem; with "all", also what is fine
   if [ -z "$rok" ]; then [ -n "$all" ] && echo "info no monthly restore test yet (the 2nd of the month, or now: bash deploy/scripts/restore-check.sh)"
   elif [ $(( ($(date +%s) - $(date -d "$rok" +%s)) / 86400 )) -gt 40 ]; then echo "FAIL no restore test has passed since $rok (bash deploy/scripts/restore-check.sh --print)"
   else [ -n "$all" ] && echo "ok   restore test passed on $rok"; fi
+  # b428: the monthly security scan (cron, the 1st at 03:17) must have saved a report within 35 days
+  local scan; scan=$(ls -1 /var/log/cims/security-*.txt 2>/dev/null | sort | tail -1)
+  if [ -z "$scan" ]; then echo "FAIL no security scan report saved (bash deploy/scripts/security-scan.sh --save)"
+  elif [ $(( ($(date +%s) - $(stat -c %Y "$scan")) / 86400 )) -gt 35 ]; then echo "FAIL no security scan saved since $(basename "$scan" .txt | cut -d- -f2-) (bash deploy/scripts/security-scan.sh --save)"
+  else [ -n "$all" ] && echo "ok   security scan saved on $(basename "$scan" .txt | cut -d- -f2-)"; fi
   # certificates
   local host end days
   for URL in $URLS; do

@@ -21,6 +21,9 @@ FROM eclipse-temurin:21-jre
 RUN apt-get update && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng \
     && rm -rf /var/lib/apt/lists/*
+# b428: the Ubuntu base carries Canonical's pebble service manager (a Go program, with Go's CVE-2026-97044); CIMS starts java
+# directly and never uses it, so it goes
+RUN rm -f /usr/bin/pebble
 RUN useradd --system --uid 10001 cims
 WORKDIR /app
 COPY --from=build /src/target/cims-backend-*.jar app.jar

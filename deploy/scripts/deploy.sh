@@ -122,7 +122,7 @@ if [ -z "$ok" ]; then
 fi
 cims logs --tail=400 backend | grep -m1 "Migrating schema" ; cims logs --tail=400 backend | grep -m1 "Spring Boot ::"
 echo "BACKEND STARTED"
-echo "libraries in the new backend (want commons-compress-1.28.0 commons-io-2.20.0 fontbox-3.0.8 kafka-clients-3.9.2 pdfbox-3.0.8 xmpbox-3.0.8): $(cims exec -T backend sh -c "grep -aoE 'BOOT-INF/lib/(commons-compress|commons-io|kafka-clients|pdfbox|fontbox|xmpbox)-[0-9.]+[0-9]' /app/app.jar | sed 's#BOOT-INF/lib/##' | sort -u | tr '\n' ' '" </dev/null)"
+echo "libraries in the new backend (want commons-compress-1.28.0 commons-io-2.20.0 fontbox-3.0.8 kafka-clients-3.9.2 lz4-java-1.11.4 pdfbox-3.0.8 xmpbox-3.0.8): $(cims exec -T backend sh -c "grep -aoE 'BOOT-INF/lib/(commons-compress|commons-io|kafka-clients|lz4-java|pdfbox|fontbox|xmpbox)-[0-9.]+[0-9]' /app/app.jar | sed 's#BOOT-INF/lib/##' | sort -u | tr '\n' ' '" </dev/null)"
 echo "R-9 alerts go to (CIMS_ALERT_EMAIL): $(grep '^CIMS_ALERT_EMAIL=' deploy/.env | cut -d= -f2-)  - outside systems each morning at 07:20 when any failed over 10% of calls"
 echo "the backend signs in as: $(cims exec -T db psql -U postgres -d cims -At -c "select string_agg(distinct usename, ', ') from pg_stat_activity where datname = 'cims' and application_name like 'PostgreSQL JDBC%'" </dev/null)  (want cims_app)"
 echo "cims_app owns $(cims exec -T db psql -U postgres -d cims -At -c "select count(*) from pg_tables where schemaname = 'public' and tableowner = 'cims_app'" </dev/null) tables (want 0) and may change data in $(cims exec -T db psql -U postgres -d cims -At -c "select count(*) from pg_tables where schemaname = 'public' and has_table_privilege('cims_app', schemaname || '.' || tablename, 'delete')" </dev/null) of $(cims exec -T db psql -U postgres -d cims -At -c "select count(*) from pg_tables where schemaname = 'public'" </dev/null) (want all but flyway_schema_history)"
@@ -150,6 +150,13 @@ pa=$(sshd -T 2>/dev/null | awk '$1=="passwordauthentication"{print $2}')   # b41
 if [ "$pa" = "no" ]; then echo "keys-only SSH (M-2, R-6): passwords refused, keys only (want keys only)"
 else echo "keys-only SSH (M-2, R-6): WARNING - passwordauthentication is '${pa:-?}'; run deploy/scripts/ssh-keys-only.sh once your key works"; fi
 echo "== proxy (b376, again in case b376.sh was not run): forwarding headers and X-Tenant set by the proxy only"
+# b428: the proxy image is built here; rebuilt on a fresh nginx base once it is a week old, so Alpine's fixes (busybox
+# CVE-2026-124747 on 20 Dec) reach it without waiting for someone to notice. A failed build keeps the old image.
+pimg=$(docker image inspect -f '{{.Created}}' msingi/cims-proxy:latest 2>/dev/null | cut -c1-10)
+if [ -z "$pimg" ] || [ $(( ($(date +%s) - $(date -d "$pimg" +%s)) / 86400 )) -ge 7 ]; then
+  if timeout 600 bash -c 'source deploy/scripts/cims-env.sh && cims build --pull --no-cache proxy' > /tmp/proxy-build.log 2>&1; then echo "proxy image rebuilt on a fresh base (the previous one was from ${pimg:-unknown})"
+  else echo "WARNING: proxy rebuild failed - the proxy keeps its image of ${pimg:-unknown}:"; tail -5 /tmp/proxy-build.log; fi
+else echo "proxy image from $pimg (rebuilt once it is 7 days old)"; fi
 if cims run --rm --no-deps -T proxy nginx -t > /tmp/nginx-t.log 2>&1; then
   cims up -d --no-deps frontend proxy >/dev/null && echo "proxy restarted with the new configuration"
 else
