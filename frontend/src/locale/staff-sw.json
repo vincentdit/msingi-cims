@@ -8963,5 +8963,6 @@
 "Since {0}": "Tangu {0}",
 "Download the list, fill in what is missing (a date of birth from the student's file, say) and upload it in Data import › Students.": "Pakua orodha, jaza kinachokosekana (kwa mfano tarehe ya kuzaliwa kutoka faili la mwanafunzi) kisha uipakie katika Uingizaji wa data › Wanafunzi.",
 "Hide the students": "Ficha wanafunzi",
-"Show the {0} students": "Onyesha wanafunzi {0}"
+"Show the {0} students": "Onyesha wanafunzi {0}",
+"{0} of them have finished their programme and come in as completed, not as current students.": "{0} kati yao wamemaliza programu yao na wanaingia kama waliohitimu, si kama wanafunzi wa sasa."
 }

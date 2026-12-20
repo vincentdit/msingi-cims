@@ -204,7 +204,7 @@ public class NactvetNumberService {
     // ------------------------------------------------------------------ bringing students CIMS does not have into CIMS
 
     public record Brought(Long batchId, String batchNo, int rows, int errorRows, List<String> left,
-                          tz.co.msingi.cims.platform.imports.LeftOut.Report leftOut) {
+                          tz.co.msingi.cims.platform.imports.LeftOut.Report leftOut, int completed) {
     }
 
     /**
@@ -267,8 +267,11 @@ public class NactvetNumberService {
                 int entry = firstYear - (yos - 1);
                 r.put("entry_year", entry + "/" + (entry + 1));
                 r.put("intake_code", intakeCode);
-                r.put("year_of_study", String.valueOf(yos));
-                r.put("status", "ACTIVE");
+                // b426: a list of an earlier year (TEAPC's 2023/2024: 1,262 students) holds students who have since finished: those past the
+                // end of their programme today come in as COMPLETED, for the Registry to graduate or correct, never as current students
+                int[] now = yearNow(yos, Math.max(1, levels.size()), firstYear, month, LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam")));
+                r.put("year_of_study", String.valueOf(now[0]));
+                r.put("status", now[1] == 1 ? "COMPLETED" : "ACTIVE");
                 r.put("nactvet_reg_no", rs.getString("nactvet_reg_no"));
                 r.put("continues_registration_no", rs.getString("continues"));   // b289
                 out.add(r);
@@ -300,7 +303,8 @@ public class NactvetNumberService {
         tz.co.msingi.cims.platform.imports.ImportService.BatchView b = imports.upload(tz.co.msingi.cims.platform.imports.ImportService.Kind.STUDENTS,
                 name, csvText.getBytes(java.nio.charset.StandardCharsets.UTF_8), null, null);
         tx(write, x -> jdbc.update("update nactvet_number_scans set import_batch_id = ? where id = ?", b.id(), scanId));
-        return new Brought(b.id(), b.batchNo(), b.totalRows(), b.errorRows(), out.lines(), out.isEmpty() ? null : out.report());
+        return new Brought(b.id(), b.batchNo(), b.totalRows(), b.errorRows(), out.lines(), out.isEmpty() ? null : out.report(),
+                (int) clean.stream().filter(r -> "COMPLETED".equals(r.get("status"))).count());
     }
 
     private static final List<String> COLUMNS = List.of("registration_no", "first_name", "middle_name", "surname", "sex", "date_of_birth", "programme_code",
@@ -531,6 +535,16 @@ public class NactvetNumberService {
         if (e.firstName() == null || e.surname() == null) return false;
         if (!norm(o.first()).equals(norm(e.firstName())) || !norm(o.surname()).equals(norm(e.surname()))) return false;
         return o.dob() == null || e.dateOfBirth() == null || o.dob().equals(e.dateOfBirth());
+    }
+
+    /**
+     * b426: the year of study a student on NACTVET's list of {@code listStart}/.. (in year {@code yos} then) is in today, and 1 when they are
+     * past the end of a programme of {@code years} years (so finished), 0 when not.
+     */
+    static int[] yearNow(int yos, int years, int listStart, int intakeMonth, LocalDate today) {
+        int currentStart = today.getMonthValue() >= intakeMonth ? today.getYear() : today.getYear() - 1;
+        int y = yos + Math.max(0, currentStart - listStart);
+        return new int[] {Math.min(y, years), y > years ? 1 : 0};
     }
 
     /**

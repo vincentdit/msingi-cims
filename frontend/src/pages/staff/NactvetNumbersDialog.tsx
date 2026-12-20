@@ -46,7 +46,7 @@ export default function NactvetNumbersDialog({ onClose }: { onClose: () => void 
   const [intake, setIntake] = useState('SEPT');
   const [error, setError] = useState<unknown>(null);
   const [accepting, setAccepting] = useState<Record<number, string>>({});
-  const [brought, setBrought] = useState<{ batchNo: string; rows: number; errorRows: number; left: string[]; leftOut?: LeftOutReport } | null>(null);
+  const [brought, setBrought] = useState<{ batchNo: string; rows: number; errorRows: number; left: string[]; leftOut?: LeftOutReport; completed?: number } | null>(null);
   const [bringing, setBringing] = useState(false);
   const navigate = useNavigate();
   const scan = useQuery({
@@ -77,7 +77,7 @@ export default function NactvetNumbersDialog({ onClose }: { onClose: () => void 
     if (!s) return;
     setError(null); setBringing(true);
     try {
-      setBrought(await api<{ batchNo: string; rows: number; errorRows: number; left: string[]; leftOut?: LeftOutReport }>(`/api/registry/nactvet-numbers/scans/${s.id}/bring-in`, { ...staff, method: 'POST' }));
+      setBrought(await api<{ batchNo: string; rows: number; errorRows: number; left: string[]; leftOut?: LeftOutReport; completed?: number }>(`/api/registry/nactvet-numbers/scans/${s.id}/bring-in`, { ...staff, method: 'POST' }));
       await scan.refetch();
     } catch (e) { setError(e); } finally { setBringing(false); }
   };
@@ -148,6 +148,7 @@ export default function NactvetNumbersDialog({ onClose }: { onClose: () => void 
             action={<Button color="inherit" size="small" onClick={() => navigate('/staff/imports')}>Open Data import</Button>}>
             {brought.rows} student{brought.rows === 1 ? '' : 's'} put in Data import file {brought.batchNo}
             {brought.errorRows ? `; ${brought.errorRows} with problems to correct` : ''}. Someone other than you checks and signs it off there.
+            {brought.completed ? <Box component="span" sx={{ display: 'block' }}>{`${brought.completed} of them have finished their programme and come in as completed, not as current students.`}</Box> : null}
           </Alert>
         )}
         {brought?.leftOut && (
