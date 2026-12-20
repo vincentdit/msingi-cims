@@ -28,7 +28,17 @@ const queryClient = new QueryClient({
 
 // b418: pages load in parts; after a new release the parts an open tab knew are gone, so a page that cannot load its part
 // reloads once to get the new release (not more than once a minute, so a real network failure does not loop)
+// b434: a part cancelled because the person is already leaving the page (a link clicked while it loaded) is not a new release:
+// reloading then cut short the page they were going to (seen in Firefox and WebKit as an interrupted navigation)
+let leaving = false;
+window.addEventListener('beforeunload', () => { leaving = true; });
+window.addEventListener('pagehide', () => { leaving = true; });
+window.addEventListener('pageshow', () => { leaving = false; });
 window.addEventListener('vite:preloadError', (e) => {
+  if (leaving) {
+    e.preventDefault(); // the page is going away anyway: no error, no reload
+    return;
+  }
   try {
     const last = Number(sessionStorage.getItem('cims-reloaded-at') ?? 0);
     if (Date.now() - last < 60_000) return;

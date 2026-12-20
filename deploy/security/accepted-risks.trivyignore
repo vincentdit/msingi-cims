@@ -14,7 +14,3 @@ CVE-2026-25679
 # The newest official images of 20 Dec 2026 still carry the old busybox. Reviewed 2026-12-20; at each monthly scan pull
 # both images (cims pull db redis) and remove this line once Trivy no longer reports it without it.
 CVE-2026-124747
-# b433: busybox in redis:7.4-alpine (information disclosure through an unconfigured busybox applet). Redis runs redis-server
-# only: no busybox network applet is started, the container is not published and takes no outside input. The newest official
-# image of 20 Dec 2026 still carries busybox 1.37.0-r20. Reviewed 2026-12-20; remove this line once a pulled image has r21 or later.
-CVE-2026-140044

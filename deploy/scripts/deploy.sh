@@ -150,13 +150,17 @@ pa=$(sshd -T 2>/dev/null | awk '$1=="passwordauthentication"{print $2}')   # b41
 if [ "$pa" = "no" ]; then echo "keys-only SSH (M-2, R-6): passwords refused, keys only (want keys only)"
 else echo "keys-only SSH (M-2, R-6): WARNING - passwordauthentication is '${pa:-?}'; run deploy/scripts/ssh-keys-only.sh once your key works"; fi
 echo "== proxy (b376, again in case b376.sh was not run): forwarding headers and X-Tenant set by the proxy only"
-# b428: the proxy image is built here; rebuilt on a fresh nginx base once it is a week old, so Alpine's fixes (busybox
-# CVE-2026-124747 on 20 Dec) reach it without waiting for someone to notice. A failed build keeps the old image.
-pimg=$(docker image inspect -f '{{.Created}}' msingi/cims-proxy:latest 2>/dev/null | cut -c1-10)
-if [ -z "$pimg" ] || [ $(( ($(date +%s) - $(date -d "$pimg" +%s)) / 86400 )) -ge 7 ]; then
-  if timeout 600 bash -c 'source deploy/scripts/cims-env.sh && cims build --pull --no-cache proxy' > /tmp/proxy-build.log 2>&1; then echo "proxy image rebuilt on a fresh base (the previous one was from ${pimg:-unknown})"
-  else echo "WARNING: proxy rebuild failed - the proxy keeps its image of ${pimg:-unknown}:"; tail -5 /tmp/proxy-build.log; fi
-else echo "proxy image from $pimg (rebuilt once it is 7 days old)"; fi
+# b428: the proxy image is built here; rebuilt on a fresh base once it is a week old, so Alpine's fixes reach it without waiting for
+# someone to notice. b434: the same for Redis (its official image lagged behind busybox fixes). A failed build keeps the old image.
+for svc in proxy redis; do
+  pimg=$(docker image inspect -f '{{.Created}}' msingi/cims-$svc:latest 2>/dev/null | cut -c1-10)
+  if [ -z "$pimg" ] || [ $(( ($(date +%s) - $(date -d "$pimg" +%s)) / 86400 )) -ge 7 ]; then
+    if timeout 600 bash -c "source deploy/scripts/cims-env.sh && cims build --pull --no-cache $svc" > /tmp/$svc-build.log 2>&1; then
+      echo "$svc image rebuilt on a fresh base (the previous one was from ${pimg:-none})"
+      [ "$svc" = redis ] && cims up -d --no-deps redis 2>&1 | tail -1
+    else echo "WARNING: $svc rebuild failed - it keeps its image of ${pimg:-unknown}:"; tail -5 /tmp/$svc-build.log; fi
+  else echo "$svc image from $pimg (rebuilt once it is 7 days old)"; fi
+done
 if cims run --rm --no-deps -T proxy nginx -t > /tmp/nginx-t.log 2>&1; then
   cims up -d --no-deps frontend proxy >/dev/null && echo "proxy restarted with the new configuration"
 else

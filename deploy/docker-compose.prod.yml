@@ -69,7 +69,9 @@ services:
 
   # short-lived values shared by backend instances: national NACTVET pages, locks (b104)
   redis:
-    image: redis:7.4-alpine
+    # b434: built here from the official image with Alpine's updates (deploy/redis), rebuilt weekly by the deploy
+    build: ./redis
+    image: msingi/cims-redis:latest
     profiles: ["redis"]
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]     # b376 (security assessment L-5): no process gains privileges inside
