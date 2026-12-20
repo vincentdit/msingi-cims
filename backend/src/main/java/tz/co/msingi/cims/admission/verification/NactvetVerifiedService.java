@@ -446,19 +446,32 @@ public class NactvetVerifiedService {
                 return 0;
             }
             Set<String> pairs = new LinkedHashSet<>();
+            // b436 (review N-10): NACTVET answers a feedback request with 400 for a year and intake it holds nothing on, every night for
+            // a college that verifies elsewhere or not yet (BIHAS). Ask only where CIMS sent a batch or NACTVET's feedback already came.
+            Set<Long> sentWindows = new java.util.HashSet<>(jdbc.queryForList(
+                    "select distinct window_id from nactvet_submissions where withdrawn_at is null", Long.class));
+            Set<String> known = new java.util.HashSet<>(jdbc.queryForList(
+                    "select distinct academic_year || '|' || intake from nactvet_verified_applicants", String.class));
+            int skipped = 0;
             List<Long> windowIds = jdbc.queryForList("""
                     select w.id from admission_windows w where w.status = 'PUBLISHED'
                        or exists (select 1 from applications a where a.window_id = w.id and a.status in ('PENDING_VERIFICATION', 'QUERIED', 'NACTVET_REJECTED'))
                     order by w.id""", Long.class);
             for (Long id : windowIds) {
-                windows.findById(id).ifPresent(w -> {
-                    try {
-                        pairs.add(VerificationService.applicationYear(w) + "|" + intake(VerificationService.nactvetIntake(w)));
-                    } catch (RuntimeException e) {
-                        log.debug("window {} left out of the nightly refresh: {}", id, e.getMessage());
-                    }
-                });
+                var win = windows.findById(id);
+                if (win.isEmpty()) continue;
+                var w = win.get();
+                String pair;
+                try {
+                    pair = VerificationService.applicationYear(w) + "|" + intake(VerificationService.nactvetIntake(w));
+                } catch (RuntimeException e) {
+                    log.debug("window {} left out of the nightly refresh: {}", id, e.getMessage());
+                    continue;
+                }
+                if (sentWindows.contains(id) || known.contains(pair)) pairs.add(pair);
+                else skipped++;
             }
+            if (skipped > 0) log.info("NACTVET nightly refresh of {}: {} window(s) without a batch sent or feedback received left out", tenant.code(), skipped);
             int n = 0;
             for (String p : pairs) {
                 String[] k = p.split("\\|");

@@ -238,7 +238,12 @@ class NactvetVerifiedIT {
         jdbc.update("insert into nactvet_institutions (nactvet_key, nactvet_id, code, name, tenant_id) values (?, ?, ?, 'This college', ?)",
                 me, me, tenant, inst.tenant().getId());
         assertThat(s.body(s.call(get("/api/admission/nactvet-verified/options"), office, null)).get("nightly").asBoolean()).isTrue();
-        // linked, with a published admission window: its year and intake are pulled, by CIMS, with nothing recorded or sent
+        // b436 (N-10): linked, with a published window, but no batch sent to NACTVET and no feedback yet: NACTVET would answer 400,
+        // so the window is left out
+        assertThat(TenantContext.callAs(inst.info(), service::nightly)).isZero();
+        db(() -> jdbc.update("insert into nactvet_submissions (tenant_id, window_id, batch_no, channel, status, submitted_at, submitted_by, submitted_by_name)"
+                + " values (?, ?, 1, 'FILE', 'SUBMITTED', now(), 1, 'Admissions office')", inst.tenant().getId(), inst.windowId()));
+        // with a batch sent: its year and intake are pulled, by CIMS, with nothing recorded or sent
         int queued = TenantContext.callAs(inst.info(), service::nightly);
         assertThat(queued).isPositive();
         JsonNode pulls = settled();

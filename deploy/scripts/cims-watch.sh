@@ -1,7 +1,8 @@
 #!/bin/bash
 # Watches the CIMS server and emails an alert when something needs attention (deploy/README.md "Alert on"):
 #   the site not answering, a service stopped, the disk above 80 %, no backup in the last 26 hours, the copy to the second
-#   location failing (or not set up), the HTTPS certificate expiring within 14 days.
+#   location failing (or not set up), the HTTPS certificate expiring within 14 days; b436: many server errors or logged errors
+#   in the last hour.
 # An alert goes out when a problem appears or clears, and again once a day while it lasts; a weekly report proves the watcher
 # itself is alive. Email goes through the same mailbox as CIMS (CIMS_SMTP_* in deploy/.env) to CIMS_ALERT_EMAIL.
 #   cims-watch.sh install   run every 10 minutes and the report on Mondays at 07:30 (cron), then a test email
@@ -67,6 +68,25 @@ checks() {   # prints one line per problem; with "all", also what is fine
   if [ -z "$rok" ]; then [ -n "$all" ] && echo "info no monthly restore test yet (the 2nd of the month, or now: bash deploy/scripts/restore-check.sh)"
   elif [ $(( ($(date +%s) - $(date -d "$rok" +%s)) / 86400 )) -gt 40 ]; then echo "FAIL no restore test has passed since $rok (bash deploy/scripts/restore-check.sh --print)"
   else [ -n "$all" ] && echo "ok   restore test passed on $rok"; fi
+  # b436 (review N-5): errors the colleges meet. Over the last hour: requests the proxy answered with a server error (5xx), and
+  # errors the backend logged. A FAIL needs both a count and a share, so a deploy's few seconds of 502 or one bad night job do not
+  # page anyone. Limits: CIMS_WATCH_5XX_MAX (default 20 and 2 % of requests), CIMS_WATCH_ERRORS_MAX (default 60 per hour).
+  local px total e5 pct emax errs top
+  px=$(cims logs --since 1h --no-log-prefix proxy 2>/dev/null | grep -oE '" [1-5][0-9]{2} [0-9-]+ "' | awk '{print $2}')
+  total=$(printf '%s\n' "$px" | grep -c '^[1-5]')
+  e5=$(printf '%s\n' "$px" | grep -c '^5')
+  emax=$(env_get CIMS_WATCH_5XX_MAX); emax=${emax:-20}
+  pct=0; [ "$total" -gt 0 ] && pct=$(( e5 * 1000 / total ))
+  if [ "$e5" -ge "$emax" ] && [ "$pct" -ge 20 ]; then
+    echo "FAIL $e5 of $total requests in the last hour ended in a server error ($((pct / 10)).$((pct % 10)) %): $(cims logs --since 1h --no-log-prefix proxy 2>/dev/null | grep -E '" 5[0-9]{2} ' | grep -oE '"[A-Z]+ [^ ?]+' | sed 's/^"//' | sort | uniq -c | sort -rn | head -3 | awk '{printf "%s%s %s x%s", (NR>1?"; ":""), $2, $3, $1}')"
+  else [ -n "$all" ] && echo "ok   server errors in the last hour: $e5 of $total requests"; fi
+  errs=$(cims logs --since 1h --no-log-prefix backend 2>/dev/null | grep -E '^[0-9T:.+-]+ +ERROR ' || true)
+  local n; n=$(printf '%s' "$errs" | grep -c 'ERROR' || true)
+  local lmax; lmax=$(env_get CIMS_WATCH_ERRORS_MAX); lmax=${lmax:-60}
+  if [ "$n" -gt "$lmax" ]; then
+    top=$(printf '%s\n' "$errs" | sed -E 's/.*\] ([^ ]+) +: .*/\1/' | sort | uniq -c | sort -rn | head -3 | awk '{printf "%s%s x%s", (NR>1?"; ":""), $2, $1}')
+    echo "FAIL the backend logged $n errors in the last hour (most from: $top; cims logs --since 1h backend | grep ERROR)"
+  else [ -n "$all" ] && echo "ok   errors logged by the backend in the last hour: $n"; fi
   # b428: the monthly security scan (cron, the 1st at 03:17) must have saved a report within 35 days
   local scan; scan=$(ls -1 /var/log/cims/security-*.txt 2>/dev/null | sort | tail -1)
   if [ -z "$scan" ]; then echo "FAIL no security scan report saved (bash deploy/scripts/security-scan.sh --save)"
