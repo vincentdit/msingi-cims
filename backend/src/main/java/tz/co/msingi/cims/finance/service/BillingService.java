@@ -234,7 +234,7 @@ public class BillingService {
         }
         if (inv.getPayerPhone() != null) {
             messaging.event("PAYMENT_REFERENCE", inv.getPayerPhone(), Map.of("controlNo", ref, "amount", inv.balance(),
-                    "description", inv.getDescription(), "channels", paymentChannels.summary()));
+                    "description", inv.getDescription(), "channels", paymentChannels.summaryFor(inv.getId())));
         }
         return cn;
     }
