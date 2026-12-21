@@ -38,6 +38,9 @@ const RANK: Record<QuickVerdict, number> = { YES: 0, MAYBE: 1, NO: 2 };
 
 export default function HomePage() {
   const inst = useInstitution();
+  const school = inst.kind === 'SCHOOL';
+  const places = useQuery({ queryKey: ['public', 'enrolment'], enabled: school,
+    queryFn: () => api<{ open: boolean; closesOn?: string }>('/api/public/enrolment') });
   const { t, i18n } = useTranslation();
   const { user } = useSession();
   const q = useQuery({ queryKey: ['public-windows'], queryFn: () => api<AdmissionWindow[]>('/api/public/windows') });
@@ -129,7 +132,21 @@ export default function HomePage() {
               {t('home.heroTitle', { year: window?.academicYear ?? '' }).replace(/\s+(for|kwa)\s*$/, '')}
             </Typography>
             <Typography sx={{ mt: 1, maxWidth: 560, opacity: 0.92, fontSize: 16 }}>{t('home.heroText')}</Typography>
-            {window ? (
+            {/* b447: a school takes parents' requests for places, not applications in a NACTVET window */}
+            {school ? (
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mt: 2.5, textShadow: 'none' }} alignItems={{ sm: 'center' }}>
+                {places.data?.open ? <>
+                  <Button size="large" variant="contained" component={RouterLink} to="/enrol"
+                    sx={{ bgcolor: '#F2A900', color: '#0F1B2D', flexShrink: 0, fontWeight: 800, '&:hover': { bgcolor: '#FFBE1A' } }}>
+                    {t('home.requestPlace')}
+                  </Button>
+                  {places.data.closesOn && <Typography variant="body2" sx={{ opacity: 0.9 }}>{t('home.placesOpenUntil', { date: formatDate(places.data.closesOn) })}</Typography>}
+                </> : places.isSuccess && <Alert severity="info" sx={{ maxWidth: 560 }}>{t('home.noWindow')}</Alert>}
+                <Button variant="text" color="inherit" component={RouterLink} to="/enrol" sx={{ flexShrink: 0, textDecoration: 'underline', textUnderlineOffset: 3 }}>
+                  {t('home.checkRequest')}
+                </Button>
+              </Stack>
+            ) : window ? (
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mt: 2.5, textShadow: 'none' }} alignItems={{ sm: 'center' }}>
                 <Button size="large" variant="contained" component={RouterLink} to={cta}
                   sx={{ bgcolor: '#F2A900', color: '#0F1B2D', flexShrink: 0, fontWeight: 800, '&:hover': { bgcolor: '#FFBE1A' } }}>

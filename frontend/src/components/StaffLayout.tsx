@@ -137,6 +137,7 @@ const GROUPS: { title?: string; items: Item[] }[] = [
     { page: 'suggestions', to: '/staff/suggestions', label: 'Suggestions', icon: <SuggestionIcon /> },
   ] },
   { title: 'Admissions', items: [
+    { page: 'enrolmentRequests', to: '/staff/enrolment-requests', label: 'Requests for places', icon: <AssignmentIcon /> },
     { page: 'windows', to: '/staff/windows', label: 'Admission windows', icon: <EventIcon /> },
     { page: 'applications', to: '/staff/applications', label: 'Applicants', icon: <AssignmentIcon /> },
     { page: 'externalSelections', to: '/staff/external-selections', label: 'Selected by other bodies', icon: <ExternalSelectionsIcon /> },
@@ -221,8 +222,10 @@ const GROUPS: { title?: string; items: Item[] }[] = [
 
 /** b440: pages a school never uses (NACTVET's, competence-based NVA, industrial training, other bodies' selections). */
 const COLLEGE_ONLY = new Set<PageKey>(['nactvetVerified', 'nactvetReturns', 'nactvetMarks', 'standards', 'competence', 'externalSelections', 'ipt']);
+/** b447: a school takes parents' requests for places, not NACTVET applications in admission windows. */
+const SCHOOL_ONLY = new Set<PageKey>(['enrolmentRequests']);
 /** b444: pages a school does not use beyond the NACTVET ones: curricula are NACTVET's module plans. */
-const NOT_AT_SCHOOL = new Set<PageKey>(['curricula']);
+const NOT_AT_SCHOOL = new Set<PageKey>(['curricula', 'windows', 'applications']);
 /** b444: a school's names for the menu's groups. */
 const SCHOOL_GROUP: Record<string, string> = { Admissions: 'Enrolment', Completion: 'Leaving school' };
 /** b440: a school's names for the college pages it does use. */
@@ -296,7 +299,7 @@ export default function StaffLayout() {
   const off = new Map(pagesOff.map((p) => [p.page, p]));
   // b440: a school has no NACTVET pages and uses a school's words (classes, terms, pupils)
   const school = inst.kind === 'SCHOOL';
-  const groups = GROUPS.map((g) => ({ ...g, title: school && g.title ? SCHOOL_GROUP[g.title] ?? g.title : g.title, items: g.items.filter((i) => can(roles, i.page) && !off.has(i.page) && !(school && (COLLEGE_ONLY.has(i.page) || NOT_AT_SCHOOL.has(i.page))))
+  const groups = GROUPS.map((g) => ({ ...g, title: school && g.title ? SCHOOL_GROUP[g.title] ?? g.title : g.title, items: g.items.filter((i) => can(roles, i.page) && !off.has(i.page) && !(school && (COLLEGE_ONLY.has(i.page) || NOT_AT_SCHOOL.has(i.page))) && !(!school && SCHOOL_ONLY.has(i.page)))
     .map((i) => (school && SCHOOL_LABEL[i.to] ? { ...i, label: SCHOOL_LABEL[i.to] } : i)) })).filter((g) => g.items.length);
   // b349: the bell lists all of it, each item opening the page where it is done
   const pathOf = (page: string) => groups.flatMap((g) => g.items).find((i) => i.page === page)?.to;

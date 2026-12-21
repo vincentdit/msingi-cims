@@ -90,6 +90,7 @@ const ProgrammesPage = page(() => import('../pages/staff/StaffPages'), 'Programm
 const StaffLoginPage = page(() => import('../pages/staff/StaffPages'), 'StaffLoginPage');
 const WindowDetailPage = page(() => import('../pages/staff/StaffPages'), 'WindowDetailPage');
 const WindowsPage = page(() => import('../pages/staff/StaffPages'), 'WindowsPage');
+const EnrolmentRequestsPage = page(() => import('../pages/staff/EnrolmentRequestsPage'));
 const MaterialsPage = page(() => import('../pages/staff/MaterialsPage'));
 const LibraryPage = page(() => import('../pages/staff/LibraryPage'));
 const HrPage = page(() => import('../pages/staff/HrPages'), 'HrPage');
@@ -117,6 +118,7 @@ export default function StaffApp() {
       <Route element={<RequireAuth realm="staff"><StaffLayout /></RequireAuth>}>
         <Route index element={<DashboardPage />} />
         <Route path="applications" element={<ApplicationsPage />} />
+        <Route path="enrolment-requests" element={<EnrolmentRequestsPage />} />
         <Route path="windows" element={<WindowsPage />} />
         <Route path="windows/:id" element={<WindowDetailPage />} />
         <Route path="windows/:id/selection" element={<SelectionPage />} />

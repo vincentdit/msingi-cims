@@ -16,6 +16,7 @@ const PlatformApp = lazy(() => import('./apps/PlatformApp'));
 const FamilyApp = lazy(() => import('./apps/FamilyApp'));
 const ApplicationPage = lazy(() => import('./pages/applicant/ApplicationPage'));
 const HelpPage = lazy(() => import('./pages/portal/HelpPage'));
+const EnrolPage = lazy(() => import('./pages/portal/EnrolPage'));
 const ProgrammePage = lazy(() => import('./pages/portal/ProgrammePage'));
 const AlmanacPublicPage = lazy(() => import('./pages/portal/PublishedPages').then((m) => ({ default: m.AlmanacPublicPage })));
 const OrganisationPublicPage = lazy(() => import('./pages/portal/PublishedPages').then((m) => ({ default: m.OrganisationPublicPage })));
@@ -42,6 +43,7 @@ export default function App() {
         <Route path="survey/:token" element={<TracerSurveyPage />} />
         <Route path="programmes/:code" element={<Lazy><ProgrammePage /></Lazy>} />
         <Route path="help" element={<Lazy><HelpPage /></Lazy>} />
+        <Route path="enrol" element={<Lazy><EnrolPage /></Lazy>} />
         <Route path="almanac" element={<Lazy><AlmanacPublicPage /></Lazy>} />
         <Route path="organisation" element={<Lazy><OrganisationPublicPage /></Lazy>} />
         <Route path="documents" element={<Lazy><DocumentsPublicPage /></Lazy>} />
