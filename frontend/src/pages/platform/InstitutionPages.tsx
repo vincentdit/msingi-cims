@@ -343,7 +343,7 @@ export function InstitutionDetailPage() {
           <Box>
             <Typography variant="h5" component="h1">{d.name}</Typography>
             <Typography color="text.secondary"><Box component="span" sx={{ fontFamily: 'monospace' }}>{d.code}</Box>
-              {d.kind === 'SCHOOL' ? ' · School' : ''}{d.school?.centreNumber ? ` · NECTA ${d.school.centreNumber}` : ''}
+              {d.kind === 'SCHOOL' ? ' · School' : ''}{d.school?.centreNumber ? ` · NECTA ${d.school.centreNumber}` : ''}{d.school?.registrationNo ? ` · Ministry ${d.school.registrationNo}` : ''}
               {d.nactvetRegNo ? ` · NACTVET ${d.nactvetRegNo}` : ''} · {ownershipLabel(d.ownership)} ({d.ownership === 'PUBLIC' ? 'GePG' : 'own accounts'}) · on CIMS since {formatDate(d.createdAt)}</Typography>
           </Box>
         </Stack>

@@ -84,7 +84,7 @@ export interface InstitutionDetail {
   paymentSimulationUntil?: string;
   /** b440: a college (NACTVET) or a school, and its entry in the schools register */
   kind?: 'COLLEGE' | 'SCHOOL';
-  school?: { id: number; centreNumber?: string; name: string; level: string; region?: string; district?: string };
+  school?: { id: number; centreNumber?: string; registrationNo?: string; registeredName?: string; centreMatch?: string; name: string; level: string; region?: string; district?: string };
 }
 
 export interface IssuedAdmin { institution: InstitutionDetail; username: string; temporaryPassword: string; signInUrl?: string }

@@ -89,6 +89,56 @@ class SchoolRegisterIT {
         assertThat(body(call(get("/api/platform/schools/summary"), finance, null)).get("schools").asLong()).isGreaterThanOrEqualTo(3);
     }
 
+    /** b441: the Ministry and NECTA spell a school differently; it keeps both names and both numbers, and is found by either. */
+    @Test
+    void theMinistrysRecordAndNectasAreOneSchoolUnderBothNames() throws Exception {
+        String ps = "PS97" + s, reg = "EM.9" + s, zp = "ZP" + s.substring(0, 4);
+        String ministry = "Name,Registration no.,Level,Region,District,Ward,Street or village,Ownership,Owner type,Registered category,School type,"
+                + "Registration date,SaS ID\n"
+                + "KAVENDI" + s + "," + reg + ",Pre-primary + primary,Ruvuma,Songea MC,Mwengemshindo,Mwengemshindo,Non-government,Mtu binafsi,"
+                + "Awali na Msingi,Kutwa,2022-09-05,9" + s + "\n";
+        importCsv(support, ministry, "MOEST SAS", 2026, null).andExpect(status().isOk());
+        assertThat(last.get("added").asInt()).isEqualTo(1);
+
+        // NECTA's list ties its centre number to the same school through the registration number, and its name becomes the school's
+        String necta = "NECTA code,NECTA name,Registered name,Registration no.,Region,Council,Centre match,Source\n"
+                + ps + ",CAVENDI" + s + " PRIMARY SCHOOL,KAVENDI" + s + "," + reg + ",RUVUMA,SONGEA MC,Likely alias • verify,NECTA PSLE\n"
+                + zp + ",UNGUJA " + s + " SCHOOL,,,,,,BMZ\n";
+        importCsv(support, necta, "NECTA PSLE", 2026, null).andExpect(status().isOk());
+        assertThat(last.get("added").asInt()).isEqualTo(1);
+        assertThat(last.get("updated").asInt()).isEqualTo(1);
+
+        JsonNode c = find(ps);
+        assertThat(c.get("name").asString()).isEqualTo("CAVENDI" + s + " PRIMARY SCHOOL");
+        assertThat(c.get("registeredName").asString()).isEqualTo("KAVENDI" + s);
+        assertThat(c.get("registrationNo").asString()).isEqualTo(reg);
+        assertThat(c.get("level").asString()).isEqualTo("PRIMARY");
+        assertThat(c.get("category").asString()).isEqualTo("Awali na Msingi");
+        assertThat(c.get("accommodation").asString()).isEqualTo("DAY");
+        assertThat(c.get("registeredOn").asString()).isEqualTo("2022-09-05");
+        assertThat(c.get("street").asString()).isEqualTo("MWENGEMSHINDO");
+        assertThat(c.get("centreMatch").asString()).isEqualTo("LIKELY");
+        assertThat(c.get("source").asString()).isEqualTo("MOEST SAS");
+        // found by either name or either number
+        assertThat(search("kavendi" + s).get("totalElements").asInt()).isEqualTo(1);
+        assertThat(search(reg).get("totalElements").asInt()).isEqualTo(1);
+        // Zanzibar's examination centres are schools too
+        JsonNode z = find(zp);
+        assertThat(z.get("level").asString()).isEqualTo("PRIMARY");
+        assertThat(z.get("source").asString()).isEqualTo("BMZ");
+
+        // confirmed by hand, a later list does not lower the tie; a second school may not take the same registration number
+        long id = c.get("id").asLong();
+        call(put("/api/platform/schools/" + id), support, """
+                {"centreNumber":"%s","name":"Cavendi%s Primary School","registeredName":"Kavendi%s","registrationNo":"%s","level":"PRIMARY",
+                 "region":"Ruvuma","district":"Songea MC","centreMatch":"CONFIRMED"}""".formatted(ps, s, s, reg)).andExpect(status().isOk());
+        importCsv(support, necta, "NECTA PSLE", 2026, null).andExpect(status().isOk());
+        assertThat(find(ps).get("centreMatch").asString()).isEqualTo("CONFIRMED");
+        assertThat(find(ps).get("name").asString()).isEqualTo("Cavendi" + s + " Primary School");   // a list in capitals keeps the hand-typed name
+        call(post("/api/platform/schools"), support, "{\"name\":\"Copy\",\"registrationNo\":\"" + reg.toLowerCase() + "\",\"level\":\"PRIMARY\"}")
+                .andExpect(jsonPath("$.code").value("REGISTRATION_TAKEN"));
+    }
+
     @Test
     void aSchoolFromTheRegisterBecomesASchoolInstitution() throws Exception {
         String ps = "PS98" + s;
