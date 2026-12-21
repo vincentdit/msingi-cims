@@ -17,6 +17,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Review R-9 (b407): every morning, the outside systems (NACTVET, NECTA, the banks, SMS, ...) that failed more than a tenth of their
@@ -37,11 +38,19 @@ public class IntegrationAlertJob {
     private final OpsAlertRecipients recipients;
     private final EmailGateway gateway;
     private final EmailProperties emailProps;
+    private final org.springframework.transaction.PlatformTransactionManager txm;
 
     public record Failing(SystemHealth health, List<String> colleges) {
     }
 
-    public record Report(List<Failing> failing, int sentTo) {
+    /** b437 (review N-14): the colleges' e-mail of the last 24 hours, reported when over a tenth failed. */
+    public record Email(long sent, long failed, List<String> colleges, String lastError) {
+        boolean failing() {
+            return failed > 0 && failed * 10 > sent + failed;
+        }
+    }
+
+    public record Report(List<Failing> failing, int sentTo, Email email) {
     }
 
     @Scheduled(cron = "${cims.alerts.integration-cron:0 20 7 * * *}", zone = "Africa/Dar_es_Salaam")
@@ -51,11 +60,15 @@ public class IntegrationAlertJob {
 
     public Report runNow() {
         List<Failing> failing = failing();
-        if (failing.isEmpty()) return new Report(failing, 0);
+        Email email = email();
+        boolean mail = email.failing();
+        if (failing.isEmpty() && !mail) return new Report(failing, 0, email);
         int sent = 0;
-        String subject = "CIMS: " + failing.size() + " outside system" + (failing.size() == 1 ? "" : "s") + " failing - "
-                + String.join(", ", failing.stream().map(f -> f.health().label()).toList());
-        String body = body(failing);
+        List<String> names = new ArrayList<>(failing.stream().map(f -> f.health().label()).toList());
+        if (mail) names.add("e-mail");
+        int n = names.size();
+        String subject = "CIMS: " + n + " outside system" + (n == 1 ? "" : "s") + " failing - " + String.join(", ", names);
+        String body = body(failing, mail ? email : null);
         for (OpsAlertRecipients.Recipient r : recipients.all()) {
             try {
                 gateway.send(new EmailGateway.Outgoing(emailProps.from(), "CIMS", r.email(), r.name(), cut(subject, 180), body,
@@ -66,7 +79,7 @@ public class IntegrationAlertJob {
             }
         }
         log.warn("Outside systems failing in the last 24 hours: {} (alert sent to {})", failing.stream().map(f -> f.health().system()).toList(), sent);
-        return new Report(failing, sent);
+        return new Report(failing, sent, email);
     }
 
     List<Failing> failing() {
@@ -85,8 +98,68 @@ public class IntegrationAlertJob {
         return out;
     }
 
+    /**
+     * b437 (review N-14): the colleges' e-mail, read college by college (e-mail is row-level secured): sent and failed in the last
+     * 24 hours, the colleges with failures and the latest error.
+     */
+    Email email() {
+        List<Map<String, Object>> tenants = jdbc.queryForList("select id, code from tenants where status = 'ACTIVE' order by code");
+        long sent = 0, failed = 0;
+        List<String> colleges = new ArrayList<>();
+        String lastError = null;
+        java.time.OffsetDateTime lastAt = null;
+        var read = new org.springframework.transaction.support.DefaultTransactionDefinition();
+        read.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        read.setReadOnly(true);
+        for (Map<String, Object> t : tenants) {
+            Long id = ((Number) t.get("id")).longValue();
+            try {
+                Map<String, Object> r = tz.co.msingi.cims.platform.tenancy.TenantContext.callAs(
+                        new tz.co.msingi.cims.platform.tenancy.TenantContext.TenantInfo(id, (String) t.get("code")),
+                        () -> new org.springframework.transaction.support.TransactionTemplate(txm, read).execute(x -> jdbc.queryForMap("""
+                                select count(*) filter (where status = 'SENT' and sent_at >= now() - interval '24 hours') as sent,
+                                       count(*) filter (where status = 'FAILED' and updated_at >= now() - interval '24 hours') as failed,
+                                       (select error from email_messages where status = 'FAILED' and updated_at >= now() - interval '24 hours'
+                                        order by updated_at desc limit 1) as error,
+                                       (select max(updated_at) from email_messages where status = 'FAILED' and updated_at >= now() - interval '24 hours') as at
+                                from email_messages where queued_at >= now() - interval '48 hours'""")));
+                if (r == null) continue;
+                long s = ((Number) r.get("sent")).longValue(), f = ((Number) r.get("failed")).longValue();
+                sent += s;
+                failed += f;
+                if (f > 0) {
+                    colleges.add(t.get("code") + " " + f + " of " + (s + f));
+                    Object v = r.get("at");
+                    java.time.OffsetDateTime at = v instanceof java.time.OffsetDateTime o ? o
+                            : v instanceof java.sql.Timestamp ts ? ts.toInstant().atOffset(java.time.ZoneOffset.UTC) : null;
+                    if (at != null && (lastAt == null || at.isAfter(lastAt))) {
+                        lastAt = at;
+                        lastError = (String) r.get("error");
+                    }
+                }
+            } catch (RuntimeException e) {
+                log.warn("E-mail of institution {} not read for the morning alert: {}", t.get("code"), e.getMessage());
+            }
+        }
+        return new Email(sent, failed, colleges, lastError);
+    }
+
     static String body(List<Failing> failing) {
+        return body(failing, null);
+    }
+
+    static String body(List<Failing> failing, Email email) {
         StringBuilder b = new StringBuilder("These outside systems failed in the last 24 hours:\n\n");
+        if (email != null) {
+            long all = email.sent() + email.failed();
+            b.append("- E-mail from the colleges: ").append(email.failed()).append(" of ").append(all).append(" failed (")
+                    .append(Math.round(email.failed() * 100.0 / all)).append("%).\n");
+            if (!email.colleges().isEmpty()) b.append("  By college: ").append(String.join("; ", email.colleges())).append(".\n");
+            if (email.lastError() != null && !email.lastError().isBlank()) {
+                b.append("  Last error: ").append(cut(email.lastError().replaceAll("\\s+", " "), 300)).append("\n");
+            }
+            b.append("  Each college's failed e-mails are under Messages > Email; check the sending mailbox and its domain's SPF and DKIM.\n\n");
+        }
         for (Failing f : failing) {
             SystemHealth h = f.health();
             b.append("- ").append(h.label()).append(": ").append(h.failures()).append(" of ").append(h.calls()).append(" calls failed")

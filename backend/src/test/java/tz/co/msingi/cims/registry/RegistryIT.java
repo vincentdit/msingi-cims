@@ -50,6 +50,7 @@ class RegistryIT {
     @Autowired ProgrammeRepository programmes;
     @Autowired AdmissionWindowRepository windows;
     @Autowired UserAccountRepository users;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     AdmissionScenario s;
     String officer, chair, registrar;
@@ -144,6 +145,29 @@ class RegistryIT {
         String csv = s.text(s.call(get("/api/registry/programmes/" + s.inst.programmeId() + "/class-list"), registrar, null).andExpect(status().isOk()));
         assertThat(csv).contains(regNo).contains("Registration No");
         assertThat(csv.lines().count()).isEqualTo(2); // header + the one registered student
+    }
+
+    /** b437 (review N-11, FR-REG-12): the students list finds those missing a phone, an e-mail or a next of kin, for the office to follow up. */
+    @Test
+    void theListFindsStudentsMissingTheirContacts() throws Exception {
+        Applicant a = s.apply("S0101/0001");
+        Applicant b = s.applyEligibleEndingIn(5, 300);
+        s.admit(officer, s.staffToken("chair"), a, b);
+        s.call(post(handoverUrl()), registrar, "{}").andExpect(status().isOk());
+        JsonNode list = s.body(s.call(get("/api/registry/students"), registrar, null)).get("content");
+        long first = list.get(0).get("id").asLong(), second = list.get(1).get("id").asLong();
+        TenantContext.runAs(s.inst.info(), () -> tx.executeWithoutResult(t -> {
+            jdbc.update("update students set phone = '0754000111', email = 'one@example.tz', next_of_kin_name = 'Mama One', next_of_kin_phone = '0754000112' where id = ?", first);
+            jdbc.update("update students set phone = '  ', email = null, next_of_kin_name = 'Baba Two', next_of_kin_phone = null where id = ?", second);
+        }));
+        for (String what : new String[] {"PHONE", "EMAIL", "NEXT_OF_KIN"}) {
+            JsonNode found = s.body(s.call(get("/api/registry/students?missing=" + what), registrar, null).andExpect(status().isOk()));
+            assertThat(found.get("totalElements").asInt()).as(what).isEqualTo(1);
+            assertThat(found.at("/content/0/id").asLong()).as(what).isEqualTo(second);
+        }
+        assertThat(s.body(s.call(get("/api/registry/students"), registrar, null)).get("totalElements").asInt()).isEqualTo(2);
+        // the same filter goes into the Excel list the office works from
+        s.call(get("/api/registry/students/list.xlsx?missing=PHONE"), registrar, null).andExpect(status().isOk());
     }
 
     @Test

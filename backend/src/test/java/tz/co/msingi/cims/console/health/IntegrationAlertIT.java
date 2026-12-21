@@ -16,6 +16,8 @@ class IntegrationAlertIT {
     @Autowired IntegrationAlertJob job;
     @Autowired OpsAlertRecipients recipients;
     @Autowired JdbcTemplate jdbc;
+    @Autowired tz.co.msingi.cims.support.TestData data;
+    @Autowired org.springframework.transaction.support.TransactionTemplate tx;
 
     @AfterEach
     void tidy() {
@@ -46,6 +48,25 @@ class IntegrationAlertIT {
         assertThat(r.sentTo()).isGreaterThanOrEqualTo(2);
         String body = IntegrationAlertJob.body(r.failing());
         assertThat(body).contains("NIDA national ID check: ").contains("HTTP 503 from the NIDA service").contains("By college: Msingi 3 of");
+    }
+
+    /** b437 (review N-14): the colleges' e-mail is in the morning report when over a tenth failed, by college, with the last error. */
+    @Test
+    void collegesEmailFailingOverATenthIsReported() {
+        String code = "E" + java.util.UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        var inst = data.institution(code, java.math.BigDecimal.ZERO);
+        tz.co.msingi.cims.platform.tenancy.TenantContext.runAs(inst.info(), () -> tx.executeWithoutResult(t -> {
+            for (int i = 0; i < 3; i++) jdbc.update("insert into email_messages (tenant_id, to_address, kind, subject, body, status, sent_at)"
+                    + " values (?, 'a@example.tz', 'EVENT', 'Offer', 'x', 'SENT', now())", inst.tenant().getId());
+            for (int i = 0; i < 2; i++) jdbc.update("insert into email_messages (tenant_id, to_address, kind, subject, body, status, error)"
+                    + " values (?, 'b@example.tz', 'EVENT', 'Offer', 'x', 'FAILED', '550 5.7.1 Message rejected: SPF check failed')", inst.tenant().getId());
+        }));
+        IntegrationAlertJob.Report r = job.runNow();
+        assertThat(r.email().colleges()).contains(code + " 2 of 5"); // whether it is sent depends on all colleges together: over a tenth failed
+        assertThat(new IntegrationAlertJob.Email(3, 2, java.util.List.of(), null).failing()).isTrue();
+        assertThat(new IntegrationAlertJob.Email(30, 2, java.util.List.of(), null).failing()).isFalse();
+        String body = IntegrationAlertJob.body(r.failing(), r.email());
+        assertThat(body).contains("E-mail from the colleges: ").contains(code + " 2 of 5").contains("SPF check failed");
     }
 
     @Test
