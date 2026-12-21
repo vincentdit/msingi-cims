@@ -718,6 +718,8 @@ export interface FeeItem {
   gfsCode?: string;
   allocationPriority: number;
   active: boolean;
+  /** b446: the account this item is paid into; absent = any of the institution's accounts */
+  paymentChannelId?: number | null;
 }
 
 export interface FeeStructureLine {

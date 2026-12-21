@@ -27,12 +27,15 @@ public final class FeeDtos {
             @NotNull FeeItem.Category category,
             @Size(max = 20) String gfsCode,
             @Min(1) @Max(999) short allocationPriority,
-            boolean active) {
+            boolean active,
+            Long paymentChannelId) {   // b446: the account it is paid into; null = any
     }
 
-    public record FeeItemView(Long id, String code, String name, String category, String gfsCode, int allocationPriority, boolean active) {
+    public record FeeItemView(Long id, String code, String name, String category, String gfsCode, int allocationPriority, boolean active,
+                              Long paymentChannelId) {
         static FeeItemView of(FeeItem i) {
-            return new FeeItemView(i.getId(), i.getCode(), i.getName(), i.getCategory().name(), i.getGfsCode(), i.getAllocationPriority(), i.isActive());
+            return new FeeItemView(i.getId(), i.getCode(), i.getName(), i.getCategory().name(), i.getGfsCode(), i.getAllocationPriority(), i.isActive(),
+                    i.getPaymentChannelId());
         }
     }
 

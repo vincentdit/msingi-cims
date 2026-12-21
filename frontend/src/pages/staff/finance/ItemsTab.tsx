@@ -9,7 +9,7 @@ import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { api, download, formatDate, formatTzs } from '../../../api/client';
-import type { ClearanceImpact, ClearanceGateRule, CollectionsReport, DebtorsReport, FeeItem, FeeStructure } from '../../../api/types';
+import type { ClearanceImpact, ClearanceGateRule, CollectionsReport, DebtorsReport, FeeItem, FeeStructure, PaymentChannel } from '../../../api/types';
 import { useJobAction } from '../../../components/JobProgress';
 import { ErrorAlert, Loading, humanise, statusColour } from '../../../components/common';
 import { useInstitution } from '../../../components/InstitutionContext';
@@ -28,7 +28,15 @@ export function ItemsTab() {
   const qc = useQueryClient();
   const { canEdit } = useRoles();
   const items = useQuery({ queryKey: ['staff', 'fee-items'], queryFn: () => api<FeeItem[]>('/api/finance/fee-items', staff) });
-  type Form = { id?: number; code: string; name: string; category: string; gfsCode: string; allocationPriority: string; active: boolean; touched?: string[] };
+  // b446: with its own accounts, an institution says which account each fee item is paid into (e.g. school fees to NMB, transport to CRDB)
+  const accounts = useQuery({ queryKey: ['staff', 'payment-channels'], enabled: !gepg,
+    queryFn: () => api<{ channels: PaymentChannel[] }>('/api/finance/payment-channels', staff) });
+  const channels = (accounts.data?.channels ?? []).filter((c) => c.active);
+  const accountLabel = (id?: number | null) => {
+    const c = accounts.data?.channels.find((x) => x.id === id);
+    return c ? `${c.label} ${c.accountNumber}` : 'Any account';
+  };
+  type Form = { id?: number; code: string; name: string; category: string; gfsCode: string; allocationPriority: string; active: boolean; paymentChannelId: string; touched?: string[] };
   const [form, setForm] = useState<Form | null>(null);
   // b332: on a new item, the code, category and priority follow the name until the Bursar sets them
   const auto = (f: Form, field: string) => !f.id && !(f.touched ?? []).includes(field);
@@ -47,7 +55,8 @@ export function ItemsTab() {
   const save = useMutation({
     mutationFn: (f: Form) => api<FeeItem>(f.id ? `/api/finance/fee-items/${f.id}` : '/api/finance/fee-items', {
       method: f.id ? 'PUT' : 'POST', ...staff,
-      body: { code: f.code.trim().toUpperCase(), name: f.name, category: f.category, gfsCode: f.gfsCode, allocationPriority: Number(f.allocationPriority) || 100, active: f.active },
+      body: { code: f.code.trim().toUpperCase(), name: f.name, category: f.category, gfsCode: f.gfsCode, allocationPriority: Number(f.allocationPriority) || 100, active: f.active,
+        paymentChannelId: f.paymentChannelId ? Number(f.paymentChannelId) : null },
     }),
     onSuccess: () => { setForm(null); qc.invalidateQueries({ queryKey: ['staff', 'fee-items'] }); },
   });
@@ -57,20 +66,20 @@ export function ItemsTab() {
       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
         <Typography variant="body2" color="text.secondary">Payments are applied to the first instalment, then by priority (lower first) — e.g. the registration fee before tuition.</Typography>
         {canEdit && <Button variant="contained" startIcon={<AddIcon />} sx={{ whiteSpace: 'nowrap', ml: 2 }}
-          onClick={() => setForm({ code: '', name: '', category: 'OTHER', gfsCode: '', allocationPriority: '100', active: true })}>New fee item</Button>}
+          onClick={() => setForm({ code: '', name: '', category: 'OTHER', gfsCode: '', allocationPriority: '100', active: true, paymentChannelId: '' })}>New fee item</Button>}
       </Stack>
       <Card><TableContainer><Table size="small">
-        <TableHead><TableRow><TableCell>Code</TableCell><TableCell>Name</TableCell><TableCell>Category</TableCell>{gepg && <TableCell>GFS code</TableCell>}<TableCell align="center">Priority</TableCell><TableCell>Status</TableCell></TableRow></TableHead>
+        <TableHead><TableRow><TableCell>Code</TableCell><TableCell>Name</TableCell><TableCell>Category</TableCell>{gepg && <TableCell>GFS code</TableCell>}{!gepg && <TableCell>Paid into</TableCell>}<TableCell align="center">Priority</TableCell><TableCell>Status</TableCell></TableRow></TableHead>
         <TableBody>
           {items.data?.map((i) => (
             <TableRow key={i.id} hover sx={{ cursor: canEdit ? 'pointer' : 'default' }}
-              onClick={() => canEdit && setForm({ id: i.id, code: i.code, name: i.name, category: i.category, gfsCode: i.gfsCode ?? '', allocationPriority: String(i.allocationPriority), active: i.active })}>
+              onClick={() => canEdit && setForm({ id: i.id, code: i.code, name: i.name, category: i.category, gfsCode: i.gfsCode ?? '', allocationPriority: String(i.allocationPriority), active: i.active, paymentChannelId: i.paymentChannelId ? String(i.paymentChannelId) : '' })}>
               <TableCell sx={{ fontFamily: 'monospace' }}>{i.code}</TableCell><TableCell>{i.name}</TableCell><TableCell>{humanise(i.category)}</TableCell>
-              {gepg && <TableCell>{i.gfsCode ?? '—'}</TableCell>}<TableCell align="center">{i.allocationPriority}</TableCell>
+              {gepg && <TableCell>{i.gfsCode ?? '—'}</TableCell>}{!gepg && <TableCell>{accountLabel(i.paymentChannelId)}</TableCell>}<TableCell align="center">{i.allocationPriority}</TableCell>
               <TableCell>{i.active ? <Chip size="small" color="success" label="Active" /> : <Chip size="small" label="Inactive" />}</TableCell>
             </TableRow>
           ))}
-          {!items.data?.length && <TableRow><TableCell colSpan={6}><Typography color="text.secondary" sx={{ py: 2 }}>No fee items yet.</Typography></TableCell></TableRow>}
+          {!items.data?.length && <TableRow><TableCell colSpan={7}><Typography color="text.secondary" sx={{ py: 2 }}>No fee items yet.</Typography></TableCell></TableRow>}
         </TableBody>
       </Table></TableContainer></Card>
       <Dialog open={!!form} onClose={() => setForm(null)} maxWidth="sm" fullWidth>
@@ -108,6 +117,12 @@ export function ItemsTab() {
               <Grid size={{ xs: 6, sm: gepg ? 3 : 6 }}><TextField label="Priority" fullWidth value={form.allocationPriority}
                 helperText={!form.id ? 'Lower is paid first' : undefined}
                 onChange={(e) => setForm({ ...form, allocationPriority: e.target.value.replace(/\D/g, ''), touched: touch(form, 'priority') })} /></Grid>
+              {!gepg && <Grid size={12}><TextField select label="Paid into" fullWidth value={form.paymentChannelId}
+                helperText={channels.length ? 'The account parents are told to pay this item into' : (school ? "Add the school's accounts" : "Add the institution's accounts") + ' under Payment methods first'}
+                onChange={(e) => setForm({ ...form, paymentChannelId: e.target.value })}>
+                <MenuItem value="">{school ? "Any of the school's accounts" : "Any of the institution's accounts"}</MenuItem>
+                {channels.map((c) => <MenuItem key={c.id} value={String(c.id)}>{c.label} · {c.accountNumber}{c.accountName ? ` · ${c.accountName}` : ''}</MenuItem>)}
+              </TextField></Grid>}
               <Grid size={12}><FormControlLabel control={<Switch checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />} label="Active (available for new fee structures)" /></Grid>
             </Grid>
             <ErrorAlert error={save.error} />

@@ -47,6 +47,7 @@ public class FeeService {
     private final ProgrammeRepository programmes;
     private final AuditService audit;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final tz.co.msingi.cims.finance.collection.PaymentChannelRepository paymentChannels;
 
     // ------------------------------------------------------------------ fee items
 
@@ -62,6 +63,7 @@ public class FeeService {
         }
         FeeItem i = new FeeItem();
         i.setCode(req.code());
+        checkChannel(req);
         apply(i, req);
         items.save(i);
         audit.record("FEE_ITEM_CREATED", "FeeItem", i.getId(), Map.of("code", i.getCode()));
@@ -75,6 +77,7 @@ public class FeeService {
         if (!i.getCode().equalsIgnoreCase(req.code())) {
             throw new BusinessRuleException("CODE_IMMUTABLE", "The code of a fee item cannot be changed");
         }
+        checkChannel(req);
         apply(i, req);
         audit.record("FEE_ITEM_UPDATED", "FeeItem", i.getId(), Map.of("code", i.getCode()));
         return FeeItemView.of(i);
@@ -86,6 +89,14 @@ public class FeeService {
         i.setGfsCode(req.gfsCode() == null || req.gfsCode().isBlank() ? null : req.gfsCode().trim());
         i.setAllocationPriority(req.allocationPriority() == 0 ? 100 : req.allocationPriority());
         i.setActive(req.active());
+        i.setPaymentChannelId(req.paymentChannelId());
+    }
+
+    /** b446: a fee item may only name one of this institution's own payment accounts. */
+    private void checkChannel(FeeItemRequest req) {
+        if (req.paymentChannelId() != null && !paymentChannels.existsById(req.paymentChannelId())) {
+            throw new BusinessRuleException("UNKNOWN_ACCOUNT", "Choose one of the institution's payment accounts");
+        }
     }
 
     // ------------------------------------------------------------------ fee structures

@@ -37,4 +37,8 @@ public class FeeItem extends BaseEntity {
 
     @Column(nullable = false)
     private boolean active = true;
+
+    /** b446: the account this item is paid into (V185), when it has one of its own; empty = any of the institution's accounts. */
+    @Column(name = "payment_channel_id")
+    private Long paymentChannelId;
 }
