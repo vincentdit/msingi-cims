@@ -118,6 +118,7 @@ export function ItemsTab() {
                 helperText={!form.id ? 'Lower is paid first' : undefined}
                 onChange={(e) => setForm({ ...form, allocationPriority: e.target.value.replace(/\D/g, ''), touched: touch(form, 'priority') })} /></Grid>
               {!gepg && <Grid size={12}><TextField select label="Paid into" fullWidth value={form.paymentChannelId}
+                slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
                 helperText={channels.length ? 'The account parents are told to pay this item into' : (school ? "Add the school's accounts" : "Add the institution's accounts") + ' under Payment methods first'}
                 onChange={(e) => setForm({ ...form, paymentChannelId: e.target.value })}>
                 <MenuItem value="">{school ? "Any of the school's accounts" : "Any of the institution's accounts"}</MenuItem>
