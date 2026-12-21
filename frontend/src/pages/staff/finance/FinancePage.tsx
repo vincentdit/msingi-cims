@@ -1,4 +1,5 @@
 // Part of the FinancePages pages (split from FinancePages.tsx in b419, review R-10).
+import { useWords } from '../../../components/schoolWords';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
@@ -37,6 +38,7 @@ const COLLECTION_TABS: TabKey[] = ['collections', 'history', 'reports', 'debtors
  * methods) and collections (what came in, debtors, reconciliation, one-off charges, waivers, refunds, write-offs and transfers).
  */
 export default function FinancePage({ section = 'setup' }: { section?: 'setup' | 'collections' }) {
+  const w = useWords(); // b440: a school's words
   const [params, setParams] = useSearchParams();
   const keys = section === 'setup' ? SETUP_TABS : COLLECTION_TABS;
   const asked = params.get('tab') as TabKey | null;
@@ -52,7 +54,7 @@ export default function FinancePage({ section = 'setup' }: { section?: 'setup' |
       {section === 'setup'
         ? <PageTitle title="Fee setup" subtitle={gepg
           ? 'Fee structures approved by the Bursar, fee items, student categories, instalments, clearance rules and how fees are paid (GePG).'
-          : 'Fee structures approved by the Bursar, fee items, student categories, instalments, clearance rules and the college’s mobile money and bank accounts.'} />
+          : w('Fee structures approved by the Bursar, fee items, student categories, instalments, clearance rules and the college’s mobile money and bank accounts.')} />
         : <PageTitle title="Collections" subtitle={gepg
           ? 'What came in, who owes, daily GePG reconciliation, one-off charges, and waivers, refunds, write-offs and payment transfers with their approvals.'
           : 'What came in, who owes, daily statement reconciliation, one-off charges, and waivers, refunds, write-offs and payment transfers with their approvals.'} />}
@@ -68,7 +70,7 @@ export default function FinancePage({ section = 'setup' }: { section?: 'setup' |
         {section === 'collections' && [
           <Tab key="collections" value="collections" label="Collections" />,
           <Tab key="history" value="history" label="Payment history" />,
-          <Tab key="reports" value="reports" label="Programme reports" />,
+          <Tab key="reports" value="reports" label={w('Programme reports')} />,
           <Tab key="debtors" value="debtors" label="Debtors" />,
           <Tab key="reconciliation" value="reconciliation" label={gepg ? 'GePG reconciliation' : 'Reconciliation'} />,
           canEdit && <Tab key="statements" value="statements" label="Bank statements" />,
@@ -101,6 +103,7 @@ type LineForm = { feeItemId: string; amount: string; foreignAmount: string; inst
 type StructureForm = { id?: number; programmeId: string; yearOfStudy: string; intakeId: string; categoryId: string; notes: string; lines: LineForm[] };
 
 function StructuresTab() {
+  const w = useWords(); // b440: a school's words
   const [replanning, setReplanning] = useState<FeeStructure | null>(null);
   const [bulk, setBulk] = useState<'split' | 'apply' | null>(null);
   const qc = useQueryClient();
@@ -217,7 +220,7 @@ function StructuresTab() {
         <TableContainer>
           <Table size="small">
             <TableHead><TableRow>
-              <TableCell>Programme</TableCell><TableCell align="center">Year</TableCell><TableCell align="center">Version</TableCell><TableCell>Status</TableCell>
+              <TableCell>{w('Programme')}</TableCell><TableCell align="center">Year</TableCell><TableCell align="center">Version</TableCell><TableCell>Status</TableCell>
               <TableCell align="right">Annual (TZ)</TableCell><TableCell align="right">Other nationalities</TableCell><TableCell align="right">1st instalment</TableCell><TableCell>Approved</TableCell>
             </TableRow></TableHead>
             <TableBody>
@@ -306,7 +309,7 @@ function StructuresTab() {
                 It stays in use until then.{asking.status === 'APPROVED' && ' Once deleted, the version it replaced (if any) is in use again.'}
               </Typography>
               <TextField fullWidth multiline minRows={2} label="Why it is to be deleted" value={reason} onChange={(e) => setReason(e.target.value)}
-                placeholder="e.g. Entered for the wrong programme" slotProps={{ htmlInput: { maxLength: 300 } }} />
+                placeholder={w('e.g. Entered for the wrong programme')} slotProps={{ htmlInput: { maxLength: 300 } }} />
               <ErrorAlert error={askDeletion.error} />
             </DialogContent>
             <DialogActions>

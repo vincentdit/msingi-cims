@@ -7,6 +7,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import SearchIcon from '@mui/icons-material/Search';
 import SmsIcon from '@mui/icons-material/Sms';
+import type { SchoolView } from './SchoolsPage';
 import {
   Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, InputAdornment,
   Link, MenuItem, Stack, Table, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
@@ -107,6 +108,7 @@ export function InstitutionsPage() {
 const EMPTY = {
   code: '', name: '', shortName: '', nactvetRegNo: '', ownership: 'PRIVATE', contactEmail: '', contactPhone: '', primaryColor: '#1F4E8C',
   domains: '', notes: '', adminUsername: '', adminName: '', adminEmail: '', adminPhone: '', campusName: '', campusRegion: '', campus2Name: '', campus2Region: '',
+  kind: 'COLLEGE',
 };
 
 /** Onboards an institution: its details, its address(es) and its first administrator, all at once. */
@@ -115,6 +117,18 @@ export function OnboardPage() {
   const qc = useQueryClient();
   const [params] = useSearchParams();
   const nactvetId = params.get('nactvet');
+  // b440: a school from the national schools register
+  const schoolId = params.get('school');
+  const school = useQuery({ queryKey: ['platform', 'schools', 'one', schoolId], enabled: !!schoolId,
+    queryFn: () => api<SchoolView>(`/api/platform/schools/${schoolId}`, platform) });
+  useEffect(() => {
+    const d = school.data;
+    if (!d) return;
+    setF((x) => ({ ...x, kind: 'SCHOOL', name: d.name, ownership: d.ownership === 'GOVERNMENT' ? 'PUBLIC' : 'PRIVATE',
+      campusName: x.campusName || 'Main Campus', campusRegion: x.campusRegion || [d.district, d.region].filter(Boolean).join(', '),
+      notes: x.notes || [d.centreNumber && `NECTA centre ${d.centreNumber}`, d.registrationNo && `Registration ${d.registrationNo}`,
+        [d.district, d.region].filter(Boolean).join(', ')].filter(Boolean).join('. ') }));
+  }, [school.data]);
   const [f, setF] = useState(EMPTY);
   const [issued, setIssued] = useState<IssuedAdmin | null>(null);
   const [billing, setBilling] = useState(ONBOARD_BILLING);
@@ -142,6 +156,7 @@ export function OnboardPage() {
         code: f.code.trim(), name: f.name, shortName: f.shortName || null, nactvetRegNo: f.nactvetRegNo || null, ownership: f.ownership,
         contactEmail: f.contactEmail || null, contactPhone: f.contactPhone || null, primaryColor: f.primaryColor || null, domains, notes: f.notes || null,
         nactvetInstitutionId: nactvetId ? Number(nactvetId) : null, importProgrammeIds: nactvetId ? [...selected] : null,
+        kind: f.kind, schoolId: schoolId ? Number(schoolId) : null,
         campuses: [[f.campusName, f.campusRegion], [f.campus2Name, f.campus2Region]].filter(([n]) => n.trim()).map(([name, region]) => ({ name, region: region || null })),
         admin: { username: f.adminUsername.trim(), fullName: f.adminName, email: f.adminEmail || null, phone: f.adminPhone || null },
       },
@@ -163,13 +178,23 @@ export function OnboardPage() {
     <>
       <Button component={RouterLink} to="/platform/institutions" startIcon={<ArrowBackIcon />} sx={{ mb: 1 }}>Institutions</Button>
       <PageTitle title="Onboard an institution" subtitle="Creates the institution, the web address(es) its portals answer on, and its first administrator. The administrator then sets up the rest." />
-      {!nactvetId && (
-        <Alert severity="info" sx={{ mb: 2.5 }} action={<Button color="inherit" component={RouterLink} to="/platform/nactvet">NACTVET catalogue</Button>}>
-          Registered with NACTVET? Start from the NACTVET catalogue: its details and programmes are filled in for you.
+      {!nactvetId && !schoolId && (
+        <Alert severity="info" sx={{ mb: 2.5 }} action={<Stack direction="row" spacing={1}>
+          <Button color="inherit" component={RouterLink} to="/platform/nactvet">NACTVET catalogue</Button>
+          <Button color="inherit" component={RouterLink} to="/platform/schools">Schools register</Button>
+        </Stack>}>
+          A college registered with NACTVET? Start from the NACTVET catalogue. A school? Start from the schools register. Their details are filled in for you.
+        </Alert>
+      )}
+      {school.data && (
+        <Alert severity="success" sx={{ mb: 2.5 }}>
+          From the schools register: <strong>{school.data.name}</strong>{school.data.centreNumber ? ` (${school.data.centreNumber})` : ''}.
+          It becomes a <strong>school</strong> on CIMS: classes and terms, no NACTVET pages.
+          {school.data.tenantCode && <> It is already on CIMS as <strong>{school.data.tenantCode}</strong>.</>}
         </Alert>
       )}
       {nactvetId && source.isLoading && <Loading />}
-      <ErrorAlert error={source.error} />
+      <ErrorAlert error={source.error ?? school.error} />
       {source.data && (
         <Alert severity="success" sx={{ mb: 2.5 }}>
           From the NACTVET catalogue: <strong>{source.data.institution.name}</strong> ({source.data.institution.registrationNumber ?? 'no registration number'}).
@@ -188,13 +213,21 @@ export function OnboardPage() {
                     helperText="Fixed for good, e.g. MDTC" />
                 </Grid>
                 <Grid size={{ xs: 12, sm: 8 }}>
-                  <TextField label="Full name" required fullWidth value={f.name} onChange={set('name')} inputProps={{ maxLength: 200 }} helperText="As registered with NACTVET" />
+                  <TextField label="Full name" required fullWidth value={f.name} onChange={set('name')} inputProps={{ maxLength: 200 }}
+                    helperText={f.kind === 'SCHOOL' ? 'As registered with the Ministry of Education' : 'As registered with NACTVET'} />
+                </Grid>
+                <Grid size={{ xs: 12, sm: 4 }}>
+                  <TextField select label="Kind" fullWidth value={f.kind} onChange={set('kind')} disabled={!!nactvetId || !!schoolId}
+                    helperText={f.kind === 'SCHOOL' ? 'Classes and terms; no NACTVET' : 'NACTVET programmes and semesters'}>
+                    <MenuItem value="COLLEGE">College</MenuItem>
+                    <MenuItem value="SCHOOL">School</MenuItem>
+                  </TextField>
                 </Grid>
                 <Grid size={{ xs: 12, sm: 4 }}><TextField label="Short name" fullWidth value={f.shortName} onChange={set('shortName')} inputProps={{ maxLength: 60 }} /></Grid>
-                <Grid size={{ xs: 12, sm: 4 }}><TextField label="NACTVET registration no." fullWidth value={f.nactvetRegNo} onChange={set('nactvetRegNo')} inputProps={{ maxLength: 40 }} /></Grid>
+                {f.kind !== 'SCHOOL' && <Grid size={{ xs: 12, sm: 4 }}><TextField label="NACTVET registration no." fullWidth value={f.nactvetRegNo} onChange={set('nactvetRegNo')} inputProps={{ maxLength: 40 }} /></Grid>}
                 <Grid size={{ xs: 12, sm: 4 }}>
                   <TextField select label="Ownership" fullWidth value={f.ownership} onChange={set('ownership')}
-                    helperText={source.data?.institution.ownership ? `NACTVET: ${source.data.institution.ownership}` : 'As NACTVET lists it'}>
+                    helperText={source.data?.institution.ownership ? `NACTVET: ${source.data.institution.ownership}` : school.data?.ownership ? `Register: ${school.data.ownership === 'GOVERNMENT' ? 'government' : 'non-government'}` : f.kind === 'SCHOOL' ? 'Government or private' : 'As NACTVET lists it'}>
                     {OWNERSHIPS.map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}
                   </TextField>
                 </Grid>
@@ -288,6 +321,8 @@ export function InstitutionDetailPage() {
   const done = (d: InstitutionDetail) => { qc.setQueryData(key, d); qc.invalidateQueries({ queryKey: ['platform', 'institutions'] }); qc.invalidateQueries({ queryKey: ['platform', 'overview'] }); setDialog(null); };
   const askHttps = useMutation({ mutationFn: (domainId: number) => api<InstitutionDetail>(`/api/platform/institutions/${id}/domains/${domainId}/https`, { ...platform, method: 'POST' }), onSuccess: done });
   const removeDomain = useMutation({ mutationFn: (domainId: number) => api<InstitutionDetail>(`/api/platform/institutions/${id}/domains/${domainId}`, { ...platform, method: 'DELETE' }), onSuccess: done });
+  // b440: a college or a school (classes, terms, no NACTVET pages)
+  const setKind = useMutation({ mutationFn: (kind: string) => api<InstitutionDetail>(`/api/platform/institutions/${id}/kind`, { ...platform, method: 'PUT', body: { kind } }), onSuccess: done });
   const reset = useMutation({
     mutationFn: (userId: number) => api<IssuedAdmin>(`/api/platform/institutions/${id}/administrators/${userId}/reset-password`, { ...platform, method: 'POST' }),
     onSuccess: (r) => { done(r.institution); setConfirmReset(null); setIssued(r); },
@@ -308,18 +343,22 @@ export function InstitutionDetailPage() {
           <Box>
             <Typography variant="h5" component="h1">{d.name}</Typography>
             <Typography color="text.secondary"><Box component="span" sx={{ fontFamily: 'monospace' }}>{d.code}</Box>
+              {d.kind === 'SCHOOL' ? ' · School' : ''}{d.school?.centreNumber ? ` · NECTA ${d.school.centreNumber}` : ''}
               {d.nactvetRegNo ? ` · NACTVET ${d.nactvetRegNo}` : ''} · {ownershipLabel(d.ownership)} ({d.ownership === 'PUBLIC' ? 'GePG' : 'own accounts'}) · on CIMS since {formatDate(d.createdAt)}</Typography>
           </Box>
         </Stack>
         <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
           <StatusChip status={d.status} />
           <Button variant="outlined" startIcon={<EditIcon />} onClick={() => setDialog('edit')}>Edit details</Button>
+          <Button variant="outlined" disabled={setKind.isPending} onClick={() => setKind.mutate(d.kind === 'SCHOOL' ? 'COLLEGE' : 'SCHOOL')}
+            title="A school has classes and terms and no NACTVET pages">{d.kind === 'SCHOOL' ? 'Make it a college' : 'Make it a school'}</Button>
           {d.status === 'SUSPENDED'
             ? <Button variant="contained" color="success" onClick={() => setDialog('reactivate')}>Reactivate</Button>
             : <Button variant="outlined" color="error" onClick={() => setDialog('suspend')}>Suspend</Button>}
         </Stack>
       </Stack>
 
+      <ErrorAlert error={setKind.error} />
       {d.status === 'SUSPENDED' && (
         <Alert severity="error" sx={{ mb: 2.5 }}>
           <strong>Suspended</strong> {d.statusChangedAt && <>on {formatDateTime(d.statusChangedAt)} by {d.statusChangedBy}</>}: {d.statusReason}.

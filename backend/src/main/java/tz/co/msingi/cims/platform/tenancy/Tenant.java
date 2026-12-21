@@ -83,6 +83,14 @@ public class Tenant {
         updatedAt = OffsetDateTime.now();
     }
 
+    /** V184: COLLEGE (NACTVET-registered, the default) or SCHOOL (pre-primary, primary, secondary). b440: wording and menus follow it. */
+    @Column(name = "institution_type", nullable = false)
+    private String institutionType = "COLLEGE";
+
+    public boolean isSchool() {
+        return "SCHOOL".equals(institutionType);
+    }
+
     /** b323: payments can be simulated for this institution until then (its testing period; set by Msingi only). */
     @Column(name = "payment_simulation_until")
     private OffsetDateTime paymentSimulationUntil;

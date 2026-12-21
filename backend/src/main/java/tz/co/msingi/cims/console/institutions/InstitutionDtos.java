@@ -46,12 +46,15 @@ public final class InstitutionDtos {
                                  @Size(max = 1000) String notes,
                                  Long nactvetInstitutionId,
                                  @Size(max = 500) List<Long> importProgrammeIds,
-                                 @Size(max = 20) List<@Valid CampusSeed> campuses) {
+                                 @Size(max = 20) List<@Valid CampusSeed> campuses,
+                                 /* b440: COLLEGE (default) or SCHOOL, and the school in the register it is */
+                                 @Pattern(regexp = "COLLEGE|SCHOOL") String kind,
+                                 Long schoolId) {
         public OnboardRequest(String code, String name, String shortName, String nactvetRegNo, String ownership, String contactEmail,
                               String contactPhone, String primaryColor, List<String> domains, AdminRequest admin, String notes,
                               Long nactvetInstitutionId, List<Long> importProgrammeIds) {
             this(code, name, shortName, nactvetRegNo, ownership, contactEmail, contactPhone, primaryColor, domains, admin, notes,
-                    nactvetInstitutionId, importProgrammeIds, null);
+                    nactvetInstitutionId, importProgrammeIds, null, null, null);
         }
     }
 
@@ -114,7 +117,9 @@ public final class InstitutionDtos {
                                     OffsetDateTime createdAt, String staffSignInUrl, List<DomainView> domains, List<AdminView> administrators,
                                     Usage usage, List<SetupStep> setup, List<SystemHealth> health,
                                     List<PlatformAuditService.Entry> recentActions, NactvetLink nactvet,
-                                    /* b323: payments can be simulated for the institution until then (its testing period) */ OffsetDateTime paymentSimulationUntil) {
+                                    /* b323: payments can be simulated for the institution until then (its testing period) */ OffsetDateTime paymentSimulationUntil,
+                                    /* b440: COLLEGE or SCHOOL, and its entry in the schools register */ String kind,
+                                    tz.co.msingi.cims.console.schools.SchoolRegisterService.SchoolView school) {
     }
 
     /** b323: allow simulated payments for so many days (1 to 30), or 0 to stop now. */

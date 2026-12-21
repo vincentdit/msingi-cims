@@ -82,6 +82,9 @@ export interface InstitutionDetail {
     lastSeenAt: string; programmesOnNactvet: number; notImported: number };
   /** b323: payments can be simulated for the institution until then (its testing period) */
   paymentSimulationUntil?: string;
+  /** b440: a college (NACTVET) or a school, and its entry in the schools register */
+  kind?: 'COLLEGE' | 'SCHOOL';
+  school?: { id: number; centreNumber?: string; name: string; level: string; region?: string; district?: string };
 }
 
 export interface IssuedAdmin { institution: InstitutionDetail; username: string; temporaryPassword: string; signInUrl?: string }

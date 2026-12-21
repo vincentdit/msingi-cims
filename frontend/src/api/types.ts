@@ -38,6 +38,8 @@ export interface Institution {
   idleMinutes?: { staff: number; student: number; applicant: number };
   /** The server lets test payments through (CIMS_ALLOW_PAYMENT_SIMULATION): the Simulate payment buttons are shown. */
   paymentSimulation?: boolean;
+  /** b440: COLLEGE (NACTVET-registered) or SCHOOL (pre-primary, primary, secondary): a school's words and no NACTVET pages. */
+  kind?: 'COLLEGE' | 'SCHOOL';
 }
 
 /** One account a private or faith-based institution is paid into. */

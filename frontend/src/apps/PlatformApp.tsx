@@ -8,6 +8,7 @@ import { PlatformLoginPage, PlatformPasswordPage } from '../pages/platform/Platf
 import { InstitutionDetailPage, InstitutionsPage, OnboardPage } from '../pages/platform/InstitutionPages';
 import { IntegrationsPage, OverviewPage, PlatformAuditPage } from '../pages/platform/PlatformPages';
 import { MyAccountPage, PlatformUsersPage } from '../pages/platform/PlatformUsersPages';
+import { SchoolsPage } from '../pages/platform/SchoolsPage';
 import { CataloguePage } from '../pages/platform/CataloguePages';
 import { SupportPage, SupportTicketPage } from '../pages/platform/SupportPages';
 import { BillingInvoicePage, BillingPage } from '../pages/platform/BillingPages';
@@ -39,6 +40,7 @@ export default function PlatformApp() {
         <Route path="support/:id" element={<SupportTicketPage />} />
         <Route path="users" element={<PlatformUsersPage />} />
         <Route path="account" element={<MyAccountPage />} />
+        <Route path="schools" element={<SchoolsPage />} />
         <Route path="audit" element={<PlatformAuditPage />} />
         <Route path="password" element={<PlatformPasswordPage />} />
       </Route>

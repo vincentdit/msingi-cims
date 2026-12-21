@@ -219,6 +219,15 @@ const GROUPS: { title?: string; items: Item[] }[] = [
   ] },
 ];
 
+/** b440: pages a school never uses (NACTVET's, competence-based NVA, industrial training, other bodies' selections). */
+const COLLEGE_ONLY = new Set<PageKey>(['nactvetVerified', 'nactvetReturns', 'nactvetMarks', 'standards', 'competence', 'externalSelections', 'ipt']);
+/** b440: a school's names for the college pages it does use. */
+const SCHOOL_LABEL: Record<string, string> = {
+  '/staff/programmes': 'Classes', '/staff/students': 'Pupils and students', '/staff/semester-registrations': 'Term registration',
+  '/staff/calendar': 'School calendar', '/staff/windows': 'Enrolment windows', '/staff/applications': 'Enrolment applications',
+  '/staff/graduations': 'Leavers', '/staff/alumni': 'Former pupils', '/staff/institution': 'School',
+};
+
 /** Where each person lands: their first page (the dashboard when they have one). */
 export function homeFor(roles: readonly string[] | undefined) {
   // the Examinations Officer starts from the Examinations Office board
@@ -281,7 +290,10 @@ export default function StaffLayout() {
   const pagesOff = useQuery({ queryKey: ['staff', 'pages-off'], enabled: !!me && !me.mustChangePassword, staleTime: 120_000,
     queryFn: () => api<{ page: PageKey; label: string; reasonText: string; note?: string }[]>('/api/auth/pages-off', { realm: 'staff' }) }).data ?? [];
   const off = new Map(pagesOff.map((p) => [p.page, p]));
-  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => can(roles, i.page) && !off.has(i.page)) })).filter((g) => g.items.length);
+  // b440: a school has no NACTVET pages and uses a school's words (classes, terms, pupils)
+  const school = inst.kind === 'SCHOOL';
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => can(roles, i.page) && !off.has(i.page) && !(school && COLLEGE_ONLY.has(i.page)))
+    .map((i) => (school && SCHOOL_LABEL[i.to] ? { ...i, label: SCHOOL_LABEL[i.to] } : i)) })).filter((g) => g.items.length);
   // b349: the bell lists all of it, each item opening the page where it is done
   const pathOf = (page: string) => groups.flatMap((g) => g.items).find((i) => i.page === page)?.to;
   const attention: AttentionItem[] = [

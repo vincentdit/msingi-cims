@@ -1,4 +1,5 @@
 // Part of the FinancePages pages (split from FinancePages.tsx in b419, review R-10).
+import { useWords } from '../../../components/schoolWords';
 import AddIcon from '@mui/icons-material/Add';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import DownloadIcon from '@mui/icons-material/Download';
@@ -339,6 +340,7 @@ export function GatesTab() {
 
 /** b242: how many current students the rule (as edited, before saving) would clear now, against plain alternatives and per programme. */
 function GateImpact({ step, minPercent, firstInstalment, edited, note, isBursar }: { step: string; minPercent: number; firstInstalment: boolean; edited: boolean; note?: string; isBursar: boolean }) {
+  const w = useWords(); // b440: a school's words
   const [splitting, setSplitting] = useState(false);
   const q = useQuery({
     queryKey: ['staff', 'gate-impact', minPercent, firstInstalment],
@@ -363,14 +365,14 @@ function GateImpact({ step, minPercent, firstInstalment, edited, note, isBursar 
           </Stack>
           {full.length > 0 && firstInstalment && (
             <Alert severity="warning" sx={{ mb: 2 }} action={isBursar && <Button color="inherit" size="small" sx={{ whiteSpace: 'nowrap' }} onClick={() => setSplitting(true)}>Split into instalments</Button>}>
-              {full.length === 1 ? 'One programme puts' : `${full.length} programmes put`} the whole year&apos;s fees in the first instalment (marked below), so there
+              {w(full.length === 1 ? 'One programme puts' : `${full.length} programmes put`)} the whole year&apos;s fees in the first instalment (marked below), so there
               &quot;the first instalment&quot; means paying everything. Split their fee structures into instalments, or ask for a share of the fees instead.
             </Alert>
           )}
           {splitting && <SplitStructuresDialog yearId={d.academicYearId} year={d.academicYear} onClose={() => setSplitting(false)} />}
           <TableContainer><Table size="small">
             <TableHead><TableRow>
-              <TableCell>Programme</TableCell><TableCell align="right">Students</TableCell><TableCell align="right">Fees for the year</TableCell>
+              <TableCell>{w('Programme')}</TableCell><TableCell align="right">Students</TableCell><TableCell align="right">Fees for the year</TableCell>
               <TableCell align="right">In the first instalment</TableCell><TableCell align="right">Cleared by this rule</TableCell>
               <TableCell align="right">With 50% only</TableCell><TableCell align="right">Paid in full</TableCell>
             </TableRow></TableHead>

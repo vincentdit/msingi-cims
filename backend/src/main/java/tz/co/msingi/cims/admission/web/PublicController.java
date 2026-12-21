@@ -45,7 +45,8 @@ public class PublicController {
                                   String contactPhone, Map<String, Object> branding, PhotoView campusPhoto, PhotoView logo,
                                   tz.co.msingi.cims.finance.collection.PaymentChannelService.PublicPayment payment,
                                   tz.co.msingi.cims.platform.privacy.SecuritySettingsService.IdleMinutes idleMinutes,
-                                  boolean paymentSimulation) {
+                                  boolean paymentSimulation,
+                                  /* b440: COLLEGE or SCHOOL: the portals use a school's words (classes, terms, pupils) */ String kind) {
     }
 
     /** Testing period (CIMS_ALLOW_PAYMENT_SIMULATION): the portals show their Simulate payment buttons. */
@@ -58,7 +59,8 @@ public class PublicController {
         Tenant t = tenants.findById(TenantContext.requireTenantId()).orElseThrow(() -> new NotFoundException("Institution not found"));
         return new InstitutionView(t.getCode(), t.getName(), t.getShortName(), t.getNactvetRegNo(), t.getContactEmail(),
                 t.getContactPhone(), t.getBranding(), photos.view(InstitutionPhoto.Kind.CAMPUS).orElse(null), photos.view(InstitutionPhoto.Kind.LOGO).orElse(null),
-                payments.forPayers().withPhonePrompt(mobileMoney.phonePrompt()), security.idle(), paymentSimulation || simulation.allowed());
+                payments.forPayers().withPhonePrompt(mobileMoney.phonePrompt()), security.idle(), paymentSimulation || simulation.allowed(),
+                t.getInstitutionType());
     }
 
     /**

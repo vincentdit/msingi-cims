@@ -87,6 +87,7 @@ public class InstitutionService {
     private final MessagingAdminService messaging;
     private final tz.co.msingi.cims.console.nactvet.CatalogueService catalogue;
     private final tz.co.msingi.cims.console.nactvet.ProgrammeImporter importer;
+    private final tz.co.msingi.cims.console.schools.SchoolRegisterService schoolRegister;
 
     @Value("${cims.platform.staff-login-url:https://{host}/staff/login}")
     private String staffLoginUrl;
@@ -138,7 +139,8 @@ public class InstitutionService {
                 t.getStatus(), t.getStatusReason(), t.getStatusChangedAt(), t.getStatusChangedBy(), t.getContactEmail(), t.getContactPhone(),
                 colour(t), t.getNotes(), t.getOnboardedBy(), t.getCreatedAt(), signInUrl(ds), ds, admins, u, setup(t, u, !ds.isEmpty()),
                 integrations.health(t.getId(), 168), platformAudit.page(t.getId(), null, 0, 10).content(), nactvetLink(t),
-                t.getPaymentSimulationUntil() != null && t.getPaymentSimulationUntil().isAfter(java.time.OffsetDateTime.now()) ? t.getPaymentSimulationUntil() : null));
+                t.getPaymentSimulationUntil() != null && t.getPaymentSimulationUntil().isAfter(java.time.OffsetDateTime.now()) ? t.getPaymentSimulationUntil() : null,
+                t.getInstitutionType(), schoolRegister.ofTenant(t.getId())));
     }
 
     private InstitutionDtos.NactvetLink nactvetLink(Tenant t) {
@@ -218,12 +220,18 @@ public class InstitutionService {
             t.setNotes(blank(req.notes()));
             t.setStatus("ACTIVE");
             t.setOnboardedBy(CurrentUser.platformName());
+            // b440: a school from the register is a SCHOOL; otherwise the kind asked for, a college by default
+            t.setInstitutionType(req.schoolId() != null ? "SCHOOL" : req.kind() == null ? "COLLEGE" : req.kind());
+            if ("SCHOOL".equals(t.getInstitutionType()) && req.nactvetInstitutionId() != null) {
+                throw new BusinessRuleException("SCHOOL_NOT_NACTVET", "A school is not linked to NACTVET: leave the NACTVET institution empty.");
+            }
             Map<String, Object> branding = new HashMap<>();
             branding.put("primaryColor", req.primaryColor() == null || req.primaryColor().isBlank() ? "#1F4E8C" : req.primaryColor());
             t.setBranding(branding);
             tenants.saveAndFlush(t);
             for (String h : hosts) { addDomain(t, h, "ALL"); https.request(h); }
             if (req.nactvetInstitutionId() != null) link(t, req.nactvetInstitutionId());
+            if (req.schoolId() != null) schoolRegister.link(req.schoolId(), t.getId());
             Long adminId = work.within(t, () -> {
                 UserAccount u = newAdmin(username, a, temporary);
                 audit.record("INSTITUTION_ONBOARDED", "Tenant", t.getId(), Map.of("code", code, "domains", hosts));
@@ -246,6 +254,8 @@ public class InstitutionService {
             d.put("name", t.getName());
             d.put("domains", hosts);
             d.put("administrator", username);
+            d.put("kind", t.getInstitutionType());
+            if (req.schoolId() != null) d.put("school", req.schoolId());
             if (req.nactvetInstitutionId() != null) {
                 d.put("fromNactvet", req.nactvetInstitutionId());
                 d.put("programmesImported", req.importProgrammeIds() == null ? 0 : req.importProgrammeIds().size());
@@ -257,6 +267,23 @@ public class InstitutionService {
         lookup.evictAll();
         InstitutionDetail detail = detail(id);
         return new IssuedAdmin(detail, username, temporary, detail.staffSignInUrl());
+    }
+
+    /** b440: an institution becomes a school (classes, terms, no NACTVET) or a college again. */
+    public InstitutionDetail setKind(Long id, String kind) {
+        if (!"COLLEGE".equals(kind) && !"SCHOOL".equals(kind)) throw new BusinessRuleException("UNKNOWN_KIND", "Choose College or School.");
+        tx.executeWithoutResult(s -> {
+            Tenant t = tenant(id);
+            if (kind.equals(t.getInstitutionType())) return;
+            if ("SCHOOL".equals(kind) && catalogue.linkedTo(t.getId()) != null) {
+                throw new BusinessRuleException("LINKED_TO_NACTVET", t.getCode() + " is linked to a NACTVET institution: a school is not. Unlink it first.");
+            }
+            platformAudit.record("INSTITUTION_KIND_CHANGED", t.getId(), "Tenant", t.getId(), Map.of("kind", t.getInstitutionType() + " → " + kind));
+            t.setInstitutionType(kind);
+            tenants.saveAndFlush(t);
+        });
+        lookup.evictAll();
+        return detail(id);
     }
 
     public InstitutionDetail update(Long id, UpdateRequest req) {
@@ -524,9 +551,20 @@ public class InstitutionService {
                     new SetupStep("ADMISSION", "Admission window", window, "The first window applicants apply in"),
                     new SetupStep("BRANDING", "Campus photo", photo, "Shown on the portal home page"),
                     new SetupStep("SMS", "SMS bundle", u.smsBalance() > 0, "Credit an SMS bundle so applicants and students get messages")));
+            if (t.isSchool()) {
+                // b440: a school has classes, no NACTVET codes, curricula or admission windows to set up first
+                steps.removeIf(x -> List.of("CURRICULA", "ADMISSION").contains(x.key()));
+                steps.replaceAll(x -> switch (x.key()) {
+                    case "PROGRAMMES" -> new SetupStep("PROGRAMMES", "Classes", x.done(), "The classes the school teaches (pre-primary, Standard I to VII, Form I to VI)");
+                    case "CALENDAR" -> new SetupStep("CALENDAR", "School year and terms", x.done(), "Set on the academic calendar");
+                    case "STUDENTS" -> new SetupStep("STUDENTS", "Pupils", x.done(), "Brought in on Data import (pupils and fee balances)");
+                    case "FEES" -> new SetupStep("FEES", "Fee structure", x.done(), "Fees per class, for invoices and payment numbers");
+                    default -> x;
+                });
+            }
             if (!t.usesGepg()) {
                 // Private and faith-based institutions do not use GePG: fees are paid into their own mobile money and bank accounts.
-                steps.add(8, new SetupStep("PAYMENTS", "Payment accounts", channels,
+                steps.add(Math.min(8, steps.size()), new SetupStep("PAYMENTS", "Payment accounts", channels,
                         "The Bursar lists the mobile money and bank accounts fees are paid into (Finance › Payment methods)"));
             }
             return steps;

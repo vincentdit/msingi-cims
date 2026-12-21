@@ -5,7 +5,9 @@ import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'r
 import { useLocation } from 'react-router-dom';
 import { ApiError, api } from '../api/client';
 import type { Institution } from '../api/types';
+import i18n from '../i18n';
 import { buildTheme } from '../theme';
+import { schoolBundle } from './schoolWords';
 import { ErrorAlert, Loading } from './common';
 
 const Ctx = createContext<Institution | null>(null);
@@ -24,6 +26,14 @@ export function InstitutionProvider({ children }: { children: ReactNode }) {
   const theme = useMemo(() => (platform ? buildTheme(MSINGI_PRIMARY, MSINGI_ACCENT) : buildTheme(q.data?.branding.primaryColor, q.data?.branding.accentColor)),
     [q.data, platform]);
   const suspended = q.error instanceof ApiError && q.error.problem.code === 'INSTITUTION_SUSPENDED';
+  // b440: at a school, every translated text uses a school's words (classes, terms, school), before any page reads it
+  useMemo(() => {
+    if (platform || q.data?.kind !== 'SCHOOL') return;
+    for (const lang of ['en', 'sw'] as const) {
+      const bundle = i18n.getResourceBundle(lang, 'translation');
+      if (bundle) i18n.addResourceBundle(lang, 'translation', schoolBundle(bundle, lang), true, true);
+    }
+  }, [q.data, platform]);
 
   useEffect(() => {
     if (platform) document.title = 'Msingi CIMS — Platform console';

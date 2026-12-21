@@ -69,6 +69,15 @@ public class InstitutionController {
         return service.onboard(req);
     }
 
+    public record KindRequest(String kind) {
+    }
+
+    /** b440: a college or a school. */
+    @PutMapping("/institutions/{id}/kind")
+    public InstitutionDetail setKind(@PathVariable Long id, @RequestBody KindRequest req) {
+        return service.setKind(id, req.kind());
+    }
+
     @PutMapping("/institutions/{id}")
     public InstitutionDetail update(@PathVariable Long id, @Valid @RequestBody UpdateRequest req) {
         return service.update(id, req);

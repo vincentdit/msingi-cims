@@ -25,6 +25,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/client';
 import { PLATFORM_ROLE_LABEL, platform, platformCan, usePlatformSession, type PlatformArea } from './shared';
 import PersonIcon from '@mui/icons-material/PersonOutline';
+import SchoolIcon from '@mui/icons-material/SchoolOutlined';
 import AttentionBell, { type AttentionItem } from '../../components/AttentionBell';
 
 const WIDTH = 248;
@@ -37,6 +38,7 @@ const NAV: { to: string; label: string; icon: ReactElement; end?: boolean; need:
   { to: '/platform/institutions', label: 'Institutions', icon: <ApartmentIcon />, need: 'staff' },
   { to: '/platform/groups', label: 'College groups', icon: <GroupIcon />, need: 'staff' },
   { to: '/platform/nactvet', label: 'NACTVET catalogue', icon: <AccountBalanceIcon />, need: 'support' },
+  { to: '/platform/schools', label: 'Schools register', icon: <SchoolIcon />, need: 'staff' },
   { to: '/platform/billing', label: 'Billing', icon: <ReceiptIcon />, need: 'finance' },
   { to: '/platform/usage', label: 'Usage', icon: <InsightsIcon />, need: 'staff' },
   { to: '/platform/standards', label: 'NACTVET standards', icon: <RuleIcon />, need: 'support' },
