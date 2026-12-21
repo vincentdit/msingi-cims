@@ -125,7 +125,8 @@ export default function HomePage() {
           <Box sx={{ maxWidth: 680, textShadow: '0 1px 12px rgba(0,0,0,0.25)' }}>
             <Typography sx={{ opacity: 0.9, fontWeight: 600, fontSize: 14, letterSpacing: 0.3 }}>{inst.branding.tagline ?? inst.name}</Typography>
             <Typography variant="h3" component="h1" sx={{ mt: 0.5, fontSize: { xs: 28, md: 38 }, lineHeight: 1.15 }}>
-              {t('home.heroTitle', { year: window?.academicYear ?? '' })}
+              {/* b446: with no window open there is no year: "Apply online", not "Apply online for" */}
+              {t('home.heroTitle', { year: window?.academicYear ?? '' }).replace(/\s+(for|kwa)\s*$/, '')}
             </Typography>
             <Typography sx={{ mt: 1, maxWidth: 560, opacity: 0.92, fontSize: 16 }}>{t('home.heroText')}</Typography>
             {window ? (

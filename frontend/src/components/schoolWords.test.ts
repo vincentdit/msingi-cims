@@ -11,6 +11,16 @@ describe('school words', () => {
     expect(schoolWords('programmeId and NTA level')).toBe('programmeId and NTA level'); // whole words only
   });
 
+  // b446: a school's public home page speaks to parents
+  it('gives a school its own home page sentences', () => {
+    const b = schoolBundle({ home: { heroTitle: 'Apply online for {{year}}', programmes: 'Programmes on offer' }, nav: { apply: 'Apply' } }, 'en') as
+      { home: Record<string, string>; nav: Record<string, string> };
+    expect(b.home.heroTitle).toBe('Enrol your child');
+    expect(b.home.noWindow).toContain('Enrolment is closed');
+    expect(b.home.programmes).toBe('Classes on offer');
+    expect(b.nav.apply).toBe('Apply');
+  });
+
   // b445: a Tanzanian school's people and parts
   it('has a head teacher, teachers, subjects and enrolment, and pupils at a primary school', () => {
     expect(schoolWords('The Principal and the Deputy Principal (Academic) sign')).toBe('The Head Teacher and the Academic Teacher sign');
