@@ -40,6 +40,8 @@ export interface Institution {
   paymentSimulation?: boolean;
   /** b440: COLLEGE (NACTVET-registered) or SCHOOL (pre-primary, primary, secondary): a school's words and no NACTVET pages. */
   kind?: 'COLLEGE' | 'SCHOOL';
+  /** b445: a school's level in the schools register */
+  schoolLevel?: 'PRE_PRIMARY' | 'PRIMARY' | 'SECONDARY' | 'ADVANCED';
 }
 
 /** One account a private or faith-based institution is paid into. */

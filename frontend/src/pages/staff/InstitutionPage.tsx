@@ -237,17 +237,20 @@ function MarkImage({ url, alt }: { url?: string | null; alt: string }) {
  */
 function PrincipalCard() {
   const qc = useQueryClient();
+  // b445: a school is led by its Head Teacher (Mkuu wa Shule), who signs its letters, reports and ID cards
+  const school = useInstitution().kind === 'SCHOOL';
+  const head = school ? 'Head Teacher' : 'Principal';
   const q = useQuery({ queryKey: ['staff', 'principal'], queryFn: async () => (await api<Principal | undefined>(PRINCIPAL, staff)) ?? null });
   const history = useQuery({ queryKey: ['staff', 'principal-history'], enabled: !!q.data, queryFn: () => api<PrincipalChange[]>(`${PRINCIPAL}/history`, staff) });
   const [name, setName] = useState('');
-  const [title, setTitle] = useState('Principal');
+  const [title, setTitle] = useState(head);
   const [keepBackground, setKeepBackground] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const sigFile = useRef<HTMLInputElement>(null);
   const stampFile = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (q.data !== undefined) { setName(q.data?.name ?? ''); setTitle(q.data?.title ?? 'Principal'); } }, [q.data]);
+  useEffect(() => { if (q.data !== undefined) { setName(q.data?.name ?? ''); setTitle(q.data?.title ?? head); } }, [q.data, head]);
   const changed = (p: Principal) => { qc.setQueryData(['staff', 'principal'], p); qc.invalidateQueries({ queryKey: ['staff', 'principal-history'] }); };
-  const save = useMutation({ mutationFn: () => api<Principal>(PRINCIPAL, { ...staff, method: 'PUT', body: { name: name.trim(), title: title.trim() || 'Principal' } }),
+  const save = useMutation({ mutationFn: () => api<Principal>(PRINCIPAL, { ...staff, method: 'PUT', body: { name: name.trim(), title: title.trim() || head } }),
     onSuccess: changed });
   const send = useMutation({
     mutationFn: ({ mark, file }: { mark: 'signature' | 'stamp'; file: File }) => {
@@ -259,7 +262,7 @@ function PrincipalCard() {
   const remove = useMutation({ mutationFn: (mark: 'signature' | 'stamp') => api<Principal>(`${PRINCIPAL}/${mark}`, { ...staff, method: 'DELETE' }), onSuccess: changed });
   const sample = useMutation({ mutationFn: () => download(`${PRINCIPAL}/sample`, 'staff', 'sample-signed-letter.pdf') });
   const p = q.data;
-  const dirty = name.trim() !== (p?.name ?? '') || (title.trim() || 'Principal') !== (p?.title ?? 'Principal');
+  const dirty = name.trim() !== (p?.name ?? '') || (title.trim() || head) !== (p?.title ?? head);
   const newPerson = !!p && name.trim() !== '' && name.trim().replace(/\s+/g, ' ').toLowerCase() !== p.name.replace(/\s+/g, ' ').toLowerCase();
   const picker = (mark: 'signature' | 'stamp', ref: React.RefObject<HTMLInputElement>) => (
     <input ref={ref} type="file" accept="image/png,image/jpeg" hidden
@@ -270,10 +273,15 @@ function PrincipalCard() {
       <CardContent>
         <Typography variant="h6">Principal (signs letters and documents)</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
+          {school ? <>
+            Every letter and document the school issues is signed by the Head Teacher: enrolment letters, school reports and pupils' ID cards.
+            Enter the Head Teacher's name, then upload a scan of the signature and of the school's stamp. They are printed on documents only
+            and never shown on the public portal. Documents already issued keep the signature they were issued with, even after a new Head
+            Teacher takes office.</> : <>
           Every letter and document the institution issues is signed by the Principal: admission letters, IPT placement letters, statements
           of results, award certificates and student ID cards. Enter the Principal's name, then upload a scan of the signature and of the
           institution's stamp. They are printed on documents only and never shown on the public portal. Documents already issued keep the
-          signature they were issued with, even after a new Principal takes office.
+          signature they were issued with, even after a new Principal takes office.</>}
         </Typography>
         {q.isSuccess && !p && <Alert severity="warning" sx={{ mb: 2 }}>No Principal recorded yet. Until then, documents print “Principal” with a blank line to sign by hand.</Alert>}
         <Grid container spacing={3}>

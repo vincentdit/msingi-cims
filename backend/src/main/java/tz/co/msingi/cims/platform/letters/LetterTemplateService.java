@@ -12,6 +12,7 @@ import tz.co.msingi.cims.common.exception.NotFoundException;
 import tz.co.msingi.cims.platform.audit.AuditService;
 import tz.co.msingi.cims.platform.security.CurrentUser;
 import tz.co.msingi.cims.platform.tenancy.TenantContext;
+import tz.co.msingi.cims.platform.tenancy.Tenant;
 import tz.co.msingi.cims.platform.tenancy.TenantRepository;
 
 import java.time.OffsetDateTime;
@@ -91,12 +92,22 @@ public class LetterTemplateService {
 
     @Transactional(readOnly = true)
     public List<TemplateView> list() {
-        return DEFINITIONS.keySet().stream().map(this::view).toList();
+        // b445: a school places no one on industrial practical training
+        boolean school = school();
+        return DEFINITIONS.keySet().stream().filter(c -> !(school && c.startsWith("IPT_"))).map(this::view).toList();
+    }
+
+    private boolean school() {
+        return tenants.findById(TenantContext.requireTenantId()).map(Tenant::isSchool).orElse(false);
     }
 
     @Transactional(readOnly = true)
     public TemplateView view(String code) {
         Definition d = definition(code);
+        if (school()) {   // b445: a school's enrolment is not verified by NACTVET
+            d = new Definition(d.code(), d.letter(), d.part(), d.description(),
+                    d.placeholders().stream().filter(x -> !x.name().startsWith("nactvet")).toList());
+        }
         String def = defaultBody(code);
         List<Map<String, Object>> r = jdbc.queryForList("select body, revision, updated_by_name, updated_at from letter_templates where code = ?", code);
         if (r.isEmpty()) return new TemplateView(code, d.letter(), d.part(), d.description(), d.placeholders(), def, def, false, 0, null, null);
@@ -148,8 +159,31 @@ public class LetterTemplateService {
     }
 
     private String defaultBody(String code) {
-        boolean gepg = tenants.findById(TenantContext.requireTenantId()).map(t -> t.usesGepg()).orElse(true);
-        return defaultBody(code, gepg);
+        Tenant t = tenants.findById(TenantContext.requireTenantId()).orElse(null);
+        boolean gepg = t == null || t.usesGepg();
+        return t != null && t.isSchool() ? schoolBody(code, gepg) : defaultBody(code, gepg);
+    }
+
+    /** b445: a school's enrolment letter: the pupil's place, the parent's acceptance, a school's conditions; no NACTVET. */
+    public static String schoolBody(String code, boolean gepg) {
+        return switch (code) {
+            case ADMISSION_INTRO -> """
+                    We are pleased to inform you that **{applicantName}** has been given a place at **{institutionName}** in the class below, \
+                    and that the place was accepted on {acceptedDate}.""";
+            case ADMISSION_TERMS -> """
+                    This enrolment is subject to the following conditions:
+
+                    1. The pupil's birth certificate is presented on the reporting day and, for a pupil coming from another school, the transfer letter and the latest school report.
+                    2. The enrolment will be cancelled if any information given is found to be false.
+                    3. The pupil reports within the period given in the joining instructions; a place not taken up by then may be given to another child.
+                    4. The pupil abides by the rules and regulations of the school.
+
+                    The joining instructions attached to this letter give the reporting arrangements, what to bring and the fees. We look forward to welcoming your child.""";
+            case ADMISSION_PAYMENT -> gepg
+                    ? "Fees are paid only through a GePG control number issued by the school. Do not pay money to any individual or into any account not shown on a control number."
+                    : "Fees are paid only into the school's accounts shown on the invoice, quoting the payment reference. Do not pay money to any individual or into any other account.";
+            default -> defaultBody(code, gepg);
+        };
     }
 
     public static String defaultBody(String code, boolean gepg) {

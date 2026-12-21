@@ -20,6 +20,7 @@ import { useRoles } from '../MarksPages';
 import { StaffLink } from '../../../components/StaffLink';
 import { useGepg } from '../../../components/HowToPay';
 import { pcode } from '../../../components/programmeCodes';
+import { useInstitution } from '../../../components/InstitutionContext';
 import { BURSAR, BURSARY, KIND_LABEL, SponsorRow, pct, staff, today } from './shared';
 
 const SEV_ICON = { success: <CheckCircleIcon color="success" />, info: <InfoIcon color="info" />, warning: <WarningIcon color="warning" />, error: <ErrorIcon color="error" /> };
@@ -307,13 +308,15 @@ function PostingsDialog({ onClose }: { onClose: () => void }) {
 export function SponsorsPage() {
   const can = useRoles();
   const navigate = useNavigate();
+  const school = useInstitution().kind === 'SCHOOL'; // b445: no loans board for a school
   const [editing, setEditing] = useState<SponsorRow | 'new' | null>(null);
   const q = useQuery({ queryKey: ['staff', 'sponsors'], queryFn: () => api<SponsorRow[]>('/api/finance/sponsors', staff) });
   const officerOnly = can(['SPONSOR_OFFICER']) && !can([...BURSARY, 'MANAGEMENT_VIEWER', 'AUDITOR']);
   if (officerOnly && q.data?.length === 1) return <Navigate to={`/staff/sponsors/${q.data[0].id}`} replace />;
   return (
     <>
-      <PageTitle title="Sponsors" subtitle="Sponsors such as HESLB, the students they sponsor, sponsor invoices and statements."
+      <PageTitle title="Sponsors" subtitle={school ? 'Sponsors such as government, religious bodies, companies and NGOs, the students they sponsor, sponsor invoices and statements.'
+        : 'Sponsors such as HESLB, the students they sponsor, sponsor invoices and statements.'}
         action={can(BURSARY) ? <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing('new')}>Add sponsor</Button> : undefined} />
       <ErrorAlert error={q.error} />
       {q.isLoading && <Loading />}
@@ -353,7 +356,8 @@ export function SponsorsPage() {
 
 export function SponsorDialog({ sponsor, onClose }: { sponsor: SponsorRow | null; onClose: () => void }) {
   const qc = useQueryClient();
-  const [f, setF] = useState({ code: sponsor?.code ?? '', name: sponsor?.name ?? '', kind: sponsor?.kind ?? 'LOAN_BOARD', contactName: sponsor?.contactName ?? '',
+  const school = useInstitution().kind === 'SCHOOL'; // b445: HESLB lends to students in higher education only
+  const [f, setF] = useState({ code: sponsor?.code ?? '', name: sponsor?.name ?? '', kind: sponsor?.kind ?? (school ? 'GOVERNMENT' : 'LOAN_BOARD'), contactName: sponsor?.contactName ?? '',
     contactPhone: sponsor?.contactPhone ?? '', contactEmail: sponsor?.contactEmail ?? '', address: sponsor?.address ?? '', active: sponsor?.active ?? true });
   const set = (k: keyof typeof f, v: string | boolean) => setF((x) => ({ ...x, [k]: v }));
   const save = useMutation({
@@ -370,7 +374,7 @@ export function SponsorDialog({ sponsor, onClose }: { sponsor: SponsorRow | null
           <Grid size={{ xs: 4 }}><TextField fullWidth size="small" label="Code" value={f.code} onChange={(e) => set('code', e.target.value.toUpperCase())} /></Grid>
           <Grid size={{ xs: 8 }}><TextField fullWidth size="small" label="Name" value={f.name} onChange={(e) => set('name', e.target.value)} /></Grid>
           <Grid size={{ xs: 6 }}><TextField fullWidth size="small" select label="Kind" value={f.kind} onChange={(e) => set('kind', e.target.value)}>
-            {Object.entries(KIND_LABEL).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}</TextField></Grid>
+            {Object.entries(KIND_LABEL).filter(([k]) => !school || k !== 'LOAN_BOARD' || f.kind === k).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}</TextField></Grid>
           <Grid size={{ xs: 6 }}><TextField fullWidth size="small" label="Contact person" value={f.contactName} onChange={(e) => set('contactName', e.target.value)} /></Grid>
           <Grid size={{ xs: 6 }}><TextField fullWidth size="small" label="Phone" value={f.contactPhone} onChange={(e) => set('contactPhone', e.target.value)} /></Grid>
           <Grid size={{ xs: 6 }}><TextField fullWidth size="small" label="Email" value={f.contactEmail} onChange={(e) => set('contactEmail', e.target.value)} /></Grid>

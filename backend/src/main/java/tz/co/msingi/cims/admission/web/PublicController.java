@@ -46,7 +46,8 @@ public class PublicController {
                                   tz.co.msingi.cims.finance.collection.PaymentChannelService.PublicPayment payment,
                                   tz.co.msingi.cims.platform.privacy.SecuritySettingsService.IdleMinutes idleMinutes,
                                   boolean paymentSimulation,
-                                  /* b440: COLLEGE or SCHOOL: the portals use a school's words (classes, terms, pupils) */ String kind) {
+                                  /* b440: COLLEGE or SCHOOL: the portals use a school's words (classes, terms, pupils) */ String kind,
+                                  /* b445: a school's level in the schools register (a primary school's learners are pupils) */ String schoolLevel) {
     }
 
     /** Testing period (CIMS_ALLOW_PAYMENT_SIMULATION): the portals show their Simulate payment buttons. */
@@ -60,7 +61,7 @@ public class PublicController {
         return new InstitutionView(t.getCode(), t.getName(), t.getShortName(), t.getNactvetRegNo(), t.getContactEmail(),
                 t.getContactPhone(), t.getBranding(), photos.view(InstitutionPhoto.Kind.CAMPUS).orElse(null), photos.view(InstitutionPhoto.Kind.LOGO).orElse(null),
                 payments.forPayers().withPhonePrompt(mobileMoney.phonePrompt()), security.idle(), paymentSimulation || simulation.allowed(),
-                t.getInstitutionType());
+                t.getInstitutionType(), t.isSchool() ? tenants.schoolLevel(t.getId()).orElse(null) : null);
     }
 
     /**

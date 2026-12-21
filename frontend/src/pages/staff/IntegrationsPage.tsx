@@ -16,6 +16,7 @@ import { StaffLink } from '../../components/StaffLink';
 import { useGepg } from '../../components/HowToPay';
 import NactvetUpdatesCard from './NactvetUpdatesCard';
 import NmbTab from './NmbTab';
+import { useInstitution } from '../../components/InstitutionContext';
 import CrdbTab from './CrdbTab';
 import SageTab from './SageTab';
 import { pcode } from '../../components/programmeCodes';
@@ -54,6 +55,8 @@ export default function IntegrationsPage() {
   const gepg = useGepg();
   const { user } = useSession();
   const roles = user('staff')?.roles ?? [];
+  // b445: a school has no NACTVET registration, HESLB loans, NHIF student scheme or TAMISEMI selections
+  const school = useInstitution().kind === 'SCHOOL';
   const tabs = [
     { key: 'settings', label: 'Settings', show: true },
     { key: 'nactvet', label: 'NACTVET registration', show: has(roles, 'INSTITUTION_ADMIN', 'REGISTRAR') },
@@ -66,11 +69,11 @@ export default function IntegrationsPage() {
     { key: 'nmb', label: 'NMB Bank', show: !gepg && has(roles, 'INSTITUTION_ADMIN', 'BURSAR', 'ACCOUNTANT') },
     { key: 'crdb', label: 'CRDB Bank', show: !gepg && has(roles, 'INSTITUTION_ADMIN', 'BURSAR', 'ACCOUNTANT') },
     { key: 'sage', label: 'Sage accounting', show: has(roles, 'INSTITUTION_ADMIN', 'BURSAR', 'ACCOUNTANT', 'AUDITOR') },
-  ].filter((t) => t.show);
+  ].filter((t) => t.show && !(school && ['nactvet', 'heslb', 'nhif', 'tamisemi'].includes(t.key)));
   const [tab, setTab] = useState(tabs[0].key);
   return (
     <Container maxWidth="lg" disableGutters>
-      <PageTitle title="Integrations" subtitle={gepg ? 'Your codes at GePG, HESLB, MUSE, TAMISEMI and NHIF, and the exchanges with NACTVET, HESLB, MUSE and TAMISEMI, and Sage accounting.' : 'Your codes at HESLB and NHIF, the exchanges with NACTVET and HESLB, mobile money and Sage accounting.'} />
+      <PageTitle title="Integrations" subtitle={school ? (gepg ? 'Your GePG codes, MUSE postings and Sage accounting.' : 'Mobile money, the banks and Sage accounting.') : gepg ? 'Your codes at GePG, HESLB, MUSE, TAMISEMI and NHIF, and the exchanges with NACTVET, HESLB, MUSE and TAMISEMI, and Sage accounting.' : 'Your codes at HESLB and NHIF, the exchanges with NACTVET and HESLB, mobile money and Sage accounting.'} />
       <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" allowScrollButtonsMobile sx={{ mb: 2 }}>
         {tabs.map((t) => <Tab key={t.key} value={t.key} label={t.label} />)}
       </Tabs>
@@ -90,6 +93,7 @@ export default function IntegrationsPage() {
 
 function SettingsTab({ canEdit }: { canEdit: boolean }) {
   const gepg = useGepg();
+  const school = useInstitution().kind === 'SCHOOL'; // b445
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['integration-settings'], queryFn: () => api<SettingsView>('/api/integration-settings', staff) });
   const [s, setS] = useState<Settings | null>(null);
@@ -111,13 +115,15 @@ function SettingsTab({ canEdit }: { canEdit: boolean }) {
       <Card><CardContent>
         <Typography variant="subtitle2" gutterBottom>Connections</Typography>
         <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
-          {Object.entries(q.data!.modes).filter(([k]) => gepg || !['GEPG', 'MUSE', 'TAMISEMI'].includes(k)).map(([k, v]) => (
+          {Object.entries(q.data!.modes).filter(([k]) => (gepg || !['GEPG', 'MUSE', 'TAMISEMI'].includes(k))
+            && !(school && (k.startsWith('NACTVET') || ['HESLB', 'NIDA', 'NHIF', 'TAMISEMI'].includes(k)))).map(([k, v]) => (
             <Chip key={k} size="small" color={v === 'LIVE' ? 'success' : 'default'} variant={v === 'LIVE' ? 'filled' : 'outlined'}
               label={`${SYSTEMS[k] ?? k}: ${v === 'LIVE' ? 'live' : 'simulated'}`} />
           ))}
         </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          Msingi switches each connection to live once the body has given access. You are known to NACTVET and HESLB as <b>{q.data!.institutionCode}</b> unless you enter another code.
+          {school ? 'Msingi switches each connection to live once the body has given access.' : <>
+            Msingi switches each connection to live once the body has given access. You are known to NACTVET and HESLB as <b>{q.data!.institutionCode}</b> unless you enter another code.</>}
         </Typography>
       </CardContent></Card>
       {gepg && <Card><CardContent>
@@ -129,18 +135,21 @@ function SettingsTab({ canEdit }: { canEdit: boolean }) {
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>{text('gepgGfsCode', 'Default GFS code', 'For fee items without one')}</Grid>
         </Grid>
       </CardContent></Card>}
-      <Card><CardContent>
+      {(!school || gepg) && <Card><CardContent>
         <Typography variant="subtitle2" gutterBottom>Optional exchanges</Typography>
         <Grid container spacing={2} alignItems="center">
-          <Grid size={{ xs: 12, sm: 4 }}>{flag('heslbEnabled', 'HESLB loans')}</Grid>
-          <Grid size={{ xs: 12, sm: 8 }}>{text('heslbCode', 'Code at HESLB (optional)')}</Grid>
+          {!school && <>
+            <Grid size={{ xs: 12, sm: 4 }}>{flag('heslbEnabled', 'HESLB loans')}</Grid>
+            <Grid size={{ xs: 12, sm: 8 }}>{text('heslbCode', 'Code at HESLB (optional)')}</Grid>
+          </>}
           {gepg && <>
-            <Grid size={{ xs: 12, sm: 4 }}>{flag('tamisemiEnabled', 'TAMISEMI selections')}</Grid>
-            <Grid size={{ xs: 12, sm: 8 }}>{text('tamisemiCode', 'Code at TAMISEMI (optional)')}</Grid>
+            {!school && <Grid size={{ xs: 12, sm: 4 }}>{flag('tamisemiEnabled', 'TAMISEMI selections')}</Grid>}
+            {!school && <Grid size={{ xs: 12, sm: 8 }}>{text('tamisemiCode', 'Code at TAMISEMI (optional)')}</Grid>}
             <Grid size={{ xs: 12, sm: 4 }}>{flag('museEnabled', 'MUSE fee postings')}</Grid>
             <Grid size={{ xs: 12, sm: 4 }}>{text('museVoteCode', 'Vote code')}</Grid>
             <Grid size={{ xs: 12, sm: 4 }}>{text('museCashAccount', 'Bank account in MUSE')}</Grid>
           </>}
+          {!school && <>
           <Grid size={{ xs: 12 }}>{flag('nidaEnabled', 'Check National Identification Numbers with NIDA')}</Grid>
           <Grid size={{ xs: 12, sm: 4 }}>{flag('nhifEnabled', 'NHIF health insurance')}</Grid>
           <Grid size={{ xs: 12, sm: 4 }}>{text('nhifCode', 'NHIF agent number', 'The first part of card application batch numbers')}</Grid>
@@ -150,12 +159,13 @@ function SettingsTab({ canEdit }: { canEdit: boolean }) {
               onChange={(e) => setS({ ...s, nhifContribution: e.target.value === '' ? null : Number(e.target.value) })} />
           </Grid>
           <Grid size={{ xs: 12 }}>{flag('nhifRequired', 'Students need health insurance before semester registration')}</Grid>
+          </>}
         </Grid>
         <ErrorAlert error={save.error} />
         {save.isSuccess && <Alert severity="success" sx={{ mt: 1 }}>Saved.</Alert>}
         {canEdit && <Box sx={{ mt: 2 }}><Button variant="contained" onClick={() => save.mutate()} disabled={save.isPending}>Save</Button></Box>}
         {q.data!.updatedByName && <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>Last changed by {q.data!.updatedByName}</Typography>}
-      </CardContent></Card>
+      </CardContent></Card>}
     </Stack>
   );
 }

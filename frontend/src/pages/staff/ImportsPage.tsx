@@ -13,6 +13,7 @@ import { NoPublishedWindow, windowItems } from './selectionWindows';
 import { useSession } from '../../auth/session';
 import { ROLE_LABEL } from '../../auth/access';
 import { Clamp, ErrorAlert, Loading, PageTitle } from '../../components/common';
+import { useInstitution } from '../../components/InstitutionContext';
 
 const staff = { realm: 'staff' as const };
 type Kind = 'STUDENTS' | 'RESULTS' | 'BALANCES' | 'SELECTIONS' | 'DETAILS' | 'GRADUATES' | 'PAYMENTS';
@@ -81,11 +82,23 @@ const KINDS: { kind: Kind; label: string; roles: string[]; intro: string }[] = [
     intro: 'Students selected for the institution by another body (TAMISEMI for government institutions, the Ministry of Health, a sponsor…). They join the admission window as selected, go to NACTVET verification and receive offers like other applicants; they are told by SMS to sign up with their index number.' },
 ];
 
+/**
+ * b445: at a school: no NACTVET numbers, AVNs, past graduates' awards or selections by other bodies; the rest in a school's words.
+ */
+const SCHOOL_INTRO: Partial<Record<Kind, string>> = {
+  STUDENTS: 'Pupils already at the school before CIMS, with their class. Leave registration_no empty to have CIMS give the school number in its format (Students › Numbering). Parents and guardians sign in to the family portal with a code sent to the phone given for them.',
+  DETAILS: 'Fills in details of pupils already in CIMS, by registration number: date of birth, phone, address, parent or guardian. An empty cell leaves the detail as it is.',
+  RESULTS: 'Results from before CIMS, one row per subject, as the school\'s reports gave them. Shown with the pupil\'s record.',
+};
+const NOT_AT_SCHOOL: Kind[] = ['GRADUATES', 'SELECTIONS'];
+
 /** Bringing data in from files: checked first, applied after another person signs off (BR-39, BR-08). */
 export default function ImportsPage() {
   const { user } = useSession();
   const roles = user('staff')?.roles ?? [];
-  const mine = KINDS.filter((k) => k.roles.some((r) => roles.includes(r)));
+  const school = useInstitution().kind === 'SCHOOL';
+  const mine = KINDS.filter((k) => k.roles.some((r) => roles.includes(r)) && !(school && NOT_AT_SCHOOL.includes(k.kind)))
+    .map((k) => (school && SCHOOL_INTRO[k.kind] ? { ...k, intro: SCHOOL_INTRO[k.kind]! } : k));
   const [kind, setKind] = useState<Kind>(mine[0]?.kind ?? 'STUDENTS');
   const k = mine.find((x) => x.kind === kind) ?? mine[0];
   if (!k) return <Alert severity="info">Imports are not part of your role.</Alert>;

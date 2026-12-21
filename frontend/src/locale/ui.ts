@@ -1,5 +1,6 @@
 import i18n from '../i18n';
 import { dictionaryVersion, exact, patterns } from './dictionary';
+import { schoolMode, schoolUi } from './schoolText';
 
 /**
  * Kiswahili for the back-office (BR-40). The staff screens are written in English; when Kiswahili is chosen every string
@@ -58,4 +59,7 @@ export function translateUi(text: string, context?: string): string {
 }
 
 /** For text built outside JSX (window.confirm, document titles): the same lookup. */
-export const tr = (text: string, context?: string): string => translateUi(text, typeof context === 'string' ? context : undefined);
+export const tr = (text: string, context?: string): string => {
+  const t = translateUi(text, typeof context === 'string' ? context : undefined);
+  return schoolMode() ? schoolUi(t, uiLanguage() === 'sw' ? 'sw' : 'en') : t;
+};

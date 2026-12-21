@@ -8,6 +8,7 @@ import type { Institution } from '../api/types';
 import i18n from '../i18n';
 import { buildTheme } from '../theme';
 import { schoolBundle } from './schoolWords';
+import { setSchoolMode } from '../locale/schoolText';
 import { ErrorAlert, Loading } from './common';
 
 const Ctx = createContext<Institution | null>(null);
@@ -28,7 +29,11 @@ export function InstitutionProvider({ children }: { children: ReactNode }) {
   const suspended = q.error instanceof ApiError && q.error.problem.code === 'INSTITUTION_SUSPENDED';
   // b440: at a school, every translated text uses a school's words (classes, terms, school), before any page reads it
   useMemo(() => {
-    if (platform || q.data?.kind !== 'SCHOOL') return;
+    // b445: every string the back-office renders at a school uses a school's words (head teacher, teachers, subjects; pupils at a
+    // primary school), in English and in Kiswahili
+    const school = !platform && q.data?.kind === 'SCHOOL';
+    setSchoolMode(school, school && (!q.data?.schoolLevel || ['PRE_PRIMARY', 'PRIMARY'].includes(q.data.schoolLevel)));
+    if (!school) return;
     for (const lang of ['en', 'sw'] as const) {
       const bundle = i18n.getResourceBundle(lang, 'translation');
       if (bundle) i18n.addResourceBundle(lang, 'translation', schoolBundle(bundle, lang), true, true);

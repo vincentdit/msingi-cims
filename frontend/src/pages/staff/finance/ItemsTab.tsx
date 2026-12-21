@@ -22,7 +22,9 @@ const CATEGORIES = ['TUITION', 'REGISTRATION', 'EXAMINATION', 'ACCOMMODATION', '
 // ============================================================ fee items
 
 export function ItemsTab() {
-  const gepg = (useInstitution().payment?.mode ?? 'GEPG') === 'GEPG';
+  const inst = useInstitution();
+  const gepg = (inst.payment?.mode ?? 'GEPG') === 'GEPG';
+  const school = inst.kind === 'SCHOOL'; // b445: a school's common fee items
   const qc = useQueryClient();
   const { canEdit } = useRoles();
   const items = useQuery({ queryKey: ['staff', 'fee-items'], queryFn: () => api<FeeItem[]>('/api/finance/fee-items', staff) });
@@ -75,13 +77,13 @@ export function ItemsTab() {
         <DialogTitle>{form?.id ? 'Edit fee item' : 'New fee item'}</DialogTitle>
         {form && (
           <DialogContent>
-            {!form.id && missingCommonItems(items.data ?? []).length > 0 && (
+            {!form.id && missingCommonItems(items.data ?? [], school).length > 0 && (
               <Box sx={{ mb: 2, p: 1.5, borderRadius: 2, bgcolor: 'action.hover' }}>
                 <Typography variant="body2" sx={{ mb: 1, display: 'flex', alignItems: 'center', gap: 0.75 }}>
                   <AutoAwesomeIcon fontSize="small" color="primary" />Pick a common fee item, or type your own name below.
                 </Typography>
                 <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 1 }}>
-                  {missingCommonItems(items.data ?? []).map((c) => (
+                  {missingCommonItems(items.data ?? [], school).map((c) => (
                     <Chip key={c.code} label={c.name} size="small" clickable variant={form.code === c.code ? 'filled' : 'outlined'}
                       color={form.code === c.code ? 'primary' : 'default'} onClick={() => setForm(pick(form, c))} />
                   ))}

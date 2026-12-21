@@ -36,11 +36,15 @@ public class StaffUserController {
     private final tz.co.msingi.cims.platform.security.DataScope scope;
     private final tz.co.msingi.cims.academic.domain.AcademicRepositories.DepartmentRepository departments;
     private final tz.co.msingi.cims.academic.domain.AcademicRepositories.ProgrammeRepository programmes;
+    private final tz.co.msingi.cims.platform.tenancy.TenantRepository tenants;
 
     @Operation(summary = "Roles that can be given to staff, with what each is for and how it can be limited")
     @GetMapping("/api/admin/roles")
     @PreAuthorize(READ)
     public List<RoleCatalog.RoleInfo> roles() {
+        // b445: a school places no one on industrial practical training
+        boolean school = tenants.findById(tz.co.msingi.cims.platform.tenancy.TenantContext.requireTenantId()).map(t -> t.isSchool()).orElse(false);
+        if (school) return RoleCatalog.assignable().stream().filter(r -> r.role() != tz.co.msingi.cims.platform.security.Role.IPT_COORDINATOR).toList();
         return RoleCatalog.assignable();
     }
 

@@ -57,8 +57,24 @@ export function codeFromName(name: string): string {
 }
 
 /** The common items the college does not have yet (by code, or by a same-named item). */
-export function missingCommonItems(existing: { code: string; name: string }[]): FeeItemGuess[] {
+/** b445: what a Tanzanian school charges: no NACTVET fee, students' organisation, field training or graduation. */
+export const SCHOOL_FEE_ITEMS: FeeItemGuess[] = [
+  { code: 'ENROLMENT', name: 'Enrolment fee', category: 'REGISTRATION', allocationPriority: 10 },
+  { code: 'EXAM', name: 'Examination fee', category: 'EXAMINATION', allocationPriority: 20 },
+  { code: 'ID_CARD', name: 'Identity card', category: 'OTHER', allocationPriority: 25 },
+  { code: 'UNIFORM', name: 'School uniform', category: 'OTHER', allocationPriority: 30 },
+  { code: 'BOOKS', name: 'Books and stationery', category: 'OTHER', allocationPriority: 35 },
+  { code: 'CAUTION', name: 'Caution money', category: 'CAUTION', allocationPriority: 40 },
+  { code: 'TUITION', name: 'Tuition fee', category: 'TUITION', allocationPriority: 50 },
+  { code: 'MEALS', name: 'Meals', category: 'OTHER', allocationPriority: 55 },
+  { code: 'TRANSPORT', name: 'School transport', category: 'OTHER', allocationPriority: 58 },
+  { code: 'BOARDING', name: 'Boarding', category: 'ACCOMMODATION', allocationPriority: 60 },
+  { code: 'TRIPS', name: 'Study trips', category: 'OTHER', allocationPriority: 70 },
+  { code: 'DEVELOPMENT', name: 'Development contribution', category: 'OTHER', allocationPriority: 80 },
+];
+
+export function missingCommonItems(existing: { code: string; name: string }[], school = false): FeeItemGuess[] {
   const codes = new Set(existing.map((e) => e.code.toUpperCase()));
   const names = new Set(existing.map((e) => e.name.trim().toLowerCase()));
-  return COMMON_FEE_ITEMS.filter((c) => !codes.has(c.code) && !names.has(c.name.toLowerCase()));
+  return (school ? SCHOOL_FEE_ITEMS : COMMON_FEE_ITEMS).filter((c) => !codes.has(c.code) && !names.has(c.name.toLowerCase()));
 }

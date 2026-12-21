@@ -80,7 +80,7 @@ public class PrincipalService {
     @Transactional
     public PrincipalView save(Save s) {
         String name = s.name().strip();
-        String title = s.title() == null || s.title().isBlank() ? OfficialMarks.DEFAULT_TITLE : s.title().strip();
+        String title = s.title() == null || s.title().isBlank() ? defaultTitle() : s.title().strip();
         Row cur = current().orElse(null);
         if (cur != null && cur.name().equals(name) && cur.title().equals(title)) return toView(cur);
         boolean newPerson = cur != null && !normal(cur.name()).equals(normal(name));
@@ -173,9 +173,16 @@ public class PrincipalService {
 
     private OfficialMarks marks(Row r) {
         Image logo = logo();
-        if (r == null) return OfficialMarks.typed(logo, null, null);
+        if (r == null) return OfficialMarks.typed(logo, null, defaultTitle());
         return new OfficialMarks(logo, r.name(), r.title(), image(r.signature(), r.signatureType(), r.signatureWidth(), r.signatureHeight()),
                 image(r.stamp(), r.stampType(), r.stampWidth(), r.stampHeight()), r.id());
+    }
+
+    /** b445: who signs when no one is recorded: a school's Head Teacher, a college's Principal. */
+    private String defaultTitle() {
+        String kind = jdbc.query("select institution_type from tenants where id = ?", rs -> rs.next() ? rs.getString(1) : null,
+                TenantContext.requireTenantId());
+        return "SCHOOL".equals(kind) ? OfficialMarks.SCHOOL_TITLE : OfficialMarks.DEFAULT_TITLE;
     }
 
     private Optional<Row> current() {

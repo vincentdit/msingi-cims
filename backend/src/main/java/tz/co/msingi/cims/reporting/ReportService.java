@@ -79,10 +79,19 @@ public class ReportService {
         this.modules = modules;
     }
 
+    /** b445: reports a school has no use for: IPT, NACTVET verification, entry qualifications and the NHIF student scheme. */
+    static final Set<String> NOT_AT_SCHOOL = Set.of("IPT-01", "IPT-02", "ADM-03", "ADM-05", "REG-08", "REG-09");
+
+    private boolean school() {
+        Long id = tz.co.msingi.cims.platform.tenancy.TenantContext.currentTenantIdOrNull();
+        return id != null && tenants.findById(id).map(t -> t.isSchool()).orElse(false);
+    }
+
     public List<CatalogueEntry> catalogue() {
         Set<Role> mine = currentRoles();
         boolean limited = !scope.current().all();
-        return definitions.values().stream().filter(d -> allowed(d, mine))
+        boolean school = school();
+        return definitions.values().stream().filter(d -> allowed(d, mine)).filter(d -> !(school && NOT_AT_SCHOOL.contains(d.code())))
                 .filter(d -> !limited || d.filters().contains(ReportModel.PROGRAMME))
                 .map(d -> new CatalogueEntry(d.code(), d.area(), d.title(), d.description(), d.personalData(), d.filters())).toList();
     }
@@ -144,7 +153,7 @@ public class ReportService {
 
     private Report generate(String code, Filter raw) {
         Definition d = definitions.get(code);
-        if (d == null) throw new NotFoundException("Report", code);
+        if (d == null || (NOT_AT_SCHOOL.contains(code) && school())) throw new NotFoundException("Report", code);
         if (!allowed(d, currentRoles())) throw new AccessDeniedException("Not allowed to run " + code);
         Filter f = withinScope(d, honoured(d, raw == null ? new Filter(null, null, null, null, null, null, null, null, null, null, null, null, null, null) : raw));
         Data data = d.run().apply(f);

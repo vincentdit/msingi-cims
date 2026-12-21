@@ -11,4 +11,8 @@ public interface TenantRepository extends JpaRepository<Tenant, Long> {
 
     @Query("select d.tenant from TenantDomain d where lower(d.host) = lower(:host)")
     Optional<Tenant> findByHost(String host);
+
+    /** b445: the level of the school in the schools register that this institution runs (PRE_PRIMARY, PRIMARY, SECONDARY, ADVANCED), if linked. */
+    @Query(value = "select level from schools where tenant_id = :tenantId", nativeQuery = true)
+    Optional<String> schoolLevel(Long tenantId);
 }

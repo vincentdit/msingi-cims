@@ -11,6 +11,8 @@ import java.util.Base64;
 public record OfficialMarks(Image logo, String signatoryName, String signatoryTitle, Image signature, Image stamp, Long signatoryId) {
 
     public static final String DEFAULT_TITLE = "Principal";
+    /** b445: a Tanzanian school is led by its Head Teacher (Mkuu wa Shule). */
+    public static final String SCHOOL_TITLE = "Head Teacher";
 
     /** An image with its pixel size (so it can be fitted to a box without distortion). */
     public record Image(byte[] data, String type, int width, int height) {

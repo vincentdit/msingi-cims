@@ -5,6 +5,7 @@
  */
 import * as React from 'react/jsx-runtime';
 import { translateUi, uiLanguage } from './ui';
+import { schoolMode, schoolUi } from './schoolText';
 
 export type { JSX } from 'react/jsx-runtime';
 export const Fragment = React.Fragment;
@@ -13,15 +14,21 @@ const PROPS = new Set(['label', 'title', 'placeholder', 'helperText', 'aria-labe
   'headerName', 'description', 'emptyText', 'message', 'tooltip', 'caption', 'heading', 'hint', 'noOptionsText', 'loadingText',
   'labelRowsPerPage', 'confirmLabel', 'actionLabel']);
 
+/** b445: the string in the chosen language, then (at a school) in a school's words. */
+function ui(text: string, context?: string): string {
+  const t = translateUi(text, context);
+  return schoolMode() ? schoolUi(t, uiLanguage() === 'sw' ? 'sw' : 'en') : t;
+}
+
 function child(c: unknown): unknown {
-  if (typeof c === 'string') return translateUi(c);
+  if (typeof c === 'string') return ui(c);
   if (Array.isArray(c)) {
     let changed = false;
     const out = c.map((x) => child(x));
     // `{n} student{n === 1 ? '' : 's'}`: the word and its plural "s" arrive as two strings; translate them as one word
     for (let i = 0; i + 1 < c.length; i++) {
       if (c[i + 1] === 's' && typeof c[i] === 'string' && /[A-Za-z]$/.test(c[i] as string)) {
-        const plural = translateUi((c[i] as string) + 's');
+        const plural = ui((c[i] as string) + 's');
         if (plural !== (c[i] as string) + 's') {
           out[i] = plural;
           out[i + 1] = '';
@@ -36,7 +43,7 @@ function child(c: unknown): unknown {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function localise(type: unknown, props: any): any {
-  if (props == null || uiLanguage() !== 'sw') return props;
+  if (props == null || (uiLanguage() !== 'sw' && !schoolMode())) return props;
   // raw text elements stay as written
   if (type === 'code' || type === 'pre' || type === 'textarea' || type === 'input' || type === 'style' || type === 'script') return props;
   let out = props;
@@ -44,7 +51,7 @@ export function localise(type: unknown, props: any): any {
     const v = props[k];
     let nv = v;
     if (k === 'children') nv = child(v);
-    else if (typeof v === 'string' && PROPS.has(k)) nv = translateUi(v, k === 'label' ? 'label' : undefined);
+    else if (typeof v === 'string' && PROPS.has(k)) nv = ui(v, k === 'label' ? 'label' : undefined);
     if (nv !== v) {
       if (out === props) out = { ...props };
       out[k] = nv;

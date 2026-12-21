@@ -224,10 +224,10 @@ const COLLEGE_ONLY = new Set<PageKey>(['nactvetVerified', 'nactvetReturns', 'nac
 /** b444: pages a school does not use beyond the NACTVET ones: curricula are NACTVET's module plans. */
 const NOT_AT_SCHOOL = new Set<PageKey>(['curricula']);
 /** b444: a school's names for the menu's groups. */
-const SCHOOL_GROUP: Record<string, string> = { Admissions: 'Enrolment', Students: 'Pupils', Completion: 'Leaving school' };
+const SCHOOL_GROUP: Record<string, string> = { Admissions: 'Enrolment', Completion: 'Leaving school' };
 /** b440: a school's names for the college pages it does use. */
 const SCHOOL_LABEL: Record<string, string> = {
-  '/staff/programmes': 'Classes', '/staff/students': 'Pupils and students', '/staff/semester-registrations': 'Term registration',
+  '/staff/programmes': 'Classes', '/staff/students': 'Students', '/staff/semester-registrations': 'Term registration',
   '/staff/calendar': 'School calendar', '/staff/windows': 'Enrolment windows', '/staff/applications': 'Enrolment applications',
   '/staff/graduations': 'Leavers', '/staff/alumni': 'Former pupils', '/staff/institution': 'School',
 };

@@ -11,8 +11,19 @@ describe('school words', () => {
     expect(schoolWords('programmeId and NTA level')).toBe('programmeId and NTA level'); // whole words only
   });
 
+  // b445: a Tanzanian school's people and parts
+  it('has a head teacher, teachers, subjects and enrolment, and pupils at a primary school', () => {
+    expect(schoolWords('The Principal and the Deputy Principal (Academic) sign')).toBe('The Head Teacher and the Academic Teacher sign');
+    expect(schoolWords('Lecturers mark each module; attendance by module')).toBe('Teachers mark each subject; attendance by subject');
+    expect(schoolWords('Admission windows and Graduation')).toBe('Enrolment windows and Leaving school');
+    expect(schoolWords('two principal passes')).toBe('two principal passes');
+    expect(schoolWords("Students' records", 'en', true)).toBe("Pupils' records");
+    expect(schoolWords("Students' records", 'en', false)).toBe("Students' records");
+    expect(schoolWords('Mkuu wa Chuo na Wahadhiri', 'sw')).toBe('Mkuu wa Shule na Walimu');
+  });
+
   it('turns a whole translation bundle, nested, in Kiswahili too', () => {
     expect(schoolBundle({ a: 'Programme', b: { c: ['Semester'] }, n: 3 }, 'en')).toEqual({ a: 'Class', b: { c: ['Term'] }, n: 3 });
-    expect(schoolWords('Programu ya chuo', 'sw')).toBe('Darasa ya chuo');
+    expect(schoolWords('Programu ya chuo', 'sw')).toBe('Darasa ya shule');
   });
 });

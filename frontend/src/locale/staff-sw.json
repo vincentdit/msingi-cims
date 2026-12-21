@@ -8964,5 +8964,10 @@
 "Download the list, fill in what is missing (a date of birth from the student's file, say) and upload it in Data import › Students.": "Pakua orodha, jaza kinachokosekana (kwa mfano tarehe ya kuzaliwa kutoka faili la mwanafunzi) kisha uipakie katika Uingizaji wa data › Wanafunzi.",
 "Hide the students": "Ficha wanafunzi",
 "Show the {0} students": "Onyesha wanafunzi {0}",
-"{0} of them have finished their programme and come in as completed, not as current students.": "{0} kati yao wamemaliza programu yao na wanaingia kama waliohitimu, si kama wanafunzi wa sasa."
+"{0} of them have finished their programme and come in as completed, not as current students.": "{0} kati yao wamemaliza programu yao na wanaingia kama waliohitimu, si kama wanafunzi wa sasa.",
+"Your GePG codes, MUSE postings and Sage accounting.": "Namba zako za GePG, uwasilishaji wa MUSE na uhasibu wa Sage.",
+"Mobile money, the banks and Sage accounting.": "Pesa kwa simu, benki na uhasibu wa Sage.",
+"Msingi switches each connection to live once the body has given access.": "Msingi huwasha kila muunganisho mara taasisi husika inapotoa ruhusa.",
+"Sponsors such as government, religious bodies, companies and NGOs, the students they sponsor, sponsor invoices and statements.": "Wafadhili kama serikali, taasisi za dini, kampuni na mashirika yasiyo ya kiserikali, wanafunzi wanaowafadhili, ankara na taarifa za wafadhili.",
+"Every letter and document the school issues is signed by the Head Teacher: enrolment letters, school reports and pupils' ID cards. Enter the Head Teacher's name, then upload a scan of the signature and of the school's stamp. They are printed on documents only and never shown on the public portal. Documents already issued keep the signature they were issued with, even after a new Head Teacher takes office.": "Kila barua na nyaraka ambayo shule inatoa husainiwa na Mkuu wa Shule: barua za kuandikishwa, ripoti za shule na vitambulisho vya wanafunzi. Andika jina la Mkuu wa Shule, kisha pakia picha ya sahihi na ya muhuri wa shule. Huchapishwa kwenye nyaraka tu na kamwe hazionyeshwi kwenye tovuti ya umma. Nyaraka zilizokwisha tolewa hubaki na sahihi zilizotolewa nazo, hata baada ya Mkuu wa Shule mpya kuingia ofisini."
 }
