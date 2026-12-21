@@ -425,6 +425,27 @@ public final class MessageTemplates {
                 List.of("institution", "title"), Set.of("title"),
                 "{institution} notice: {title}. Read it on the student portal.",
                 "Tangazo la {institution}: {title}. Lisome kwenye tovuti ya mwanafunzi.", s);
+        // b447: a parent's request for a place for a child at a school
+        add("ENROLMENT_RECEIVED", "Enrolment request received", "A parent asks a school for a place for a child", "Enrolment",
+                List.of("institution", "student", "programme", "referenceNo"), Set.of("referenceNo"),
+                "{institution} received your request for a place for {student} in {programme}. Reference {referenceNo}. We will reply by SMS.",
+                "{institution} imepokea ombi lako la nafasi kwa {student} katika {programme}. Kumbukumbu {referenceNo}. Tutakujibu kwa SMS.", s);
+        add("ENROLMENT_OFFERED", "Place offered", "The school offers the child a place", "Enrolment",
+                List.of("institution", "student", "programme", "referenceNo", "date"), Set.of(),
+                "Good news: {institution} offers {student} a place in {programme} (ref. {referenceNo}). {date}",
+                "Habari njema: {institution} imempa {student} nafasi katika {programme} (kumb. {referenceNo}). {date}", s);
+        add("ENROLMENT_WAITLISTED", "On the waiting list", "The school puts the child on its waiting list", "Enrolment",
+                List.of("institution", "student", "programme", "referenceNo"), Set.of(),
+                "{institution}: {student} is on the waiting list for {programme} (ref. {referenceNo}). We will tell you by SMS if a place opens.",
+                "{institution}: {student} yuko kwenye orodha ya kusubiri kwa {programme} (kumb. {referenceNo}). Tutakujulisha kwa SMS nafasi ikipatikana.", s);
+        add("ENROLMENT_DECLINED", "No place this time", "The school cannot offer the child a place", "Enrolment",
+                List.of("institution", "student", "programme", "referenceNo", "reason"), Set.of(),
+                "{institution} is sorry: there is no place for {student} in {programme} this time (ref. {referenceNo}). {reason}",
+                "{institution} inasikitika: hakuna nafasi kwa {student} katika {programme} kwa sasa (kumb. {referenceNo}). {reason}", s);
+        add("PUPIL_ENROLLED", "Pupil enrolled", "The school enrols the child as a pupil", "Enrolment",
+                List.of("institution", "student", "programme", "registrationNo"), Set.of("registrationNo"),
+                "Welcome to {institution}! {student} is enrolled in {programme}, number {registrationNo}. See fees and reports on the family portal with this phone.",
+                "Karibu {institution}! {student} ameandikishwa katika {programme}, namba {registrationNo}. Ona ada na ripoti kwenye tovuti ya familia kwa simu hii.", s);
     }
 
     private MessageTemplates() {
