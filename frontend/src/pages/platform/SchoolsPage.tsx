@@ -8,11 +8,11 @@ import {
 import Grid from '@mui/material/Grid2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
+import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import { api, formatDate, uploadForm } from '../../api/client';
 import { TableBody } from '../../components/PagedTableBody';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
-import { platform, platformCan, usePlatformSession } from './shared';
+import { platform, platformCan, usePlatformSession, type InstitutionRow } from './shared';
 
 // b440: the national schools register - every school Msingi knows of, from NECTA's and the Ministry's lists, and the ones on CIMS
 
@@ -45,7 +45,8 @@ const MATCH_HELP: Record<Match, string> = {
 export function SchoolsPage() {
   const { me } = usePlatformSession();
   const keeps = platformCan(me, 'support');
-  const [q, setQ] = useState('');
+  const [params] = useSearchParams();
+  const [q, setQ] = useState(params.get('q') ?? '');
   const [level, setLevel] = useState('');
   const [ownership, setOwnership] = useState('');
   const [region, setRegion] = useState('');
@@ -182,6 +183,14 @@ function SchoolDialog({ school, onClose }: { school: SchoolView | null; onClose:
     notes: school?.notes ?? '',
   });
   const both = !!f.centreNumber.trim() && !!f.registrationNo.trim();
+  // b442: tie the entry to the school already on CIMS (a school institution), or untie it
+  const schools = useQuery({ queryKey: ['platform', 'institutions'], enabled: !!school, queryFn: () => api<InstitutionRow[]>('/api/platform/institutions', platform) });
+  const [tenantId, setTenantId] = useState<string>(school?.tenantId ? String(school.tenantId) : '');
+  const link = useMutation({
+    mutationFn: (id: number | null) => api<SchoolView>(`/api/platform/schools/${school?.id}/institution`, { ...platform, method: 'PUT', body: { tenantId: id } }),
+    onSuccess: (s) => { qc.invalidateQueries({ queryKey: ['platform', 'schools'] }); qc.invalidateQueries({ queryKey: ['platform', 'institution'] }); setTenantId(s.tenantId ? String(s.tenantId) : ''); },
+  });
+  const linked = link.data ? link.data.tenantId : school?.tenantId;
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const m = useMutation({
     mutationFn: () => api<SchoolView>(school ? `/api/platform/schools/${school.id}` : '/api/platform/schools', { ...platform, method: school ? 'PUT' : 'POST',
@@ -240,6 +249,24 @@ function SchoolDialog({ school, onClose }: { school: SchoolView | null; onClose:
           <Grid size={{ xs: 12, sm: 6 }}><TextField label="Street or village" fullWidth value={f.street} onChange={set('street')} /></Grid>
           <Grid size={12}><TextField label="Msingi notes" fullWidth multiline minRows={2} value={f.notes} onChange={set('notes')} slotProps={{ htmlInput: { maxLength: 500 } }} /></Grid>
         </Grid>
+        {school && (
+          <Box sx={{ mt: 2.5, p: 2, border: 1, borderColor: 'divider', borderRadius: 1 }}>
+            <Typography fontWeight={600} sx={{ mb: 1 }}>On CIMS</Typography>
+            {linked
+              ? <Stack direction="row" spacing={1.5} alignItems="center">
+                <Typography>Linked to <strong>{schools.data?.find((x) => x.id === linked)?.code ?? link.data?.tenantCode ?? school.tenantCode}</strong>: its page shows this school's NECTA and Ministry numbers.</Typography>
+                <Button size="small" color="warning" disabled={link.isPending} onClick={() => link.mutate(null)}>Unlink</Button>
+              </Stack>
+              : <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
+                <TextField select size="small" label="School institution on CIMS" value={tenantId} onChange={(e) => setTenantId(e.target.value)} sx={{ minWidth: 280 }}
+                  helperText="Only schools: make a college a school on its page first">
+                  {(schools.data ?? []).filter((x) => x.kind === 'SCHOOL').map((x) => <MenuItem key={x.id} value={String(x.id)}>{x.code} · {x.name}</MenuItem>)}
+                </TextField>
+                <Button variant="outlined" disabled={!tenantId || link.isPending} onClick={() => link.mutate(Number(tenantId))}>Link to this institution</Button>
+              </Stack>}
+            <ErrorAlert error={link.error} />
+          </Box>
+        )}
         <ErrorAlert error={m.error} />
       </DialogContent>
       <DialogActions>

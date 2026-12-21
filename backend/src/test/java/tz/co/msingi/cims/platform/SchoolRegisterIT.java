@@ -39,6 +39,7 @@ class SchoolRegisterIT {
     @Autowired PasswordEncoder encoder;
     @Autowired TransactionTemplate tx;
     @Autowired SessionGuard guard;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     String s, support, finance;
 
@@ -168,6 +169,16 @@ class SchoolRegisterIT {
                 .andExpect(jsonPath("$.code").value("INSTITUTION_LINKED"));
         call(put("/api/platform/institutions/" + tenant + "/kind"), support, "{\"kind\":\"COLLEGE\"}").andExpect(jsonPath("$.kind").value("COLLEGE"));
         call(put("/api/platform/institutions/" + tenant + "/kind"), finance, "{\"kind\":\"SCHOOL\"}").andExpect(status().isForbidden());
+
+        // b442: only a school is tied to the register; a college made a school loses its NACTVET registration number
+        call(put("/api/platform/schools/" + other + "/institution"), support, "{\"tenantId\":" + tenant + "}")
+                .andExpect(jsonPath("$.code").value("NOT_A_SCHOOL"));
+        jdbc.update("update tenants set nactvet_reg_no = 'REG/ABC/" + s + "' where id = ?", tenant);
+        call(put("/api/platform/institutions/" + tenant + "/kind"), support, "{\"kind\":\"SCHOOL\"}")
+                .andExpect(jsonPath("$.kind").value("SCHOOL")).andExpect(jsonPath("$.nactvetRegNo").doesNotExist());
+        call(put("/api/platform/schools/" + school + "/institution"), support, "{\"tenantId\":null}").andExpect(jsonPath("$.tenantId").doesNotExist());
+        call(put("/api/platform/schools/" + other + "/institution"), support, "{\"tenantId\":" + tenant + "}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.tenantCode").value(code));
     }
 
     // ---- helpers

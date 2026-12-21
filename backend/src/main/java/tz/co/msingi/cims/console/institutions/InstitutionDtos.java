@@ -108,7 +108,7 @@ public final class InstitutionDtos {
 
     public record InstitutionRow(Long id, String code, String name, String shortName, String status, String statusReason, String ownership,
                                  String nactvetRegNo, String primaryHost, OffsetDateTime createdAt, Usage usage, int setupDone, int setupTotal,
-                                 long integrationFailures24h) {
+                                 long integrationFailures24h, /* b442: COLLEGE or SCHOOL */ String kind) {
     }
 
     public record InstitutionDetail(Long id, String code, String name, String shortName, String nactvetRegNo, String ownership,

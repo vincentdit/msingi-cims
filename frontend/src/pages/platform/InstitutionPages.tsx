@@ -344,7 +344,7 @@ export function InstitutionDetailPage() {
             <Typography variant="h5" component="h1">{d.name}</Typography>
             <Typography color="text.secondary"><Box component="span" sx={{ fontFamily: 'monospace' }}>{d.code}</Box>
               {d.kind === 'SCHOOL' ? ' · School' : ''}{d.school?.centreNumber ? ` · NECTA ${d.school.centreNumber}` : ''}{d.school?.registrationNo ? ` · Ministry ${d.school.registrationNo}` : ''}
-              {d.nactvetRegNo ? ` · NACTVET ${d.nactvetRegNo}` : ''} · {ownershipLabel(d.ownership)} ({d.ownership === 'PUBLIC' ? 'GePG' : 'own accounts'}) · on CIMS since {formatDate(d.createdAt)}</Typography>
+              {d.kind !== 'SCHOOL' && d.nactvetRegNo ? ` · NACTVET ${d.nactvetRegNo}` : ''} · {ownershipLabel(d.ownership)} ({d.ownership === 'PUBLIC' ? 'GePG' : 'own accounts'}) · on CIMS since {formatDate(d.createdAt)}</Typography>
           </Box>
         </Stack>
         <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
@@ -359,6 +359,14 @@ export function InstitutionDetailPage() {
       </Stack>
 
       <ErrorAlert error={setKind.error} />
+      {/* b442: a school is registered by the Ministry and NECTA; its entry in the schools register carries both numbers */}
+      {d.kind === 'SCHOOL' && !d.school && (
+        <Alert severity="info" sx={{ mb: 2.5 }}>
+          A school, not yet tied to its entry in the schools register (its NECTA centre number and Ministry registration number).
+          {' '}<Button size="small" component={RouterLink} to={`/platform/schools?q=${encodeURIComponent(d.name.split(' ')[0])}`}>Find it in the register</Button>
+          and use <strong>Link to this institution</strong> on its entry.
+        </Alert>
+      )}
       {d.status === 'SUSPENDED' && (
         <Alert severity="error" sx={{ mb: 2.5 }}>
           <strong>Suspended</strong> {d.statusChangedAt && <>on {formatDateTime(d.statusChangedAt)} by {d.statusChangedBy}</>}: {d.statusReason}.
@@ -476,7 +484,7 @@ export function InstitutionDetailPage() {
 
         <Grid size={{ xs: 12, md: 5 }}>
           <BillingCard tenantId={d.id} name={d.name} />
-          <NactvetCard d={d} onDone={done} />
+          {d.kind !== 'SCHOOL' && <NactvetCard d={d} onDone={done} />}
           <Card sx={{ mb: 2.5 }}>
             <CardContent>
               <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mb: 1 }}>
@@ -591,7 +599,7 @@ function EditDialog({ d, onClose, onDone }: { d: InstitutionDetail; onClose: () 
         <Grid container spacing={2} sx={{ mt: 0.5 }}>
           <Grid size={12}><TextField label="Full name" required fullWidth value={f.name} onChange={set('name')} /></Grid>
           <Grid size={{ xs: 12, sm: 6 }}><TextField label="Short name" fullWidth value={f.shortName} onChange={set('shortName')} /></Grid>
-          <Grid size={{ xs: 12, sm: 6 }}><TextField label="NACTVET registration no." fullWidth value={f.nactvetRegNo} onChange={set('nactvetRegNo')} /></Grid>
+          {d.kind !== 'SCHOOL' && <Grid size={{ xs: 12, sm: 6 }}><TextField label="NACTVET registration no." fullWidth value={f.nactvetRegNo} onChange={set('nactvetRegNo')} /></Grid>}
           <Grid size={{ xs: 12, sm: 6 }}>
             <TextField select label="Ownership" fullWidth value={f.ownership} onChange={set('ownership')}
               helperText={f.ownership !== d.ownership ? (f.ownership === 'PUBLIC' ? 'New payment numbers will be GePG control numbers' : 'New payment numbers will be CIMS references, not GePG') : undefined}>

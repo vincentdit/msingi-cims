@@ -124,7 +124,7 @@ public class InstitutionService {
             List<SetupStep> setup = setup(t, u, hosts.containsKey(t.getId()));
             out.add(new InstitutionRow(t.getId(), t.getCode(), t.getName(), t.getShortName(), t.getStatus(), t.getStatusReason(), t.getOwnership(),
                     t.getNactvetRegNo(), hosts.get(t.getId()), t.getCreatedAt(), u, (int) setup.stream().filter(SetupStep::done).count(),
-                    setup.size(), failures.getOrDefault(t.getId(), 0L)));
+                    setup.size(), failures.getOrDefault(t.getId(), 0L), t.getInstitutionType()));
         }
         return out;
     }
@@ -225,6 +225,7 @@ public class InstitutionService {
             if ("SCHOOL".equals(t.getInstitutionType()) && req.nactvetInstitutionId() != null) {
                 throw new BusinessRuleException("SCHOOL_NOT_NACTVET", "A school is not linked to NACTVET: leave the NACTVET institution empty.");
             }
+            if (t.isSchool()) t.setNactvetRegNo(null);   // b442: a school is registered by the Ministry, not NACTVET
             Map<String, Object> branding = new HashMap<>();
             branding.put("primaryColor", req.primaryColor() == null || req.primaryColor().isBlank() ? "#1F4E8C" : req.primaryColor());
             t.setBranding(branding);
@@ -278,7 +279,14 @@ public class InstitutionService {
             if ("SCHOOL".equals(kind) && catalogue.linkedTo(t.getId()) != null) {
                 throw new BusinessRuleException("LINKED_TO_NACTVET", t.getCode() + " is linked to a NACTVET institution: a school is not. Unlink it first.");
             }
-            platformAudit.record("INSTITUTION_KIND_CHANGED", t.getId(), "Tenant", t.getId(), Map.of("kind", t.getInstitutionType() + " → " + kind));
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("kind", t.getInstitutionType() + " → " + kind);
+            // b442: a school is registered by the Ministry and NECTA, not NACTVET: its NACTVET registration number goes (kept in the audit)
+            if ("SCHOOL".equals(kind) && t.getNactvetRegNo() != null) {
+                d.put("nactvetRegNo", t.getNactvetRegNo() + " → none");
+                t.setNactvetRegNo(null);
+            }
+            platformAudit.record("INSTITUTION_KIND_CHANGED", t.getId(), "Tenant", t.getId(), d);
             t.setInstitutionType(kind);
             tenants.saveAndFlush(t);
         });
@@ -292,7 +300,8 @@ public class InstitutionService {
             Map<String, Object> changes = new LinkedHashMap<>();
             note(changes, "name", t.getName(), clean(req.name()));
             note(changes, "shortName", t.getShortName(), blank(req.shortName()));
-            note(changes, "nactvetRegNo", t.getNactvetRegNo(), blank(req.nactvetRegNo()));
+            String nactvetRegNo = t.isSchool() ? null : blank(req.nactvetRegNo());   // b442: none for a school
+            note(changes, "nactvetRegNo", t.getNactvetRegNo(), nactvetRegNo);
             note(changes, "ownership", t.getOwnership(), req.ownership());
             note(changes, "contactEmail", t.getContactEmail(), blank(req.contactEmail()));
             note(changes, "contactPhone", t.getContactPhone(), blank(req.contactPhone()));
@@ -301,7 +310,7 @@ public class InstitutionService {
             boolean notesChanged = !java.util.Objects.equals(t.getNotes(), blank(req.notes()));
             t.setName(clean(req.name()));
             t.setShortName(blank(req.shortName()));
-            t.setNactvetRegNo(blank(req.nactvetRegNo()));
+            t.setNactvetRegNo(nactvetRegNo);
             t.setOwnership(req.ownership());
             t.setContactEmail(blank(req.contactEmail()));
             t.setContactPhone(blank(req.contactPhone()));

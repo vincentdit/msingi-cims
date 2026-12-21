@@ -210,6 +210,12 @@ public class SchoolRegisterService {
         if (s.tenantId() != null && !s.tenantId().equals(tenantId)) {
             throw new BusinessRuleException("SCHOOL_LINKED", s.name() + " is already linked to " + s.tenantCode() + ".");
         }
+        // b442: only a school is linked to the register; a college runs on NACTVET
+        String kind = jdbc.query("select institution_type from tenants where id = ?", rs -> rs.next() ? rs.getString(1) : null, tenantId);
+        if (kind == null) throw new NotFoundException("Institution not found");
+        if (!"SCHOOL".equals(kind)) {
+            throw new BusinessRuleException("NOT_A_SCHOOL", "That institution is a college. Make it a school on its page first.");
+        }
         Long other = jdbc.query("select id from schools where tenant_id = ? and id <> ?", rs -> rs.next() ? rs.getLong(1) : null, tenantId, schoolId);
         if (other != null) throw new BusinessRuleException("INSTITUTION_LINKED", "That institution is already linked to another school in the register.");
         jdbc.update("update schools set tenant_id = ?, updated_at = now() where id = ?", tenantId, schoolId);

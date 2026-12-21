@@ -62,7 +62,7 @@ export interface Usage {
 export interface InstitutionRow {
   id: number; code: string; name: string; shortName?: string; status: 'ACTIVE' | 'SUSPENDED' | 'ONBOARDING'; statusReason?: string;
   ownership: string; nactvetRegNo?: string; primaryHost?: string; createdAt: string; usage: Usage; setupDone: number; setupTotal: number;
-  integrationFailures24h: number;
+  integrationFailures24h: number; kind?: 'COLLEGE' | 'SCHOOL';
 }
 
 export interface AuditEntry {
