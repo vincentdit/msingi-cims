@@ -175,7 +175,11 @@ class SchoolRegisterIT {
                 .andExpect(jsonPath("$.code").value("NOT_A_SCHOOL"));
         jdbc.update("update tenants set nactvet_reg_no = 'REG/ABC/" + s + "' where id = ?", tenant);
         call(put("/api/platform/institutions/" + tenant + "/kind"), support, "{\"kind\":\"SCHOOL\"}")
-                .andExpect(jsonPath("$.kind").value("SCHOOL")).andExpect(jsonPath("$.nactvetRegNo").doesNotExist());
+                .andExpect(jsonPath("$.kind").value("SCHOOL")).andExpect(jsonPath("$.nactvetRegNo").doesNotExist())
+                // b443: its page lists no NACTVET, HESLB or TAMISEMI systems, but still NECTA, payments and SMS
+                .andExpect(jsonPath("$.health[?(@.system =~ /NACTVET.*|HESLB|TAMISEMI/)]").isEmpty())
+                .andExpect(jsonPath("$.health[?(@.system == 'NECTA')]").isNotEmpty())
+                .andExpect(jsonPath("$.setup[?(@.key == 'SMS')].hint").value(org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.containsString("parents"))));
         call(put("/api/platform/schools/" + school + "/institution"), support, "{\"tenantId\":null}").andExpect(jsonPath("$.tenantId").doesNotExist());
         call(put("/api/platform/schools/" + other + "/institution"), support, "{\"tenantId\":" + tenant + "}")
                 .andExpect(status().isOk()).andExpect(jsonPath("$.tenantCode").value(code));

@@ -138,7 +138,7 @@ public class InstitutionService {
         return tx.execute(s -> new InstitutionDetail(t.getId(), t.getCode(), t.getName(), t.getShortName(), t.getNactvetRegNo(), t.getOwnership(),
                 t.getStatus(), t.getStatusReason(), t.getStatusChangedAt(), t.getStatusChangedBy(), t.getContactEmail(), t.getContactPhone(),
                 colour(t), t.getNotes(), t.getOnboardedBy(), t.getCreatedAt(), signInUrl(ds), ds, admins, u, setup(t, u, !ds.isEmpty()),
-                integrations.health(t.getId(), 168), platformAudit.page(t.getId(), null, 0, 10).content(), nactvetLink(t),
+                systems(t), platformAudit.page(t.getId(), null, 0, 10).content(), nactvetLink(t),
                 t.getPaymentSimulationUntil() != null && t.getPaymentSimulationUntil().isAfter(java.time.OffsetDateTime.now()) ? t.getPaymentSimulationUntil() : null,
                 t.getInstitutionType(), schoolRegister.ofTenant(t.getId())));
     }
@@ -536,6 +536,16 @@ public class InstitutionService {
         });
     }
 
+    /**
+     * b443: the outside systems the institution's page reports on. A school is registered by the Ministry and examined by NECTA, so the
+     * NACTVET services, HESLB loans and TAMISEMI selections (all for colleges) are not listed for it.
+     */
+    private List<tz.co.msingi.cims.integration.log.IntegrationLogQuery.SystemHealth> systems(Tenant t) {
+        var all = integrations.health(t.getId(), 168);
+        if (!t.isSchool()) return all;
+        return all.stream().filter(h -> !(h.system().startsWith("NACTVET") || h.system().equals("HESLB") || h.system().equals("TAMISEMI"))).toList();
+    }
+
     /** How far the institution has got in setting itself up after onboarding. */
     private List<SetupStep> setup(Tenant t, Usage u, boolean hasDomain) {
         return work.read(t, () -> {
@@ -568,6 +578,7 @@ public class InstitutionService {
                     case "CALENDAR" -> new SetupStep("CALENDAR", "School year and terms", x.done(), "Set on the academic calendar");
                     case "STUDENTS" -> new SetupStep("STUDENTS", "Pupils", x.done(), "Brought in on Data import (pupils and fee balances)");
                     case "FEES" -> new SetupStep("FEES", "Fee structure", x.done(), "Fees per class, for invoices and payment numbers");
+                    case "SMS" -> new SetupStep("SMS", "SMS bundle", x.done(), "Credit an SMS bundle so parents get messages (fees, reminders, notices)");
                     default -> x;
                 });
             }
