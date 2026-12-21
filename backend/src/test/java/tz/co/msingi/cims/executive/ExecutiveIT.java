@@ -15,6 +15,7 @@ import tz.co.msingi.cims.support.IntegrationTest;
 import tz.co.msingi.cims.support.TestData;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -80,6 +81,20 @@ class ExecutiveIT {
         d = s.body(s.call(put("/api/executive/targets?academicYearId=" + year), principal, "[{\"kpi\":\"STUDENTS\",\"target\":null}]"));
         assertThat(d.get("targetsSet").asInt()).isEqualTo(2);
         assertThat(s.body(s.call(get("/api/executive"), viewer, null)).get("canSetTargets").asBoolean()).isFalse();
+    }
+
+    /** b444: a school tracks pupils, and has no accredited places or NACTVET standards. */
+    @Test
+    void aSchoolSeesASchoolsFigures() throws Exception {
+        jdbc.update("update tenants set institution_type = 'SCHOOL' where id = ?", inst.tenant().getId());
+        String principal = s.staffToken("principal");
+        JsonNode d = s.body(s.call(get("/api/executive"), principal, null).andExpect(status().isOk()));
+        List<String> keys = new java.util.ArrayList<>(), labels = new java.util.ArrayList<>();
+        for (JsonNode k : d.get("kpis")) { keys.add(k.get("key").asString()); labels.add(k.get("label").asString()); }
+        assertThat(keys).doesNotContain("INTAKE_RATE", "STANDARDS_MET").contains("STUDENTS", "PASS_RATE", "COLLECTION_RATE");
+        assertThat(labels).contains("Pupils", "New pupils", "Girls").doesNotContain("NACTVET standards met", "Places filled");
+        assertThat(s.body(s.call(get("/api/executive/kpis"), principal, null)).size()).isEqualTo(keys.size());
+        jdbc.update("update tenants set institution_type = 'COLLEGE' where id = ?", inst.tenant().getId());
     }
 
     @Test

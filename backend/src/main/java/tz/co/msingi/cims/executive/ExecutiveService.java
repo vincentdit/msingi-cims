@@ -52,6 +52,30 @@ public class ExecutiveService {
             new Kpi("STANDARDS_MET", "NACTVET standards met", "PERCENT", false, "Items met in the latest self-assessment"),
             new Kpi("STAFF_ATTENDANCE", "Staff attendance", "PERCENT", false, "Working days present this month (biometric devices)"));
 
+    /**
+     * b444: a school's key figures. It has no accredited places or NACTVET standards, and its learners are pupils; the other figures are
+     * worked out the same way.
+     */
+    static final Map<String, Kpi> SCHOOL_KPI = Map.of(
+            "APPLICANTS", new Kpi("APPLICANTS", "Enrolment applications", "NUMBER", false, "Submitted applications in the year's latest enrolment window"),
+            "NEW_STUDENTS", new Kpi("NEW_STUDENTS", "New pupils", "NUMBER", false, "Pupils who joined in the year"),
+            "STUDENTS", new Kpi("STUDENTS", "Pupils", "NUMBER", false, "Enrolled and active pupils"),
+            "FEMALE_SHARE", new Kpi("FEMALE_SHARE", "Girls", "PERCENT", false, "Share of pupils who are girls"),
+            "OTHER_INCOME", new Kpi("OTHER_INCOME", "Income beyond fees", "TZS", false, "Donations, grants and other income"),
+            "PASS_RATE", new Kpi("PASS_RATE", "Pass rate", "PERCENT", false, "Passes in the year's published results"));
+    static final Set<String> COLLEGE_ONLY_KPI = Set.of("INTAKE_RATE", "STANDARDS_MET");
+
+    /** The key figures this institution tracks: a school's own (b444), else the college ones. */
+    public List<Kpi> kpis() {
+        if (!school()) return KPIS;
+        return KPIS.stream().filter(k -> !COLLEGE_ONLY_KPI.contains(k.key())).map(k -> SCHOOL_KPI.getOrDefault(k.key(), k)).toList();
+    }
+
+    private boolean school() {
+        return "SCHOOL".equals(jdbc.query("select institution_type from tenants where id = ?", rs -> rs.next() ? rs.getString(1) : null,
+                TenantContext.require().id()));
+    }
+
     public record KpiView(String key, String label, String unit, boolean lowerIsBetter, String hint, BigDecimal actual, BigDecimal target,
                           String note, String status) {
     }
@@ -103,7 +127,7 @@ public class ExecutiveService {
             jdbc.query("select kpi, target, note from executive_targets where academic_year_id = ?",
                     rs -> { targets.put(rs.getString(1), new Object[]{rs.getBigDecimal(2), rs.getString(3)}); }, year.id());
         }
-        List<KpiView> kpis = KPIS.stream().map(k -> {
+        List<KpiView> kpis = kpis().stream().map(k -> {
             Object[] t = targets.get(k.key());
             BigDecimal target = t == null ? null : (BigDecimal) t[0];
             BigDecimal a = actual.get(k.key());

@@ -36,7 +36,7 @@ public class ExecutiveController {
     @GetMapping("/kpis")
     @PreAuthorize(READ)
     public List<ExecutiveService.Kpi> kpis() {
-        return ExecutiveService.KPIS;
+        return service.kpis();
     }
 
     @Operation(summary = "b147: set the year's targets (an empty target removes it)")
