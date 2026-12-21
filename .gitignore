@@ -36,3 +36,6 @@ deploy/acme/*
 # Deployment scripts and packages kept beside the repository on the PC (b378): never committed
 /b[0-9]*.sh
 /cims-update.tar.gz
+
+__pycache__/
+*.pyc
