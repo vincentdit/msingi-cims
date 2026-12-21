@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tz.co.msingi.cims.common.exception.BusinessRuleException;
@@ -29,6 +30,7 @@ public class PaymentChannelService {
     private final PaymentChannelRepository channels;
     private final TenantRepository tenants;
     private final AuditService audit;
+    private final JdbcTemplate jdbc;
 
     public record ChannelRequest(@NotNull PaymentProvider provider, @NotBlank @Size(max = 150) String accountName,
                                  @NotBlank @Size(max = 40) String accountNumber, @Size(max = 100) String branch,
@@ -85,6 +87,25 @@ public class PaymentChannelService {
             byLabel.putIfAbsent(c.getProvider().label(), c.getProvider().label() + " " + c.getAccountNumber());
         }
         return byLabel.isEmpty() ? "mobile money or bank" : byLabel.values().stream().limit(4).collect(Collectors.joining(", "));
+    }
+
+    /**
+     * b439: the short list for one invoice's SMS. When every line of the invoice is for a fee item that names its account (Cavendish:
+     * school fees to NMB, transport and hostel to CRDB), only those accounts are given; otherwise all active channels, as {@link #summary()}.
+     */
+    @Transactional(readOnly = true)
+    public String summaryFor(Long invoiceId) {
+        if (invoiceId == null) return summary();
+        List<Long> named = jdbc.queryForList("""
+                select distinct fi.payment_channel_id from invoice_lines l
+                  left join fee_items fi on fi.id = l.fee_item_id or (l.fee_item_id is null and fi.code = l.fee_item_code)
+                 where l.invoice_id = ?""", Long.class, invoiceId);
+        if (named.isEmpty() || named.contains(null)) return summary();
+        Map<String, String> byLabel = new LinkedHashMap<>();
+        for (PaymentChannel c : channels.findByActiveTrueOrderBySortOrderAscIdAsc()) {
+            if (named.contains(c.getId())) byLabel.putIfAbsent(c.getProvider().label() + c.getAccountNumber(), c.getProvider().label() + " " + c.getAccountNumber());
+        }
+        return byLabel.isEmpty() ? summary() : byLabel.values().stream().limit(4).collect(Collectors.joining(", "));
     }
 
     @Transactional
