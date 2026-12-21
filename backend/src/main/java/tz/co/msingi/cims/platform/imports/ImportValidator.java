@@ -120,7 +120,8 @@ class ImportValidator {
         out.put("surname", text(c, line, r, "surname", "surname", 60, true));
         out.put("sex", sex(c, line, r));
         LocalDate dob = date(c, line, r, "dateofbirth", "date_of_birth", true);
-        if (dob != null && (dob.isAfter(LocalDate.now().minusYears(10)) || dob.isBefore(LocalDate.now().minusYears(90)))) {
+        // b438: a school's pupils start at about 2 years old (pre-primary); a college's students at 10
+        if (dob != null && (dob.isAfter(LocalDate.now().minusYears(school(c) ? 2 : 10)) || dob.isBefore(LocalDate.now().minusYears(90)))) {
             c.err(line, "date_of_birth", "Not a likely date of birth");
         }
         out.put("dateOfBirth", dob == null ? null : dob.toString());
@@ -572,12 +573,22 @@ class ImportValidator {
 
     // ---------------------------------------------------------------- helpers
 
+    /** b438: whether this institution is a school (pre-primary and primary) rather than a college; read once per file. */
+    private boolean school(Ctx c) {
+        if (c.school == null) {
+            c.school = "SCHOOL".equals(jdbc.queryForList("select institution_type from tenants where id = cims_current_tenant()", String.class)
+                    .stream().findFirst().orElse("COLLEGE"));
+        }
+        return c.school;
+    }
+
     private static final class Ctx {
         final List<Problem> errors = new ArrayList<>();
         final Set<String> notes = new LinkedHashSet<>();
         final Set<String> seen = new HashSet<>();
         int missingPhones;
         int skipped;
+        Boolean school;   // b438: the institution is a SCHOOL (asked once per file)
 
         void err(int row, String field, String message) {
             errors.add(new Problem(row, field, message));
