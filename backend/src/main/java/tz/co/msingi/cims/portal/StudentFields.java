@@ -40,6 +40,8 @@ final class StudentFields {
         FIELDS.put("email", new Field("Email", Student::getEmail, Student::setEmail, false, 120, "email"));
         FIELDS.put("region", new Field("Region", Student::getRegion, Student::setRegion, false, 60, "text"));
         FIELDS.put("district", new Field("District", Student::getDistrict, Student::setDistrict, false, 60, "text"));
+        FIELDS.put("ward", new Field("Ward", Student::getWard, Student::setWard, false, 80, "text"));
+        FIELDS.put("street", new Field("Village or street", Student::getStreet, Student::setStreet, false, 120, "text"));
         FIELDS.put("postalAddress", new Field("Postal address", Student::getPostalAddress, Student::setPostalAddress, false, 200, "text"));
         FIELDS.put("disability", new Field("Disability or support needs", Student::getDisability, Student::setDisability, false, 200, "text"));
         FIELDS.put("nextOfKinName", new Field("Next of kin", Student::getNextOfKinName, Student::setNextOfKinName, false, 120, "text"));

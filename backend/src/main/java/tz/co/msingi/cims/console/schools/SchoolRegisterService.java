@@ -54,6 +54,7 @@ public class SchoolRegisterService {
 
     private final JdbcTemplate jdbc;
     private final PlatformAuditService audit;
+    private final tz.co.msingi.cims.reference.TzPlaceService places;
 
     public record SchoolView(Long id, String centreNumber, String name, String registeredName, String otherNames, String level,
                              String category, String ownership, String ownerType, String registrationNo, String region, String district,
@@ -195,6 +196,7 @@ public class SchoolRegisterService {
                            centre_match = ?, notes = ?, updated_at = now() where id = ?""", withId);
             audit.record("SCHOOL_CHANGED", null, "School", id, Map.of("name", name, "match", match == null ? "-" : match));
         }
+        places.place(sid);   // b453: its point on the map, from the place given
         return get(sid);
     }
 
@@ -350,6 +352,8 @@ public class SchoolRegisterService {
         d.put("added", added);
         d.put("updated", updated);
         d.put("skipped", skipped.size());
+        jdbc.update("update schools set place_match = null where updated_at = now() or created_at = now()");   // now() is this import's own time
+        places.place(null);   // b453: put the new and changed schools on the map
         audit.record("SCHOOLS_IMPORTED", null, "School", null, d);
         return new Imported(src, year, n, added, updated, unchanged, skipped.size() > 50 ? skipped.subList(0, 50) : skipped);
     }

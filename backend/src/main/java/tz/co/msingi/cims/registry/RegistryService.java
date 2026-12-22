@@ -374,7 +374,8 @@ public class RegistryService {
                 s.getNactvetRegNo() != null && s.getId() != null && nactvetNumberConfirmed(s.getId()),
                 s.getId() == null ? null : levelLink("s.id = (select continued_from_student_id from students where id = ?)", s.getId()),
                 s.getId() == null ? null : levelLink("s.continued_from_student_id = ?", s.getId()),
-                s.getId() == null ? null : jdbc.queryForObject("select earlier_nactvet_reg_no from students where id = ?", String.class, s.getId()));
+                s.getId() == null ? null : jdbc.queryForObject("select earlier_nactvet_reg_no from students where id = ?", String.class, s.getId()),
+                s.getWard(), s.getStreet());
     }
 
     /** b289: the student's record at the level before or after this one. */

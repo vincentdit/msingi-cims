@@ -669,6 +669,9 @@ export interface StudentDetail {
   email?: string;
   region?: string;
   district?: string;
+  /** b453: the rest of the address, chosen with the area picker */
+  ward?: string;
+  street?: string;
   postalAddress?: string;
   disability?: string;
   nextOfKinName?: string;

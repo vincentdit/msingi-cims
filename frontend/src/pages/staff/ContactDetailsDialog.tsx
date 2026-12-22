@@ -4,19 +4,20 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../../api/client';
 import type { StudentDetail } from '../../api/types';
+import { AreaPicker } from '../../components/AreaPicker';
 import { ErrorAlert } from '../../components/common';
 
 /**
  * b279: Registry fills in or corrects a student's contact details directly (phone, email, address, disability, next of kin).
  * Names and date of birth are not here: they change only through the student's request, checked against documents.
  */
-type Key = 'phone' | 'email' | 'region' | 'district' | 'postalAddress' | 'disability' | 'nextOfKinName' | 'nextOfKinPhone' | 'nextOfKinRelation';
+type Key = 'phone' | 'email' | 'region' | 'district' | 'ward' | 'street' | 'postalAddress' | 'disability' | 'nextOfKinName' | 'nextOfKinPhone' | 'nextOfKinRelation';
 
 const RELATIONS = ['Father', 'Mother', 'Guardian', 'Brother', 'Sister', 'Spouse', 'Uncle', 'Aunt', 'Grandparent', 'Sponsor', 'Other'];
 
 function initial(d: StudentDetail): Record<Key, string> {
   return {
-    phone: d.summary.phone ?? '', email: d.email ?? '', region: d.region ?? '', district: d.district ?? '', postalAddress: d.postalAddress ?? '',
+    phone: d.summary.phone ?? '', email: d.email ?? '', region: d.region ?? '', district: d.district ?? '', ward: d.ward ?? '', street: d.street ?? '', postalAddress: d.postalAddress ?? '',
     disability: d.disability ?? '', nextOfKinName: d.nextOfKinName ?? '', nextOfKinPhone: d.nextOfKinPhone ?? '',
     nextOfKinRelation: d.nextOfKinRelation ?? '',
   };
@@ -52,8 +53,10 @@ export default function ContactDetailsDialog({ detail, open, onClose }: { detail
         <Grid container spacing={2}>
           <Grid size={{ xs: 12, sm: 6 }}>{field('phone', 'Mobile number', { helperText: phoneHint, inputMode: 'tel' })}</Grid>
           <Grid size={{ xs: 12, sm: 6 }}>{field('email', 'Email', { type: 'email' })}</Grid>
-          <Grid size={{ xs: 12, sm: 6 }}>{field('region', 'Region')}</Grid>
-          <Grid size={{ xs: 12, sm: 6 }}>{field('district', 'District')}</Grid>
+          <Grid size={12}>
+            <AreaPicker value={{ region: v.region, district: v.district, ward: v.ward, street: v.street }}
+              onChange={(a) => setV({ ...v, region: a.region ?? '', district: a.district ?? '', ward: a.ward ?? '', street: a.street ?? '' })} />
+          </Grid>
           <Grid size={12}>{field('postalAddress', 'Postal address')}</Grid>
           <Grid size={12}>{field('disability', 'Disability or support needs')}</Grid>
           <Grid size={12}><Typography variant="subtitle2">Next of kin</Typography></Grid>

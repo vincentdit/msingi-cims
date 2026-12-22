@@ -12,6 +12,7 @@ import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import { api, formatDate, uploadForm } from '../../api/client';
 import { TableBody } from '../../components/PagedTableBody';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
+import { SchoolsMap } from './SchoolsMap';
 import { platform, platformCan, usePlatformSession, type InstitutionRow } from './shared';
 
 // b440: the national schools register - every school Msingi knows of, from NECTA's and the Ministry's lists, and the ones on CIMS
@@ -51,6 +52,7 @@ export function SchoolsPage() {
   const [ownership, setOwnership] = useState('');
   const [region, setRegion] = useState('');
   const [customers, setCustomers] = useState(false);
+  const [showMap, setShowMap] = useState(false);
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<SchoolView | 'new' | null>(null);
   const [importing, setImporting] = useState(false);
@@ -108,7 +110,9 @@ export function SchoolsPage() {
           {(sm?.byRegion ?? []).filter((r) => !r.key.startsWith('(')).map((r) => <MenuItem key={r.key} value={r.key}>{r.key} ({r.schools.toLocaleString()})</MenuItem>)}
         </TextField>
         <FormControlLabel control={<Switch checked={customers} onChange={(e) => { setCustomers(e.target.checked); reset(); }} />} label="On CIMS only" />
+        <FormControlLabel control={<Switch checked={showMap} onChange={(e) => setShowMap(e.target.checked)} />} label="Map" />
       </Stack>
+      {showMap && <SchoolsMap region={region} level={level} />}
       <Card>
         {list.isLoading ? <Loading /> : (
           <TableContainer>

@@ -50,6 +50,40 @@ class SchoolRegisterIT {
         finance = token("fin" + s, PlatformRole.FINANCE);
     }
 
+    /** b453: a school is put at its ward's point (GeoNames), else its district's or region's; Zanzibar's shehia are found in its five regions. */
+    @Test
+    void schoolsArePlacedAtTheirWardDistrictOrRegionAndShownOnTheMap() throws Exception {
+        String a = "PS98" + s, b = "PS97" + s, c = "PS96" + s, d = "PS95" + s, z = "ZP9" + s.substring(0, 3);
+        String csv = "Centre No,School Name,Region,District,Ward\n"
+                + a + ",Baraa " + s + " Primary School,ARUSHA,Arusha City Council,BARAA\n"
+                + b + ",Chunya " + s + " Primary School,Mbeya,Chunya DC,Nowhere" + s + "\n"
+                + c + ",Mbeya " + s + " Primary School,Mbeya,Nowhere" + s + ",\n"
+                + d + ",Lost " + s + " Primary School,Atlantis,,\n"
+                + z + ",Dunga " + s + " Primary School,ZANZIBAR,Kati,Dunga Bweni\n";
+        importCsv(support, csv, "NECTA PSLE", 2025, "PRIMARY").andExpect(status().isOk());
+        java.util.Map<String, Object> at = jdbc.queryForMap("select latitude, longitude, place_match from schools where centre_number = ?", a);
+        assertThat(at.get("place_match")).isEqualTo("WARD");
+        assertThat(((java.math.BigDecimal) at.get("latitude")).doubleValue()).isEqualTo(-3.37632);
+        assertThat(jdbc.queryForObject("select place_match from schools where centre_number = ?", String.class, b)).isEqualTo("DISTRICT");
+        assertThat(jdbc.queryForObject("select place_match from schools where centre_number = ?", String.class, c)).isEqualTo("REGION");
+        assertThat(jdbc.queryForObject("select place_match from schools where centre_number = ?", String.class, d)).isEqualTo("NONE");
+        assertThat(jdbc.queryForObject("select place_match from schools where centre_number = ?", String.class, z)).isEqualTo("WARD");
+
+        JsonNode map = json.readTree(mvc.perform(get("/api/platform/schools/map").param("region", "ARUSHA").header("Authorization", "Bearer " + finance))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertThat(map.get("attribution").asString()).isEqualTo("Place data: GeoNames (CC BY 4.0)");
+        boolean found = false;
+        for (JsonNode p : map.get("points")) if (p.get("ward").asString().equals("BARAA")) found = true;
+        assertThat(found).isTrue();
+        // an edit by hand moves the school to its new place
+        long id = find(a).get("id").asLong();
+        JsonNode one = find(a);
+        String body = "{\"centreNumber\":\"" + a + "\",\"name\":\"" + one.get("name").asString() + "\",\"level\":\"PRIMARY\",\"region\":\"Mbeya\",\"district\":\"Chunya\"}";
+        mvc.perform(put("/api/platform/schools/" + id).header("Authorization", "Bearer " + support).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("select place_match from schools where id = ?", String.class, id)).isEqualTo("DISTRICT");
+    }
+
     @Test
     void listsComeInByCentreNumberAndNeverBlankWhatAnotherListGave() throws Exception {
         String ps = "PS99" + s, sec = "S9" + s.substring(0, 3);

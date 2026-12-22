@@ -29,7 +29,7 @@ interface Detail {
   id: number; referenceNo: string; firstName: string; middleName?: string; surname: string; sex: string; dateOfBirth: string; classId: number;
   className: string; academicYear?: string; previousSchool?: string; previousCentreNo?: string; previousClass?: string; needs?: string;
   parentName: string; parentRelation: string; parentPhone: string; parentEmail?: string; parentOccupation?: string; region?: string;
-  district?: string; street?: string; otherContactName?: string; otherContactPhone?: string; message?: string; status: Status;
+  district?: string; ward?: string; street?: string; otherContactName?: string; otherContactPhone?: string; message?: string; status: Status;
   assessmentAt?: string; decisionNote?: string; decidedByName?: string; decidedAt?: string; studentId?: number; registrationNo?: string;
   createdAt: string; documents: { id: number; kind: string; fileName: string; contentType: string; sizeBytes: number }[];
 }
@@ -177,7 +177,7 @@ function RequestDialog({ id, onClose }: { id: number; onClose: () => void }) {
             {field('Phone', d.parentPhone)}
             {field('Email', d.parentEmail)}
             {field('Occupation', d.parentOccupation)}
-            {field('Lives at', [d.street, d.district, d.region].filter(Boolean).join(', '))}
+            {field('Lives at', [d.street, d.ward, d.district, d.region].filter(Boolean).join(', '))}
             {field('Other contact', d.otherContactName || d.otherContactPhone ? `${d.otherContactName ?? ''} ${d.otherContactPhone ?? ''}`.trim() : null)}
             {field('Message', d.message)}
           </Grid>

@@ -85,7 +85,7 @@ public class EnrolmentRequestService {
     public record RequestInput(String firstName, String middleName, String surname, String sex, LocalDate dateOfBirth, Long classId,
                                String previousSchool, String previousCentreNo, String previousClass, String needs, String parentName,
                                String parentRelation, String parentPhone, String parentEmail, String parentOccupation, String region,
-                               String district, String street, String otherContactName, String otherContactPhone, String message) {
+                               String district, String street, String otherContactName, String otherContactPhone, String message, String ward) {
     }
 
     public record Submitted(String referenceNo, String childName, String className) {
@@ -109,7 +109,7 @@ public class EnrolmentRequestService {
                          String parentOccupation, String region, String district, String street, String otherContactName,
                          String otherContactPhone, String message, String status, OffsetDateTime assessmentAt, String decisionNote,
                          String decidedByName, OffsetDateTime decidedAt, Long studentId, String registrationNo, OffsetDateTime createdAt,
-                         List<Document> documents) {
+                         List<Document> documents, String ward) {
     }
 
     public record DecisionInput(String action, OffsetDateTime assessmentAt, String note, boolean sms) {
@@ -219,12 +219,12 @@ public class EnrolmentRequestService {
         Long id = jdbc.queryForObject("""
                 insert into enrolment_requests (tenant_id, reference_no, first_name, middle_name, surname, sex, date_of_birth, programme_id,
                   academic_year_id, previous_school, previous_centre_no, previous_class, needs, parent_name, parent_relation, parent_phone,
-                  parent_email, parent_occupation, region, district, street, other_contact_name, other_contact_phone, message)
-                values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id""", Long.class,
+                  parent_email, parent_occupation, region, district, street, other_contact_name, other_contact_phone, message, ward)
+                values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id""", Long.class,
                 ref, name(first), name(clean(in.middleName(), 60)), name(surname), sex, dob, cls.id(), yearId, clean(in.previousSchool(), 200),
                 upper(clean(in.previousCentreNo(), 20)), clean(in.previousClass(), 60), clean(in.needs(), 500), parent, relation, phone,
                 clean(in.parentEmail(), 150), clean(in.parentOccupation(), 100), clean(in.region(), 60), clean(in.district(), 80),
-                clean(in.street(), 120), clean(in.otherContactName(), 150), other, clean(in.message(), 1000));
+                clean(in.street(), 120), clean(in.otherContactName(), 150), other, clean(in.message(), 1000), clean(in.ward(), 80));
         for (Map.Entry<String, MultipartFile> d : docs.entrySet()) {
             MultipartFile f = d.getValue();
             jdbc.update("""
@@ -296,7 +296,7 @@ public class EnrolmentRequestService {
                 rs.getString("other_contact_name"), rs.getString("other_contact_phone"), rs.getString("message"), rs.getString("status"),
                 rs.getObject("assessment_at", OffsetDateTime.class), rs.getString("decision_note"), rs.getString("decided_by_name"),
                 rs.getObject("decided_at", OffsetDateTime.class), (Long) rs.getObject("student_id"), rs.getString("registration_no"),
-                rs.getObject("created_at", OffsetDateTime.class), docs), id);
+                rs.getObject("created_at", OffsetDateTime.class), docs, rs.getString("ward")), id);
         if (d.isEmpty()) throw new NotFoundException("Enrolment request not found");
         return d.get(0);
     }
@@ -383,6 +383,7 @@ public class EnrolmentRequestService {
         s.setEmail(d.parentEmail());
         s.setRegion(d.region());
         s.setDistrict(d.district());
+        s.setWard(d.ward());
         s.setStreet(d.street());
         s.setNextOfKinName(d.parentName());
         s.setNextOfKinPhone(d.parentPhone());

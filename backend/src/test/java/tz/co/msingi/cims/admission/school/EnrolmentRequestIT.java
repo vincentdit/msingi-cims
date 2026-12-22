@@ -59,7 +59,7 @@ class EnrolmentRequestIT {
         return """
                 {"firstName":"%s","surname":"mwinyi","sex":"F","dateOfBirth":"%s","classId":%d,"previousSchool":"Mwenge Primary School",
                  "previousCentreNo":"ps1604001","parentName":"Juma Mwinyi","parentRelation":"Father","parentPhone":"%s",
-                 "otherContactName":"Mama Asha","otherContactPhone":"0754 111 222","message":"She is in Standard 2 now"}"""
+                 "region":"Ruvuma","district":"Songea Municipal","ward":"Mjini","street":"Mfaranyaki","otherContactName":"Mama Asha","otherContactPhone":"0754 111 222","message":"She is in Standard 2 now"}"""
                 .formatted(first, LocalDate.now().minusYears(7), inst.programmeId(), phone);
     }
 
@@ -125,6 +125,8 @@ class EnrolmentRequestIT {
         assertThat(e.get("registrationNo").asString()).isNotBlank();
         assertThat(in(() -> jdbc.queryForObject("select status || '|' || programme_id || '|' || next_of_kin_name from students where id = ?", String.class, student)))
                 .isEqualTo("ACTIVE|" + inst.programmeId() + "|Juma Mwinyi");
+        assertThat(in(() -> jdbc.queryForObject("select region || '|' || ward || '|' || street from students where id = ?", String.class, student)))
+                .isEqualTo("Ruvuma|Mjini|Mfaranyaki");
         assertThat(in(() -> jdbc.queryForObject("select count(*) from guardian_links where student_id = ?", Integer.class, student))).isEqualTo(2);
         assertThat(in(() -> jdbc.queryForObject("select count(*) from messages where template_code = 'PUPIL_ENROLLED' and phone like ?", Integer.class,
                 "%" + phone.substring(1)))).isEqualTo(1);

@@ -62,7 +62,9 @@ public final class RegistryDtos {
                                 Long campusId, String campus, Long studentCategoryId, String studentCategory, String premNumber,
                                 String nactvetRegNo, String nactvetRegStatus, boolean nactvetRegNoConfirmed,
                                 // b289: the record at the level before / at the next level, and the NACTVET number this record handed over
-                                LevelLink continuesFrom, LevelLink continuedAs, String earlierNactvetRegNo) {
+                                LevelLink continuesFrom, LevelLink continuedAs, String earlierNactvetRegNo,
+                                // b453: the rest of the address, as chosen with the area picker
+                                String ward, String street) {
     }
 
     /** b289: the same student's record at another NTA level. */

@@ -1,3 +1,4 @@
+import { AreaPicker } from '../../components/AreaPicker';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
@@ -33,7 +34,7 @@ const STATUS_TEXT: Record<string, string> = {
 
 const blank = {
   firstName: '', middleName: '', surname: '', sex: '', dateOfBirth: '', classId: '', previousSchool: '', previousCentreNo: '', previousClass: '',
-  needs: '', parentName: '', parentRelation: '', parentPhone: '', parentEmail: '', parentOccupation: '', region: '', district: '', street: '',
+  needs: '', parentName: '', parentRelation: '', parentPhone: '', parentEmail: '', parentOccupation: '', region: '', district: '', ward: '', street: '',
   otherContactName: '', otherContactPhone: '', message: '',
 };
 
@@ -85,7 +86,7 @@ export default function EnrolPage() {
           </Stack>
           <Stack direction="row" spacing={1.5} sx={{ mt: 2 }}>
             <Button variant="outlined" onClick={() => { send.reset(); setF({ ...blank, parentName: f.parentName, parentRelation: f.parentRelation, parentPhone: f.parentPhone,
-              parentEmail: f.parentEmail, parentOccupation: f.parentOccupation, region: f.region, district: f.district, street: f.street }); setFiles({}); }}>
+              parentEmail: f.parentEmail, parentOccupation: f.parentOccupation, region: f.region, district: f.district, ward: f.ward, street: f.street }); setFiles({}); }}>
               Another child
             </Button>
             <Button component={RouterLink} to="/">Back to the school's page</Button>
@@ -145,9 +146,10 @@ export default function EnrolPage() {
                 placeholder="0712 345 678" helperText="The school's replies come here by SMS" /></Grid>
               <Grid size={{ xs: 12, sm: 6 }}><TextField label="Email (optional)" fullWidth value={f.parentEmail} onChange={set('parentEmail')} /></Grid>
               <Grid size={{ xs: 12, sm: 6 }}><TextField label="Occupation (optional)" fullWidth value={f.parentOccupation} onChange={set('parentOccupation')} /></Grid>
-              <Grid size={{ xs: 12, sm: 6 }}><TextField label="Region" fullWidth value={f.region} onChange={set('region')} /></Grid>
-              <Grid size={{ xs: 12, sm: 6 }}><TextField label="District" fullWidth value={f.district} onChange={set('district')} /></Grid>
-              <Grid size={{ xs: 12, sm: 6 }}><TextField label="Street or village" fullWidth value={f.street} onChange={set('street')} /></Grid>
+              <Grid size={12}>
+                <AreaPicker value={{ region: f.region, district: f.district, ward: f.ward, street: f.street }}
+                  onChange={(a) => setF({ ...f, region: a.region ?? '', district: a.district ?? '', ward: a.ward ?? '', street: a.street ?? '' })} />
+              </Grid>
               <Grid size={{ xs: 12, sm: 6 }}><TextField label="Another contact's name (optional)" fullWidth value={f.otherContactName} onChange={set('otherContactName')} /></Grid>
               <Grid size={{ xs: 12, sm: 6 }}><TextField label="Another contact's mobile (optional)" fullWidth value={f.otherContactPhone} onChange={set('otherContactPhone')} /></Grid>
             </Grid>

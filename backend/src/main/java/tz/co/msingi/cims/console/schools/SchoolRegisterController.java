@@ -22,6 +22,14 @@ import java.io.IOException;
 public class SchoolRegisterController {
 
     private final SchoolRegisterService schools;
+    private final tz.co.msingi.cims.reference.TzPlaceService places;
+
+    /** b453: the register's schools on a map, at their ward's (or district's, or region's) point. */
+    @GetMapping("/api/platform/schools/map")
+    @PreAuthorize(PlatformAccess.STAFF)
+    public tz.co.msingi.cims.reference.TzPlaceService.SchoolsMap map(@RequestParam(required = false) String region, @RequestParam(required = false) String level) {
+        return places.map(region, level);
+    }
 
     @GetMapping("/api/platform/schools")
     @PreAuthorize(PlatformAccess.STAFF)
