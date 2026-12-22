@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   Box, Button, Card, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, Stack, Switch, Table,
-  TableBody, TableCell, TableHead, TableRow, TextField, Typography,
+  Tab, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
@@ -10,6 +10,7 @@ import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd';
 import { api } from '../../api/client';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useSession } from '../../auth/session';
+import { CampusesTab } from './StructurePages';
 
 // b450: a school's classes: a name, a short code and the number of places; no department, NACTVET award, level or semesters
 const staff = { realm: 'staff' as const };
@@ -24,15 +25,23 @@ export default function SchoolClassesPage() {
   const q = useQuery({ queryKey: ['school', 'classes'], queryFn: () => api<SchoolClass[]>('/api/school/classes', staff) });
   const [editing, setEditing] = useState<SchoolClass | 'new' | null>(null);
   const [usual, setUsual] = useState(false);
+  // b456: a school's campuses (branches) are kept here, as a college keeps them beside its programmes
+  const [tab, setTab] = useState<'classes' | 'campuses'>('classes');
+  const campusEdit = (user('staff')?.roles ?? []).some((r) => r === 'INSTITUTION_ADMIN' || r === 'DEPUTY_PRINCIPAL_ACADEMIC');
   return (
     <Box>
       <PageTitle title="Classes" subtitle="The classes the school teaches, in their order. Pupils, fees, the timetable, marks and school reports all go by class."
-        action={canEdit && <Stack direction="row" spacing={1}>
+        action={canEdit && tab === 'classes' && <Stack direction="row" spacing={1}>
           <Button startIcon={<PlaylistAddIcon />} onClick={() => setUsual(true)}>Add the usual classes</Button>
           <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing('new')}>Add a class</Button>
         </Stack>} />
-      <ErrorAlert error={q.error} onRetry={() => q.refetch()} />
-      {q.isLoading ? <Loading /> : (
+      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
+        <Tab value="classes" label="Classes" />
+        <Tab value="campuses" label="Campuses" />
+      </Tabs>
+      {tab === 'campuses' && <CampusesTab canEdit={campusEdit} />}
+      {tab === 'classes' && <ErrorAlert error={q.error} onRetry={() => q.refetch()} />}
+      {tab !== 'classes' ? null : q.isLoading ? <Loading /> : (
         <Card><Table size="small">
           <TableHead><TableRow>
             <TableCell>S/N</TableCell><TableCell>Code</TableCell><TableCell>Class</TableCell><TableCell align="right">Places</TableCell>
