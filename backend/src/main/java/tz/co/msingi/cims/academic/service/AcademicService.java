@@ -62,7 +62,14 @@ public class AcademicService {
             throw new BusinessRuleException("YEAR_EXISTS", "The academic year " + req.code() + " already exists. Edit it in the list of academic years.");
         });
         int first = Integer.parseInt(req.code().substring(0, 4));
-        if (Integer.parseInt(req.code().substring(5)) != first + 1) {
+        // b450: a Tanzanian school's year is the calendar year (2027, January to December); a college's runs over two (2026/2027)
+        boolean calendarYear = req.code().length() == 4;
+        boolean school = "SCHOOL".equals(jdbc.query("select institution_type from tenants where id = ?", rs -> rs.next() ? rs.getString(1) : null,
+                tz.co.msingi.cims.platform.tenancy.TenantContext.requireTenantId()));
+        if (calendarYear && !school) {
+            throw new BusinessRuleException("INVALID_YEAR_CODE", "The academic year runs over two consecutive years, e.g. " + first + "/" + (first + 1));
+        }
+        if (!calendarYear && Integer.parseInt(req.code().substring(5)) != first + 1) {
             throw new BusinessRuleException("INVALID_YEAR_CODE", "The academic year runs over two consecutive years, e.g. " + first + "/" + (first + 1));
         }
         Map<Long, LocalDate> chosen = null;
@@ -82,6 +89,10 @@ public class AcademicService {
         }
         LocalDate start = req.startDate();
         LocalDate end = req.endDate();
+        if (calendarYear) {   // a school year: 1 January to 31 December unless the school gives its own dates
+            if (start == null) start = LocalDate.of(first, 1, 1);
+            if (end == null) end = LocalDate.of(first, 12, 31);
+        }
         if (start == null && chosen != null) {
             start = chosen.values().stream().min(LocalDate::compareTo).orElseThrow();
         }

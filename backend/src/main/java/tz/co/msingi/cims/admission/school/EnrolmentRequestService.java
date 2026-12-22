@@ -169,7 +169,7 @@ public class EnrolmentRequestService {
     }
 
     private List<ClassOption> classes() {
-        return jdbc.query("select id, code, name from programmes where active order by code",
+        return jdbc.query("select p.id, p.code, p.name from programmes p where p.active order by " + tz.co.msingi.cims.academic.school.SchoolClassService.ORDER,
                 (rs, i) -> new ClassOption(rs.getLong(1), rs.getString(2), rs.getString(3)));
     }
 

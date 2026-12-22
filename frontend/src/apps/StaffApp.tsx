@@ -1,4 +1,5 @@
 /** The staff part of CIMS, loaded only when someone opens it (keeps the admission portal small on phones). */
+import { useInstitution } from '../components/InstitutionContext';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { RequireAuth } from '../auth/session';
 import StaffLayout from '../components/StaffLayout';
@@ -87,6 +88,7 @@ const ExamsOfficePage = page(() => import('../pages/staff/ExamsOfficePages'), 'E
 const FinancePage = page(() => import('../pages/staff/FinancePages'));
 const ApplicationsPage = page(() => import('../pages/staff/StaffPages'), 'ApplicationsPage');
 const ProgrammesPage = page(() => import('../pages/staff/StaffPages'), 'ProgrammesPage');
+const SchoolClassesPage = page(() => import('../pages/staff/SchoolClassesPage'));
 const StaffLoginPage = page(() => import('../pages/staff/StaffPages'), 'StaffLoginPage');
 const WindowDetailPage = page(() => import('../pages/staff/StaffPages'), 'WindowDetailPage');
 const WindowsPage = page(() => import('../pages/staff/StaffPages'), 'WindowsPage');
@@ -174,7 +176,7 @@ export default function StaffApp() {
         <Route path="notices" element={<NoticesPage />} />
         <Route path="messages" element={<MessagingPage />} />
         <Route path="reports" element={<ReportsPage />} />
-        <Route path="programmes" element={<ProgrammesPage />} />
+        <Route path="programmes" element={<ClassesOrProgrammes />} />
         <Route path="institution" element={<InstitutionPage />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="msingi-subscription" element={<MsingiSubscriptionPage />} />
@@ -216,4 +218,9 @@ export default function StaffApp() {
       <Route path="*" element={<Navigate to="/staff" replace />} />
     </Routes>
   );
+}
+
+/** b450: a school sets up its classes (name, code, places); a college its NACTVET programmes. */
+function ClassesOrProgrammes() {
+  return useInstitution().kind === 'SCHOOL' ? <SchoolClassesPage /> : <ProgrammesPage />;
 }

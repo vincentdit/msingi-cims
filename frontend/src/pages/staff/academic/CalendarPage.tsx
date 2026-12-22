@@ -3,6 +3,7 @@ import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import EditIcon from '@mui/icons-material/EditOutlined';
 import UploadIcon from '@mui/icons-material/UploadFile';
+import { schoolMode } from '../../../locale/schoolText';
 import { Alert, Box, Button, Card, CardContent, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, FormControlLabel, IconButton, MenuItem, Stack, Switch, Tab, Table, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Tooltip, Typography } from '@mui/material';
 import { TableBody } from '../../../components/PagedTableBody';
 import Grid from '@mui/material/Grid2';
@@ -151,15 +152,19 @@ export function CalendarPage() {
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** NACTVET's two intakes, offered for a college's first year. */
-const STANDARD_INTAKES = [
+/** NACTVET's two intakes, offered for a college's first year; a school's one, January (b450). */
+const COLLEGE_INTAKES = [
   { code: 'SEPTEMBER', name: 'September', startMonth: 9 },
   { code: 'MARCH', name: 'March', startMonth: 3 },
 ];
+const SCHOOL_INTAKES = [{ code: 'JANUARY', name: 'January', startMonth: 1 }];
+const standardIntakes = () => (schoolMode() ? SCHOOL_INTAKES : COLLEGE_INTAKES);
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
-const codeValid = (code: string) => /^\d{4}\/\d{4}$/.test(code) && Number(code.slice(5)) === Number(code.slice(0, 4)) + 1;
+/** b450: a school's year is the calendar year (2027); a college's runs over two (2026/2027). */
+const codeValid = (code: string) => (schoolMode() ? /^\d{4}$/.test(code)
+  : /^\d{4}\/\d{4}$/.test(code) && Number(code.slice(5)) === Number(code.slice(0, 4)) + 1);
 
 /** The day a year after, less one: the end of a year that starts on {@code start}. */
 function yearEnd(start: string) {
@@ -180,6 +185,10 @@ type IntakeLine = { key: string; intakeId?: number; name: string; month: number;
 function suggestYear(years: AcademicYear[]): YearForm {
   const latest = [...years].sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
   const now = new Date();
+  if (schoolMode()) {   // the coming school year: next year from September on
+    const y = latest ? Number(latest.code.slice(0, 4)) + 1 : (now.getMonth() >= 8 ? now.getFullYear() + 1 : now.getFullYear());
+    return { code: String(y), startDate: '', endDate: '', current: !years.length };
+  }
   const first = latest ? Number(latest.code.slice(0, 4)) + 1 : (now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1);
   return { code: `${first}/${first + 1}`, startDate: '', endDate: '', current: !years.length };
 }
@@ -190,15 +199,16 @@ function suggestYear(years: AcademicYear[]): YearForm {
  */
 function defaultStart(code: string, intakeId: number | undefined, month: number, years: AcademicYear[]) {
   const first = Number(code.slice(0, 4));
-  const before = years.find((y) => y.code === `${first - 1}/${first}`)?.intakes?.find((i) => i.intakeId === intakeId);
+  const school = schoolMode();
+  const before = years.find((y) => y.code === (school ? String(first - 1) : `${first - 1}/${first}`))?.intakes?.find((i) => i.intakeId === intakeId);
   if (before) return `${Number(before.startDate.slice(0, 4)) + 1}${before.startDate.slice(4)}`;
-  return `${month >= 7 ? first : first + 1}-${pad2(month)}-01`;
+  return `${school || month >= 7 ? first : first + 1}-${pad2(month)}-01`;
 }
 
 function intakeLines(form: YearForm, years: AcademicYear[], intakes: Intake[]): IntakeLine[] {
-  const code = codeValid(form.code) ? form.code : '2026/2027';
+  const code = codeValid(form.code) ? form.code : schoolMode() ? String(new Date().getFullYear() + 1) : '2026/2027';
   if (!intakes.length) {
-    return STANDARD_INTAKES.map((x) => ({ key: x.code, name: x.name, month: x.startMonth, on: true,
+    return standardIntakes().map((x) => ({ key: x.code, name: x.name, month: x.startMonth, on: true,
       startDate: defaultStart(code, undefined, x.startMonth, years), dateTouched: false }));
   }
   return [...intakes].sort((a, b) => ((a.startMonth + 5) % 12) - ((b.startMonth + 5) % 12)).map((i) => {
@@ -284,8 +294,10 @@ function YearDialog({ form, years, intakes, onClose, onEdit }: {
   const existing = !form.id ? years.find((y) => y.code === code) : undefined;
   const chosen = lines.filter((l) => l.on);
   const firstStart = chosen.map((l) => l.startDate).filter(Boolean).sort()[0] ?? '';
-  const startDate = dates?.startDate ?? firstStart;
-  const endDate = dates?.endDate ?? (firstStart ? yearEnd(firstStart) : '');
+  const school = schoolMode();
+  // a school year runs from 1 January to 31 December; a college's twelve months from its first intake
+  const startDate = dates?.startDate ?? (school && codeOk ? `${code}-01-01` : firstStart);
+  const endDate = dates?.endDate ?? (school && codeOk ? `${code}-12-31` : firstStart ? yearEnd(firstStart) : '');
   const outside = (l: IntakeLine) => !!l.startDate && !!startDate && !!endDate && (l.startDate < startDate || l.startDate > endDate);
 
   const changeCode = (v: string) => {
@@ -312,8 +324,11 @@ function YearDialog({ form, years, intakes, onClose, onEdit }: {
         <DialogTitle>{form.id ? `Edit ${form.code}` : 'New academic year'}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField required label="Academic year" value={code} onChange={(e) => changeCode(e.target.value.trim())} placeholder="2026/2027"
-              error={!!code && !codeOk} helperText={code && !codeOk ? 'Two consecutive years, e.g. 2026/2027' : 'e.g. 2026/2027'} />
+            {school
+              ? <TextField required label="Academic year" value={code} onChange={(e) => changeCode(e.target.value.trim())} placeholder="2027"
+                error={!!code && !codeOk} helperText={code && !codeOk ? 'The calendar year, e.g. 2027' : 'The calendar year, January to December, e.g. 2027'} />
+              : <TextField required label="Academic year" value={code} onChange={(e) => changeCode(e.target.value.trim())} placeholder="2026/2027"
+                error={!!code && !codeOk} helperText={code && !codeOk ? 'Two consecutive years, e.g. 2026/2027' : 'e.g. 2026/2027'} />}
             {existing && (
               <Alert severity="info" action={<Button color="inherit" size="small" onClick={() => onEdit(existing)}>Edit {existing.code}</Button>}>
                 {existing.code} already exists. Edit it to change its intakes or dates.
@@ -325,7 +340,7 @@ function YearDialog({ form, years, intakes, onClose, onEdit }: {
               <Stack spacing={1}>
                 {lines.map((l) => (
                   <Stack key={l.key} direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
-                    {l.intakeId || STANDARD_INTAKES.some((x) => x.code === l.key) ? (
+                    {l.intakeId || standardIntakes().some((x) => x.code === l.key) ? (
                       <FormControlLabel sx={{ minWidth: 170, mr: 0 }} control={<Switch checked={l.on} onChange={(e) => line(l.key, { on: e.target.checked })} />} label={l.name} />
                     ) : (
                       <Stack direction="row" alignItems="center" sx={{ minWidth: 170 }}>
@@ -348,8 +363,9 @@ function YearDialog({ form, years, intakes, onClose, onEdit }: {
                 <DateField label="Year ends" value={dates.endDate} onChange={(v) => setDates({ ...dates, endDate: v })} />
               </Stack>
             ) : (
-              <Alert severity="info" icon={false} action={<Button color="inherit" size="small" disabled={!firstStart} onClick={() => setDates({ startDate, endDate })}>Change</Button>}>
-                {firstStart ? <>The year runs from <b>{formatDate(startDate)}</b> to <b>{formatDate(endDate)}</b>, twelve months from its first intake.</>
+              <Alert severity="info" icon={false} action={<Button color="inherit" size="small" disabled={!startDate} onClick={() => setDates({ startDate, endDate })}>Change</Button>}>
+                {school && codeOk ? <>The year runs from <b>{formatDate(startDate)}</b> to <b>{formatDate(endDate)}</b>.</>
+                  : firstStart ? <>The year runs from <b>{formatDate(startDate)}</b> to <b>{formatDate(endDate)}</b>, twelve months from its first intake.</>
                   : 'Choose an intake and its start date.'}
               </Alert>
             )}

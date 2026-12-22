@@ -22,7 +22,7 @@ public final class AcademicDtos {
     }
 
     public record AcademicYearRequest(
-            @NotBlank @Pattern(regexp = "\\d{4}/\\d{4}", message = "Use the format 2027/2028") String code,
+            @NotBlank @Pattern(regexp = "\\d{4}(/\\d{4})?", message = "Use the format 2027/2028 (a school: 2027)") String code,
             LocalDate startDate,
             LocalDate endDate,
             boolean current,

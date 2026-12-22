@@ -16,6 +16,31 @@ import { RemarkField } from '../../../components/RemarkField';
 import { regulationName, suggestLevels } from '../regulationSuggest';
 import type { Programme } from '../../../api/types';
 import { staff } from './shared';
+import { schoolMode } from '../../../locale/schoolText';
+
+/**
+ * b450: a Tanzanian school's grading, as NECTA grades its examinations: PSLE (primary) and CSEE (secondary). A school's regulations
+ * have no award, levels, GPA, supplementaries or classification: one set covers all its classes (NVA level 1 underneath).
+ */
+const SCHOOL_SCALES: Record<'PRIMARY' | 'SECONDARY', { label: string; bands: GradeBand[] }> = {
+  PRIMARY: { label: 'Primary (as NECTA grades PSLE)', bands: [
+    { grade: 'A', minMark: 81, maxMark: 100, points: 5, remark: 'Excellent', passing: true },
+    { grade: 'B', minMark: 61, maxMark: 80, points: 4, remark: 'Very good', passing: true },
+    { grade: 'C', minMark: 41, maxMark: 60, points: 3, remark: 'Good', passing: true },
+    { grade: 'D', minMark: 21, maxMark: 40, points: 2, remark: 'Satisfactory', passing: false },
+    { grade: 'E', minMark: 0, maxMark: 20, points: 1, remark: 'Fail', passing: false }] },
+  SECONDARY: { label: 'Secondary (as NECTA grades CSEE)', bands: [
+    { grade: 'A', minMark: 75, maxMark: 100, points: 1, remark: 'Excellent', passing: true },
+    { grade: 'B', minMark: 65, maxMark: 74, points: 2, remark: 'Very good', passing: true },
+    { grade: 'C', minMark: 45, maxMark: 64, points: 3, remark: 'Good', passing: true },
+    { grade: 'D', minMark: 30, maxMark: 44, points: 4, remark: 'Satisfactory', passing: true },
+    { grade: 'F', minMark: 0, maxMark: 29, points: 5, remark: 'Fail', passing: false }] },
+};
+const schoolForm = (scale: 'PRIMARY' | 'SECONDARY' = 'PRIMARY') => ({
+  name: 'School examination regulations', departmentId: null, awardFamily: 'NVA' as const, levelFrom: 1, levelTo: 1, effectiveYearId: 0,
+  caWeight: 40, seWeight: 60, caPassPercent: 0, sePassPercent: 0, gpaDecimals: 1, gpaRounding: 'ROUND' as const, suppMaxFailedPercent: 0,
+  suppMaxGrade: '', discontinueGpaBelow: null as unknown as number, notes: '', gradeBands: SCHOOL_SCALES[scale].bands.map((b) => ({ ...b })), classifications: [],
+});
 
 // ============================================================ examination regulations (FR-ACA-05)
 
@@ -43,14 +68,14 @@ export function RegulationsPage() {
   return (
     <Container maxWidth="lg" disableGutters>
       <PageTitle title="Examination regulations" subtitle="Grading scales, CA/SE weights and pass marks, GPA, classification and progression rules per award level, by the academic year they apply from."
-        action={editor && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setForm({
+        action={editor && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setForm(schoolMode() ? schoolForm() : {
           name: '', departmentId: null, ...suggestLevels(programmes.data ?? [], (list.data ?? []).filter((x) => !x.departmentId)), effectiveYearId: 0, caWeight: 40, seWeight: 60, caPassPercent: 50, sePassPercent: 50,
           gpaDecimals: 1, gpaRounding: 'ROUND', suppMaxFailedPercent: 50, suppMaxGrade: 'C', discontinueGpaBelow: 2, notes: '',
           gradeBands: [{ grade: 'A', minMark: 80, maxMark: 100, points: 4, remark: 'Excellent', passing: true }, { grade: 'B', minMark: 65, maxMark: 79, points: 3, remark: 'Good', passing: true },
             { grade: 'C', minMark: 50, maxMark: 64, points: 2, remark: 'Average', passing: true }, { grade: 'D', minMark: 40, maxMark: 49, points: 1, remark: 'Poor', passing: false },
             { grade: 'F', minMark: 0, maxMark: 39, points: 0, remark: 'Failure', passing: false }],
           classifications: [{ name: 'First Class', minGpa: 3.5, maxGpa: 4 }, { name: 'Second Class', minGpa: 3, maxGpa: 3.4 }, { name: 'Pass', minGpa: 2, maxGpa: 2.9 }],
-        })} sx={{ whiteSpace: 'nowrap' }}>New regulations</Button>} />
+        } as RegForm)} sx={{ whiteSpace: 'nowrap' }}>New regulations</Button>} />
       <ErrorAlert error={list.error ?? saveSettings.error} />
       {settings.data && (
         <Card sx={{ mb: 2 }}>
@@ -76,7 +101,7 @@ export function RegulationsPage() {
                 <Stack direction="row" spacing={1} alignItems="flex-start">
                   <Box sx={{ flexGrow: 1 }}>
                     <Typography variant="h6">{r.name}</Typography>
-                    <Typography variant="body2" color="text.secondary">{r.awardFamily} level{r.levelFrom === r.levelTo ? ` ${r.levelFrom}` : `s ${r.levelFrom}–${r.levelTo}`} · from {r.effectiveYear}
+                    <Typography variant="body2" color="text.secondary">{schoolMode() ? 'All classes' : `${r.awardFamily} level${r.levelFrom === r.levelTo ? ` ${r.levelFrom}` : `s ${r.levelFrom}–${r.levelTo}`}`} · from {r.effectiveYear}
                       {' · '}{r.departmentName ? <strong>{r.departmentName}</strong> : 'whole college'}</Typography>
                   </Box>
                   {r.inUse ? <Tooltip title="Marks or results have been recorded under these regulations"><Chip size="small" label="Marked: locked" /></Tooltip>
@@ -95,11 +120,12 @@ export function RegulationsPage() {
                     ))}
                   </TableBody>
                 </Table>
+                {schoolMode() ? <Typography variant="body2">Tests and class work {r.caWeight}% / end-of-term examination {r.seWeight}%</Typography> : <>
                 <Typography variant="body2">CA {r.caWeight} / SE {r.seWeight}; pass marks CA {r.caPassMark}, SE {r.sePassMark}</Typography>
                 <Typography variant="body2">GPA to {r.gpaDecimals} decimal{r.gpaDecimals === 1 ? '' : 's'} ({r.gpaRounding === 'ROUND' ? 'rounded' : 'truncated'})</Typography>
                 <Typography variant="body2">Supplementary when fewer than {r.suppMaxFailedPercent}% of modules are failed{r.suppMaxGrade && `, capped at ${r.suppMaxGrade}`}; otherwise
                   {r.discontinueGpaBelow != null ? ` discontinue below GPA ${r.discontinueGpaBelow}, else repeat` : ' repeat'}</Typography>
-                <Typography variant="body2" sx={{ mt: 0.5 }}>{r.classifications.map((c) => `${c.name} ${c.minGpa}–${c.maxGpa}`).join(' · ')}</Typography>
+                <Typography variant="body2" sx={{ mt: 0.5 }}>{r.classifications.map((c) => `${c.name} ${c.minGpa}–${c.maxGpa}`).join(' · ')}</Typography></>}
                 {r.notes && <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>{r.notes}</Typography>}
                 {editor && (
                   <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
@@ -151,6 +177,62 @@ function RegulationDialog({ form: initial, onClose, onSaved }: { form: RegForm; 
   );
   const band = (i: number, patch: Partial<GradeBand>) => setF({ ...f, gradeBands: f.gradeBands.map((b, j) => (j === i ? { ...b, ...patch } : b)) });
   const cls = (i: number, patch: Partial<ClassificationBand>) => setF({ ...f, classifications: f.classifications.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
+  const school = schoolMode();
+  if (school) return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="md">
+      <DialogTitle>{f.id ? 'Edit regulations' : 'New regulations'}</DialogTitle>
+      <DialogContent dividers>
+        <Grid container spacing={2}>
+          <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth size="small" label="Name" value={f.name} onChange={(e) => { setOwnName(true); setF({ ...f, name: e.target.value }); }} /></Grid>
+          <Grid size={{ xs: 12, sm: 6 }}><TextField select fullWidth size="small" label="Applies from" value={f.effectiveYearId || ''} onChange={(e) => setF({ ...f, effectiveYearId: Number(e.target.value) })}
+            helperText="Results of this year and later use these rules, until a newer version applies">
+            {(years.data ?? []).map((y) => <MenuItem key={y.id} value={y.id}>{y.code}</MenuItem>)}</TextField></Grid>
+          <Grid size={12}><Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="flex-start">
+            {n('caWeight', 'Tests and class work %', 190)}{n('seWeight', 'End-of-term examination %', 210, 'The two add up to 100')}
+          </Stack></Grid>
+        </Grid>
+        <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 2.5 }}>
+          <Typography variant="subtitle2" sx={{ flexGrow: 1 }}>Grading scale</Typography>
+          {(Object.keys(SCHOOL_SCALES) as ('PRIMARY' | 'SECONDARY')[]).map((k) => (
+            <Button key={k} size="small" variant="outlined" onClick={() => setF({ ...f, gradeBands: SCHOOL_SCALES[k].bands.map((b) => ({ ...b })) })}>{SCHOOL_SCALES[k].label}</Button>
+          ))}
+        </Stack>
+        <Typography variant="caption" color={bandsOk ? 'text.secondary' : 'error.main'} sx={{ display: 'block', mb: 1 }}>
+          {bandsOk ? 'Whole marks 0 to 100, each in exactly one grade. Change any grade to the school\'s own.' : 'Every whole mark from 0 to 100 must be in exactly one grade: check the From and To marks.'}
+        </Typography>
+        <Table size="small" sx={{ '& td': { borderBottom: 0, px: 0.5, py: 0.5 }, '& th': { px: 0.5, py: 0.5, fontWeight: 600, color: 'text.secondary' } }}>
+          <TableHead><TableRow>
+            <TableCell sx={{ width: 90 }}>Grade</TableCell><TableCell sx={{ width: 110 }}>From mark</TableCell><TableCell sx={{ width: 110 }}>To mark</TableCell>
+            <TableCell>Remark</TableCell><TableCell sx={{ width: 90 }}>Pass</TableCell><TableCell sx={{ width: 48 }} />
+          </TableRow></TableHead>
+          <TableBody>
+            {f.gradeBands.map((b, i) => (
+              <TableRow key={i}>
+                <TableCell><TextField size="small" fullWidth value={b.grade} onChange={(e) => band(i, { grade: e.target.value.toUpperCase() })}
+                  slotProps={{ htmlInput: { 'aria-label': `Grade ${i + 1}`, maxLength: 3, style: { fontWeight: 700 } } }} /></TableCell>
+                <TableCell><TextField size="small" fullWidth type="number" value={b.minMark} onChange={(e) => band(i, { minMark: Number(e.target.value) })}
+                  slotProps={{ htmlInput: { 'aria-label': `From mark of ${b.grade || 'grade'}`, min: 0, max: 100 } }} /></TableCell>
+                <TableCell><TextField size="small" fullWidth type="number" value={b.maxMark} onChange={(e) => band(i, { maxMark: Number(e.target.value) })}
+                  slotProps={{ htmlInput: { 'aria-label': `To mark of ${b.grade || 'grade'}`, min: 0, max: 100 } }} /></TableCell>
+                <TableCell><TextField size="small" fullWidth value={b.remark ?? ''} onChange={(e) => band(i, { remark: e.target.value })}
+                  slotProps={{ htmlInput: { 'aria-label': `Remark of ${b.grade || 'grade'}` } }} /></TableCell>
+                <TableCell><Checkbox checked={b.passing} onChange={(e) => band(i, { passing: e.target.checked })} slotProps={{ input: { 'aria-label': `${b.grade || 'grade'} is a pass` } }} /></TableCell>
+                <TableCell><IconButton aria-label={`Remove grade ${b.grade}`} onClick={() => setF({ ...f, gradeBands: f.gradeBands.filter((_, j) => j !== i) })}><DeleteIcon /></IconButton></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        <Button startIcon={<AddIcon />} size="small" onClick={() => setF({ ...f, gradeBands: [...f.gradeBands, { grade: '', minMark: 0, maxMark: 0, points: 0, remark: '', passing: false }] })}>Add grade</Button>
+        <RemarkField field="results.notes" fullWidth multiline minRows={2} size="small" sx={{ mt: 2 }} label="Notes (optional)" value={f.notes ?? ''} onChange={(e) => setF({ ...f, notes: e.target.value })} />
+        <ErrorAlert error={save.error} />
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="contained" disabled={!bandsOk || !f.name.trim() || !f.effectiveYearId || Number(f.caWeight) + Number(f.seWeight) !== 100 || save.isPending}
+          onClick={() => save.mutate()}>Save</Button>
+      </DialogActions>
+    </Dialog>
+  );
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="lg">
       <DialogTitle>{f.id ? 'Edit regulations' : 'New regulations'}</DialogTitle>
