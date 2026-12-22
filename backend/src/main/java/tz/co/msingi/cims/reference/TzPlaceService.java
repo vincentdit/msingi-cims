@@ -52,8 +52,18 @@ public class TzPlaceService {
         return WORDS.matcher(s.toLowerCase(Locale.ROOT)).replaceAll("").replaceAll("[^a-z]", "");
     }
 
+    /**
+     * b454: in its own thread. Spring Boot reports the backend ready only after the start-up listeners return, so placing 32,000 schools
+     * here held the readiness check down (the watch saw the sites "not answering") for the first start after b453.
+     */
     @EventListener(ApplicationReadyEvent.class)
     public void atStart() {
+        Thread t = new Thread(this::loadAndPlace, "tz-places");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    void loadAndPlace() {
         try {
             int n = load();
             int placed = place(null);
