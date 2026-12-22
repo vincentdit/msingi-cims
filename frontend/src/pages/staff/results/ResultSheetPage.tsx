@@ -1,4 +1,5 @@
 // Part of the ResultsPages pages (split from ResultsPages.tsx in b419, review R-10).
+import { useInstitution } from '../../../components/InstitutionContext';
 import { useJobAction } from '../../../components/JobProgress';
 import { ExportLayoutsDialog } from '../ExportLayoutsDialog';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -39,7 +40,8 @@ export function ResultSheetsPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const can = useRoles();
-  const { semesterId, semesters, picker } = useSemesterChoice();
+  const { semesterId, semesters, picker, noSemester } = useSemesterChoice();
+  const school = useInstitution().kind === 'SCHOOL';   // b451: a school's results go to no NACTVET
   const list = useQuery({
     queryKey: ['staff', 'sheets', semesterId], enabled: !!semesterId,
     queryFn: () => api<SheetSummary[]>(`/api/exams/sheets?semesterId=${semesterId}`, staff),
@@ -53,9 +55,10 @@ export function ResultSheetsPage() {
   return (
     <Container maxWidth="lg" disableGutters>
       <PageTitle title="Results" subtitle="Class result sheets: computed by the Examinations Officer, reviewed by the Academic Committee, confirmed by the Governing Board, then published."
-        action={<Stack direction="row" spacing={1} alignItems="center">{can(['INSTITUTION_ADMIN', 'EXAMINATIONS_OFFICER', 'REGISTRAR']) && <Button onClick={() => setGpaOpen(true)} sx={{ whiteSpace: 'nowrap' }}>Check GPAs with NACTVET</Button>}<Button component={StaffLink} to="/staff/results-trends" sx={{ whiteSpace: 'nowrap' }}>Across years</Button>{picker}</Stack>} />
+        action={<Stack direction="row" spacing={1} alignItems="center">{!school && can(['INSTITUTION_ADMIN', 'EXAMINATIONS_OFFICER', 'REGISTRAR']) && <Button onClick={() => setGpaOpen(true)} sx={{ whiteSpace: 'nowrap' }}>Check GPAs with NACTVET</Button>}<Button component={StaffLink} to="/staff/results-trends" sx={{ whiteSpace: 'nowrap' }}>Across years</Button>{picker}</Stack>} />
       <NactvetGpaDialog open={gpaOpen} onClose={() => setGpaOpen(false)} />
       <ErrorAlert error={semesters.error ?? list.error ?? compute.error} />
+      {noSemester}
       {semesterId && <ResitSessionCard semesterId={semesterId} canEdit={officer} />}
       {list.isLoading && <Loading />}
       <Stack spacing={1.5}>

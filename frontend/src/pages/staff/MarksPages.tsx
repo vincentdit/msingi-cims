@@ -13,7 +13,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { belowPass, TYPE_LABEL, withinOf } from './assessmentPlan';
 import PlanDialog from './PlanDialog';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import { api, download, formatDate, formatDateTime, upload } from '../../api/client';
 import ApplyRegulationsButton from './ApplyRegulations';
 import type { AssessmentComponent, Coursework, MarksRow, Offering, OfferingStatus, OfferingSummary, ResitMarks, Semester, StaffOption, UploadResult } from '../../api/types';
@@ -56,7 +56,13 @@ export function useSemesterChoice() {
       {semesters.data.map((s) => <MenuItem key={s.id} value={s.id}>{s.name} · {s.academicYear}</MenuItem>)}
     </TextField>
   ) : null;
-  return { semesterId, semesters, picker };
+  // b451: with no semester yet, a page says where to add one instead of showing nothing
+  const noSemester = semesters.isSuccess && !semesters.data.length ? (
+    <Alert severity="info" action={<Button color="inherit" size="small" component={RouterLink} to="/staff/calendar">Academic calendar</Button>}>
+      No semester is set up yet. Add the academic year and its semesters on the academic calendar.
+    </Alert>
+  ) : null;
+  return { semesterId, semesters, picker, noSemester };
 }
 
 // ============================================================ list of module offerings
@@ -66,7 +72,7 @@ export function MarksPage() {
   const navigate = useNavigate();
   const can = useRoles();
   const wide = can(WIDE);
-  const { semesterId, semesters, picker } = useSemesterChoice();
+  const { semesterId, semesters, picker, noSemester } = useSemesterChoice();
   const [mine, setMine] = useState(!wide);
   const [assigning, setAssigning] = useState<OfferingSummary | null>(null);
   const [setupResult, setSetupResult] = useState<{ created: number; skipped: string[] } | null>(null);
@@ -92,6 +98,7 @@ export function MarksPage() {
     <Container maxWidth="lg" disableGutters>
       <PageTitle title="Marks" subtitle="Assessment plans, marks entry and moderation for each module taught in the semester." action={picker} />
       <ErrorAlert error={semesters.error ?? list.error ?? setup.error} />
+      {noSemester}
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} justifyContent="space-between" sx={{ mb: 2 }}>
         <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
           {wide && (

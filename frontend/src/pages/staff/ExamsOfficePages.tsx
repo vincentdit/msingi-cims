@@ -1,3 +1,4 @@
+import { useInstitution } from '../../components/InstitutionContext';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/Error';
@@ -46,16 +47,18 @@ const SHEET_LABEL: Record<string, string> = { COMPUTED: 'Computed', RECOMMENDED:
 export function ExamsOfficePage() {
   const [semesterId, setSemesterId] = useState<number | ''>('');
   const [layouts, setLayouts] = useState(false);
+  const school = useInstitution().kind === 'SCHOOL';   // b451: a school sends no files to NACTVET
   const q = useQuery({ queryKey: ['staff', 'exams-office', semesterId], refetchInterval: 60_000,
     queryFn: () => api<Board>(`/api/exams/office${semesterId ? `?semesterId=${semesterId}` : ''}`, staff) });
   const b = q.data;
   return (
     <>
-      <PageTitle title="Examinations office" subtitle="Where this semester's examinations stand: marks, moderation, eligibility, result sheets, publication, resits, remarks and NACTVET."
+      <PageTitle title="Examinations office" subtitle={school ? "Where this semester's examinations stand: marks, moderation, eligibility, result sheets, publication, resits and remarks."
+        : "Where this semester's examinations stand: marks, moderation, eligibility, result sheets, publication, resits, remarks and NACTVET."}
         action={
           <Stack direction="row" spacing={1} alignItems="center">
             {/* b321: the columns of the results file and the NVA award list, as NACTVET asks for them now */}
-            <Button variant="outlined" onClick={() => setLayouts(true)}>NACTVET file layouts</Button>
+            {!school && <Button variant="outlined" onClick={() => setLayouts(true)}>NACTVET file layouts</Button>}
             {b?.semesters.length ? (
               <TextField fullWidth={false} select size="small" label="Semester" value={semesterId || b.semester?.id || ''} onChange={(e) => setSemesterId(Number(e.target.value))} sx={{ minWidth: 240 }}>
                 {b.semesters.map((s) => <MenuItem key={s.id} value={s.id}>{s.name} · {s.academicYear}</MenuItem>)}

@@ -44,7 +44,7 @@ function RulesLine({ rules }: { rules: EligibilityRules }) {
 export function EligibilityPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const { semesterId, semesters, picker } = useSemesterChoice();
+  const { semesterId, semesters, picker, noSemester } = useSemesterChoice();
   const [result, setResult] = useState<GenerateEligibilityResult | null>(null);
   const [numbers, setNumbers] = useState(false);
   const overview = useQuery({
@@ -61,6 +61,7 @@ export function EligibilityPage() {
       <PageTitle title="Examination eligibility" subtitle="Who may sit each semester examination: attendance, coursework passed and fees paid, with exemptions. Eligible students get an examination number."
         action={picker} />
       <ErrorAlert error={semesters.error ?? overview.error ?? generate.error} />
+      {noSemester}
       {overview.isLoading && <Loading />}
       {o && (
         <>
