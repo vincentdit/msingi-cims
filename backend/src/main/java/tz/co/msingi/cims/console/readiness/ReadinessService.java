@@ -111,6 +111,8 @@ public class ReadinessService {
 
     private List<Check> collegeChecks(Tenant t) {
         List<Check> c = new ArrayList<>();
+        // b455: a school (Ministry/NECTA) has nothing to do with NACTVET: no NACTVET IDs, no fetch from NACTVET, its tie is the schools register
+        boolean school = t.isSchool();
         // each check in its own read-only transaction in the college's tenant: one that fails cannot spoil the others
         Inside check = (out, area, key, label, p) -> ReadinessService.check(out, area, key, label, () -> work.read(t, () -> {
             try {
@@ -158,6 +160,7 @@ public class ReadinessService {
         check.add(c, "Academic", "programmes", "Programmes", () -> {
             long n = count("select count(*) from programmes where active");
             if (n == 0) return miss("No active programme", "Admissions › Programmes, or programmes from NACTVET in the console");
+            if (school) return ok(n + " active");
             List<String> noNactvet = jdbc.queryForList(PROGRAMMES + " select name from prog where not has_id order by name", String.class);
             return noNactvet.isEmpty() ? ok(n + " active, each with its NACTVET programme ID")
                     : warn(n + " active; without a NACTVET programme ID: " + list(noNactvet) + " (needed for NACTVET registration and TAMISEMI)",
@@ -168,7 +171,7 @@ public class ReadinessService {
                     select name from prog p
                     where not exists (select 1 from curricula c where c.programme_id = p.id and c.status = 'APPROVED') order by name""", String.class);
             return none.isEmpty() ? ok("Every active programme has an approved curriculum")
-                    : warn("No approved curriculum: " + list(none) + " (modules, registration and marks need one)", "Teaching › Curricula (or fetch from NACTVET)");
+                    : warn("No approved curriculum: " + list(none) + " (modules, registration and marks need one)",  school ? "Teaching › Curricula" : "Teaching › Curricula (or fetch from NACTVET)");
         });
         // money
         check.add(c, "Fees and payments", "fees", "Fee structures", () -> {
@@ -221,7 +224,14 @@ public class ReadinessService {
             return ok(("ALL_STAFF".equals(policy) ? "Required for all staff" : "Required for administrators and key offices") + " (" + on + " of " + staff + " set up)");
         });
         // NACTVET
-        check.add(c, "NACTVET", "nactvet", "NACTVET link", () -> {
+        if (school) check.add(c, "Schools register", "register", "Schools register", () -> {
+            List<Map<String, Object>> r = jdbc.queryForList(
+                    "select coalesce(centre_number, '-') as centre, coalesce(registration_no, '-') as reg from schools where tenant_id = cims_current_tenant()");
+            return r.isEmpty() ? miss("Not tied to its entry in the national schools register (NECTA centre and Ministry registration numbers)",
+                    "Console › Schools register › this school › On CIMS: Link")
+                    : ok("NECTA centre " + r.get(0).get("centre") + ", Ministry registration " + r.get(0).get("reg"));
+        });
+        else check.add(c, "NACTVET", "nactvet", "NACTVET link", () -> {
             long linked = count("select count(*) from nactvet_institutions where tenant_id = cims_current_tenant()");
             if (linked == 0) return miss("Not linked to its NACTVET institution record", "Console › Institutions › this college › Programmes from NACTVET");
             String account = jdbc.queryForList("select nactvet_user_account from integration_settings", String.class).stream().findFirst().orElse(null);
@@ -231,11 +241,14 @@ public class ReadinessService {
         // students
         check.add(c, "Students", "students", "Students", () -> {
             long active = count("select count(*) from students where status = 'ACTIVE'");
-            if (active == 0) return warn("No active students yet", "Students › NACTVET numbers, or Administration › Data import");
+            if (active == 0) return warn("No active students yet", school ? "Enrolment › Requests for places, or Administration › Data import"
+                    : "Students › NACTVET numbers, or Administration › Data import");
             long noPhone = count("select count(*) from students where status = 'ACTIVE' and (phone is null or phone = '')");
             long signedIn = count("""
                     select count(*) from students s join user_accounts u on u.id = s.user_id where s.status = 'ACTIVE' and u.last_login_at is not null""");
             String d = active + " active; " + signedIn + " have signed in to the portal";
+            if (school) return noPhone > 0 ? warn(active + " active; " + noPhone + " without a parent's phone", "Students › the pupil › Contact details")
+                    : ok(active + " active, each with a parent's phone");
             return noPhone > 0 ? warn(d + "; " + noPhone + " without a phone", "Students › Portal sign-in › Download the list") : ok(d);
         });
         // the college's face

@@ -32,6 +32,7 @@ class SchoolSetupIT {
     @Autowired ObjectMapper json;
     @Autowired TestData data;
     @Autowired JdbcTemplate jdbc;
+    @Autowired tz.co.msingi.cims.console.readiness.ReadinessService readiness;
     @Autowired org.springframework.transaction.support.TransactionTemplate tx;
     AdmissionScenario s;
     TestData.Institution inst;
@@ -79,6 +80,11 @@ class SchoolSetupIT {
         s.call(post("/api/school/classes"), head, "{\"code\":\"STD1\",\"name\":\"Standard I\"}").andExpect(jsonPath("$.code").value("NOT_A_SCHOOL"));
 
         jdbc.update("update tenants set institution_type = 'SCHOOL' where id = ?", inst.tenant().getId());
+        // b455: the go-live check of a school asks for its schools-register entry, never for NACTVET
+        var report = readiness.forCollege(inst.tenant().getId());
+        assertThat(report.checks()).noneMatch(c -> c.key().equals("nactvet"));
+        assertThat(report.checks()).anyMatch(c -> c.key().equals("register") && c.status() == tz.co.msingi.cims.console.readiness.ReadinessService.Status.MISSING);
+        assertThat(report.checks()).allMatch(c -> !String.valueOf(c.detail()).contains("NACTVET") && !String.valueOf(c.fix()).contains("NACTVET"));
         // the school year is the calendar year, January to December
         JsonNode y = s.body(s.call(post("/api/academic/years"), head,
                 "{\"code\":\"2031\",\"current\":false,\"intakes\":[{\"name\":\"January\",\"startDate\":\"2031-01-08\"}]}").andExpect(status().isCreated()));

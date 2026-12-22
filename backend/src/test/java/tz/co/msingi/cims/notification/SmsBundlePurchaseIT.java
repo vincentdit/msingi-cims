@@ -166,9 +166,14 @@ class SmsBundlePurchaseIT {
         long inv3 = s.body(s.call(post("/api/msingi-billing/sms-bundles"), admin, "{\"units\":500}").andExpect(status().isOk())).at("/invoice/id").asLong();
         long pay3 = s.body(s.call(post("/api/msingi-billing/invoices/" + inv3 + "/phone-payment"), admin, "{\"phone\":\"0754111222\"}")).get("id").asLong();
         jdbc.update("update msingi_phone_payments set created_at = now() - interval '1 minute' where id = ?", pay3);
-        Thread.sleep(4500);
-        phoneJob.runNow();
-        assertThat(s.body(s.call(get("/api/msingi-billing/phone-payments/" + pay3), admin, null)).get("status").asString()).isEqualTo("PAID");
+        // b455: the rehearsal pays "after a few seconds"; a busy CI runner can take longer, so sweep until paid (up to 20 s) instead of once
+        String st = "PENDING";
+        for (int i = 0; i < 20 && !"PAID".equals(st); i++) {
+            Thread.sleep(i == 0 ? 4500 : 1000);
+            phoneJob.runNow();
+            st = s.body(s.call(get("/api/msingi-billing/phone-payments/" + pay3), admin, null)).get("status").asString();
+        }
+        assertThat(st).isEqualTo("PAID");
         assertThat(balance()).isEqualTo(before + 2000);
 
         // each paid invoice is one entry in the bundle's history, under the invoice number
