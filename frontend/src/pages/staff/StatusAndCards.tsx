@@ -1,3 +1,4 @@
+import { useInstitution } from '../../components/InstitutionContext';
 import BadgeIcon from '@mui/icons-material/Badge';
 import DownloadIcon from '@mui/icons-material/Download';
 import CheckIcon from '@mui/icons-material/Check';
@@ -254,6 +255,7 @@ function RequestDialog({ studentId, options, onClose, onDone }: { studentId: num
 
 /** Status change requests across the institution (or the Head's department): what is waiting, and the latest decisions. */
 export function StatusChangesPage() {
+  const school = useInstitution().kind === 'SCHOOL';   // b452: a school has no departments to recommend
   const qc = useQueryClient();
   const [tab, setTab] = useState<'open' | 'all'>('open');
   const list = useQuery({ queryKey: ['staff', 'status-changes', tab], queryFn: () => api<StatusChange[]>(`/api/registry/status-changes?open=${tab === 'open'}`, staff) });
@@ -265,7 +267,9 @@ export function StatusChangesPage() {
   const rows = list.data ?? [];
   return (
     <>
-      <PageTitle title="Status changes" subtitle="Postponement, resumption, suspension, discontinuation, withdrawal and death: requested by Registry, recommended by the Head of Department, approved by the Deputy Principal (Academic)." />
+      <PageTitle title="Status changes" subtitle={school
+        ? 'Postponement, resumption, suspension, withdrawal and death: requested by the school office from the pupil\'s record, approved by the Academic Teacher or the School Administrator.'
+        : 'Postponement, resumption, suspension, discontinuation, withdrawal and death: requested by Registry, recommended by the Head of Department, approved by the Deputy Principal (Academic).'} />
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
         <Tab value="open" label="In progress" />
         <Tab value="all" label="All recent" />

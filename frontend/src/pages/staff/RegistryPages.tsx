@@ -1,3 +1,4 @@
+import { useInstitution } from '../../components/InstitutionContext';
 import FilterBar from '../../components/FilterBar';
 import { AdmissionsWaiting, useImportsWaiting, useRegistrationsWaiting } from '../../components/WaitingFor';
 import EarlierResults from '../../components/EarlierResults';
@@ -297,6 +298,8 @@ export function StudentsPage() {
   useEffect(() => { const t = setTimeout(() => { setSearch(q); setPage(0); }, 300); return () => clearTimeout(t); }, [q]);
   const programmes = useQuery({ queryKey: ['staff', 'programmes'], queryFn: () => api<Programme[]>('/api/academic/programmes', staff) });
   const seesRequests = useRoles()(['INSTITUTION_ADMIN', 'REGISTRAR', 'DEPUTY_PRINCIPAL_ACADEMIC', 'MANAGEMENT_VIEWER']);
+  // b452: a school's pupils have no NACTVET number or results, and (in a primary school) no portal of their own
+  const school = useInstitution().kind === 'SCHOOL';
   const canNactvet = useRoles()(['INSTITUTION_ADMIN', 'REGISTRAR']);
   const canNactvetResults = useRoles()(['INSTITUTION_ADMIN', 'REGISTRAR', 'EXAMINATIONS_OFFICER']);
   const stats = useQuery({ queryKey: ['staff', 'student-stats'], queryFn: () => api<Record<string, number>>('/api/registry/students/stats', staff) });
@@ -321,9 +324,9 @@ export function StudentsPage() {
         action={<Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" justifyContent="flex-end" sx={{ '& .MuiButton-root': { whiteSpace: 'nowrap' } }}>
           {seesRequests && <ChangeRequestsButton canDecide={canRegister} />}
           {canRegister && <Button variant="outlined" startIcon={<BadgeIcon />} onClick={() => setCards(true)}>ID cards</Button>}
-          {canNactvet && <Button variant="outlined" onClick={() => setNactvetNumbers(true)}>NACTVET numbers</Button>}
-          {canNactvet && <Button variant="outlined" onClick={() => setPortalAccess(true)}>Portal sign-in</Button>}
-          {canNactvetResults && <Button variant="outlined" onClick={() => setNactvetResults(true)}>Results from NACTVET</Button>}
+          {!school && canNactvet && <Button variant="outlined" onClick={() => setNactvetNumbers(true)}>NACTVET numbers</Button>}
+          {!school && canNactvet && <Button variant="outlined" onClick={() => setPortalAccess(true)}>Portal sign-in</Button>}
+          {!school && canNactvetResults && <Button variant="outlined" onClick={() => setNactvetResults(true)}>Results from NACTVET</Button>}
           <Button variant="outlined" startIcon={<NumbersIcon />} onClick={() => setNumbering(true)}>Numbering</Button>
         </Stack>} />
       <ErrorAlert error={list.error ?? dlError} />
@@ -346,7 +349,7 @@ export function StudentsPage() {
               <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
                 {([['PHONE', 'no phone', 'all have a phone', 'missing'], ['EMAIL', 'no email', 'all have an email', 'missing'],
                    ['NEXT_OF_KIN', 'no next of kin', 'all have next of kin', 'missing'], ['NIN', 'no NIN', 'all have a NIN', 'missing'],
-                   ['NACTVET', 'no NACTVET number', 'all have a NACTVET number', 'nactvet']] as const).map(([k, label, allLabel, kind]) => {
+                   ['NACTVET', 'no NACTVET number', 'all have a NACTVET number', 'nactvet']] as const).filter(([k]) => !school || (k !== 'NACTVET' && k !== 'NIN')).map(([k, label, allLabel, kind]) => {
                   const n = completeness.data[k] ?? 0;
                   const on = kind === 'missing' ? missing === k : nactvet === 'NONE';
                   const pct = Math.round((100 * n) / completeness.data.students);
@@ -368,7 +371,7 @@ export function StudentsPage() {
       <Card>
         <CardContent sx={{ pb: 1 }}>
           <FilterBar>
-              <TextField className="filter-search-row" fullWidth size="small" placeholder="Search by name, registration number, NACTVET number or phone" value={q} onChange={(e) => setQ(e.target.value)}
+              <TextField className="filter-search-row" fullWidth size="small" placeholder={school ? 'Search by name, registration number or phone' : 'Search by name, registration number, NACTVET number or phone'} value={q} onChange={(e) => setQ(e.target.value)}
                 slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
               <ProgrammeFilter sx={{ flex: '2 1 300px' }} programmes={programmes.data} value={programmeId} onChange={(v) => { setProgrammeId(v); setPage(0); }} />
               <YearSelect label="Joined in" value={yearId} onChange={(v) => { setYearId(v); setIntakeId(''); setPage(0); }} />
@@ -378,12 +381,12 @@ export function StudentsPage() {
                 <MenuItem value="">Any status</MenuItem>
                 {STATUSES.map((s) => <MenuItem key={s} value={s}>{humanise(s)}</MenuItem>)}
               </TextField>
-              <TextField select fullWidth size="small" label="NACTVET number" value={nactvet} onChange={(e) => { setNactvet(e.target.value); setPage(0); }}
+              {!school && <TextField select fullWidth size="small" label="NACTVET number" value={nactvet} onChange={(e) => { setNactvet(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">Any</MenuItem>
                 <MenuItem value="HAS">Has a number</MenuItem>
                 <MenuItem value="NONE">No number yet</MenuItem>
-              </TextField>
+              </TextField>}
               <TextField select fullWidth size="small" label="Missing details" value={missing} onChange={(e) => { setMissing(e.target.value); setPage(0); }}
                 slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
                 <MenuItem value="">Any</MenuItem>
@@ -424,27 +427,28 @@ export function StudentsPage() {
             <TableContainer>
               <Table style={snStart(page * 25)} size="small">
                 <TableHead><TableRow>
-                  <TableCell>Registration no.</TableCell><TableCell>NACTVET reg. no.</TableCell><TableCell>Name</TableCell><TableCell>Sex</TableCell><TableCell>Programme</TableCell>
-                  <TableCell>Intake</TableCell><TableCell align="center">Year</TableCell><TableCell>Status</TableCell>
+                  <TableCell>Registration no.</TableCell>{!school && <TableCell>NACTVET reg. no.</TableCell>}<TableCell>Name</TableCell><TableCell>Sex</TableCell><TableCell>Programme</TableCell>
+                  <TableCell>Intake</TableCell>{!school && <TableCell align="center">Year</TableCell>}<TableCell>Status</TableCell>
                 </TableRow></TableHead>
                 <TableBody paged={false}>
                   {list.data?.content.map((s) => (
                     <TableRow key={s.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/staff/students/${s.id}`)}>
                       <TableCell sx={{ fontFamily: 'monospace', fontWeight: 600 }}>{s.registrationNo}</TableCell>
-                      <TableCell sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                      {!school && <TableCell sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
                         {s.nactvetRegNo ?? <Typography component="span" variant="caption" color="text.disabled">—</Typography>}
-                      </TableCell>
+                      </TableCell>}
                       <TableCell>{s.fullName}</TableCell>
                       <TableCell>{s.sex}</TableCell>
                       <TableCell>{s.programmeName}</TableCell>
                       <TableCell>{s.academicYear} · {s.intake}</TableCell>
-                      <TableCell align="center">{s.yearOfStudy}</TableCell>
+                      {!school && <TableCell align="center">{s.yearOfStudy}</TableCell>}
                       <TableCell><Chip size="small" color={statusColour(s.status)} label={humanise(s.status)} /></TableCell>
                     </TableRow>
                   ))}
                   {!list.data?.content.length && (
                     <TableRow><TableCell colSpan={8}><Typography color="text.secondary" sx={{ py: 2 }}>
-                      No students found. Students appear here once Registry hands over accepted applicants from an admission window.
+                      {school ? 'No pupils yet. Pupils appear here when the school enrols a child from Requests for places, or brings its pupils in with Data import.'
+                        : 'No students found. Students appear here once Registry hands over accepted applicants from an admission window.'}
                     </Typography></TableCell></TableRow>
                   )}
                 </TableBody>
@@ -468,6 +472,7 @@ export function StudentsPage() {
 // ============================================================ student record and first registration (BP-05 steps 4–5)
 
 export function StudentDetailPage() {
+  const school = useInstitution().kind === 'SCHOOL';   // b452: a pupil has no NACTVET number, award or portal of their own
   const { id } = useParams();
   const navigate = useNavigate();   // b289
   const qc = useQueryClient();
@@ -516,14 +521,14 @@ export function StudentDetailPage() {
           <Stack direction="row" spacing={2.5} alignItems="baseline" flexWrap="wrap" useFlexGap>
             <Typography sx={{ fontFamily: 'monospace', fontWeight: 600, fontSize: 18 }}>{s.registrationNo}</Typography>
             {/* b276: NACTVET's registration number beside the college's own */}
-            <Typography component="span" sx={{ fontSize: 15 }}>
+            {!school && <Typography component="span" sx={{ fontSize: 15 }}>
               <Box component="span" sx={{ color: 'text.secondary', mr: 0.75 }}>NACTVET</Box>
               {d.nactvetRegNo
                 ? <Box component="span" sx={{ fontFamily: 'monospace', fontWeight: 600, fontSize: 18 }}>{d.nactvetRegNo}</Box>
                 : d.earlierNactvetRegNo
                   ? <Box component="span" sx={{ fontFamily: 'monospace', color: 'text.secondary' }}>{d.earlierNactvetRegNo} (now with the next-level record)</Box>
                   : <Box component="span" sx={{ color: 'text.secondary' }}>no number yet</Box>}
-            </Typography>
+            </Typography>}
           </Stack>
           {/* b289: the same student at the level before or after */}
           {(d.continuesFrom || d.continuedAs) && (
@@ -620,12 +625,12 @@ export function StudentDetailPage() {
           <StudentExamCard studentId={s.id} regNo={s.registrationNo} />
           <Section title="Programme">
             <Field label="Programme" value={pcode(s.programmeCode)} />
-            <Field label="Award" value={d.awardName} />
+            {!school && <Field label="Award" value={d.awardName} />}
             <Field label="Entry" value={`${s.academicYear}, ${s.intake}`} />
-            <Field label="Year of study" value={String(s.yearOfStudy)} />
+            {!school && <Field label="Year of study" value={String(s.yearOfStudy)} />}
           </Section>
-          <NactvetNumberCard studentId={s.id} detail={d} canEdit={canEditNin} />
-          {canEditNin && <PortalAccessCard studentId={s.id} />}
+          {!school && <NactvetNumberCard studentId={s.id} detail={d} canEdit={canEditNin} />}
+          {!school && canEditNin && <PortalAccessCard studentId={s.id} />}
           <Section title="Admission">
             <Field label="Application" value={d.applicationRef} />
             <Field label="NACTVET verification" value={d.nactvetVerificationNo} />

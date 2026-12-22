@@ -1,3 +1,5 @@
+import { useInstitution } from '../../components/InstitutionContext';
+import SchoolPromotionDialog from './SchoolPromotionDialog';
 import { WaitingStrip, useRegistrationsWaiting } from '../../components/WaitingFor';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
 import HowToRegIcon from '@mui/icons-material/HowToReg';
@@ -34,6 +36,7 @@ function pickSemester(list: Semester[]) {
 
 /** Registry's view of semester registration (FR-REG-03): who has registered, approval one by one or in bulk, return for correction. */
 export default function SemesterRegistrationsPage() {
+  const school = useInstitution().kind === 'SCHOOL';   // b452: a school registers whole classes and promotes them at the year's end
   const qc = useQueryClient();
   const { user } = useSession();
   const canDecide = (user('staff')?.roles ?? []).some((r) => REGISTRY.includes(r));
@@ -65,11 +68,12 @@ export default function SemesterRegistrationsPage() {
 
   return (
     <Container maxWidth="lg" disableGutters>
-      <PageTitle title="Semester registration" subtitle="Students choose their electives and submit in the portal; Registry checks and approves."
+      <PageTitle title="Semester registration" subtitle={school ? 'The school registers its pupils for each term: Register all puts every pupil in the subjects of their class. At the end of the year, Year-end promotion moves each class up.'
+        : 'Students choose their electives and submit in the portal; Registry checks and approves.'}
         action={
           <Stack direction="row" spacing={1} alignItems="center">
             {/* b322: moving students to the next year of study from their confirmed results */}
-            <Button variant="outlined" onClick={() => setProgressing(true)}>Year-end progression</Button>
+            <Button variant="outlined" onClick={() => setProgressing(true)}>{school ? 'Year-end promotion' : 'Year-end progression'}</Button>
             {!!semesters.data?.length && (
               <TextField fullWidth={false} select size="small" label="Semester" value={semesterId ?? ''} onChange={(e) => { setSemesterId(Number(e.target.value)); setResult(null); }} sx={{ minWidth: 240 }}>
                 {semesters.data.map((x) => <MenuItem key={x.id} value={x.id}>{x.name} · {x.academicYear}</MenuItem>)}
@@ -77,7 +81,9 @@ export default function SemesterRegistrationsPage() {
             )}
           </Stack>
         } />
-      {progressing && <ProgressionDialog canApply={canDecide} onClose={() => { setProgressing(false); refresh(); }} />}
+      {progressing && (school
+        ? <SchoolPromotionDialog onClose={() => { setProgressing(false); refresh(); }} />
+        : <ProgressionDialog canApply={canDecide} onClose={() => { setProgressing(false); refresh(); }} />)}
       <RegistrationsWaiting />
       {bulkOpen && semesterId && <RegisterStudentsDialog semesterId={semesterId} semesterName={semester ? `${semester.name} · ${semester.academicYear}` : ''}
         onClose={() => { setBulkOpen(false); refresh(); }} />}

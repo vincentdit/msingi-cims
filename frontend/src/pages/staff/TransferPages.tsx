@@ -1,3 +1,4 @@
+import { useInstitution } from '../../components/InstitutionContext';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import MoveUpIcon from '@mui/icons-material/MoveUp';
@@ -217,6 +218,7 @@ function TransferDialog({ studentId, options, onClose, onDone }: { studentId: nu
 
 /** Transfers across the institution (or the Head's department): what is waiting and recent decisions. */
 export function TransfersPage() {
+  const school = useInstitution().kind === 'SCHOOL';   // b452
   const qc = useQueryClient();
   const [tab, setTab] = useState<'open' | 'all'>('open');
   const list = useQuery({ queryKey: ['staff', 'transfers', tab], queryFn: () => api<Transfer[]>(`/api/registry/transfers?open=${tab === 'open'}`, staff) });
@@ -228,7 +230,9 @@ export function TransfersPage() {
   const rows = list.data ?? [];
   return (
     <>
-      <PageTitle title="Transfers" subtitle="Programme and campus transfers: asked by Registry or by the student in the portal, recommended by the Head of the receiving department, approved by the Deputy Principal (Academic)." />
+      <PageTitle title="Transfers" subtitle={school
+        ? 'Moving a pupil to another class or school branch: asked by the school office from the pupil\'s record, approved by the Academic Teacher or the School Administrator. Moving the whole school up a class at the end of the year is Year-end promotion, on Term registration.'
+        : 'Programme and campus transfers: asked by Registry or by the student in the portal, recommended by the Head of the receiving department, approved by the Deputy Principal (Academic).'} />
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
         <Tab value="open" label="In progress" />
         <Tab value="all" label="All recent" />

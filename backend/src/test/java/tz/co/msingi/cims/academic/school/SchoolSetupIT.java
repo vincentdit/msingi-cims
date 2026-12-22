@@ -32,6 +32,7 @@ class SchoolSetupIT {
     @Autowired ObjectMapper json;
     @Autowired TestData data;
     @Autowired JdbcTemplate jdbc;
+    @Autowired org.springframework.transaction.support.TransactionTemplate tx;
     AdmissionScenario s;
     TestData.Institution inst;
 
@@ -42,6 +43,25 @@ class SchoolSetupIT {
         data.staff(inst.tenant(), "head", Role.INSTITUTION_ADMIN);
         data.staff(inst.tenant(), "exams", Role.EXAMINATIONS_OFFICER);
         s = new AdmissionScenario(mvc, json, tenant, inst);
+    }
+
+    private <T> T in(java.util.function.Supplier<T> work) {
+        return tz.co.msingi.cims.platform.tenancy.TenantContext.callAs(inst.tenant().toInfo(), () -> tx.execute(x -> work.get()));
+    }
+
+    private long pupil(long classId, long yearId, String name) {
+        return in(() -> jdbc.queryForObject("""
+                insert into students (tenant_id, registration_no, first_name, surname, sex, date_of_birth, nationality, programme_id, entry_academic_year_id,
+                  intake_id, year_of_study, status, admitted_at, admitted_by_name)
+                values (cims_current_tenant(), ?, ?, 'Test', 'F', '2019-01-01', 'Tanzanian', ?, ?, (select intake_id from admission_windows where id = ?), 1,
+                  'ACTIVE', now(), 'test') returning id""", Long.class, "P-" + UUID.randomUUID().toString().substring(0, 8), name, classId, yearId, inst.windowId()));
+    }
+
+    private long idOf(String token, String code) throws Exception {
+        for (JsonNode n : s.body(s.call(get("/api/school/classes"), token, null).andExpect(status().isOk()))) {
+            if (code.equals(n.get("code").asString())) return n.get("id").asLong();
+        }
+        throw new AssertionError("no class " + code);
     }
 
     private static List<String> codes(JsonNode list) {
@@ -88,6 +108,31 @@ class SchoolSetupIT {
                  {"grade":"D","minMark":21,"maxMark":40,"points":2,"remark":"Satisfactory","passing":false},
                  {"grade":"E","minMark":0,"maxMark":20,"points":1,"remark":"Fail","passing":false}]}""".formatted(y.get("id").asLong());
         s.call(post("/api/exams/regulations"), s.staffToken("exams"), regs).andExpect(status().isCreated());
+
+        // b452: year-end promotion: each class moves up, a pupil held back repeats, the top class leaves; once per year
+        long y2 = s.body(s.call(post("/api/academic/years"), head,
+                "{\"code\":\"2032\",\"current\":false,\"intakes\":[{\"name\":\"January\",\"startDate\":\"2032-01-08\"}]}").andExpect(status().isCreated())).get("id").asLong();
+        long std1 = idOf(head, "STD1"), std2 = idOf(head, "STD2"), std3c = std3.get("id").asLong();
+        long a1 = pupil(std1, y.get("id").asLong(), "Amani"), a2 = pupil(std1, y.get("id").asLong(), "Baraka"), b1 = pupil(std3c, y.get("id").asLong(), "Chausiku");
+        JsonNode pv = s.body(s.call(get("/api/school/promotion?fromYearId=" + y.get("id").asLong()), head, null).andExpect(status().isOk()));
+        assertThat(pv.get("toYearId").asLong()).isEqualTo(y2);
+        JsonNode first = null;
+        for (JsonNode c : pv.get("classes")) if (c.get("classId").asLong() == std1) first = c;
+        assertThat(first.get("nextClassId").asLong()).isEqualTo(std2);
+        assertThat(first.get("pupils").size()).isEqualTo(2);
+        String body = "{\"fromYearId\":%d,\"toYearId\":%d,\"holdBack\":[%d],\"moves\":[{\"classId\":%d,\"nextClassId\":%d},{\"classId\":%d,\"nextClassId\":null}]}"
+                .formatted(y.get("id").asLong(), y2, a2, std1, std2, std3c);
+        JsonNode done = s.body(s.call(post("/api/school/promotion"), head, body).andExpect(status().isOk()));
+        assertThat(done.get("promoted").asInt()).isEqualTo(1);
+        assertThat(done.get("repeated").asInt()).isEqualTo(1);
+        assertThat(done.get("left").asInt()).isEqualTo(1);
+        assertThat(in(() -> jdbc.queryForObject("select programme_id from students where id = ?", Long.class, a1))).isEqualTo(std2);
+        assertThat(in(() -> jdbc.queryForObject("select programme_id from students where id = ?", Long.class, a2))).isEqualTo(std1);
+        assertThat(in(() -> jdbc.queryForObject("select status from students where id = ?", String.class, b1))).isEqualTo("COMPLETED");
+        // again for the same year: no one moves twice
+        JsonNode again = s.body(s.call(post("/api/school/promotion"), head, body).andExpect(status().isOk()));
+        assertThat(again.get("promoted").asInt()).isZero();
+        assertThat(again.get("skipped").asInt()).isEqualTo(1);
         jdbc.update("update tenants set institution_type = 'COLLEGE' where id = ?", inst.tenant().getId());
     }
 }
