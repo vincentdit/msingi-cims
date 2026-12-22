@@ -128,10 +128,16 @@ public class SageService {
         jdbc.query("select distinct upper(fee_item_code) from invoice_lines where fee_item_code <> 'OPENING_BALANCE' order by 1", rs -> {
             if (seen.add(rs.getString(1))) fees.add(new Mapping("FEE", rs.getString(1), rs.getString(1), map.get("FEE:" + rs.getString(1))));
         });
-        List<Mapping> banks = BANKS.stream().map(k -> new Mapping("BANK", k, LABELS.get(k), map.get("BANK:" + k))).toList();
+        // b448: a private institution collects no GePG payments, so it maps no GePG account (one already set stays shown)
+        boolean gepg = "PUBLIC".equals(jdbc.query("select ownership from tenants where id = ?", rs -> rs.next() ? rs.getString(1) : null,
+                tz.co.msingi.cims.platform.tenancy.TenantContext.requireTenantId()));
+        java.util.function.Predicate<String> shown = k -> gepg || !"GEPG".equals(k);
+        List<Mapping> banks = BANKS.stream().filter(k -> shown.test(k) || map.get("BANK:" + k) != null)
+                .map(k -> new Mapping("BANK", k, LABELS.get(k), map.get("BANK:" + k))).toList();
         List<Mapping> adj = ADJUSTMENTS.stream().map(k -> new Mapping("ADJUSTMENT", k, LABELS.get(k), map.get("ADJUSTMENT:" + k))).toList();
         // b392: Sage 300's bank code for each way money comes in, for its A/R receipt batches
-        List<Mapping> codes = RECEIVED.stream().map(k -> new Mapping("BANKCODE", k, LABELS.get(k), map.get("BANKCODE:" + k))).toList();
+        List<Mapping> codes = RECEIVED.stream().filter(k -> shown.test(k) || map.get("BANKCODE:" + k) != null)
+                .map(k -> new Mapping("BANKCODE", k, LABELS.get(k), map.get("BANKCODE:" + k))).toList();
         var who = jdbc.query("select updated_by_name, updated_at from sage_settings", (rs, i) -> new Object[]{rs.getString(1), rs.getObject(2, OffsetDateTime.class)});
         Integer customers = jdbc.queryForObject("select count(*) from sage_customers", Integer.class);
         return new Setup(s, who.isEmpty() ? null : (String) who.get(0)[0], who.isEmpty() ? null : (OffsetDateTime) who.get(0)[1], fees, banks, adj,

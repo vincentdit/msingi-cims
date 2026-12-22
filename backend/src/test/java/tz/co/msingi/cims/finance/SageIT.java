@@ -82,6 +82,13 @@ class SageIT {
         s.call(put("/api/sage/setup"), registrar, settings("PASTEL")).andExpect(status().isForbidden());
         JsonNode setup = s.body(s.call(put("/api/sage/setup"), bursar, settings("PASTEL")).andExpect(status().isOk()));
         assertThat(setup.at("/settings/debtorsAccount").asString()).isEqualTo("1100/000");
+        // b448: a public institution maps its GePG collections; a private one collects none and is not asked for an account
+        assertThat(setup.get("banks").toString()).contains("\"GEPG\"");
+        jdbc.update("update tenants set ownership = 'PRIVATE' where id = ?", inst.tenant().getId());
+        JsonNode privateSetup = s.body(s.call(get("/api/sage/setup"), bursar, null));
+        assertThat(privateSetup.get("banks").toString()).doesNotContain("\"GEPG\"").contains("\"COLLECTION\"");
+        assertThat(privateSetup.get("bankCodes").toString()).doesNotContain("\"GEPG\"");
+        jdbc.update("update tenants set ownership = 'PUBLIC' where id = ?", inst.tenant().getId());
 
         Long[] ids = db(() -> {
             jdbc.update("insert into fee_items (tenant_id, code, name, category) values (cims_current_tenant(), 'TUITION', 'Tuition fee', 'TUITION')");
