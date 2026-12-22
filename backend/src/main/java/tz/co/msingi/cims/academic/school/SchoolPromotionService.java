@@ -136,6 +136,7 @@ public class SchoolPromotionService {
                     outcome = "PROMOTED";
                     toProgramme = next.getId();
                     s.setProgramme(next);
+                    s.setCurriculumId(null);   // b457: the new class's subjects at the next term registration
                     s.setStatus(Student.Status.ACTIVE);
                     promoted++;
                 }

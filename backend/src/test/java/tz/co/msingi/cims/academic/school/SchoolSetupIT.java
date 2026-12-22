@@ -139,6 +139,41 @@ class SchoolSetupIT {
         JsonNode again = s.body(s.call(post("/api/school/promotion"), head, body).andExpect(status().isOk()));
         assertThat(again.get("promoted").asInt()).isZero();
         assertThat(again.get("skipped").asInt()).isEqualTo(1);
+
+        // b457: subjects by class: saving is approving; codes come from the names; the same list changes nothing; a new list is a new version
+        String subjects = "{\"subjects\":[{\"title\":\"Kiswahili\"},{\"title\":\"English\"},{\"title\":\"Mathematics\"},{\"title\":\"Civics and Moral Education\"}]}";
+        JsonNode sv = s.body(s.call(put("/api/school/subjects/" + std1), head, subjects).andExpect(status().isOk()));
+        assertThat(sv.get("version").asInt()).isEqualTo(1);
+        assertThat(codes(sv.get("subjects"))).containsExactly("KISW", "ENGL", "MATH", "CME");
+        assertThat(s.body(s.call(put("/api/school/subjects/" + std1), head, subjects).andExpect(status().isOk())).get("version").asInt()).isEqualTo(1);
+        long slots = in(() -> jdbc.queryForObject("""
+                select count(*) from curriculum_modules cm join curricula c on c.id = cm.curriculum_id where c.programme_id = ? and c.status = 'APPROVED'
+                  and cm.year_of_study = 1 and cm.semester_no = 1""", Long.class, std1));
+        assertThat(slots).isEqualTo(4);
+        JsonNode v2 = s.body(s.call(put("/api/school/subjects/" + std1), head,
+                "{\"subjects\":[{\"code\":\"MATH\"},{\"title\":\"english\"},{\"title\":\"Science and Technology\"}]}").andExpect(status().isOk()));
+        assertThat(v2.get("version").asInt()).isEqualTo(2);
+        assertThat(codes(v2.get("subjects"))).containsExactly("MATH", "ENGL", "ST");
+        assertThat(in(() -> jdbc.queryForObject("select count(*) from curricula where programme_id = ? and status = 'RETIRED'", Long.class, std1))).isEqualTo(1);
+        // copied to another class: the same subjects (shared), its own approved list
+        s.call(post("/api/school/subjects/" + std1 + "/copy"), head, "{\"toClassIds\":[" + std2 + "]}").andExpect(status().isOk());
+        JsonNode all = s.body(s.call(get("/api/school/subjects"), s.staffToken("exams"), null).andExpect(status().isOk()));
+        for (JsonNode c : all.get("classes")) if (c.get("classId").asLong() == std2) assertThat(codes(c.get("subjects"))).containsExactly("MATH", "ENGL", "ST");
+        s.call(put("/api/school/subjects/" + std1), s.staffToken("exams"), subjects).andExpect(status().isForbidden());
+        // the pupil held back in Standard I is registered for the term in its subjects (every subject is in every term)
+        java.time.LocalDate today = java.time.LocalDate.now();
+        long term = s.body(s.call(post("/api/academic/semesters"), head, """
+                {"academicYearId":%d,"semesterNo":2,"name":"Term 2","startDate":"2031-07-01","endDate":"2031-12-01","registrationOpens":"%s","registrationCloses":"%s"}"""
+                .formatted(y.get("id").asLong(), today.minusDays(1), today.plusDays(10))).andExpect(status().isCreated())).get("id").asLong();
+        data.staff(inst.tenant(), "reg", Role.REGISTRAR);
+        JsonNode reg = s.body(s.call(post("/api/registry/semester-registrations/register-all"), s.staffToken("reg"),
+                "{\"semesterId\":" + term + ",\"programmeId\":" + std1 + ",\"approve\":true}").andExpect(status().isOk()));
+        assertThat(reg.get("registered").asInt()).as(reg.toString()).isEqualTo(1);
+        assertThat(in(() -> jdbc.queryForObject("""
+                select count(*) from module_registrations mr join semester_registrations r on r.id = mr.semester_registration_id where r.student_id = ?""",
+                Long.class, a2))).isEqualTo(3);
+        assertThat(readiness.forCollege(inst.tenant().getId()).checks()).anyMatch(c -> c.key().equals("curricula") && c.fix() != null && c.fix().contains("Classes › Subjects")
+                && !c.detail().contains("Standard I,") && !c.detail().contains("Standard II"));
         jdbc.update("update tenants set institution_type = 'COLLEGE' where id = ?", inst.tenant().getId());
     }
 }

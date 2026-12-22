@@ -11,6 +11,7 @@ import { api } from '../../api/client';
 import { ErrorAlert, Loading, PageTitle } from '../../components/common';
 import { useSession } from '../../auth/session';
 import { CampusesTab } from './StructurePages';
+import SchoolSubjectsTab from './SchoolSubjectsTab';
 
 // b450: a school's classes: a name, a short code and the number of places; no department, NACTVET award, level or semesters
 const staff = { realm: 'staff' as const };
@@ -26,7 +27,7 @@ export default function SchoolClassesPage() {
   const [editing, setEditing] = useState<SchoolClass | 'new' | null>(null);
   const [usual, setUsual] = useState(false);
   // b456: a school's campuses (branches) are kept here, as a college keeps them beside its programmes
-  const [tab, setTab] = useState<'classes' | 'campuses'>('classes');
+  const [tab, setTab] = useState<'classes' | 'subjects' | 'campuses'>('classes');
   const campusEdit = (user('staff')?.roles ?? []).some((r) => r === 'INSTITUTION_ADMIN' || r === 'DEPUTY_PRINCIPAL_ACADEMIC');
   return (
     <Box>
@@ -37,9 +38,11 @@ export default function SchoolClassesPage() {
         </Stack>} />
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
         <Tab value="classes" label="Classes" />
+        <Tab value="subjects" label="Subjects" />
         <Tab value="campuses" label="Campuses" />
       </Tabs>
       {tab === 'campuses' && <CampusesTab canEdit={campusEdit} />}
+      {tab === 'subjects' && <SchoolSubjectsTab canEdit={canEdit} />}
       {tab === 'classes' && <ErrorAlert error={q.error} onRetry={() => q.refetch()} />}
       {tab !== 'classes' ? null : q.isLoading ? <Loading /> : (
         <Card><Table size="small">

@@ -170,8 +170,10 @@ public class ReadinessService {
             List<String> none = jdbc.queryForList(PROGRAMMES + """
                     select name from prog p
                     where not exists (select 1 from curricula c where c.programme_id = p.id and c.status = 'APPROVED') order by name""", String.class);
+            if (school) return none.isEmpty() ? ok("Every class has its subjects")
+                    : warn("No subjects yet: " + list(none) + " (term registration, marks and school reports need them)", "Enrolment › Classes › Subjects");
             return none.isEmpty() ? ok("Every active programme has an approved curriculum")
-                    : warn("No approved curriculum: " + list(none) + " (modules, registration and marks need one)",  school ? "Teaching › Curricula" : "Teaching › Curricula (or fetch from NACTVET)");
+                    : warn("No approved curriculum: " + list(none) + " (modules, registration and marks need one)", "Teaching › Curricula (or fetch from NACTVET)");
         });
         // money
         check.add(c, "Fees and payments", "fees", "Fee structures", () -> {

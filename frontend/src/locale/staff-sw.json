@@ -9078,5 +9078,20 @@
 "pupils": "wanafunzi",
 "The school registers its pupils for each term: Register all puts every pupil in the subjects of their class. At the end of the year, Year-end promotion moves each class up.": "Shule husajili wanafunzi wake kila muhula: Sajili wote humweka kila mwanafunzi katika masomo ya darasa lake. Mwisho wa mwaka, Kupandisha darasa mwisho wa mwaka hupandisha kila darasa.",
 "Postponement, resumption, suspension, withdrawal and death: requested by the school office from the pupil's record, approved by the Academic Teacher or the School Administrator.": "Kuahirisha, kurejea, kusimamishwa, kujiondoa na kifo: huombwa na ofisi ya shule kutoka kwenye kumbukumbu za mwanafunzi, na kuidhinishwa na Mwalimu wa Taaluma au Msimamizi wa Shule.",
-"Moving a pupil to another class or school branch: asked by the school office from the pupil's record, approved by the Academic Teacher or the School Administrator. Moving the whole school up a class at the end of the year is Year-end promotion, on Term registration.": "Kumhamisha mwanafunzi kwenda darasa au tawi lingine la shule: huombwa na ofisi ya shule kutoka kwenye kumbukumbu za mwanafunzi, na kuidhinishwa na Mwalimu wa Taaluma au Msimamizi wa Shule. Kupandisha shule nzima darasa mwisho wa mwaka ni Kupandisha darasa mwisho wa mwaka, kwenye Usajili wa muhula."
+"Moving a pupil to another class or school branch: asked by the school office from the pupil's record, approved by the Academic Teacher or the School Administrator. Moving the whole school up a class at the end of the year is Year-end promotion, on Term registration.": "Kumhamisha mwanafunzi kwenda darasa au tawi lingine la shule: huombwa na ofisi ya shule kutoka kwenye kumbukumbu za mwanafunzi, na kuidhinishwa na Mwalimu wa Taaluma au Msimamizi wa Shule. Kupandisha shule nzima darasa mwisho wa mwaka ni Kupandisha darasa mwisho wa mwaka, kwenye Usajili wa muhula.",
+"Subjects": "Masomo",
+"Each class's subjects. Saving a list approves it: pupils are registered in their class's subjects each term, and marks and school reports go by subject. A changed list applies from the pupils' next term registration.": "Masomo ya kila darasa. Kuhifadhi orodha ndiko kuiidhinisha: wanafunzi husajiliwa katika masomo ya darasa lao kila muhula, na alama na ripoti za shule huenda kwa somo. Orodha iliyobadilishwa hutumika kuanzia usajili ujao wa muhula wa wanafunzi.",
+"Add the classes first, on the Classes tab.": "Ongeza madarasa kwanza, kwenye kichupo cha Madarasa.",
+"classes have no subjects yet.": "madarasa bado hayana masomo.",
+"Subjects of {0}": "Masomo ya {0}",
+"Copy the subjects of {0}": "Nakili masomo ya {0}",
+"Subjects of": "Masomo ya",
+"No subjects yet. Add them below, or take the usual ones.": "Bado hakuna masomo. Yaongeze hapa chini, au chukua yale ya kawaida.",
+"Add a subject": "Ongeza somo",
+"Type a subject's name": "Andika jina la somo",
+"Usual subjects for this class (check against the current syllabus):": "Masomo ya kawaida kwa darasa hili (hakiki dhidi ya mtaala wa sasa):",
+"Save and approve": "Hifadhi na uidhinishe",
+"Copy the subjects of": "Nakili masomo ya",
+"The ticked classes get the same": "Madarasa yaliyowekewa alama yatapata masomo",
+"subjects, replacing their own.": "yale yale, badala ya yao."
 }
