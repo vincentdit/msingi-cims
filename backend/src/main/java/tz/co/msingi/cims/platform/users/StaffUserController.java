@@ -44,7 +44,9 @@ public class StaffUserController {
     public List<RoleCatalog.RoleInfo> roles() {
         // b445: a school places no one on industrial practical training
         boolean school = tenants.findById(tz.co.msingi.cims.platform.tenancy.TenantContext.requireTenantId()).map(t -> t.isSchool()).orElse(false);
-        if (school) return RoleCatalog.assignable().stream().filter(r -> r.role() != tz.co.msingi.cims.platform.security.Role.IPT_COORDINATOR).toList();
+        if (school) return RoleCatalog.assignable().stream().filter(r -> r.role() != tz.co.msingi.cims.platform.security.Role.IPT_COORDINATOR
+                // b458: NVA competence assessment is a NACTVET (vocational) matter, never a school's
+                && r.role() != tz.co.msingi.cims.platform.security.Role.ASSESSOR).toList();
         return RoleCatalog.assignable();
     }
 

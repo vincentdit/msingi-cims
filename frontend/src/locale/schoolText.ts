@@ -39,6 +39,25 @@ const SW: Rule[] = [
   [/\bkampasi\b/g, 'shule'], [/\bKampasi\b/g, 'Shule'], [/\bVyuo\b/g, 'Shule'], [/\bvyuo\b/g, 'shule'], [/\bChuo\b/g, 'Shule'], [/\bchuo\b/g, 'shule'],
 ];
 
+/**
+ * b458: whole sentences that only make sense at a college (role descriptions that speak of selection, NACTVET files, HESLB), said as a
+ * school says them. Looked up by the exact English, or by its Kiswahili when Kiswahili is chosen; the word rules then still apply.
+ */
+const SENTENCES_EN: Record<string, string> = {
+  "Runs the academic calendar and approves for the Academic Committee: selection, curricula, results.": "Runs the school calendar, the classes' subjects and the results, and approves them for the school.",
+  "Runs admission windows, applications, qualification checks, selection, NACTVET verification and letters.": "Handles requests for places: looks at each request, offers places or puts children on the waiting list, enrols them and sends the letters.",
+  "Runs marks windows, results processing and publication, resits and NACTVET results files.": "Runs marks entry, the term's results and school reports, and their publication.",
+  "Prepares the programme's curriculum and looks after its classes.": "Looks after one class: its pupils, subjects and teachers.",
+  "Someone from a sponsor (e.g. HESLB) who sees only that sponsor's students, invoices and statements.": "Someone from a sponsor (e.g. a church, an NGO or a company) who sees only that sponsor's students, invoices and statements.",
+};
+const SENTENCES_SW: Record<string, string> = {
+  "Anaendesha kalenda ya masomo na kuidhinisha kwa niaba ya Kamati ya Taaluma: uteuzi, mitaala, matokeo.": "Anaendesha kalenda ya shule, masomo ya madarasa na matokeo, na kuyaidhinisha kwa niaba ya shule.",
+  "Anaendesha madirisha ya udahili, maombi, uhakiki wa sifa, uteuzi, uhakiki wa NACTVET na barua.": "Anashughulikia maombi ya nafasi: anapitia kila ombi, anatoa nafasi au kuweka watoto kwenye orodha ya kusubiri, anawaandikisha na kutuma barua.",
+  "Anaendesha madirisha ya alama, uchakataji na uchapishaji wa matokeo, mitihani ya marudio na mafaili ya matokeo ya NACTVET.": "Anaendesha uingizaji wa alama, matokeo ya muhula na ripoti za shule, na uchapishaji wake.",
+  "Anaandaa mtaala wa programu na kusimamia madarasa yake.": "Anasimamia darasa moja: wanafunzi wake, masomo na walimu.",
+  "Mtu kutoka kwa mfadhili (mf. HESLB) anayeona wanafunzi, ankara na taarifa za mfadhili huyo tu.": "Mtu kutoka kwa mfadhili (mf. kanisa, shirika au kampuni) anayeona wanafunzi, ankara na taarifa za mfadhili huyo tu.",
+};
+
 let mode: { school: boolean; pupils: boolean } = { school: false, pupils: false };
 
 /** Set once the institution is known: a school, and whether its learners are pupils (pre-primary and primary). */
@@ -68,7 +87,7 @@ export function schoolUi(text: string, lang: 'en' | 'sw'): string {
   const key = lang + '\u0000' + text;
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
-  const out = schoolWords(text, lang);
+  const out = schoolWords((lang === 'sw' ? SENTENCES_SW[text] : SENTENCES_EN[text]) ?? text, lang);
   if (cache.size > 20000) cache.clear();
   cache.set(key, out);
   return out;

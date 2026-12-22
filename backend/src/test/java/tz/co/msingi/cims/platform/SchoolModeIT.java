@@ -57,7 +57,7 @@ class SchoolModeIT {
         // a college has them all
         assertThat(codes(s.body(s.call(get("/api/letter-templates"), head, null)), "code")).contains("IPT_LETTER_INTRO");
         assertThat(codes(s.body(s.call(get("/api/reports"), head, null)), "code")).contains("IPT-01", "ADM-05");
-        assertThat(codes(s.body(s.call(get("/api/admin/roles"), head, null)), "role")).contains("IPT_COORDINATOR");
+        assertThat(codes(s.body(s.call(get("/api/admin/roles"), head, null)), "role")).contains("IPT_COORDINATOR", "ASSESSOR");
 
         jdbc.update("update tenants set institution_type = 'SCHOOL' where id = ?", inst.tenant().getId());
         JsonNode letters = s.body(s.call(get("/api/letter-templates"), head, null));
@@ -71,7 +71,7 @@ class SchoolModeIT {
         assertThat(codes(s.body(s.call(get("/api/reports"), head, null)), "code")).doesNotContain("IPT-01", "IPT-02", "ADM-05", "REG-08")
                 .contains("FIN-01", "REG-02");
         s.call(get("/api/reports/IPT-01"), head, null).andExpect(status().isNotFound());
-        assertThat(codes(s.body(s.call(get("/api/admin/roles"), head, null)), "role")).doesNotContain("IPT_COORDINATOR").contains("PRINCIPAL");
+        assertThat(codes(s.body(s.call(get("/api/admin/roles"), head, null)), "role")).doesNotContain("IPT_COORDINATOR", "ASSESSOR").contains("PRINCIPAL");
         jdbc.update("update tenants set institution_type = 'COLLEGE' where id = ?", inst.tenant().getId());
     }
 }
