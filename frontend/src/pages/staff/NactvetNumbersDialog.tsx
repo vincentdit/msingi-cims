@@ -134,6 +134,16 @@ export default function NactvetNumbersDialog({ onClose }: { onClose: () => void 
             </Typography>
             {running && (s.totalPages ? <PercentBar percent={pct} title="Reading NACTVET's list of students" detail={`Page ${s.pageNumber} of ${s.totalPages}`} />
               : <LinearProgress />)}
+            {s.status === 'DONE' && s.read === 0 ? (
+              // b463: NACTVET has nobody for this year and intake: say so plainly, not as a count of noughts
+              <Alert sx={{ mt: 1 }} severity="info">
+                <strong>{`No students found at NACTVET for ${s.academicYear}, ${s.intake === 'SEPT' ? 'September' : 'March'} intake.`}</strong>
+                <Box component="span" sx={{ display: 'block' }}>
+                  NACTVET has no students of this college enrolled in that academic year and intake, so nothing was changed in CIMS. Choose another
+                  academic year or intake and click Get numbers from NACTVET again.
+                </Box>
+              </Alert>
+            ) : (
             <Alert sx={{ mt: 1 }} severity={s.status === 'FAILED' ? 'error' : running ? 'info' : s.status === 'STOPPED' ? 'warning' : 'success'}>
               {running ? 'Reading NACTVET… ' : s.status === 'DONE' ? 'Finished. ' : s.status === 'STOPPED' ? 'Stopped. ' : 'Did not finish. '}
               Read {s.read.toLocaleString()} of {(s.totalRecords ?? 0).toLocaleString()} students on NACTVET's list; {s.ours} are this college's.
@@ -141,6 +151,7 @@ export default function NactvetNumbersDialog({ onClose }: { onClose: () => void 
               {s.filteredByNactvet === true && ' NACTVET sent this college\'s students only.'}
               {s.message && <Box component="span" sx={{ display: 'block' }}>{s.message}</Box>}
             </Alert>
+            )}
           </Box>
         )}
         {brought && (

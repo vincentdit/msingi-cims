@@ -9141,5 +9141,7 @@
 "The reports give the next term's opening date from the school calendar.": "Ripoti zinaonyesha tarehe ya kufungua muhula ujao kutoka kalenda ya shule.",
 "Very good": "Nzuri sana",
 "Completed the school": "Amemaliza shule",
-"Transferred to another school": "Amehamia shule nyingine"
+"Transferred to another school": "Amehamia shule nyingine",
+"No students found at NACTVET for {0}, {1} intake.": "Hakuna wanafunzi waliopatikana NACTVET kwa {0}, udahili wa {1}.",
+"NACTVET has no students of this college enrolled in that academic year and intake, so nothing was changed in CIMS. Choose another academic year or intake and click Get numbers from NACTVET again.": "NACTVET haina wanafunzi wa chuo hiki waliosajiliwa katika mwaka huo wa masomo na udahili huo, kwa hiyo hakuna kilichobadilishwa katika CIMS. Chagua mwaka mwingine wa masomo au udahili mwingine kisha bofya Pata namba kutoka NACTVET tena."
 }

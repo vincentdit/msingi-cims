@@ -82,6 +82,16 @@ public class LiveNactvetEnrolmentClient implements NactvetEnrolmentClient {
                 return parse(root, pageNumber);
             } catch (NactvetUnavailableException e) {
                 throw e;
+            } catch (org.springframework.web.client.HttpStatusCodeException e) {
+                // b463: NACTVET answers 404 {"code":404,"message":"No data found"} when it has no students for the year and intake:
+                // an answer (an empty list), not an outage, so it is not asked again
+                int status = e.getStatusCode().value();
+                if (status == 404) return none(pageNumber);
+                if (status == 401 || status == 403) {
+                    throw new NactvetUnavailableException("NACTVET refused the enrolment request (HTTP " + status + "). Check NACTE_AUTHORIZATION and NACTE_API_CODE.", e);
+                }
+                last = e;
+                log.warn("NACTVET enrolment page {} attempt {}/{} answered HTTP {}", pageNumber, attempt, MAX_ATTEMPTS, status);
             } catch (RuntimeException e) {
                 last = e;
                 log.warn("NACTVET enrolment page {} attempt {}/{} failed: {}", pageNumber, attempt, MAX_ATTEMPTS, e.getMessage());
@@ -90,6 +100,14 @@ public class LiveNactvetEnrolmentClient implements NactvetEnrolmentClient {
         throw new NactvetUnavailableException("NACTVET did not answer page " + pageNumber + " of the enrolment list after " + MAX_ATTEMPTS + " tries ("
                 + (last == null ? "no answer" : last.getMessage()) + "). Try again later; if it keeps failing, check that this server can reach www.nacte.go.tz.", last);
     }
+
+    /** b463: NACTVET has no students for the year and intake. */
+    static Page none(int asked) {
+        return new Page(asked, 1, 0, List.of(), NO_STUDENTS);
+    }
+
+    /** b463: shown as it is; the screen words it for the year and intake chosen. */
+    public static final String NO_STUDENTS = "NACTVET has no students enrolled for this academic year and intake";
 
     static Page parse(JsonNode root, int asked) {
         int code = root.get("code") == null ? 200 : root.get("code").asInt(200);
