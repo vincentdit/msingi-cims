@@ -456,4 +456,55 @@ class NactvetNumbersIT {
         assertThat(refused.get("errors").toString()).contains("Already the NACTVET number of another student");
         s.call(post("/api/imports/batches/" + refused.get("id").asLong() + "/check"), admin, null).andExpect(jsonPath("$.errorRows").value(2));
     }
+
+    /** b466: SMART's March files: the next level's file read before the earlier level was signed off continues it all the same. */
+    @Test
+    void aNextLevelReadBeforeTheEarlierOneWasSignedOffContinuesIt() throws Exception {
+        String p4 = db(() -> jdbc.queryForObject("select code from programmes where id = ?", String.class, inst.programmeId()));
+        db(() -> {
+            var base = programmes.findById(inst.programmeId()).orElseThrow();
+            var p5 = new tz.co.msingi.cims.academic.domain.Programme();
+            p5.setDepartment(base.getDepartment());
+            p5.setCode("TCIT");
+            p5.setName("Technician Certificate in IT");
+            p5.setAwardFamily(tz.co.msingi.cims.academic.domain.Programme.AwardFamily.NTA);
+            p5.setAwardLevel((short) 5);
+            p5.setAwardName(tz.co.msingi.cims.academic.domain.Programme.defaultAwardName(tz.co.msingi.cims.academic.domain.Programme.AwardFamily.NTA, 5));
+            p5.setDurationSemesters((short) 2);
+            p5.setAccreditedCapacity(100);
+            p5.setNactvetCode("NTA5-IT-" + tenant);
+            programmes.save(p5);
+            return null;
+        });
+        String earlier = """
+                first_name,middle_name,surname,sex,date_of_birth,programme_code,entry_year,intake_code,year_of_study,status,nactvet_reg_no
+                Daudi,Benjamini,Lupindu,M,1993-04-01,%s,2025/26,SEPTEMBER,1,COMPLETED,NS3563/0011/2013
+                """.formatted(p4);
+        String later = """
+                first_name,middle_name,surname,sex,date_of_birth,programme_code,entry_year,intake_code,year_of_study,status,nactvet_reg_no
+                DAUDI,BENJAMINI,LUPINDU,M,1993-04-01,TCIT,2026/27,SEPTEMBER,1,ACTIVE,NS3563/0011/2013
+                """;
+        JsonNode first = upload(earlier);
+        JsonNode second = upload(later);        // both read before either is signed off
+        assertThat(second.get("errorRows").asInt()).isZero();
+        s.call(post("/api/imports/batches/" + first.get("id").asLong() + "/apply"), admin, null).andExpect(status().isOk());
+        JsonNode rechecked = s.body(s.call(post("/api/imports/batches/" + second.get("id").asLong() + "/check"), admin, null));
+        assertThat(rechecked.get("errorRows").asInt()).as(rechecked.get("errors").toString()).isZero();
+        assertThat(rechecked.get("notes").toString()).contains("next level");
+        s.call(post("/api/imports/batches/" + second.get("id").asLong() + "/apply"), admin, null).andExpect(jsonPath("$.status").value("APPLIED"));
+        Map<String, Object> now = db(() -> jdbc.queryForMap("""
+                select s.nactvet_reg_no, p.code, e.nactvet_reg_no as before_no, e.earlier_nactvet_reg_no as before_earlier
+                from students s join programmes p on p.id = s.programme_id join students e on e.id = s.continued_from_student_id
+                where s.import_batch_id = ?""", second.get("id").asLong()));
+        assertThat(now.get("nactvet_reg_no")).isEqualTo("NS3563/0011/2013");
+        assertThat(now.get("code")).isEqualTo("TCIT");
+        assertThat(now.get("before_no")).isNull();
+        assertThat(now.get("before_earlier")).isEqualTo("NS3563/0011/2013");
+    }
+
+    private JsonNode upload(String csv) throws Exception {
+        var req = multipart("/api/imports/STUDENTS").file(new MockMultipartFile("file", "f.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8)));
+        req.header("X-Tenant", tenant).header("Authorization", "Bearer " + registrar);
+        return s.body(mvc.perform(req).andExpect(status().isCreated()));
+    }
 }

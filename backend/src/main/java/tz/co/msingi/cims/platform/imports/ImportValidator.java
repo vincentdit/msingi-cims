@@ -98,6 +98,10 @@ class ImportValidator {
             if (out.isEmpty()) c.err(0, "registration_no", "Nothing to change: fill in at least one detail");
         }
         if (kind == Kind.RESULTS) consistentSemesters(c, out);
+        if (c.newLevels > 0) {   // b466
+            c.notes.add(c.newLevels + (c.newLevels == 1 ? " student goes" : " students go") + " on to the next level of a student already in CIMS"
+                    + " (same NACTVET number and names, a higher NTA level): a new record that continues the earlier one, which hands over the number");
+        }
         if (c.earlierLevels > 0) {   // b464
             c.notes.add(c.earlierLevels + (c.earlierLevels == 1 ? " student comes" : " students come") + " in as the completed earlier level of a student"
                     + " already in CIMS (same NACTVET number and names, a lower NTA level); the later record continues it");
@@ -170,6 +174,12 @@ class ImportValidator {
         }
         // b464: NACTVET's list of an earlier year, brought in after the student's later level is already in CIMS: this row is the level before
         Long laterLevel = continues == null ? earlierLevel(c, r, out) : null;
+        if (laterLevel != null && out.get("continuesRegistrationNo") != null) {
+            // b466: the other way round: the row is the level after the student's latest record in CIMS, which it continues
+            if (!c.seen.add("continues:" + out.get("continuesRegistrationNo").toUpperCase(Locale.ROOT))) c.err(line, "continues_registration_no", "Appears twice in the file");
+            continues = laterLevel;
+            laterLevel = null;
+        }
         c.earlierLevel = laterLevel != null;
         try {
             extras(c, line, r, out, continues != null ? continues : laterLevel);
@@ -202,7 +212,17 @@ class ImportValidator {
                 rs.getString(3), rs.getString(4), rs.getInt(5), rs.getString(6), (Long) rs.getObject(7, Long.class)), number, number);
         if (chain.isEmpty() || chain.stream().anyMatch(l -> l.level() == level || !Objects.equals(l.family(), family))) return null;
         Level next = chain.stream().filter(l -> l.level() > level).min(Comparator.comparingInt(Level::level)).orElse(null);
-        if (next == null || !sameName(next.first(), out.get("firstName")) || !sameName(next.surname(), out.get("surname"))) return null;
+        if (next == null) {
+            // b466: above every level in CIMS: the next level of the record that holds the number now, when nothing continues it yet
+            Level top = chain.stream().max(Comparator.comparingInt(Level::level)).orElseThrow();
+            boolean holds = count("select count(*) from students where id = ? and upper(nactvet_reg_no) = ?", top.id(), number) > 0;
+            if (!holds || !sameName(top.first(), out.get("firstName")) || !sameName(top.surname(), out.get("surname"))
+                    || count("select count(*) from students where continued_from_student_id = ?", top.id()) > 0) return null;
+            out.put("continuesRegistrationNo", top.regNo());
+            c.newLevels++;
+            return top.id();
+        }
+        if (!sameName(next.first(), out.get("firstName")) || !sameName(next.surname(), out.get("surname"))) return null;
         out.put("continuedByRegistrationNo", next.regNo());
         // the level before a later one is finished
         if (!"COMPLETED".equals(out.get("status")) && !"GRADUATED".equals(out.get("status"))) out.put("status", "COMPLETED");
@@ -636,6 +656,7 @@ class ImportValidator {
         int missingPhones;
         int skipped;
         int earlierLevels;      // b464
+        int newLevels;          // b466
         boolean earlierLevel;   // b464: the row being checked is the level before a student already in CIMS
         Boolean school;   // b438: the institution is a SCHOOL (asked once per file)
 
