@@ -98,6 +98,10 @@ class ImportValidator {
             if (out.isEmpty()) c.err(0, "registration_no", "Nothing to change: fill in at least one detail");
         }
         if (kind == Kind.RESULTS) consistentSemesters(c, out);
+        if (c.alreadyInCims > 0) {   // b468
+            c.notes.add(c.alreadyInCims + (c.alreadyInCims == 1 ? " student is" : " students are") + " already in CIMS in the same programme"
+                    + " (same NACTVET number and names) and left out of this file" + (out.isEmpty() ? ": nothing else to bring in, so the file can be discarded" : ""));
+        }
         if (c.newLevels > 0) {   // b466
             c.notes.add(c.newLevels + (c.newLevels == 1 ? " student goes" : " students go") + " on to the next level of a student already in CIMS"
                     + " (same NACTVET number and names, a higher NTA level): a new record that continues the earlier one, which hands over the number");
@@ -174,6 +178,7 @@ class ImportValidator {
         }
         // b464: NACTVET's list of an earlier year, brought in after the student's later level is already in CIMS: this row is the level before
         Long laterLevel = continues == null ? earlierLevel(c, r, out) : null;
+        if (out.containsKey("_skip")) return;   // b468: already in CIMS in this programme
         if (laterLevel != null && out.get("continuesRegistrationNo") != null) {
             // b466: the other way round: the row is the level after the student's latest record in CIMS, which it continues
             if (!c.seen.add("continues:" + out.get("continuesRegistrationNo").toUpperCase(Locale.ROOT))) c.err(line, "continues_registration_no", "Appears twice in the file");
@@ -189,7 +194,7 @@ class ImportValidator {
     }
 
     /** A record of the same person at another NTA level, sharing the NACTVET number. */
-    private record Level(Long id, String regNo, String first, String surname, int level, String family, Long continuedFrom) {
+    private record Level(Long id, String regNo, String first, String surname, int level, String family, Long continuedFrom, String programme) {
     }
 
     /**
@@ -206,10 +211,16 @@ class ImportValidator {
         int level = ((Number) prog.get(0).get("award_level")).intValue();
         String family = (String) prog.get(0).get("award_family");
         List<Level> chain = jdbc.query("""
-                select s.id, s.registration_no, s.first_name, s.surname, p.award_level, p.award_family, s.continued_from_student_id
+                select s.id, s.registration_no, s.first_name, s.surname, p.award_level, p.award_family, s.continued_from_student_id, p.code
                 from students s join programmes p on p.id = s.programme_id
                 where upper(s.nactvet_reg_no) = ? or upper(s.earlier_nactvet_reg_no) = ?""", (rs, i) -> new Level(rs.getLong(1), rs.getString(2),
-                rs.getString(3), rs.getString(4), rs.getInt(5), rs.getString(6), (Long) rs.getObject(7, Long.class)), number, number);
+                rs.getString(3), rs.getString(4), rs.getInt(5), rs.getString(6), (Long) rs.getObject(7, Long.class), rs.getString(8)), number, number);
+        // b468: NACTVET lists a student in every year of a programme; the person already has a record in this programme: nothing to bring in
+        if (chain.stream().anyMatch(l -> code.equalsIgnoreCase(l.programme()) && sameName(l.first(), out.get("firstName")) && sameName(l.surname(), out.get("surname")))) {
+            out.put("_skip", "1");
+            c.alreadyInCims++;
+            return null;
+        }
         if (chain.isEmpty() || chain.stream().anyMatch(l -> l.level() == level || !Objects.equals(l.family(), family))) return null;
         Level next = chain.stream().filter(l -> l.level() > level).min(Comparator.comparingInt(Level::level)).orElse(null);
         if (next == null) {
@@ -657,6 +668,7 @@ class ImportValidator {
         int skipped;
         int earlierLevels;      // b464
         int newLevels;          // b466
+        int alreadyInCims;      // b468
         boolean earlierLevel;   // b464: the row being checked is the level before a student already in CIMS
         Boolean school;   // b438: the institution is a SCHOOL (asked once per file)
 

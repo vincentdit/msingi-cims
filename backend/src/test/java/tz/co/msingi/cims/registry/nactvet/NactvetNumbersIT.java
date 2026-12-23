@@ -444,7 +444,7 @@ class NactvetNumbersIT {
         assertThat(((Number) later.get("continued_from_student_id")).longValue()).isEqualTo(((Number) early.get("id")).longValue());
         assertThat(((Number) later.get("user_id")).longValue()).isEqualTo(account);
 
-        // the same level again, or another person with the number, is still refused
+        // the same programme again is left out (b468); another person with the number is still refused
         String again = """
                 first_name,surname,sex,date_of_birth,programme_code,entry_year,intake_code,year_of_study,status,nactvet_reg_no
                 Steven,Benuart,M,2003-03-03,TCIT,2025/26,SEPTEMBER,1,COMPLETED,NP0596/0010/2022
@@ -454,7 +454,8 @@ class NactvetNumbersIT {
         req2.header("X-Tenant", tenant).header("Authorization", "Bearer " + registrar);
         JsonNode refused = s.body(mvc.perform(req2).andExpect(status().isCreated()));
         assertThat(refused.get("errors").toString()).contains("Already the NACTVET number of another student");
-        s.call(post("/api/imports/batches/" + refused.get("id").asLong() + "/check"), admin, null).andExpect(jsonPath("$.errorRows").value(2));
+        // b468: Steven's row is his TCIT programme again (left out as already in CIMS); the other person's stays refused
+        s.call(post("/api/imports/batches/" + refused.get("id").asLong() + "/check"), admin, null).andExpect(jsonPath("$.errorRows").value(1));
     }
 
     /** b466: SMART's March files: the next level's file read before the earlier level was signed off continues it all the same. */
@@ -500,6 +501,29 @@ class NactvetNumbersIT {
         assertThat(now.get("code")).isEqualTo("TCIT");
         assertThat(now.get("before_no")).isNull();
         assertThat(now.get("before_earlier")).isEqualTo("NS3563/0011/2013");
+    }
+
+    /** b468: NACTVET lists a student in each year of a programme: a year whose programme the student already has in CIMS is left out. */
+    @Test
+    void anotherYearOfAProgrammeTheStudentHasIsLeftOut() throws Exception {
+        String p4 = db(() -> jdbc.queryForObject("select code from programmes where id = ?", String.class, inst.programmeId()));
+        String row = """
+                first_name,middle_name,surname,sex,date_of_birth,programme_code,entry_year,intake_code,year_of_study,status,nactvet_reg_no
+                Miriam,T,Kabwe,F,2001-10-25,%s,%s,SEPTEMBER,1,COMPLETED,NP0330/0119/2020
+                """;
+        JsonNode first = upload(row.formatted(p4, "2022/23"));
+        s.call(post("/api/imports/batches/" + first.get("id").asLong() + "/apply"), admin, null).andExpect(status().isOk());
+        JsonNode again = upload(row.formatted(p4, "2021/22") + "Other,,Person,M,2000-01-01," + p4 + ",2021/22,SEPTEMBER,1,COMPLETED,NP9999/0001/2020\n");
+        assertThat(again.get("errorRows").asInt()).as(again.get("errors").toString()).isZero();
+        assertThat(again.get("notes").toString()).contains("1 student is already in CIMS in the same programme");
+        s.call(post("/api/imports/batches/" + again.get("id").asLong() + "/apply"), admin, null).andExpect(jsonPath("$.status").value("APPLIED"));
+        assertThat(db(() -> jdbc.queryForObject("select count(*) from students where upper(nactvet_reg_no) = 'NP0330/0119/2020' or upper(earlier_nactvet_reg_no) = 'NP0330/0119/2020'",
+                Integer.class))).isEqualTo(1);
+        assertThat(db(() -> jdbc.queryForObject("select count(*) from students where import_batch_id = ?", Integer.class, again.get("id").asLong()))).isEqualTo(1);
+        // a file with nothing new says it can be discarded
+        JsonNode same = upload(row.formatted(p4, "2023/24"));
+        assertThat(same.get("errorRows").asInt()).isZero();
+        assertThat(same.get("notes").toString()).contains("nothing else to bring in");
     }
 
     private JsonNode upload(String csv) throws Exception {
