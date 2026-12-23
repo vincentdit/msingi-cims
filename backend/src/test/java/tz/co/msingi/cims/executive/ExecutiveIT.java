@@ -93,6 +93,9 @@ class ExecutiveIT {
         for (JsonNode k : d.get("kpis")) { keys.add(k.get("key").asString()); labels.add(k.get("label").asString()); }
         assertThat(keys).doesNotContain("INTAKE_RATE", "STANDARDS_MET").contains("STUDENTS", "PASS_RATE", "COLLECTION_RATE");
         assertThat(labels).contains("Pupils", "New pupils", "Girls").doesNotContain("NACTVET standards met", "Places filled");
+        // b459: a school's applicants are its requests for places, not an admission window's applications
+        assertThat(labels).contains("Requests for places");
+        for (JsonNode k : d.get("kpis")) if (k.get("key").asString().equals("APPLICANTS")) assertThat(k.get("actual").asInt()).isZero();
         assertThat(s.body(s.call(get("/api/executive/kpis"), principal, null)).size()).isEqualTo(keys.size());
         jdbc.update("update tenants set institution_type = 'COLLEGE' where id = ?", inst.tenant().getId());
     }

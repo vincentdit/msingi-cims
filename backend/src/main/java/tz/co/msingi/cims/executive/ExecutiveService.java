@@ -57,7 +57,7 @@ public class ExecutiveService {
      * worked out the same way.
      */
     static final Map<String, Kpi> SCHOOL_KPI = Map.of(
-            "APPLICANTS", new Kpi("APPLICANTS", "Enrolment applications", "NUMBER", false, "Submitted applications in the year's latest enrolment window"),
+            "APPLICANTS", new Kpi("APPLICANTS", "Requests for places", "NUMBER", false, "Parents' requests for a place for the year"),
             "NEW_STUDENTS", new Kpi("NEW_STUDENTS", "New pupils", "NUMBER", false, "Pupils who joined in the year"),
             "STUDENTS", new Kpi("STUDENTS", "Pupils", "NUMBER", false, "Enrolled and active pupils"),
             "FEMALE_SHARE", new Kpi("FEMALE_SHARE", "Girls", "PERCENT", false, "Share of pupils who are girls"),
@@ -107,7 +107,10 @@ public class ExecutiveService {
         Map<String, BigDecimal> actual = new HashMap<>();
         if (year != null) {
             var t = o.totals();
-            actual.put("APPLICANTS", BigDecimal.valueOf(t.applicants()));
+            // b459: a school has no admission windows: its applicants are the parents' requests for places for the year
+            actual.put("APPLICANTS", BigDecimal.valueOf(school()
+                    ? jdbc.queryForObject("select count(*) from enrolment_requests where academic_year_id = ? and status <> 'WITHDRAWN'", Long.class, year.id())
+                    : t.applicants()));
             actual.put("NEW_STUDENTS", BigDecimal.valueOf(t.newStudents()));
             actual.put("STUDENTS", BigDecimal.valueOf(t.students()));
             actual.put("INTAKE_RATE", pct(t.intakeRate()));

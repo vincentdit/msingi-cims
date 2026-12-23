@@ -21,3 +21,12 @@ describe('school sentences', () => {
     expect(schoolUi(s, 'en')).toBe(s);
   });
 });
+
+// b459: a school's menu names have their Kiswahili
+import sw from './staff-sw.json';
+describe('school menu in Kiswahili', () => {
+  it('has every school label', () => {
+    const d = sw as Record<string, string>;
+    for (const k of ['Enrolment', 'Term registration', 'School calendar', 'Leaving school', 'Leavers', 'Former pupils', 'School']) expect(d[k]).toBeTruthy();
+  });
+});
