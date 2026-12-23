@@ -168,6 +168,9 @@ class PhonePaymentIT {
         TenantContext.runAs(inst.info(), () -> tx.executeWithoutResult(x -> jdbc.update(
                 "update phone_payment_requests set status = 'EXPIRED', completed_at = now(), last_checked_at = null where id = ?", lateId)));
         Thread.sleep(SimulatedAggregatorClient.PAY_AFTER_MS + 500);
+        // b462: the scheduled job may have asked while the payer was still typing the PIN (and so waits 30 minutes): ask now as if that time had passed
+        TenantContext.runAs(inst.info(), () -> tx.executeWithoutResult(x -> jdbc.update(
+                "update phone_payment_requests set last_checked_at = null where id = ? and status = 'EXPIRED'", lateId)));
         TenantContext.runAs(inst.info(), () -> service.sweep());
         assertThat(s.body(s.call(get("/api/applicant/phone-payments/" + lateId), d[0], null)).get("status").asString()).isEqualTo("PAID");
         assertThat(s.body(s.call(get("/api/applicant/applications/" + d[2] + "/fee"), d[0], null)).get("feePaid").asBoolean()).isTrue();
