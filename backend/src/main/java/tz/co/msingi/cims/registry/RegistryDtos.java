@@ -42,7 +42,7 @@ public final class RegistryDtos {
         static StudentSummary of(Student s) {
             return new StudentSummary(s.getId(), s.getRegistrationNo(), s.fullName(), s.getSex(), s.getPhone(), s.getProgramme().getId(),
                     s.getProgramme().getCode(), s.getProgramme().getName(), s.getEntryAcademicYear().getCode(), s.getIntake().getName(),
-                    s.getYearOfStudy(), s.getStatus().name(), s.getNactvetRegNo());   // b275: NACTVET's registration number in the list
+                    s.getYearOfStudy(), s.getStatus().name(), s.personNactvetRegNo());   // b275, b472: NACTVET's number, an earlier level's too
         }
     }
 

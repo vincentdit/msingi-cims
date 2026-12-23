@@ -103,6 +103,17 @@ public class Student extends BaseEntity {
     private String nactvetVerificationNo;
     /** The student's registration number at NACTVET (e.g. NS9999/0024/2021); used in every call to NACTVET when known. */
     private String nactvetRegNo;
+    /**
+     * b472: a person keeps one NACTVET number through every NTA level; CIMS keeps it on the latest record, and an earlier level's record
+     * keeps it here (b289). Written only by the import, read for lists, search and calls to NACTVET about that level.
+     */
+    @Column(name = "earlier_nactvet_reg_no", insertable = false, updatable = false)
+    private String earlierNactvetRegNo;
+
+    /** b472: the person's NACTVET number, whether this record holds it now or as an earlier level. */
+    public String personNactvetRegNo() {
+        return nactvetRegNo != null && !nactvetRegNo.isBlank() ? nactvetRegNo : earlierNactvetRegNo;
+    }
 
     /** b282: whether a NIN is recorded (UNVERIFIED, VALID, …); written only by NinService, read here for lists and filters. */
     @Column(name = "nin_status", insertable = false, updatable = false)
@@ -117,7 +128,8 @@ public class Student extends BaseEntity {
 
     /** The number NACTVET knows the student by: its own registration number when known, else the institution's. */
     public String nactvetNumber() {
-        return nactvetRegNo != null && !nactvetRegNo.isBlank() ? nactvetRegNo : registrationNo;
+        String n = personNactvetRegNo();
+        return n != null && !n.isBlank() ? n : registrationNo;
     }
 
     @Column(nullable = false)

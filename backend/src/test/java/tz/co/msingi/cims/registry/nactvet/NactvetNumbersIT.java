@@ -443,6 +443,11 @@ class NactvetNumbersIT {
         assertThat(later.get("nactvet_reg_no")).isEqualTo("NP0596/0010/2022");
         assertThat(((Number) later.get("continued_from_student_id")).longValue()).isEqualTo(((Number) early.get("id")).longValue());
         assertThat(((Number) later.get("user_id")).longValue()).isEqualTo(account);
+        // b472: the list shows the earlier record with the person's NACTVET number, finds it by that number, and counts it as having one
+        JsonNode found = s.body(s.call(get("/api/registry/students?q=NP0596/0010/2022&size=10"), registrar, null).andExpect(status().isOk()));
+        assertThat(found.get("content").size()).isEqualTo(2);
+        found.get("content").forEach(x -> assertThat(x.get("nactvetRegNo").asString()).isEqualTo("NP0596/0010/2022"));
+        assertThat(s.body(s.call(get("/api/registry/students/completeness?q=NP0596/0010/2022"), registrar, null)).get("NACTVET").asInt()).isZero();
 
         // the same programme again is left out (b468); another person with the number is still refused
         String again = """

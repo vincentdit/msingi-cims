@@ -40,8 +40,8 @@ public final class RegistryRepositories {
                   and (:status is null or s.status = :status)
                   and (:yearId is null or s.entryAcademicYear.id = :yearId)
                   and (:intakeId is null or s.intake.id = :intakeId)
-                  and (:nactvet is null or (:nactvet = 'HAS' and coalesce(s.nactvetRegNo, '') <> '')
-                       or (:nactvet = 'NONE' and coalesce(s.nactvetRegNo, '') = ''))
+                  and (:nactvet is null or (:nactvet = 'HAS' and coalesce(s.nactvetRegNo, s.earlierNactvetRegNo, '') <> '')
+                       or (:nactvet = 'NONE' and coalesce(s.nactvetRegNo, s.earlierNactvetRegNo, '') = ''))
                   and (:missing is null
                        or (:missing = 'PHONE' and trim(coalesce(s.phone, '')) = '')
                        or (:missing = 'EMAIL' and trim(coalesce(s.email, '')) = '')
@@ -51,6 +51,7 @@ public final class RegistryRepositories {
                        or lower(s.surname) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.registrationNo) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.nactvetRegNo) like lower(concat('%', cast(:q as string), '%'))
+                       or lower(s.earlierNactvetRegNo) like lower(concat('%', cast(:q as string), '%'))
                        or s.phone like concat('%', cast(:q as string), '%'))""")
         Page<Student> search(Long programmeId, Student.Status status, Long yearId, Long intakeId, String nactvet, String missing, String q, Pageable pageable);
 
@@ -83,8 +84,8 @@ public final class RegistryRepositories {
                   and (:status is null or s.status = :status)
                   and (:yearId is null or s.entryAcademicYear.id = :yearId)
                   and (:intakeId is null or s.intake.id = :intakeId)
-                  and (:nactvet is null or (:nactvet = 'HAS' and coalesce(s.nactvetRegNo, '') <> '')
-                       or (:nactvet = 'NONE' and coalesce(s.nactvetRegNo, '') = ''))
+                  and (:nactvet is null or (:nactvet = 'HAS' and coalesce(s.nactvetRegNo, s.earlierNactvetRegNo, '') <> '')
+                       or (:nactvet = 'NONE' and coalesce(s.nactvetRegNo, s.earlierNactvetRegNo, '') = ''))
                   and (:missing is null
                        or (:missing = 'PHONE' and trim(coalesce(s.phone, '')) = '')
                        or (:missing = 'EMAIL' and trim(coalesce(s.email, '')) = '')
@@ -94,6 +95,7 @@ public final class RegistryRepositories {
                        or lower(s.surname) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.registrationNo) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.nactvetRegNo) like lower(concat('%', cast(:q as string), '%'))
+                       or lower(s.earlierNactvetRegNo) like lower(concat('%', cast(:q as string), '%'))
                        or s.phone like concat('%', cast(:q as string), '%'))""")
         Page<Student> searchIn(Collection<Long> programmeIds, Student.Status status, Long yearId, Long intakeId, String nactvet, String missing, String q, Pageable pageable);
 
@@ -106,8 +108,8 @@ public final class RegistryRepositories {
                   and (:status is null or s.status = :status)
                   and (:yearId is null or s.entryAcademicYear.id = :yearId)
                   and (:intakeId is null or s.intake.id = :intakeId)
-                  and (:nactvet is null or (:nactvet = 'HAS' and coalesce(s.nactvetRegNo, '') <> '')
-                       or (:nactvet = 'NONE' and coalesce(s.nactvetRegNo, '') = ''))
+                  and (:nactvet is null or (:nactvet = 'HAS' and coalesce(s.nactvetRegNo, s.earlierNactvetRegNo, '') <> '')
+                       or (:nactvet = 'NONE' and coalesce(s.nactvetRegNo, s.earlierNactvetRegNo, '') = ''))
                   and (:missing is null
                        or (:missing = 'PHONE' and trim(coalesce(s.phone, '')) = '')
                        or (:missing = 'EMAIL' and trim(coalesce(s.email, '')) = '')
@@ -117,6 +119,7 @@ public final class RegistryRepositories {
                        or lower(s.surname) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.registrationNo) like lower(concat('%', cast(:q as string), '%'))
                        or lower(s.nactvetRegNo) like lower(concat('%', cast(:q as string), '%'))
+                       or lower(s.earlierNactvetRegNo) like lower(concat('%', cast(:q as string), '%'))
                        or s.phone like concat('%', cast(:q as string), '%'))""")
         Page<Student> searchInCampus(Collection<Long> programmeIds, Collection<Long> campusIds, boolean withMain, Student.Status status, Long yearId,
                                      Long intakeId, String nactvet, String missing, String q, Pageable pageable);   // b277: nactvet HAS / NONE / null
