@@ -59,9 +59,11 @@ function Result({ v }: { v: LetterVerification }) {
   const title = notStudying ? t('verify.cardNotStudyingTitle') : v.status === 'EXPIRED' ? t('verify.cardExpired') : v.status === 'VALID' ? t('verify.valid') : v.status === 'REVOKED' ? t('verify.revoked') : t('verify.superseded');
   const statement = v.documentType === 'STATEMENT_OF_RESULTS';
   const certificate = v.documentType === 'AWARD_CERTIFICATE';
+  const leaving = v.documentType === 'SCHOOL_LEAVING_CERTIFICATE';   // b461
   const statusLabel = v.studentStatus ? t(`verify.status_${v.studentStatus}`) : undefined;
   const text = idCard ? (notStudying ? t('verify.cardNotStudying', { status: statusLabel }) : v.status === 'VALID' ? t('verify.cardValid')
       : v.status === 'EXPIRED' ? t('verify.cardExpiredText') : v.status === 'REVOKED' ? t('verify.cardRevoked') : t('verify.cardSuperseded'))
+    : leaving ? (v.status === 'VALID' ? t('verify.leavingValid') : t('verify.leavingRevoked'))
     : certificate ? (v.status === 'VALID' ? t('verify.certificateValid') : v.status === 'REVOKED' ? t('verify.certificateRevoked') : t('verify.certificateReplaced')) : statement
     ? (v.status === 'VALID' ? t('verify.statementValid') : v.status === 'REVOKED' ? t('verify.revokedText') : t('verify.statementSuperseded'))
     : v.status === 'VALID' ? t('verify.validText') : v.status === 'REVOKED' ? t('verify.revokedText')
@@ -76,6 +78,15 @@ function Result({ v }: { v: LetterVerification }) {
     [t('verify.validUntil'), formatDate(v.validUntil)],
     [t('verify.issued'), formatDate(v.issuedAt)],
     [t('verify.institution'), v.institutionNactvetNo ? `${v.institution} (${v.institutionNactvetNo})` : v.institution],
+  ] : leaving ? [
+    [t('verify.document'), t('verify.leaving')],
+    [t('verify.holder'), v.holderName],
+    [t('verify.regNo'), v.registrationNo],
+    [t('verify.lastClass'), v.programme],
+    [t('verify.leftOn'), formatDate(v.ceremonyDate)],
+    [t('verify.certificateNo'), v.letterNo],
+    [t('verify.issued'), formatDate(v.issuedAt)],
+    [t('verify.institution'), v.institution],
   ] : certificate ? [
     [t('verify.document'), t('verify.certificate')],
     [t('verify.holder'), v.holderName],

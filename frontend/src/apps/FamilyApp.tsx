@@ -15,7 +15,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, Outlet, Route, Routes, useNavigate, useParams } from 'react-router-dom';
-import { api, formatDate, formatDateTime, formatTzs } from '../api/client';
+import { api, download, formatDate, formatDateTime, formatTzs } from '../api/client';
 import type { MyAttendance, Statement, StudentSemesterResult, TokenResponse } from '../api/types';
 import { RequireAuth, useSession } from '../auth/session';
 import { ErrorAlert, Loading } from '../components/common';
@@ -288,6 +288,7 @@ function Fees({ id }: { id: number }) {
 
 function Results({ id }: { id: number }) {
   const { t } = useTranslation();
+  const school = useInstitution().kind === 'SCHOOL';   // b461: a school's pupils have term reports, not GPA or credits
   const q = useQuery({ queryKey: ['family', 'results', id], queryFn: () => api<{ semesters: StudentSemesterResult[] }>(`/api/family/students/${id}/results`, family) });
   if (q.isLoading) return <Loading />;
   if (!q.data) return <ErrorAlert error={q.error} onRetry={() => q.refetch()} />;
@@ -295,6 +296,7 @@ function Results({ id }: { id: number }) {
   const fixed = (n?: number | null) => (n == null ? '—' : Number(n).toFixed(1));
   return (
     <Stack spacing={2}>
+      {school && <TermReports id={id} />}
       {!list.length && <Alert severity="info">{t('results.none')}</Alert>}
       {list.map((r) => (
         <Card key={r.id} sx={{ borderRadius: 3 }}>
@@ -308,11 +310,11 @@ function Results({ id }: { id: number }) {
             </Stack>
             {r.withheld ? <Alert severity="warning" icon={<LockIcon />} sx={{ mt: 1.5 }}><strong>{t('results.withheld')}</strong> {r.withheldReason}</Alert> : (
               <>
-                <Stack direction="row" spacing={3} sx={{ my: 1.5 }}>
+                {!school && <Stack direction="row" spacing={3} sx={{ my: 1.5 }}>
                   <Figure label={t('results.gpa')} value={fixed(r.gpa)} />
                   <Figure label={t('results.cgpa')} value={fixed(r.cgpa)} />
                   <Figure label={t('results.credits')} value={`${r.creditsPassed}/${r.creditsRegistered}`} />
-                </Stack>
+                </Stack>}
                 <Stack divider={<Divider flexItem />}>
                   {r.modules.map((m) => (
                     <Stack key={m.code} direction="row" alignItems="center" spacing={1} sx={{ py: 0.75 }}>
@@ -330,8 +332,35 @@ function Results({ id }: { id: number }) {
           </CardContent>
         </Card>
       ))}
-      <Typography variant="caption" color="text.secondary">{t('results.provisional')}</Typography>
+      {!school && <Typography variant="caption" color="text.secondary">{t('results.provisional')}</Typography>}
     </Stack>
+  );
+}
+
+/** b461: a school's term reports, one PDF per published term. */
+function TermReports({ id }: { id: number }) {
+  const { t } = useTranslation();
+  const q = useQuery({ queryKey: ['family', 'term-reports', id],
+    queryFn: () => api<{ semesterId: number; term: string; year: string; className: string }[]>(`/api/family/students/${id}/term-reports`, family) });
+  if (q.isLoading) return <Loading />;
+  if (!q.data) return <ErrorAlert error={q.error} />;
+  return (
+    <Card sx={{ borderRadius: 3 }}>
+      <CardContent>
+        <Typography variant="h6" sx={{ mb: 1 }}>{t('results.termReports')}</Typography>
+        {!q.data.length ? <Typography variant="body2" color="text.secondary">{t('results.termReportsNone')}</Typography> : (
+          <Stack divider={<Divider flexItem />}>
+            {q.data.map((r) => (
+              <Stack key={r.semesterId} direction="row" alignItems="center" spacing={1} sx={{ py: 0.75 }}>
+                <Typography sx={{ flexGrow: 1 }}>{r.term} {r.year} · {r.className}</Typography>
+                <Button size="small" onClick={() => download(`/api/family/students/${id}/term-reports/${r.semesterId}/pdf`, 'family', `term-report-${r.term}-${r.year}.pdf`)}>
+                  {t('results.termReportDownload')}</Button>
+              </Stack>
+            ))}
+          </Stack>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

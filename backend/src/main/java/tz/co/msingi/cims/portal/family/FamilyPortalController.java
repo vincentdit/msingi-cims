@@ -35,6 +35,7 @@ public class FamilyPortalController {
     private final FamilyPortalService family;
     private final JdbcTemplate jdbc;
     private final AuditService audit;
+    private final tz.co.msingi.cims.exams.school.SchoolReportService schoolReports;
 
     public record PhoneRequest(@NotBlank @Size(max = 20) String phone) {
     }
@@ -84,6 +85,24 @@ public class FamilyPortalController {
     @PreAuthorize(FAMILY)
     public tz.co.msingi.cims.exams.ExamDtos.StudentResults results(@PathVariable Long id) {
         return family.results(id);
+    }
+
+    // b461: a school's term reports, for the terms whose results are published
+    @GetMapping("/api/family/students/{id}/term-reports")
+    @PreAuthorize(FAMILY)
+    public java.util.List<tz.co.msingi.cims.exams.school.SchoolReportService.TermOption> termReports(@PathVariable Long id) {
+        family.requireResults(id);
+        return schoolReports.publishedFor(id);
+    }
+
+    @GetMapping("/api/family/students/{id}/term-reports/{semesterId}/pdf")
+    @PreAuthorize(FAMILY)
+    public org.springframework.http.ResponseEntity<byte[]> termReport(@PathVariable Long id, @PathVariable Long semesterId) {
+        family.requireResults(id);
+        var d = schoolReports.pdfForFamily(id, semesterId);
+        return org.springframework.http.ResponseEntity.ok().contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, org.springframework.http.ContentDisposition.attachment()
+                        .filename(d.filename(), java.nio.charset.StandardCharsets.UTF_8).build().toString()).body(d.content());
     }
 
     @GetMapping("/api/family/students/{id}/attendance")

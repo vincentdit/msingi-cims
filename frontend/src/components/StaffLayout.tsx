@@ -169,6 +169,7 @@ const GROUPS: { title?: string; items: Item[] }[] = [
     { page: 'examTimetable', to: '/staff/exam-timetable', label: 'Exam timetable', icon: <ExamTimetableIcon /> },
     { page: 'eligibility', to: '/staff/eligibility', label: 'Exam eligibility', icon: <EligibleIcon /> },
     { page: 'results', to: '/staff/results', label: 'Results', icon: <ResultsIcon /> },
+    { page: 'schoolReports', to: '/staff/term-reports', label: 'Term reports', icon: <ResultsIcon /> },
     { page: 'nactvetMarks', to: '/staff/nactvet-marks', label: 'Marks at NACTVET', icon: <NactvetMarksIcon /> },
     { page: 'appeals', to: '/staff/appeals', label: 'Remarks & appeals', icon: <AppealIcon /> },
     { page: 'amendments', to: '/staff/amendments', label: 'Result amendments', icon: <AmendIcon /> },
@@ -177,6 +178,7 @@ const GROUPS: { title?: string; items: Item[] }[] = [
   { title: 'Completion', items: [
     { page: 'clearance', to: '/staff/clearance', label: 'Clearance', icon: <ClearanceIcon /> },
     { page: 'graduations', to: '/staff/graduations', label: 'Graduation', icon: <GraduationIcon /> },
+    { page: 'leavingCertificates', to: '/staff/leaving-certificates', label: 'Leaving certificates', icon: <GraduationIcon /> },
     { page: 'alumni', to: '/staff/alumni', label: 'Alumni', icon: <AlumniIcon /> },
   ] },
   { title: 'Student services', items: [
@@ -223,7 +225,7 @@ const GROUPS: { title?: string; items: Item[] }[] = [
 /** b440: pages a school never uses (NACTVET's, competence-based NVA, industrial training, other bodies' selections). */
 const COLLEGE_ONLY = new Set<PageKey>(['nactvetVerified', 'nactvetReturns', 'nactvetMarks', 'standards', 'competence', 'externalSelections', 'ipt']);
 /** b447: a school takes parents' requests for places, not NACTVET applications in admission windows. */
-const SCHOOL_ONLY = new Set<PageKey>(['enrolmentRequests']);
+const SCHOOL_ONLY = new Set<PageKey>(['enrolmentRequests', 'schoolReports', 'leavingCertificates']);
 /** b444: pages a school does not use beyond the NACTVET ones: curricula are NACTVET's module plans. */
 const NOT_AT_SCHOOL = new Set<PageKey>(['curricula', 'windows', 'applications']);
 /** b444: a school's names for the menu's groups. */

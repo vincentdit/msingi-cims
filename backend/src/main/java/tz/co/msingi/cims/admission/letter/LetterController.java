@@ -47,6 +47,7 @@ public class LetterController {
     private final tz.co.msingi.cims.exams.TranscriptService transcripts;
     private final tz.co.msingi.cims.graduation.GraduationService graduations;
     private final tz.co.msingi.cims.registry.idcard.IdCardService idCards;
+    private final tz.co.msingi.cims.exams.school.SchoolLeavingService schoolLeaving;
     private final VerificationLog verificationLog;
     private RateLimiter verifyLimiter;
 
@@ -141,7 +142,8 @@ public class LetterController {
         }
         // admission letters, statements of results / provisional transcripts (FR-EXM-13), award certificates (FR-GRD-03)
         Object v = service.verify(code).<Object>map(x -> x).or(() -> transcripts.verify(code)).or(() -> graduations.verify(code))
-                .or(() -> idCards.verify(code)).orElse(null);
+                .or(() -> idCards.verify(code))
+                .or(() -> schoolLeaving.verify(code)).orElse(null);   // b461: school leaving certificates
         verificationLog.record(code, v, clientIp(request));
         if (v == null) throw new NotFoundException("No document was found with this verification code");
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(v);

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<!--
+  A school leaving certificate (b461). Placeholders: double braces insert a value HTML-escaped; triple braces insert markup that
+  SchoolLeavingService builds. Must stay well-formed XHTML. CSS 2.1 only.
+-->
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>School leaving certificate {{certificateNo}}</title>
+<style>
+  @page { size: A4; margin: 16mm 18mm 18mm 18mm;
+    @bottom-left { content: "{{certificateNo}} · verification code {{verificationCode}}"; font-family: Helvetica, Arial, sans-serif; font-size: 7.5pt; color: #6b7280; } }
+  body { font-family: Helvetica, Arial, sans-serif; font-size: 10.5pt; color: #1f2937; line-height: 1.45; }
+  .frame { border: 2pt solid {{primaryColor}}; padding: 18pt 22pt; }
+  .center { text-align: center; }
+  .badge { width: 52pt; height: 52pt; background: {{primaryColor}}; color: #ffffff; font-weight: bold; font-size: 13pt; text-align: center; line-height: 52pt; border-radius: 26pt; margin: 0 auto; }
+  .inst { font-size: 16pt; font-weight: bold; color: #111827; margin-top: 6pt; }
+  .muted { color: #6b7280; }
+  .small { font-size: 8.5pt; }
+  .tiny { font-size: 7pt; }
+  h1 { font-size: 17pt; text-transform: uppercase; letter-spacing: 1pt; color: {{primaryColor}}; margin: 16pt 0 4pt 0; text-align: center; }
+  .no { text-align: center; font-size: 9pt; color: #4b5563; margin-bottom: 14pt; }
+  .lead { text-align: center; margin: 10pt 0; }
+  .name { font-size: 18pt; font-weight: bold; text-align: center; color: #111827; margin: 4pt 0 2pt 0; }
+  table.facts { width: 100%; border-collapse: collapse; margin: 14pt 0; }
+  table.facts th { text-align: left; width: 34%; color: #4b5563; font-weight: normal; padding: 5pt 6pt; background: #f3f4f6; border: 0.6pt solid #e5e7eb; }
+  table.facts td { padding: 5pt 6pt; font-weight: bold; border: 0.6pt solid #e5e7eb; }
+  table.closing { width: 100%; border-collapse: collapse; margin-top: 18pt; }
+  td.sign { width: 58%; vertical-align: top; }
+  td.verify { border: 0.8pt solid #d1d5db; background: #f9fafb; padding: 6pt; vertical-align: top; }
+  .code { font-family: Courier, monospace; font-size: 10.5pt; font-weight: bold; color: #111827; }
+  .revoked { color: #b91c1c; font-size: 26pt; font-weight: bold; text-align: center; border: 3pt solid #b91c1c; margin: 8pt 60pt; }
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="center">{{{badge}}}</div>
+  <div class="inst center">{{institutionName}}</div>
+  <div class="muted small center">{{register}}</div>
+  <h1>School leaving certificate</h1>
+  <div class="no">No. {{certificateNo}}</div>
+  {{{revoked}}}
+  <div class="lead">This is to certify that</div>
+  <div class="name">{{name}}</div>
+  <div class="lead">was a pupil of this school.</div>
+  <table class="facts">
+    <tr><th>Pupil number</th><td>{{registrationNo}}</td></tr>
+    <tr><th>Joined the school</th><td>{{joinedOn}}</td></tr>
+    <tr><th>Left the school</th><td>{{leftOn}}</td></tr>
+    <tr><th>Last class</th><td>{{lastClass}}</td></tr>
+    <tr><th>Reason for leaving</th><td>{{reason}}</td></tr>
+    <tr><th>Conduct</th><td>{{conduct}}</td></tr>
+    <tr><th>Remarks</th><td>{{remarks}}</td></tr>
+  </table>
+  <table class="closing">
+    <tr>
+      <td class="sign"><div class="small">Issued on {{issuedOn}}</div><div style="margin-top: 6pt;">{{{signatureBlock}}}</div></td>
+      <td class="verify">
+        <table style="border-collapse: collapse;"><tr>
+          <td style="vertical-align: top; padding-right: 6pt;">{{{qrImage}}}</td>
+          <td style="vertical-align: top;">
+            <div class="tiny muted">Verify this certificate</div>
+            <div class="code">{{verificationCode}}</div>
+            <div class="tiny">Scan the code or enter it at {{verificationUrlBase}}</div>
+          </td>
+        </tr></table>
+      </td>
+    </tr>
+  </table>
+</div>
+</body>
+</html>

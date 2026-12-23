@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<!--
+  A school's term report (b461), one page per pupil. Placeholders: double braces insert a value HTML-escaped; triple braces insert
+  markup that SchoolReportService builds from escaped values. Must stay well-formed XHTML. CSS 2.1 only.
+-->
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>{{title}}</title>
+<style>
+  @page { size: A4; margin: 14mm 16mm 16mm 16mm;
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font-family: Helvetica, Arial, sans-serif; font-size: 7.5pt; color: #6b7280; } }
+  body { font-family: Helvetica, Arial, sans-serif; font-size: 9.5pt; color: #1f2937; line-height: 1.35; }
+  .head { width: 100%; border-collapse: collapse; border-bottom: 2.5pt solid {{primaryColor}}; }
+  .head td { vertical-align: middle; padding-bottom: 8pt; }
+  .badge { width: 44pt; height: 44pt; background: {{primaryColor}}; color: #ffffff; font-weight: bold; font-size: 12pt; text-align: center; line-height: 44pt; border-radius: 22pt; }
+  .inst { font-size: 14pt; font-weight: bold; color: #111827; }
+  .muted { color: #6b7280; }
+  .small { font-size: 8pt; }
+  .tiny { font-size: 7pt; }
+  h1 { font-size: 13pt; text-transform: uppercase; letter-spacing: 0.5pt; color: #111827; margin: 12pt 0 4pt 0; }
+  .provisional { color: #b45309; font-weight: bold; font-size: 8.5pt; margin-bottom: 6pt; }
+  table.who { width: 100%; border-collapse: collapse; margin: 4pt 0 10pt 0; }
+  table.who th { text-align: left; width: 14%; color: #4b5563; font-weight: normal; padding: 3pt 4pt; background: #f3f4f6; border: 0.6pt solid #e5e7eb; }
+  table.who td { padding: 3pt 4pt; font-weight: bold; border: 0.6pt solid #e5e7eb; width: 36%; }
+  table.marks { width: 100%; border-collapse: collapse; }
+  table.marks th { background: #f3f4f6; text-align: left; font-weight: bold; padding: 4pt; border-bottom: 0.8pt solid #d1d5db; font-size: 8.5pt; }
+  table.marks td { padding: 3.5pt 4pt; border-bottom: 0.5pt solid #e5e7eb; }
+  table.marks .r { text-align: right; }
+  table.marks .c { text-align: center; }
+  .fail { color: #b91c1c; }
+  table.summary { width: 100%; border-collapse: collapse; margin-top: 12pt; }
+  table.summary td { padding: 6pt 8pt; border: 0.8pt solid #d1d5db; vertical-align: middle; width: 25%; }
+  .big { font-size: 14pt; font-weight: bold; color: #111827; }
+  table.remarks { width: 100%; border-collapse: collapse; margin-top: 12pt; }
+  table.remarks th { text-align: left; width: 26%; color: #4b5563; font-weight: normal; padding: 6pt; background: #f3f4f6; border: 0.6pt solid #e5e7eb; vertical-align: top; }
+  table.remarks td { padding: 6pt; border: 0.6pt solid #e5e7eb; height: 34pt; vertical-align: top; }
+  table.closing { width: 100%; border-collapse: collapse; margin-top: 16pt; }
+  td.sign { width: 60%; vertical-align: top; }
+  td.next { vertical-align: top; border: 0.8pt solid #d1d5db; background: #f9fafb; padding: 6pt; }
+</style>
+</head>
+<body>
+{{{pages}}}
+</body>
+</html>

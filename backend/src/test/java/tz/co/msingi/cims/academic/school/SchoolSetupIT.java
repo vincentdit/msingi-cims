@@ -172,6 +172,64 @@ class SchoolSetupIT {
         assertThat(in(() -> jdbc.queryForObject("""
                 select count(*) from module_registrations mr join semester_registrations r on r.id = mr.semester_registration_id where r.student_id = ?""",
                 Long.class, a2))).isEqualTo(3);
+
+        // b461: the term report: the pupil's subjects with marks and grades, average, position, conduct and remarks; a PDF per class
+        long regSet = in(() -> jdbc.queryForObject("select id from regulation_sets order by id desc limit 1", Long.class));
+        in(() -> {
+            for (var mr : jdbc.queryForList("""
+                    select r.id as reg_id, r.module_id from module_registrations r join semester_registrations sr on sr.id = r.semester_registration_id
+                    where sr.student_id = ? and sr.semester_id = ? order by r.module_id""", a2, term)) {
+                long mod = ((Number) mr.get("module_id")).longValue();
+                Long off = jdbc.query("select id from module_offerings where semester_id = ? and module_id = ?", rs -> rs.next() ? rs.getLong(1) : null, term, mod);
+                if (off == null) off = jdbc.queryForObject("insert into module_offerings (tenant_id, semester_id, module_id, regulation_set_id) values (cims_current_tenant(), ?, ?, ?) returning id",
+                        Long.class, term, mod, regSet);
+                double total = 50 + mod % 40;
+                jdbc.update("""
+                        insert into module_results (tenant_id, module_registration_id, offering_id, student_id, regulation_set_id, ca_total, se_total, total, grade, credits, remark)
+                        values (cims_current_tenant(), ?, ?, ?, ?, ?, ?, ?, 'B', 1, 'PASS')""", ((Number) mr.get("reg_id")).longValue(), off, a2, regSet,
+                        total * 0.4, total * 0.6, total);
+            }
+            return null;
+        });
+        JsonNode terms = s.body(s.call(get("/api/school/reports/terms"), head, null).andExpect(status().isOk()));
+        assertThat(terms.size()).isGreaterThan(0);
+        JsonNode rep = s.body(s.call(get("/api/school/reports?semesterId=" + term + "&classId=" + std1), head, null).andExpect(status().isOk()));
+        assertThat(rep.get("published").asBoolean()).isFalse();
+        JsonNode pupilRep = rep.get("pupils").get(0);
+        assertThat(pupilRep.get("studentId").asLong()).isEqualTo(a2);
+        assertThat(pupilRep.get("subjects").size()).isEqualTo(3);
+        assertThat(pupilRep.get("position").asInt()).isEqualTo(1);
+        assertThat(pupilRep.get("averageGrade").asString()).isNotBlank();
+        s.call(put("/api/school/reports/remarks?semesterId=" + term + "&classId=" + std1), head,
+                "[{\"studentId\":" + a2 + ",\"conduct\":\"VERY_GOOD\",\"classTeacherRemark\":\"Works hard\",\"headRemark\":\"Keep it up\"}]")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.pupils[0].conduct").value("VERY_GOOD"))
+                .andExpect(jsonPath("$.pupils[0].headRemark").value("Keep it up"));
+        s.call(put("/api/school/reports/remarks?semesterId=" + term + "&classId=" + std1), head, "[{\"studentId\":" + a2 + ",\"conduct\":\"SUPERB\"}]")
+                .andExpect(jsonPath("$.code").value("CONDUCT_INVALID"));
+        byte[] pdf = s.call(get("/api/school/reports/pdf?semesterId=" + term + "&classId=" + std1), head, null).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        assertThat(new String(pdf, 0, 4)).isEqualTo("%PDF");
+
+        // b461: the leaving certificate of the pupil who finished the school: issued once, verifiable, revoked and issued again
+        JsonNode leavers = s.body(s.call(get("/api/school/leaving"), head, null).andExpect(status().isOk()));
+        boolean listed = false;
+        for (JsonNode l : leavers) if (l.get("studentId").asLong() == b1) listed = true;
+        assertThat(listed).isTrue();
+        s.call(post("/api/school/leaving/" + a1), head, "{\"conduct\":\"GOOD\"}").andExpect(jsonPath("$.code").value("STILL_AT_SCHOOL"));
+        s.call(post("/api/school/leaving/" + b1), head, "{}").andExpect(jsonPath("$.code").value("CONDUCT_REQUIRED"));
+        JsonNode cert = s.body(s.call(post("/api/school/leaving/" + b1), head, "{\"conduct\":\"GOOD\",\"remarks\":\"A helpful pupil\"}").andExpect(status().isOk()));
+        assertThat(cert.get("certificateNo").asString()).contains("/SLC/");
+        assertThat(cert.get("reason").asString()).isEqualTo("COMPLETED");
+        s.call(post("/api/school/leaving/" + b1), head, "{\"conduct\":\"GOOD\"}").andExpect(jsonPath("$.code").value("ALREADY_ISSUED"));
+        byte[] slc = s.call(get("/api/school/leaving/certificates/" + cert.get("id").asLong() + "/pdf"), head, null).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        assertThat(new String(slc, 0, 4)).isEqualTo("%PDF");
+        JsonNode v = s.body(s.call(get("/api/public/verify/" + cert.get("verificationCode").asString()), null, null).andExpect(status().isOk()));
+        assertThat(v.get("documentType").asString()).isEqualTo("SCHOOL_LEAVING_CERTIFICATE");
+        assertThat(v.get("status").asString()).isEqualTo("VALID");
+        s.call(post("/api/school/leaving/certificates/" + cert.get("id").asLong() + "/revoke"), head, "{\"reason\":\"Wrong conduct\"}").andExpect(status().isOk());
+        assertThat(s.body(s.call(get("/api/public/verify/" + cert.get("verificationCode").asString()), null, null)).get("status").asString()).isEqualTo("REVOKED");
+        s.call(post("/api/school/leaving/" + b1), head, "{\"conduct\":\"VERY_GOOD\"}").andExpect(status().isOk());
         assertThat(readiness.forCollege(inst.tenant().getId()).checks()).anyMatch(c -> c.key().equals("curricula") && c.fix() != null && c.fix().contains("Classes › Subjects")
                 && !c.detail().contains("Standard I,") && !c.detail().contains("Standard II"));
         jdbc.update("update tenants set institution_type = 'COLLEGE' where id = ?", inst.tenant().getId());

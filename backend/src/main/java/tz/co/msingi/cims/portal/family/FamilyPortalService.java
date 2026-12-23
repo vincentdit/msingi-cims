@@ -153,6 +153,13 @@ public class FamilyPortalService {
         return attendance.attendanceOf(studentId, null);
     }
 
+    /** b461: the pupil is this phone's, and results are shared with it (a guardian always sees them). */
+    @Transactional(readOnly = true)
+    public void requireResults(Long studentId) {
+        LinkedStudent s = allowed(studentId);
+        if (!s.seesResults()) throw new BusinessRuleException("NOT_SHARED", "The student has not shared results with this number.");
+    }
+
     private LinkedStudent allowed(Long studentId) {
         open();
         return linked(currentPhone()).stream().filter(s -> s.studentId().equals(studentId)).findFirst()
