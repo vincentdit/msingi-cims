@@ -63,7 +63,7 @@ class ImportApplier {
 
     private Map<String, Object> students(Long batchId, List<Map<String, String>> rows) {
         List<String> yearsAdded = new ArrayList<>();
-        int accounts = 0, withIndex = 0, nactvet = 0, generated = 0, continued = 0;
+        int accounts = 0, withIndex = 0, nactvet = 0, generated = 0, continued = 0, earlier = 0;
         for (Map<String, String> row : rows) {
             Map<String, String> r = row;
             Long programme = id("select id from programmes where upper(code) = upper(?)", r.get("programmeCode"));
@@ -82,6 +82,16 @@ class ImportApplier {
             // b289: going on to the next NTA level: the earlier record hands over NACTVET's number (one per person) and the portal sign-in
             Long before = r.get("continuesRegistrationNo") == null ? null
                     : id("select id from students where upper(registration_no) = upper(?)", r.get("continuesRegistrationNo"));
+            // b464: the level before a student already in CIMS: no sign-in of its own (the later record keeps the student's), and NACTVET's
+            // number stays with the later record, this one keeping it as its earlier number
+            Long laterLevel = r.get("continuedByRegistrationNo") == null ? null
+                    : id("select id from students where upper(registration_no) = upper(?)", r.get("continuedByRegistrationNo"));
+            String earlierNumber = null;
+            if (laterLevel != null) {
+                earlierNumber = r.get("nactvetRegNo");
+                r = new java.util.HashMap<>(r);
+                r.put("nactvetRegNo", null);
+            }
             Long user = null;
             if (before != null) {
                 user = jdbc.queryForObject("select user_id from students where id = ?", Long.class, before);
@@ -92,7 +102,7 @@ class ImportApplier {
             }
             // a sign-in for the student portal: by registration number, or the phone once they set a password with it
             boolean phoneFree = count("select count(*) from user_accounts where phone = ?", r.get("phone")) == 0;
-            if (user == null && count("select count(*) from user_accounts where lower(username) = lower(?)", r.get("registrationNo")) == 0) {
+            if (laterLevel == null && user == null && count("select count(*) from user_accounts where lower(username) = lower(?)", r.get("registrationNo")) == 0) {
                 user = jdbc.queryForObject("""
                         insert into user_accounts (tenant_id, username, email, phone, full_name, password_hash, user_type, status)
                         values (cims_current_tenant(), ?, ?, ?, ?, ?, 'APPLICANT', 'ACTIVE') returning id""", Long.class,
@@ -114,6 +124,13 @@ class ImportApplier {
             if (before != null) {
                 jdbc.update("update students set continued_from_student_id = ? where id = ?", before, studentId);
             }
+            if (laterLevel != null) {
+                // between the later record and the level it continued (if any): earlier -> this one -> later
+                Long previous = jdbc.queryForObject("select continued_from_student_id from students where id = ?", Long.class, laterLevel);
+                jdbc.update("update students set earlier_nactvet_reg_no = ?, continued_from_student_id = ? where id = ?", earlierNumber, previous, studentId);
+                jdbc.update("update students set continued_from_student_id = ?, updated_at = now() where id = ?", studentId, laterLevel);
+                earlier++;
+            }
             if (extras(studentId, r)) withIndex++;
             if (before != null && r.get("nactvetRegNo") != null) {
                 jdbc.update("update students set nactvet_reg_no_confirmed_at = now(), nactvet_reg_status = 'REGISTERED' where id = ? and upper(nactvet_reg_no) = upper(?)",
@@ -122,7 +139,7 @@ class ImportApplier {
             if (r.get("nactvetRegNo") != null) nactvet += confirmFromNactvet(studentId, r.get("nactvetRegNo"));
         }
         return Map.of("students", rows.size(), "accounts", accounts, "academicYearsAdded", yearsAdded, "withIndexNumber", withIndex,
-                "nactvetConfirmed", nactvet, "registrationNumbersGiven", generated, "continuedAtNewLevel", continued);
+                "nactvetConfirmed", nactvet, "registrationNumbersGiven", generated, "continuedAtNewLevel", continued, "earlierLevels", earlier);
     }
 
     /**

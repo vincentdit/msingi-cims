@@ -74,6 +74,11 @@ public class ImportController {
         return service.apply(id, d == null ? null : d.note());
     }
 
+    @PostMapping("/batches/{id}/check")   // b464
+    public ImportService.BatchView recheck(@PathVariable Long id) {
+        return service.recheck(id);
+    }
+
     @PostMapping("/batches/{id}/discard")
     public ImportService.BatchView discard(@PathVariable Long id, @RequestBody(required = false) Decision d) {
         return service.discard(id, d == null ? null : d.note());

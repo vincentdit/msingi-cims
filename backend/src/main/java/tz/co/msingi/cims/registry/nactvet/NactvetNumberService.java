@@ -96,7 +96,7 @@ public class NactvetNumberService {
     }
 
     /** NEW_LEVEL (b289): a CIMS student NACTVET lists in a higher-level programme for the year: brought in as a new record at that level. */
-    public enum Outcome { FILLED, SUGGESTED, DIFFERENT, TAKEN, NOT_IN_CIMS, NEW_LEVEL }
+    public enum Outcome { FILLED, SUGGESTED, DIFFERENT, TAKEN, NOT_IN_CIMS, NEW_LEVEL, EARLIER_LEVEL }
 
     public record Scan(Long id, String academicYear, String intake, String status, String institutionRef, Boolean filteredByNactvet, int pageNumber,
                        Integer totalPages, Long totalRecords, int read, int ours, int filled, int same, String message, String startedByName,
@@ -119,6 +119,30 @@ public class NactvetNumberService {
     }
 
     /** b289: NACTVET lists the student in another programme of a higher NTA level than the CIMS record's programme leads to. */
+    /**
+     * b464: NACTVET lists the student, in this (earlier) year, at a level below the one CIMS has them at, in another programme, and no
+     * record of theirs in CIMS is at that level yet: the level before, brought in as completed.
+     */
+    private boolean earlierLevel(Ours ours, Enrolled e, String number) {
+        if (!earlierLevel(ours.nactvetProgrammeId(), ours.awardLevel(), e.programmeId(), e.level())) return false;
+        int theirs = levelNumber(e.level());
+        return Boolean.FALSE.equals(jdbc.queryForObject("""
+                select exists (select 1 from students s join programmes p on p.id = s.programme_id
+                               where (upper(s.nactvet_reg_no) = ? or upper(s.earlier_nactvet_reg_no) = ?) and p.award_level = ?)""",
+                Boolean.class, number, number, theirs));
+    }
+
+    static boolean earlierLevel(String ourNactvetProgrammeId, int ourAwardLevel, String theirProgrammeId, String theirLevel) {
+        if (theirProgrammeId == null || ourNactvetProgrammeId == null || theirProgrammeId.equalsIgnoreCase(ourNactvetProgrammeId)) return false;
+        int theirs = levelNumber(theirLevel);
+        return theirs > 0 && ourAwardLevel > 0 && theirs < ourAwardLevel;
+    }
+
+    private static int levelNumber(String level) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)").matcher(level == null ? "" : level);
+        return m.find() ? Integer.parseInt(m.group(1)) : 0;
+    }
+
     static boolean newLevel(String ourNactvetProgrammeId, int ourAwardLevel, String theirProgrammeId, String theirLevel) {
         if (theirProgrammeId == null || ourNactvetProgrammeId == null || theirProgrammeId.equalsIgnoreCase(ourNactvetProgrammeId)) return false;
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)").matcher(theirLevel == null ? "" : theirLevel);
@@ -244,6 +268,8 @@ public class NactvetNumberService {
                     where l.scan_id = ?
                       and ((l.outcome = 'NOT_IN_CIMS' and l.student_id is null
                             and not exists (select 1 from students s where upper(s.registration_no) = upper(l.nactvet_reg_no) or upper(s.nactvet_reg_no) = upper(l.nactvet_reg_no)))
+                        -- b464: the level before one CIMS has: the import places it before the later record
+                        or l.outcome = 'EARLIER_LEVEL'
                         -- b289: continuing at a new level: the earlier record still holds the number and no record continues it yet
                         or (l.outcome = 'NEW_LEVEL' and upper(coalesce(e.nactvet_reg_no, '')) = upper(l.nactvet_reg_no)
                             and not exists (select 1 from students c where c.continued_from_student_id = e.id)))
@@ -442,6 +468,11 @@ public class NactvetNumberService {
                             + "; CIMS has them as " + h.regNo() + " at the level before");
                     continue;
                 }
+                if (h != null && earlierLevel(h, e, number)) {
+                    line(scanId, Outcome.EARLIER_LEVEL, number, nName, e, h.id(), number, e.level() + " in " + e.programmeName()
+                            + ", before the level CIMS has them at (" + h.regNo() + ")");
+                    continue;
+                }
                 same++;
                 jdbc.update("update students set nactvet_reg_no_confirmed_at = now() where upper(nactvet_reg_no) = ? and nactvet_reg_no_confirmed_at is null", number);
                 continue;
@@ -451,6 +482,11 @@ public class NactvetNumberService {
                 if (newLevel(match.nactvetProgrammeId(), match.awardLevel(), e.programmeId(), e.level())) {
                     line(scanId, Outcome.NEW_LEVEL, number, nName, e, match.id(), number, "Continuing at " + e.level() + " in " + e.programmeName()
                             + "; CIMS has them as " + match.regNo() + " at the level before");
+                    continue;
+                }
+                if (earlierLevel(match, e, number)) {
+                    line(scanId, Outcome.EARLIER_LEVEL, number, nName, e, match.id(), number, e.level() + " in " + e.programmeName()
+                            + ", before the level CIMS has them at (" + match.regNo() + ")");
                     continue;
                 }
                 same++;

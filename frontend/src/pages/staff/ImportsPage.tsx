@@ -265,7 +265,7 @@ function KindPanel({ k }: { k: (typeof KINDS)[number] }) {
           )}
         </>)}
       </Card>
-      {open && <BatchDialog batch={open} me={user('staff')?.fullName} roles={user('staff')?.roles ?? []} onClose={() => setOpen(null)} />}
+      {open && <BatchDialog batch={open} me={user('staff')?.fullName} roles={user('staff')?.roles ?? []} onClose={() => setOpen(null)} onChanged={setOpen} />}
     </Stack>
   );
 }
@@ -285,7 +285,7 @@ function StatusChip({ b }: { b: Batch }) {
     : <Tooltip arrow title={`Signed off by: ${signers(b.kind)} (not the person who uploaded it)`}><Chip size="small" color="warning" label="Waiting for sign-off" /></Tooltip>;
 }
 
-function BatchDialog({ batch, me, roles = [], onClose }: { batch: Batch; me?: string; roles?: string[]; onClose: () => void }) {
+function BatchDialog({ batch, me, roles = [], onClose, onChanged }: { batch: Batch; me?: string; roles?: string[]; onClose: () => void; onChanged?: (b: Batch) => void }) {
   const qc = useQueryClient();
   const [note, setNote] = useState('');
   const done = () => { qc.invalidateQueries({ queryKey: ['imports', batch.kind] }); onClose(); };
@@ -309,6 +309,11 @@ function BatchDialog({ batch, me, roles = [], onClose }: { batch: Batch; me?: st
     if (st === 'DONE') { const t = setTimeout(onClose, 1500); return () => clearTimeout(t); }
   }, [progress.data?.state, watching]); // eslint-disable-line react-hooks/exhaustive-deps
   const discard = useMutation({ mutationFn: () => api(`/api/imports/batches/${batch.id}/discard`, { ...staff, method: 'POST', body: { note } }), onSuccess: done });
+  // b464: checked again as it stands, after something in CIMS changed (a later file signed off): its problems are brought up to date
+  const recheck = useMutation({
+    mutationFn: () => api<Batch>(`/api/imports/batches/${batch.id}/check`, { ...staff, method: 'POST' }),
+    onSuccess: (b) => { qc.invalidateQueries({ queryKey: ['imports', batch.kind] }); onChanged?.(b); },
+  });
   // b218: opening balances in two steps - the Bursar approves, the Internal Auditor gives the final approval and applies them
   const balances = twoStep(batch.kind);
   const payments = batch.kind === 'PAYMENTS';
@@ -371,11 +376,19 @@ function BatchDialog({ batch, me, roles = [], onClose }: { batch: Batch; me?: st
         {(running || watching || progress.data?.state === 'DONE' || progress.data?.state === 'FAILED') && progress.data && progress.data.state !== 'NONE' && (
           <SignOffProgress p={progress.data} />
         )}
-        <ErrorAlert error={apply.error ?? discard.error ?? approve.error} />
+        {recheck.isSuccess && (
+          <Alert severity={batch.errorRows ? 'warning' : 'success'} sx={{ mt: 2 }}>
+            {batch.errorRows ? `Checked again: ${batch.errorRows} row(s) still have problems.` : 'Checked again: no problems now. The file can be signed off.'}
+          </Alert>
+        )}
+        <ErrorAlert error={apply.error ?? discard.error ?? approve.error ?? recheck.error} />
       </DialogContent>
       <DialogActions>
         {open && (!balances || roles.some((r) => ['BURSAR', 'AUDITOR', 'ACCOUNTANT', 'INSTITUTION_ADMIN'].includes(r))) && (batch.status === 'VALIDATED' || canFinal) && (
           <Button color="inherit" onClick={() => discard.mutate()} disabled={discard.isPending || running || watching}>{auditStep ? 'Reject' : 'Discard'}</Button>
+        )}
+        {batch.status === 'VALIDATED' && batch.errorRows > 0 && !balances && (
+          <Button color="inherit" onClick={() => recheck.mutate()} disabled={recheck.isPending}>{recheck.isPending ? 'Checking…' : 'Check again'}</Button>
         )}
         <Box sx={{ flex: 1 }} />
         <Button onClick={onClose}>Close</Button>

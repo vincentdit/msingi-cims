@@ -332,6 +332,25 @@ public class ImportService {
         return get(id);
     }
 
+    /**
+     * b464: a file with problems checked again as it stands, after something in CIMS changed (a later file signed off, a programme
+     * added): its problems and notes are brought up to date, and a file now without problems can be signed off.
+     */
+    @Transactional
+    public BatchView recheck(Long id) {
+        Map<String, Object> b = row(id);
+        Kind kind = Kind.valueOf((String) b.get("kind"));
+        requireRole(kind);
+        if (!"VALIDATED".equals(b.get("status"))) throw new BusinessRuleException("BATCH_CLOSED", "This file has already been approved, applied or discarded.");
+        Long windowId = b.get("window_id") == null ? null : ((Number) b.get("window_id")).longValue();
+        Checked again = validator.check(kind, read((String) b.get("rows")), windowId);
+        int bad = (int) again.errors().stream().map(Problem::row).distinct().count();
+        jdbc.update("update import_batches set errors = ?::jsonb, error_rows = ?, notes = ?::jsonb where id = ?",
+                json(again.errors()), bad, json(again.notes()), id);
+        audit.record("IMPORT_RECHECKED", "ImportBatch", id, Map.of("errorRows", bad));
+        return get(id);
+    }
+
     /** The rows with their problems, as a CSV to correct the file from. */
     @Transactional(readOnly = true)
     public String errorReport(Long id) {
