@@ -254,6 +254,32 @@ public class EnrolmentRequestService {
         return r.get(0);
     }
 
+    // ---------------------------------------------------------------- b467 (N-2): how long children's documents are kept
+
+    /** Days the documents of a request that came to nothing are kept after it ended. */
+    public static final int KEEP_DAYS = 90;
+
+    /**
+     * Removes the documents (birth certificate, photo, transfer letter, school report) of requests that came to nothing: declined or
+     * withdrawn more than {@value #KEEP_DAYS} days ago, or never enrolled once their school year ended more than {@value #KEEP_DAYS}
+     * days ago. The request stays, for the school's records. Documents of children enrolled stay with the pupil's request.
+     */
+    @Transactional
+    public int removeLapsedDocuments() {
+        List<Long> ids = jdbc.queryForList("""
+                select e.id from enrolment_requests e left join academic_years y on y.id = e.academic_year_id
+                where e.documents_removed_at is null and e.status <> 'ENROLLED'
+                  and ((e.status in ('DECLINED', 'WITHDRAWN') and coalesce(e.decided_at, e.updated_at) < now() - make_interval(days => ?))
+                       or (y.end_date is not null and y.end_date < current_date - ?))
+                  and exists (select 1 from enrolment_request_documents d where d.request_id = e.id)""", Long.class, KEEP_DAYS, KEEP_DAYS);
+        for (Long id : ids) {
+            int files = jdbc.update("delete from enrolment_request_documents where request_id = ?", id);
+            jdbc.update("update enrolment_requests set documents_removed_at = now() where id = ?", id);
+            audit.recordAs(null, "CIMS (retention)", "ENROLMENT_DOCUMENTS_REMOVED", "EnrolmentRequest", id, Map.of("files", files, "keptDays", KEEP_DAYS));
+        }
+        return ids.size();
+    }
+
     // ---------------------------------------------------------------- the school's office
 
     @Transactional(readOnly = true)

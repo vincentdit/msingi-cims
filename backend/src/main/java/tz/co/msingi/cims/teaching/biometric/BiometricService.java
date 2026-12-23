@@ -1,6 +1,7 @@
 package tz.co.msingi.cims.teaching.biometric;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +30,7 @@ import java.util.regex.Pattern;
  * default) unless the register already has them present or excused. Unmatched punches are kept and matched again on request,
  * e.g. after the lecturer records the session.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class BiometricService {
@@ -49,7 +51,7 @@ public class BiometricService {
     // ------------------------------------------------------------------ devices
 
     public record Device(Long id, String name, String serialNo, Long venueId, String venue, String keyHint, boolean active, OffsetDateTime lastSeenAt,
-                         int punchesToday) {
+                         int punchesToday, String admsAddress, String admsPendingAddress, OffsetDateTime admsPendingAt, int admsRefused) {
     }
 
     public record DeviceRequest(String name, String serialNo, Long venueId, Boolean active) {
@@ -63,10 +65,32 @@ public class BiometricService {
     public List<Device> devices() {
         return jdbc.query("""
                 select d.id, d.name, d.serial_no, d.venue_id, v.name as venue, d.key_hint, d.active, d.last_seen_at,
-                       (select count(*) from biometric_punches p where p.device_id = d.id and p.punched_at >= current_date) as today
-                from biometric_devices d left join teaching_venues v on v.id = d.venue_id order by d.active desc, d.name""",
-                (rs, i) -> new Device(rs.getLong(1), rs.getString(2), rs.getString(3), (Long) rs.getObject(4), rs.getString(5), rs.getString(6),
-                        rs.getBoolean(7), rs.getObject(8, OffsetDateTime.class), rs.getInt(9)));
+                       (select count(*) from biometric_punches p where p.device_id = d.id and p.punched_at >= current_date) as today,
+                       d.adms_address, d.adms_pending_address, d.adms_pending_at, d.adms_refused
+                from biometric_devices d left join teaching_venues v on v.id = d.venue_id order by d.active desc, d.name""", DEVICE);
+    }
+
+    private static final org.springframework.jdbc.core.RowMapper<Device> DEVICE = (rs, i) -> new Device(rs.getLong(1), rs.getString(2), rs.getString(3),
+            (Long) rs.getObject(4), rs.getString(5), rs.getString(6), rs.getBoolean(7), rs.getObject(8, OffsetDateTime.class), rs.getInt(9),
+            rs.getString(10), rs.getString(11), rs.getObject(12, OffsetDateTime.class), rs.getInt(13));
+
+    /**
+     * b467 (N-1): the device's new address is accepted (it moved, or the college's internet address changed), or forgotten, in which
+     * case the next address the device connects from is taken as its own.
+     */
+    @Transactional
+    public Device deviceAddress(Long id, boolean accept) {
+        Device d = device(id);
+        if (accept && d.admsPendingAddress() == null) {
+            throw new BusinessRuleException("NO_NEW_ADDRESS", "The device has not connected from another address");
+        }
+        jdbc.update("""
+                update biometric_devices set adms_address = ?, adms_address_at = case when ? then now() end, adms_pending_address = null,
+                  adms_pending_at = null, adms_refused = 0, updated_at = now() where id = ?""",
+                accept ? d.admsPendingAddress() : null, accept, id);
+        audit.record(accept ? "BIOMETRIC_DEVICE_ADDRESS_ACCEPTED" : "BIOMETRIC_DEVICE_ADDRESS_FORGOTTEN", "BiometricDevice", id,
+                accept ? Map.of("from", Objects.toString(d.admsAddress(), ""), "to", d.admsPendingAddress()) : Map.of("was", Objects.toString(d.admsAddress(), "")));
+        return device(id);
     }
 
     @Transactional
@@ -366,10 +390,24 @@ public class BiometricService {
 
     /** A device's ADMS request, inside its institution. Attendance logs (table ATTLOG) are taken in; other tables are acknowledged. */
     @Transactional
-    public String adms(String serial, String table, String body) {
-        List<Map<String, Object>> d = jdbc.queryForList("select id, active from biometric_devices where upper(serial_no) = upper(?)", serial);
+    public String adms(String serial, String table, String body, String address) {
+        List<Map<String, Object>> d = jdbc.queryForList("select id, active, adms_address from biometric_devices where upper(serial_no) = upper(?)", serial);
         if (d.isEmpty() || !Boolean.TRUE.equals(d.get(0).get("active"))) return null;
         Long deviceId = ((Number) d.get(0).get("id")).longValue();
+        // b467 (N-1): the serial number is printed on the device, so it is not enough: the device's address is taken the first time it
+        // connects, and anything from another address is held (answered as an unknown device) until the college accepts the new one
+        String known = (String) d.get(0).get("adms_address");
+        String from = address == null ? "" : address.trim();
+        if (known == null && !from.isEmpty()) {
+            jdbc.update("update biometric_devices set adms_address = ?, adms_address_at = now() where id = ? and adms_address is null", from, deviceId);
+            audit.record("BIOMETRIC_DEVICE_ADDRESS_SET", "BiometricDevice", deviceId, Map.of("address", from));
+        } else if (known != null && !known.equals(from)) {
+            jdbc.update("""
+                    update biometric_devices set adms_pending_address = ?, adms_pending_at = coalesce(case when adms_pending_address = ? then adms_pending_at end, now()),
+                      adms_refused = adms_refused + 1 where id = ?""", from, from, deviceId);
+            log.warn("ADMS request for device {} from {} refused: the device's address is {}", deviceId, from, known);
+            return null;
+        }
         jdbc.update("update biometric_devices set last_seen_at = now() where id = ?", deviceId);
         if (table == null) return admsOptions(serial);
         if (!"ATTLOG".equalsIgnoreCase(table)) return "OK";

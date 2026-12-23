@@ -21,7 +21,8 @@ import { useRoles } from './MarksPages';
 const staff = { realm: 'staff' as const };
 const MANAGE = ['INSTITUTION_ADMIN', 'DEPUTY_PRINCIPAL_ACADEMIC', 'REGISTRAR'];
 
-interface Device { id: number; name: string; serialNo?: string; venueId?: number; venue?: string; keyHint: string; active: boolean; lastSeenAt?: string; punchesToday: number }
+interface Device { id: number; name: string; serialNo?: string; venueId?: number; venue?: string; keyHint: string; active: boolean; lastSeenAt?: string; punchesToday: number;
+  admsAddress?: string; admsPendingAddress?: string; admsPendingAt?: string; admsRefused: number }
 interface PunchView { id: number; device?: string; personRef: string; punchedAt: string; source: string; student?: string; registrationNo?: string; module?: string; outcome: string }
 interface Summary { today: number; week: number; matchedWeek: number; noPerson: number; noSession: number; linkedPeople: number; recent: PunchView[] }
 interface Intake { received: number; duplicates: number; present: number; late: number; kept: number; noPerson: number; noSession: number; errors: string[]; staff: number }
@@ -54,6 +55,12 @@ export default function BiometricPage() {
     mutationFn: (d: Device) => api<{ device: Device; key: string }>(`/api/biometric/devices/${d.id}/key`, { ...staff, method: 'POST' }),
     onSuccess: (r) => { setKey({ name: r.device.name, key: r.key }); refresh(); },
   });
+  // b467 (N-1): a device is tied to the address it first connects from; another address waits for the college to accept it
+  const address = useMutation({
+    mutationFn: ({ d, accept }: { d: Device; accept: boolean }) => api<Device>(`/api/biometric/devices/${d.id}/address?accept=${accept}`, { ...staff, method: 'POST' }),
+    onSuccess: refresh,
+  });
+  const waiting = (devices.data ?? []).filter((d) => d.admsPendingAddress);
   const s = summary.data;
   return (
     <Box>
@@ -85,30 +92,41 @@ export default function BiometricPage() {
             <Box>
               <Typography variant="subtitle1" fontWeight={600}>Devices</Typography>
               <Typography variant="body2" color="text.secondary">
-                Devices that push over ADMS (most fingerprint and face terminals): set the device's cloud server to this college's address (or the CIMS server), port 80 or 443, and register its serial number here. Others post to /api/integrations/biometric/punches with their key in the X-Device-Key header.
+                Devices that push over ADMS (most fingerprint and face terminals): set the device's cloud server to this college's address (or the CIMS server), port 80 or 443, and register its serial number here. CIMS ties each device to the internet address it first connects from and holds anything from another address until you accept it. Others post to /api/integrations/biometric/punches with their key in the X-Device-Key header.
               </Typography>
             </Box>
             {manage && <Button startIcon={<AddIcon />} variant="contained" sx={{ flexShrink: 0, alignSelf: 'flex-start' }} onClick={() => setDevice('new')}>Add device</Button>}
           </Stack>
+          {waiting.map((d) => (
+            <Alert key={d.id} severity="warning" sx={{ mb: 1.5 }}
+              action={manage ? <Stack direction="row" spacing={1}>
+                <Button color="inherit" size="small" disabled={address.isPending} onClick={() => address.mutate({ d, accept: true })}>Accept</Button>
+              </Stack> : undefined}>
+              {`${d.name} is connecting from a new address, ${d.admsPendingAddress} (its address is ${d.admsAddress}). CIMS holds its attendance until you accept the new address: accept only if the device was moved or the college's internet connection changed.`}
+            </Alert>
+          ))}
+          <ErrorAlert error={address.error} />
           {devices.isLoading ? <Loading /> : (
             <TableContainer>
               <Table size="small">
-                <TableHead><TableRow><TableCell>Device</TableCell><TableCell>Where</TableCell><TableCell>Key</TableCell><TableCell>Last heard from</TableCell><TableCell align="right">Today</TableCell><TableCell /></TableRow></TableHead>
+                <TableHead><TableRow><TableCell>Device</TableCell><TableCell>Where</TableCell><TableCell>Key</TableCell><TableCell>Address</TableCell><TableCell>Last heard from</TableCell><TableCell align="right">Today</TableCell><TableCell /></TableRow></TableHead>
                 <TableBody>
                   {(devices.data ?? []).map((d) => (
                     <TableRow key={d.id} sx={{ opacity: d.active ? 1 : 0.6 }}>
                       <TableCell sx={{ fontWeight: 600 }}>{d.name}{d.serialNo ? ` · ${d.serialNo}` : ''}{!d.active && ' (not in use)'}</TableCell>
                       <TableCell>{d.venue ?? '—'}</TableCell>
                       <TableCell>{`…${d.keyHint}`}</TableCell>
+                      <TableCell>{d.admsAddress ?? 'Taken at its first connection'}</TableCell>
                       <TableCell>{d.lastSeenAt ? when(d.lastSeenAt) : 'Never'}</TableCell>
                       <TableCell align="right">{d.punchesToday}</TableCell>
                       <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                         {manage && <Button size="small" onClick={() => setDevice(d)}>Change</Button>}
+                        {manage && d.admsAddress && <Button size="small" onClick={() => { if (window.confirm('Forget this device\'s address? The next address it connects from becomes its own.')) address.mutate({ d, accept: false }); }}>Forget address</Button>}
                         {manage && <Button size="small" startIcon={<KeyIcon />} onClick={() => { if (window.confirm('Give this device a new key? The old key stops working at once.')) newKey.mutate(d); }}>New key</Button>}
                       </TableCell>
                     </TableRow>
                   ))}
-                  {!devices.data?.length && <TableRow><TableCell colSpan={6}>No devices yet.</TableCell></TableRow>}
+                  {!devices.data?.length && <TableRow><TableCell colSpan={7}>No devices yet.</TableCell></TableRow>}
                 </TableBody>
               </Table>
             </TableContainer>

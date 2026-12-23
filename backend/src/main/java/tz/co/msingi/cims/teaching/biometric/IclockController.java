@@ -18,7 +18,8 @@ import java.util.List;
  * Fingerprint and face devices that push over their own protocol (ADMS, "iclock"; b136): the device is pointed at the CIMS server
  * (the college's address, or the server's) and names itself by its serial number, which the college registers under Biometric
  * attendance. The serial number finds the institution; an unregistered or inactive device is refused. Replies are plain text, as
- * the devices expect.
+ * the devices expect. b467 (N-1): a registered serial is also tied to the address the device first connects from; an unknown serial,
+ * an inactive device and another address all get the same answer, so a caller cannot tell which serials are registered.
  */
 @Slf4j
 @Tag(name = "Teaching")
@@ -34,20 +35,20 @@ public class IclockController {
     @Operation(summary = "ADMS: a device asks for its options (GET) or sends attendance logs and other tables (POST)")
     @RequestMapping(value = "/iclock/cdata", method = {RequestMethod.GET, RequestMethod.POST}, produces = MediaType.TEXT_PLAIN_VALUE)
     public ResponseEntity<String> cdata(@RequestParam(name = "SN", required = false) String sn, @RequestParam(required = false) String table,
-                                        @RequestBody(required = false) String body) {
-        return inside(sn, () -> biometric.adms(sn.trim(), table, body));
+                                        @RequestBody(required = false) String body, jakarta.servlet.http.HttpServletRequest req) {
+        return inside(sn, () -> biometric.adms(sn.trim(), table, body, req.getRemoteAddr()));
     }
 
     @Operation(summary = "ADMS: a device asks for commands (none: CIMS only receives)")
     @GetMapping(value = "/iclock/getrequest", produces = MediaType.TEXT_PLAIN_VALUE)
-    public ResponseEntity<String> getrequest(@RequestParam(name = "SN", required = false) String sn) {
-        return inside(sn, () -> biometric.adms(sn.trim(), "PING", null));
+    public ResponseEntity<String> getrequest(@RequestParam(name = "SN", required = false) String sn, jakarta.servlet.http.HttpServletRequest req) {
+        return inside(sn, () -> biometric.adms(sn.trim(), "PING", null, req.getRemoteAddr()));
     }
 
     @Operation(summary = "ADMS: a device reports on commands it ran")
     @PostMapping(value = "/iclock/devicecmd", produces = MediaType.TEXT_PLAIN_VALUE)
-    public ResponseEntity<String> devicecmd(@RequestParam(name = "SN", required = false) String sn) {
-        return inside(sn, () -> biometric.adms(sn.trim(), "PING", null));
+    public ResponseEntity<String> devicecmd(@RequestParam(name = "SN", required = false) String sn, jakarta.servlet.http.HttpServletRequest req) {
+        return inside(sn, () -> biometric.adms(sn.trim(), "PING", null, req.getRemoteAddr()));
     }
 
     private ResponseEntity<String> inside(String sn, java.util.function.Supplier<String> call) {

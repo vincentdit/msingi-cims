@@ -30,6 +30,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 
 /** FR-TCH-02/03/04 (BP-07): sessions and attendance; FR-EXM-04 and BRU-08: examination eligibility and exemptions. */
 @IntegrationTest
@@ -589,6 +590,24 @@ class AttendanceAndEligibilityIT {
         assertThat(ok).isEqualTo("OK: 3");
         assertThat(mvc.perform(post("/iclock/cdata").param("SN", sn).param("table", "OPERLOG").contentType(MediaType.TEXT_PLAIN).content("OPLOG 4\t0"))
                 .andReturn().getResponse().getContentAsString()).isEqualTo("OK");
+        assertThat(mvc.perform(get("/iclock/getrequest").param("SN", sn)).andReturn().getResponse().getContentAsString()).isEqualTo("OK");
+        // b467 (N-1): the serial alone is not enough: from another address the device is answered as unknown until the college accepts it
+        org.springframework.test.web.servlet.request.RequestPostProcessor elsewhere = r -> { r.setRemoteAddr("41.59.10.20"); return r; };
+        mvc.perform(post("/iclock/cdata").param("SN", sn).param("table", "ATTLOG").with(elsewhere).contentType(MediaType.TEXT_PLAIN).content(log))
+                .andExpect(status().isForbidden()).andExpect(content().string("Unknown device"));
+        JsonNode dev = null;
+        for (JsonNode x : s.body(s.call(get("/api/biometric/devices"), admin, null))) if (sn.equals(x.get("serialNo").asString().toUpperCase())) dev = x;
+        assertThat(dev).isNotNull();
+        assertThat(dev.get("admsAddress").asString()).isEqualTo("127.0.0.1");
+        assertThat(dev.get("admsPendingAddress").asString()).isEqualTo("41.59.10.20");
+        assertThat(dev.get("admsRefused").asInt()).isEqualTo(1);
+        s.call(post("/api/biometric/devices/" + dev.get("id").asLong() + "/address?accept=true"), lecturer, null).andExpect(status().isForbidden());
+        s.call(post("/api/biometric/devices/" + dev.get("id").asLong() + "/address?accept=true"), admin, null)
+                .andExpect(jsonPath("$.admsAddress").value("41.59.10.20")).andExpect(jsonPath("$.admsPendingAddress").doesNotExist());
+        assertThat(mvc.perform(get("/iclock/getrequest").param("SN", sn).with(elsewhere)).andReturn().getResponse().getContentAsString()).isEqualTo("OK");
+        mvc.perform(get("/iclock/getrequest").param("SN", sn)).andExpect(status().isForbidden());
+        // forgotten: the next address it connects from is taken
+        s.call(post("/api/biometric/devices/" + dev.get("id").asLong() + "/address?accept=false"), admin, null).andExpect(status().isOk());
         assertThat(mvc.perform(get("/iclock/getrequest").param("SN", sn)).andReturn().getResponse().getContentAsString()).isEqualTo("OK");
 
         String a = tenantWork.read(inst.tenant(), () -> jdbc.queryForObject("""

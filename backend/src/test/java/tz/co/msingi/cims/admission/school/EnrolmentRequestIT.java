@@ -35,6 +35,7 @@ class EnrolmentRequestIT {
     @Autowired TestData data;
     @Autowired JdbcTemplate jdbc;
     @Autowired org.springframework.transaction.support.TransactionTemplate tx;
+    @Autowired EnrolmentRequestService service;
     AdmissionScenario s;
     TestData.Institution inst;
     Long yearId;
@@ -139,5 +140,24 @@ class EnrolmentRequestIT {
                 "%" + phone.substring(1)))).isEqualTo(1);
         s.call(post("/api/enrolment-requests/" + id + "/decision"), head, "{\"action\":\"WAITLIST\"}").andExpect(jsonPath("$.code").value("ALREADY_ENROLLED"));
         jdbc.update("update tenants set institution_type = 'COLLEGE' where id = ?", inst.tenant().getId());
+    }
+
+    /** b467 (N-2): the documents of a request that came to nothing go after 90 days; the request stays; an enrolled child's stay. */
+    @Test
+    void documentsOfRequestsThatCameToNothingAreRemovedAfterNinetyDays() throws Exception {
+        String head = s.staffToken("head");
+        jdbc.update("update tenants set institution_type = 'SCHOOL' where id = ?", inst.tenant().getId());
+        s.call(put("/api/enrolment-requests/settings"), head, "{\"open\":true,\"academicYearId\":" + yearId + "}").andExpect(status().isOk());
+        String old = s.body(submit(request("Asha"), true).andExpect(status().isOk())).get("referenceNo").asString();
+        String recent = s.body(submit(request("Bahati"), true).andExpect(status().isOk())).get("referenceNo").asString();
+        in(() -> jdbc.update("update enrolment_requests set status = 'DECLINED', decided_at = now() - interval '91 days' where reference_no = ?", old));
+        in(() -> jdbc.update("update enrolment_requests set status = 'DECLINED', decided_at = now() - interval '89 days' where reference_no = ?", recent));
+        assertThat((int) in(() -> service.removeLapsedDocuments())).isEqualTo(1);
+        assertThat((int) in(() -> jdbc.queryForObject("""
+                select count(*) from enrolment_request_documents d join enrolment_requests e on e.id = d.request_id where e.reference_no = ?""", Integer.class, old))).isZero();
+        assertThat((int) in(() -> jdbc.queryForObject("""
+                select count(*) from enrolment_request_documents d join enrolment_requests e on e.id = d.request_id where e.reference_no = ?""", Integer.class, recent))).isEqualTo(1);
+        assertThat(in(() -> jdbc.queryForObject("select documents_removed_at is not null from enrolment_requests where reference_no = ?", Boolean.class, old))).isTrue();
+        assertThat((int) in(() -> service.removeLapsedDocuments())).isZero();   // once only
     }
 }

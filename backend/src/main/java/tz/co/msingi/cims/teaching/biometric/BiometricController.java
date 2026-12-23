@@ -62,6 +62,12 @@ public class BiometricController {
     }
 
     @Operation(summary = "Which student each number on the devices is: lines of device number, registration number")
+    @PostMapping("/api/biometric/devices/{id}/address")   // b467: accept the device's new address, or forget it (accept=false)
+    @PreAuthorize(MANAGE)
+    public BiometricService.Device deviceAddress(@PathVariable Long id, @RequestParam boolean accept) {
+        return biometric.deviceAddress(id, accept);
+    }
+
     @PostMapping("/api/biometric/people")
     @PreAuthorize(MANAGE)
     public BiometricService.PeopleResult people(@RequestBody Map<String, String> body) {
