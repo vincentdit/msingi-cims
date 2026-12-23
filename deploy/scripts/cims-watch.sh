@@ -63,6 +63,12 @@ checks() {   # prints one line per problem; with "all", also what is fine
   if [ -z "$(env_get BACKUP_OFFSITE_CMD)" ]; then echo "FAIL backups are only on this server (BACKUP_OFFSITE_CMD empty: run deploy/scripts/offsite-setup.sh)"
   elif cims logs --since 3h backup 2>/dev/null | grep -q "OFFSITE COPY FAILED"; then echo "FAIL copying the backups to the second location failed in the last 3 hours"
   else [ -n "$all" ] && echo "ok   backups copied to the second location"; fi
+  # b471: room at the second location (it filled up on 24 December 2026 and the copy failed)
+  if [ -n "$(env_get BACKUP_OFFSITE_CMD)" ]; then
+    local ofree; ofree=$(cims exec -T backup rclone about offsite: --json 2>/dev/null | tr -d '\r\n ' | grep -o '"free":[0-9]*' | cut -d: -f2)
+    if [ -n "$ofree" ] && [ "$ofree" -lt 3221225472 ]; then echo "FAIL the second location has $((ofree / 1048576)) MB free (want 3 GB or more): bash deploy/scripts/offsite-setup.sh check"
+    elif [ -n "$ofree" ]; then [ -n "$all" ] && echo "ok   second location: $((ofree / 1073741824)) GB free"; fi
+  fi
   # b419: the monthly restore test (restore-check.sh) must have passed within 40 days
   local rok; rok=$(cat "$STATE/restore-ok" 2>/dev/null)
   if [ -z "$rok" ]; then [ -n "$all" ] && echo "info no monthly restore test yet (the 2nd of the month, or now: bash deploy/scripts/restore-check.sh)"

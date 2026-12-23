@@ -10,7 +10,7 @@
 #                                 (cims_restore_test; the live database is not touched) and compares row counts (b393)
 #   offsite-setup.sh passphrase   a fingerprint of the backup passphrase, to check the copy kept away from this server (b393)
 #
-# b393: the copy keeps what this server deletes for 30 days (cims-backups-removed) and stops at 500 deletions in one run, so a
+# b393: the copy keeps what this server deletes for 7 days (30 until b471) (cims-backups-removed) and stops at 500 deletions in one run, so a
 # server that loses or wipes its backups cannot empty the second location with them.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -25,7 +25,7 @@ KNOWN=$SECRETS/offsite_known_hosts
 case "${1:-}" in
   check)
     cims exec -T backup sh -c "rclone size $REMOTE:$DIR && echo 'newest dumps:' && rclone lsl $REMOTE:$DIR/daily | sort -k2,3 | tail -3 \
-      && echo 'kept after removal here (30 days):' && (rclone size $REMOTE:$REMOVED 2>/dev/null || echo '  none yet')"
+      && echo 'kept after removal here (7 days):' && (rclone size $REMOTE:$REMOVED 2>/dev/null || echo '  none yet')"
     exit 0 ;;
   passphrase)
     f=$SECRETS/backup-passphrase
@@ -122,7 +122,10 @@ fi
 
 # what this server deletes is kept 30 days at the second location, and one run deletes at most 500 files there
 # b395: clearing old removed copies is housekeeping: if it fails the copy itself still counts as made (and the next run tries again)
-CMD="rclone sync /backups $REMOTE:$DIR --backup-dir $REMOTE:$REMOVED --max-delete 500 --transfers 2 --retries 3 && { rclone delete $REMOTE:$REMOVED --min-age 30d --rmdirs 2>/dev/null || true; }"
+# b471: copies removed here are cleared BEFORE each sync (7 days), not only after a successful one: on 24 December 2026 the second
+# location filled up (13 GB of removed copies kept 30 days after a day of many deploys), the sync failed, and so the clearing that
+# followed it never ran again
+CMD="rclone delete $REMOTE:$REMOVED --min-age 7d --rmdirs 2>/dev/null; rclone sync /backups $REMOTE:$DIR --backup-dir $REMOTE:$REMOVED --max-delete 500 --transfers 2 --retries 3"
 cp deploy/.env deploy/.env.bak
 grep -v -E '^BACKUP_OFFSITE_CMD=' deploy/.env > /tmp/env.new || true
 echo "BACKUP_OFFSITE_CMD=$CMD" >> /tmp/env.new
