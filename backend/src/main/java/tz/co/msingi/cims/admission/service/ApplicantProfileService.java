@@ -323,14 +323,16 @@ public class ApplicantProfileService {
         return QualificationView.of(q);
     }
 
-    /** As in NOAS: the first name must match, and the second name when both records carry one. */
+    /**
+     * The first name must match, and one more of the names (b465, as for NECTA's results): NECTA writes a middle name as an initial
+     * (SHADHIRU J. MANDWANJE) and NACTVET may write it in full or leave it out (SHADHIRU MANDWANJE), so the second name is not
+     * compared position by position.
+     */
     static void requireSameNames(Applicant a, NactvetAwardClient.NtaAward award) {
         List<String> mine = tokens(a.getFirstName(), a.getMiddleName(), a.getSurname());
         List<String> theirs = tokens(award.firstName(), award.middleName(), award.surname());
         if (theirs.isEmpty()) return; // NACTVET gave no names to compare
-        boolean first = !mine.isEmpty() && mine.get(0).equals(theirs.get(0));
-        boolean second = mine.size() < 2 || theirs.size() < 2 || mine.get(1).equals(theirs.get(1));
-        if (!first || !second) {
+        if (!namesMatch(mine, theirs)) {
             // the award holder's names are not shown: they belong to someone else
             throw new BusinessRuleException("NTA_AWARD_NAME_MISMATCH", "The names on this NTA award do not match your names from NECTA ("
                     + String.join(" ", mine) + "). You can only add an award that is yours.");
