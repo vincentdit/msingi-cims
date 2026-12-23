@@ -526,6 +526,46 @@ class NactvetNumbersIT {
         assertThat(same.get("notes").toString()).contains("nothing else to bring in");
     }
 
+    /** b469: a change of course at the same NTA level is placed by entry year (SMART: David Mwaitabila, ICT NTA4, then Pharmaceutical NTA4). */
+    @Test
+    void aChangeOfCourseAtTheSameLevelIsPlacedByYear() throws Exception {
+        String p4 = db(() -> jdbc.queryForObject("select code from programmes where id = ?", String.class, inst.programmeId()));
+        db(() -> {
+            var base = programmes.findById(inst.programmeId()).orElseThrow();
+            var other = new tz.co.msingi.cims.academic.domain.Programme();
+            other.setDepartment(base.getDepartment());
+            other.setCode("BTPS");
+            other.setName("Basic Technician Certificate in Pharmaceutical Sciences");
+            other.setAwardFamily(tz.co.msingi.cims.academic.domain.Programme.AwardFamily.NTA);
+            other.setAwardLevel(base.getAwardLevel());
+            other.setAwardName(base.getAwardName());
+            other.setDurationSemesters((short) 2);
+            other.setAccreditedCapacity(100);
+            other.setNactvetCode("NTA4-PS-" + tenant);
+            programmes.save(other);
+            return null;
+        });
+        String row = """
+                first_name,middle_name,surname,sex,date_of_birth,programme_code,entry_year,intake_code,year_of_study,status,nactvet_reg_no
+                David,M,Mwaitabila,M,2004-07-06,%s,%s,SEPTEMBER,1,COMPLETED,NS2922/0158/2020
+                """;
+        JsonNode later = upload(row.formatted("BTPS", "2025/26"));
+        s.call(post("/api/imports/batches/" + later.get("id").asLong() + "/apply"), admin, null).andExpect(status().isOk());
+        // the same year in another programme at the same level stays for a person
+        assertThat(upload(row.formatted(p4, "2025/26")).get("errorRows").asInt()).isEqualTo(1);
+        JsonNode earlier = upload(row.formatted(p4, "2024/25"));
+        assertThat(earlier.get("errorRows").asInt()).as(earlier.get("errors").toString()).isZero();
+        assertThat(earlier.get("notes").toString()).contains("an earlier course");
+        s.call(post("/api/imports/batches/" + earlier.get("id").asLong() + "/apply"), admin, null).andExpect(jsonPath("$.status").value("APPLIED"));
+        Map<String, Object> chain = db(() -> jdbc.queryForMap("""
+                select e.earlier_nactvet_reg_no as early_no, e.nactvet_reg_no as early_holds, l.nactvet_reg_no as later_no, l.continued_from_student_id = e.id as linked
+                from students e join students l on l.continued_from_student_id = e.id where e.import_batch_id = ?""", earlier.get("id").asLong()));
+        assertThat(chain.get("early_no")).isEqualTo("NS2922/0158/2020");
+        assertThat(chain.get("early_holds")).isNull();
+        assertThat(chain.get("later_no")).isEqualTo("NS2922/0158/2020");
+        assertThat(chain.get("linked")).isEqualTo(true);
+    }
+
     private JsonNode upload(String csv) throws Exception {
         var req = multipart("/api/imports/STUDENTS").file(new MockMultipartFile("file", "f.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8)));
         req.header("X-Tenant", tenant).header("Authorization", "Bearer " + registrar);

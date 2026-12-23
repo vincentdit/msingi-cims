@@ -108,7 +108,7 @@ class ImportValidator {
         }
         if (c.earlierLevels > 0) {   // b464
             c.notes.add(c.earlierLevels + (c.earlierLevels == 1 ? " student comes" : " students come") + " in as the completed earlier level of a student"
-                    + " already in CIMS (same NACTVET number and names, a lower NTA level); the later record continues it");
+                    + " already in CIMS (same NACTVET number and names, a lower NTA level or an earlier course); the later record continues it");
         }
         if (c.missingPhones > 0) {
             c.notes.add(c.missingPhones + (c.missingPhones == 1 ? " student has" : " students have") + " no phone number: no SMS reaches them until one is"
@@ -194,7 +194,7 @@ class ImportValidator {
     }
 
     /** A record of the same person at another NTA level, sharing the NACTVET number. */
-    private record Level(Long id, String regNo, String first, String surname, int level, String family, Long continuedFrom, String programme) {
+    private record Level(Long id, String regNo, String first, String surname, int level, String family, Long continuedFrom, String programme, String year) {
     }
 
     /**
@@ -211,17 +211,19 @@ class ImportValidator {
         int level = ((Number) prog.get(0).get("award_level")).intValue();
         String family = (String) prog.get(0).get("award_family");
         List<Level> chain = jdbc.query("""
-                select s.id, s.registration_no, s.first_name, s.surname, p.award_level, p.award_family, s.continued_from_student_id, p.code
-                from students s join programmes p on p.id = s.programme_id
+                select s.id, s.registration_no, s.first_name, s.surname, p.award_level, p.award_family, s.continued_from_student_id, p.code, y.code
+                from students s join programmes p on p.id = s.programme_id join academic_years y on y.id = s.entry_academic_year_id
                 where upper(s.nactvet_reg_no) = ? or upper(s.earlier_nactvet_reg_no) = ?""", (rs, i) -> new Level(rs.getLong(1), rs.getString(2),
-                rs.getString(3), rs.getString(4), rs.getInt(5), rs.getString(6), (Long) rs.getObject(7, Long.class), rs.getString(8)), number, number);
+                rs.getString(3), rs.getString(4), rs.getInt(5), rs.getString(6), (Long) rs.getObject(7, Long.class), rs.getString(8), rs.getString(9)),
+                number, number);
         // b468: NACTVET lists a student in every year of a programme; the person already has a record in this programme: nothing to bring in
         if (chain.stream().anyMatch(l -> code.equalsIgnoreCase(l.programme()) && sameName(l.first(), out.get("firstName")) && sameName(l.surname(), out.get("surname")))) {
             out.put("_skip", "1");
             c.alreadyInCims++;
             return null;
         }
-        if (chain.isEmpty() || chain.stream().anyMatch(l -> l.level() == level || !Objects.equals(l.family(), family))) return null;
+        if (chain.isEmpty() || chain.stream().anyMatch(l -> !Objects.equals(l.family(), family))) return null;
+        if (chain.stream().anyMatch(l -> l.level() == level)) return byYear(c, out, chain, level, number);
         Level next = chain.stream().filter(l -> l.level() > level).min(Comparator.comparingInt(Level::level)).orElse(null);
         if (next == null) {
             // b466: above every level in CIMS: the next level of the record that holds the number now, when nothing continues it yet
@@ -236,6 +238,32 @@ class ImportValidator {
         if (!sameName(next.first(), out.get("firstName")) || !sameName(next.surname(), out.get("surname"))) return null;
         out.put("continuedByRegistrationNo", next.regNo());
         // the level before a later one is finished
+        if (!"COMPLETED".equals(out.get("status")) && !"GRADUATED".equals(out.get("status"))) out.put("status", "COMPLETED");
+        c.earlierLevels++;
+        return next.id();
+    }
+
+    /**
+     * b469: a change of course at the same NTA level (SMART: Pharmaceutical Sciences NTA4, then ICT NTA4, NTA5, NTA6): the student
+     * already has a record at this level in another programme, so levels cannot order the records; their entry years do. The row is
+     * placed before the first record of a later year, or after the latest one when it is the newest; a record of the same year stays
+     * refused, for a person to look at.
+     */
+    private Long byYear(Ctx c, Map<String, String> out, List<Level> chain, int level, String number) {
+        String year = out.get("entryYear");
+        if (year == null || chain.stream().anyMatch(l -> year.equals(l.year()))) return null;
+        Level next = chain.stream().filter(l -> l.year() != null && l.year().compareTo(year) > 0).min(Comparator.comparing(Level::year)).orElse(null);
+        if (next == null) {
+            Level top = chain.stream().max(Comparator.comparing(Level::year)).orElseThrow();
+            boolean holds = count("select count(*) from students where id = ? and upper(nactvet_reg_no) = ?", top.id(), number) > 0;
+            if (!holds || top.level() > level || !sameName(top.first(), out.get("firstName")) || !sameName(top.surname(), out.get("surname"))
+                    || count("select count(*) from students where continued_from_student_id = ?", top.id()) > 0) return null;
+            out.put("continuesRegistrationNo", top.regNo());
+            c.newLevels++;
+            return top.id();
+        }
+        if (next.level() < level || !sameName(next.first(), out.get("firstName")) || !sameName(next.surname(), out.get("surname"))) return null;
+        out.put("continuedByRegistrationNo", next.regNo());
         if (!"COMPLETED".equals(out.get("status")) && !"GRADUATED".equals(out.get("status"))) out.put("status", "COMPLETED");
         c.earlierLevels++;
         return next.id();
