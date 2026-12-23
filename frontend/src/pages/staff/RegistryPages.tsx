@@ -183,6 +183,7 @@ function NumberingDialog({ open, onClose, canEdit }: { open: boolean; onClose: (
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['staff'] }); onClose(); },
   });
   const changed = settings.data && pattern.trim() !== settings.data.registrationNoPattern;
+  const school = useInstitution().kind === 'SCHOOL';   // b460: a school's pupils have no NACTVET number
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>Registration number format</DialogTitle>
@@ -191,7 +192,8 @@ function NumberingDialog({ open, onClose, canEdit }: { open: boolean; onClose: (
         {settings.data && (
           <>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              Applies to students handed over or brought in by Data import (from NACTVET or a file) from now on. Every student also keeps NACTVET's registration number as their NACTVET number. Numbers already given never change and are never reused. The running number restarts for each distinct prefix — include {'{PROG}'} to number each programme separately.
+              {school ? 'Applies to pupils enrolled from requests for places or brought in by Data import from now on. Numbers already given never change and are never reused. The running number restarts for each distinct prefix — include'
+                : "Applies to students handed over or brought in by Data import (from NACTVET or a file) from now on. Every student also keeps NACTVET's registration number as their NACTVET number. Numbers already given never change and are never reused. The running number restarts for each distinct prefix — include"} {'{PROG}'} to number each programme separately.
             </Typography>
             <TextField label="Pattern" fullWidth value={pattern} onChange={(e) => setPattern(e.target.value)} disabled={!canEdit}
               inputProps={{ style: { fontFamily: 'monospace' }, maxLength: 80 }} />
@@ -632,9 +634,10 @@ export function StudentDetailPage() {
           {!school && <NactvetNumberCard studentId={s.id} detail={d} canEdit={canEditNin} />}
           {!school && canEditNin && <PortalAccessCard studentId={s.id} />}
           <Section title="Admission">
-            <Field label="Application" value={d.applicationRef} />
-            <Field label="NACTVET verification" value={d.nactvetVerificationNo} />
-            <Field label="PREM number (NECTA)" value={d.premNumber} />
+            {/* b460: a pupil comes from a request for a place: no application, NACTVET verification or PREM number */}
+            {!school && <Field label="Application" value={d.applicationRef} />}
+            {!school && <Field label="NACTVET verification" value={d.nactvetVerificationNo} />}
+            {!school && <Field label="PREM number (NECTA)" value={d.premNumber} />}
             <Field label="Admission letter" value={d.admissionLetterNo} />
             <Field label="Handed over" value={`${formatDateTime(d.admittedAt)} by ${d.admittedByName}`} />
           </Section>

@@ -163,7 +163,7 @@ public class ManualService {
                 + "<div class=\"mark\">" + OfficialMarks.typed(logo, null, null).badge(shortName, 90) + "</div>"
                 + "<div class=\"inst\">" + x(t.getName()) + "</div>"
                 + "<div class=\"ctitle\">" + x(title) + "</div><div class=\"csub\">" + x(subtitle) + "</div>"
-                + "<div class=\"cmeta\">College/Institution Management System (CIMS)<br/>Printed " + DAY.format(LocalDate.now())
+                + "<div class=\"cmeta\">Comprehensive Institution Management System (CIMS)<br/>Printed " + DAY.format(LocalDate.now())
                 + (version.isBlank() ? "" : " · from the User Manual, version " + x(version))
                 + "<br/><br/>Chapter and section numbers are those of the full CIMS User Manual. Screens can differ slightly as CIMS improves.</div></div>"
                 + "<div class=\"toc\"><h1>Contents</h1>" + toc + "</div>" + body + "</body></html>";

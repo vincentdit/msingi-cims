@@ -9106,5 +9106,14 @@
 "Head Teacher": "Mkuu wa Shule",
 "Contact details": "Mawasiliano",
 "Enrol": "Andikisha",
-"Register all": "Sajili wote"
+"Register all": "Sajili wote",
+"Lists of pupils finishing the school with full clearance, the school board's approval and their leaving certificates.": "Orodha za wanafunzi wanaomaliza shule wakiwa wamekamilisha makabidhiano, idhini ya bodi ya shule na vyeti vyao vya kumaliza shule.",
+"Pupils who joined this school year": "Wanafunzi waliojiunga mwaka huu wa shule",
+"Classes with fees collected below {0} or a pass rate below {1}.": "Madarasa yenye ada zilizokusanywa chini ya {0} au kiwango cha ufaulu chini ya {1}.",
+"Programmes with intake below {0} of places, fees collected below {1}, a pass rate below {2}, or fewer first-choice applicants than places.": "Programu zenye udahili chini ya {0} ya nafasi, ada zilizokusanywa chini ya {1}, kiwango cha ufaulu chini ya {2}, au waombaji wa chaguo la kwanza wachache kuliko nafasi.",
+"The year's result sheets by stage.": "Karatasi za matokeo za mwaka kwa hatua.",
+"Applies to pupils enrolled from requests for places or brought in by Data import from now on. Numbers already given never change and are never reused. The running number restarts for each distinct prefix — include": "Hutumika kwa wanafunzi watakaoandikishwa kutoka maombi ya nafasi au kuletwa kwa Uingizaji wa data kuanzia sasa. Namba zilizokwisha tolewa hazibadiliki wala hazitumiki tena. Namba ya mfululizo huanza upya kwa kila kianzio tofauti — weka",
+"Leavers list": "Orodha ya wanaomaliza",
+"School board": "Bodi ya shule",
+"Leaving certificates": "Vyeti vya kumaliza shule"
 }

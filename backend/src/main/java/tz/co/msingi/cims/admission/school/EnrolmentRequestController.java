@@ -34,6 +34,16 @@ public class EnrolmentRequestController {
     private static final String WRITE = "hasAnyRole('INSTITUTION_ADMIN','PRINCIPAL','DEPUTY_PRINCIPAL_ACADEMIC','REGISTRAR','ADMISSIONS_OFFICER')";
 
     private final EnrolmentRequestService service;
+    // b460: the public form (30 an hour) and its status check (30 a minute) are limited per caller address, so references cannot be tried
+    // one after another; generous, as parents on one mobile network can share an address
+    private final tz.co.msingi.cims.common.web.RateLimiter sends = new tz.co.msingi.cims.common.web.RateLimiter(30, 60 * 60_000, java.time.Clock.systemUTC());
+    private final tz.co.msingi.cims.common.web.RateLimiter looks = new tz.co.msingi.cims.common.web.RateLimiter(30, 60_000, java.time.Clock.systemUTC());
+
+    private static void limit(tz.co.msingi.cims.common.web.RateLimiter l, jakarta.servlet.http.HttpServletRequest req) {
+        if (!l.tryAcquire(req.getRemoteAddr())) {
+            throw new tz.co.msingi.cims.common.exception.TooManyRequestsException("Too many requests. Please wait a little and try again.");
+        }
+    }
 
     // ---------------------------------------------------------------- public: parents
 
@@ -49,7 +59,9 @@ public class EnrolmentRequestController {
                                                     @RequestPart(value = "birthCertificate", required = false) MultipartFile birthCertificate,
                                                     @RequestPart(value = "transferLetter", required = false) MultipartFile transferLetter,
                                                     @RequestPart(value = "schoolReport", required = false) MultipartFile schoolReport,
-                                                    @RequestPart(value = "photo", required = false) MultipartFile photo) throws IOException {
+                                                    @RequestPart(value = "photo", required = false) MultipartFile photo,
+                                                    jakarta.servlet.http.HttpServletRequest req) throws IOException {
+        limit(sends, req);
         Map<String, MultipartFile> files = new LinkedHashMap<>();
         files.put("BIRTH_CERTIFICATE", birthCertificate);
         files.put("TRANSFER_LETTER", transferLetter);
@@ -60,7 +72,8 @@ public class EnrolmentRequestController {
 
     @Operation(summary = "A parent checks a request by its reference and the phone it was made with")
     @GetMapping("/api/public/enrolment/status")
-    public EnrolmentRequestService.PublicStatus status(@RequestParam String reference, @RequestParam String phone) {
+    public EnrolmentRequestService.PublicStatus status(@RequestParam String reference, @RequestParam String phone, jakarta.servlet.http.HttpServletRequest req) {
+        limit(looks, req);
         return service.status(reference, phone);
     }
 
@@ -111,7 +124,8 @@ public class EnrolmentRequestController {
     }
 
     @PostMapping("/api/enrolment-requests/{id}/enrol")
-    @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','REGISTRAR','PRINCIPAL')")
+    // b460: the Enrolment Officer enrols the children they offered places to (the manual and the training kit say so)
+    @PreAuthorize("hasAnyRole('INSTITUTION_ADMIN','REGISTRAR','PRINCIPAL','ADMISSIONS_OFFICER')")
     public EnrolmentRequestService.Detail enrol(@PathVariable Long id, @RequestBody(required = false) EnrolInput in) {
         return service.enrol(id, in == null ? null : in.intakeId());
     }

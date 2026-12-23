@@ -1,3 +1,4 @@
+import { useInstitution } from '../../components/InstitutionContext';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import DownloadIcon from '@mui/icons-material/Download';
 import FlagIcon from '@mui/icons-material/FlagOutlined';
@@ -68,6 +69,7 @@ export function useSemesterChoice() {
 // ============================================================ list of module offerings
 
 export function MarksPage() {
+  const school = useInstitution().kind === 'SCHOOL';   // b460: a school takes no marks from NACTVET
   const qc = useQueryClient();
   const navigate = useNavigate();
   const can = useRoles();
@@ -114,9 +116,9 @@ export function MarksPage() {
         <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
         {can(['INSTITUTION_ADMIN', 'EXAMINATIONS_OFFICER']) && semesterId && (
           <>
-            <Tooltip title="Coursework and examination marks NACTVET holds, put into the mark sheets not yet submitted">
+            {!school && <Tooltip title="Coursework and examination marks NACTVET holds, put into the mark sheets not yet submitted">
               <Button onClick={() => setFromNactvet(true)} sx={{ whiteSpace: 'nowrap' }}>Marks from NACTVET</Button>
-            </Tooltip>
+            </Tooltip>}
             <Button onClick={() => setWindowOpen(true)} sx={{ whiteSpace: 'nowrap' }}>Marks entry dates</Button>
             <Button onClick={() => setItemWindow(true)} sx={{ whiteSpace: 'nowrap' }}>Dates per item</Button>
             <Button onClick={() => setStagesOpen(true)} sx={{ whiteSpace: 'nowrap' }}>Approval stages</Button>
@@ -258,6 +260,7 @@ function parseCell(v: string, max: number): { ok: boolean; score?: number | null
 }
 
 export function OfferingPage() {
+  const school = useInstitution().kind === 'SCHOOL';   // b460: no NACTVET CA file, Form 2 or credits at a school
   const { id } = useParams();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['staff', 'offering', id], queryFn: () => api<Offering>(`/api/exams/offerings/${id}`, staff) });
@@ -333,7 +336,7 @@ export function OfferingPage() {
     <Container maxWidth="xl" disableGutters>
       <Button component={StaffLink} to="/staff/marks" startIcon={<ArrowBackIcon />} sx={{ mb: 1 }}>Marks</Button>
       <PageTitle title={`${o.code} · ${o.title}`}
-        subtitle={<>{o.semesterName} {o.academicYear} · {num(o.credits)} credits{o.departmentName && <> · {o.departmentName}</>} · {o.lecturers.map((l) => l.fullName).join(', ') || 'No lecturer allocated'}</>}
+        subtitle={<>{o.semesterName} {o.academicYear}{!school && <> · {num(o.credits)} credits</>}{o.departmentName && <> · {o.departmentName}</>} · {o.lecturers.map((l) => l.fullName).join(', ') || 'No lecturer allocated'}</>}
         action={<Stack direction="row" spacing={1}>
           <Button component={StaffLink} to={`/staff/teaching/${o.id}`}>Attendance</Button>
           {o.can.assign && <Button startIcon={<GroupIcon />} onClick={() => setAssigning(true)}>Lecturers</Button>}
@@ -384,12 +387,12 @@ export function OfferingPage() {
                 </Box>
                 <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
                   <Button size="small" startIcon={<DownloadIcon />} onClick={() => download(`/api/exams/offerings/${o.id}/marks-template`, 'staff', `${o.code} ${o.semesterName} marks.xlsx`)}>Excel</Button>
-                  <Tooltip title="CA in NACTVET's upload template: groups with their weights, items by NACTVET code (contributions), CWA">
+                  {!school && <Tooltip title="CA in NACTVET's upload template: groups with their weights, items by NACTVET code (contributions), CWA">
                     <Button size="small" startIcon={<DownloadIcon />} onClick={() => download(`/api/exams/offerings/${o.id}/nactvet-ca`, 'staff', `${o.code} ${o.semesterName} CA for NACTVET.xls`)}>NACTVET CA</Button>
-                  </Tooltip>
-                  <Tooltip title="Form 2: Summary of Results for the Module (PDF)">
+                  </Tooltip>}
+                  {!school && <Tooltip title="Form 2: Summary of Results for the Module (PDF)">
                     <Button size="small" startIcon={<DownloadIcon />} onClick={() => download(`/api/exams/offerings/${o.id}/form2`, 'staff', `${o.code} ${o.semesterName} Form 2.pdf`)}>Form 2</Button>
-                  </Tooltip>
+                  </Tooltip>}
                   {anyEditable && (
                     <>
                       <Button size="small" startIcon={<UploadIcon />} onClick={() => fileRef.current?.click()} disabled={send.isPending}>Upload</Button>

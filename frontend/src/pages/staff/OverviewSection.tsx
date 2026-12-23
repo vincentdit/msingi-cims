@@ -14,6 +14,7 @@ import type { Overview, OverviewProgramme } from '../../api/types';
 import { ColumnChart } from '../../components/charts';
 import { ErrorAlert, Loading } from '../../components/common';
 import { pcode } from '../../components/programmeCodes';
+import { useInstitution } from '../../components/InstitutionContext';
 
 const staff = { realm: 'staff' as const };
 const pct = (v?: number | null) => (v == null ? '—' : `${Math.round(v * 100)}%`);
@@ -24,6 +25,7 @@ const tzsShort = (n: number) => (n >= 1_000_000 ? `TZS ${(n / 1_000_000).toFixed
  * pass rate and demand, by programme, with what needs attention. Figures only; nothing here changes data.
  */
 export function OverviewSection() {
+  const school = useInstitution().kind === 'SCHOOL';   // b460: a school sends nothing to NACTVET
   const [yearId, setYearId] = useState<number | ''>('');
   const q = useQuery({ queryKey: ['staff', 'overview', yearId], refetchInterval: 300_000,
     queryFn: () => api<Overview>(`/api/dashboard/overview${yearId ? `?academicYearId=${yearId}` : ''}`, staff) });
@@ -55,17 +57,17 @@ export function OverviewSection() {
       <Grid container spacing={1.5} sx={{ mb: 1.5 }}>
         <Tile label="Current students" value={t.students.toLocaleString()} hint={`${t.female.toLocaleString()} female · ${t.male.toLocaleString()} male`} />
         <Tile label={`New students ${o.year?.code ?? ''}`} value={t.newStudents.toLocaleString()}
-          hint={t.places ? `${pct(t.intakeRate)} of ${t.places.toLocaleString()} accredited places` : 'No accredited places recorded'}
-          low={t.intakeRate != null && t.intakeRate < th.lowIntake} />
+          hint={school ? 'Pupils who joined this school year' : t.places ? `${pct(t.intakeRate)} of ${t.places.toLocaleString()} accredited places` : 'No accredited places recorded'}
+          low={!school && t.intakeRate != null && t.intakeRate < th.lowIntake} />
         <Tile label="Fees collected" value={pct(t.collectionRate)}
           hint={t.billed ? `${formatTzs(t.collected)} of ${formatTzs(t.billed)} · ${formatTzs(t.outstanding)} outstanding` : 'No annual fees billed for this year yet'}
           low={t.collectionRate != null && t.collectionRate < th.lowCollection} />
         <Tile label="Pass rate" value={pct(t.passRate)}
           hint={t.assessed ? `${t.passed.toLocaleString()} of ${t.assessed.toLocaleString()} students passed (published results)` : 'No results published for this year yet'}
           low={t.passRate != null && t.passRate < th.lowPass} />
-        <Tile label="Applicants per place" value={t.applicantsPerPlace == null ? '—' : t.applicantsPerPlace.toFixed(1)}
+        {!school && <Tile label="Applicants per place" value={t.applicantsPerPlace == null ? '—' : t.applicantsPerPlace.toFixed(1)}
           hint={t.windowName ? `${t.applicants.toLocaleString()} first-choice ${t.applicants === 1 ? 'applicant' : 'applicants'} for ${t.windowPlaces.toLocaleString()} places · ${t.windowName}` : 'No admission window this year'}
-          low={t.applicantsPerPlace != null && t.applicantsPerPlace < th.lowDemand} />
+          low={t.applicantsPerPlace != null && t.applicantsPerPlace < th.lowDemand} />}
       </Grid>
 
       <Grid container spacing={1.5}>
@@ -73,8 +75,8 @@ export function OverviewSection() {
           <Card sx={{ height: '100%' }}><CardContent>
             <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>Needs attention</Typography>
             <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1.5 }}>
-              Programmes with intake below {pct(th.lowIntake)} of places, fees collected below {pct(th.lowCollection)}, a pass rate below {pct(th.lowPass)},
-              or fewer first-choice applicants than places.
+              {school ? `Classes with fees collected below ${pct(th.lowCollection)} or a pass rate below ${pct(th.lowPass)}.`
+                : `Programmes with intake below ${pct(th.lowIntake)} of places, fees collected below ${pct(th.lowCollection)}, a pass rate below ${pct(th.lowPass)}, or fewer first-choice applicants than places.`}
             </Typography>
             {flagged.length ? (
               <Stack spacing={1.25} component="ul" sx={{ p: 0, m: 0, listStyle: 'none' }}>
@@ -117,14 +119,14 @@ export function OverviewSection() {
           <Card sx={{ height: '100%' }}><CardContent>
             <Stack direction="row" alignItems="baseline">
               <Typography variant="subtitle1" sx={{ fontWeight: 700, flexGrow: 1 }}>Examination results</Typography>
-              <Button size="small" component={StaffLink} to="/staff/nactvet-returns">NACTVET returns</Button>
+              {!school && <Button size="small" component={StaffLink} to="/staff/nactvet-returns">NACTVET returns</Button>}
             </Stack>
-            <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1.5 }}>The year's main result sheets by stage, and what NACTVET has received.</Typography>
+            <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1.5 }}>{school ? "The year's result sheets by stage." : "The year's main result sheets by stage, and what NACTVET has received."}</Typography>
             {o.results.sheets === 0 ? <Typography variant="body2" color="text.secondary">No result sheets for this year yet.</Typography> : (
               <Stack spacing={0.75}>
                 {([['Computed, awaiting the committee', o.results.computed], ['Recommended, awaiting confirmation', o.results.recommended],
-                  ['Confirmed, awaiting publication', o.results.confirmed], ['Published', o.results.published], ['Sent to NACTVET', o.results.sentToNactvet],
-                  ['Accepted by NACTVET', o.results.acceptedByNactvet]] as [string, number][]).map(([l, n]) => (
+                  ['Confirmed, awaiting publication', o.results.confirmed], ['Published', o.results.published],
+                  ...(school ? [] : [['Sent to NACTVET', o.results.sentToNactvet], ['Accepted by NACTVET', o.results.acceptedByNactvet]])] as [string, number][]).map(([l, n]) => (
                   <Stack key={l} direction="row" justifyContent="space-between"><Typography variant="body2">{l}</Typography>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{n} of {o.results.sheets}</Typography></Stack>
                 ))}
@@ -167,23 +169,23 @@ export function OverviewSection() {
                   <TableRow>
                     <TableCell>Programme</TableCell>
                     <TableCell align="right">Students</TableCell>
-                    <TableCell align="right">New / places</TableCell>
+                    <TableCell align="right">{school ? 'New' : 'New / places'}</TableCell>
                     <TableCell align="right">Fees collected</TableCell>
                     <TableCell align="right">Outstanding</TableCell>
                     <TableCell align="right">Pass rate</TableCell>
-                    <TableCell align="right">Applicants per place</TableCell>
+                    {!school && <TableCell align="right">Applicants per place</TableCell>}
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {o.programmes.map((p) => <ProgrammeLine key={p.id} p={p} th={th} />)}
+                  {o.programmes.map((p) => <ProgrammeLine key={p.id} p={p} th={th} school={school} />)}
                   <TableRow sx={{ '& td': { fontWeight: 700, borderBottom: 0 } }}>
                     <TableCell>All programmes</TableCell>
                     <TableCell align="right">{t.students.toLocaleString()}</TableCell>
-                    <TableCell align="right">{t.newStudents} / {t.places || '—'}</TableCell>
+                    <TableCell align="right">{school ? t.newStudents : `${t.newStudents} / ${t.places || '—'}`}</TableCell>
                     <TableCell align="right">{pct(t.collectionRate)}</TableCell>
                     <TableCell align="right">{formatTzs(t.outstanding)}</TableCell>
                     <TableCell align="right">{pct(t.passRate)}</TableCell>
-                    <TableCell align="right">{t.applicantsPerPlace == null ? '—' : t.applicantsPerPlace.toFixed(1)}</TableCell>
+                    {!school && <TableCell align="right">{t.applicantsPerPlace == null ? '—' : t.applicantsPerPlace.toFixed(1)}</TableCell>}
                   </TableRow>
                 </TableBody>
               </Table>
@@ -221,7 +223,7 @@ function Flag({ value, low, label }: { value: ReactNode; low: boolean; label: st
   );
 }
 
-function ProgrammeLine({ p, th }: { p: OverviewProgramme; th: Overview['thresholds'] }) {
+function ProgrammeLine({ p, th, school }: { p: OverviewProgramme; th: Overview['thresholds']; school: boolean }) {
   return (
     <TableRow hover>
       <TableCell>
@@ -233,8 +235,9 @@ function ProgrammeLine({ p, th }: { p: OverviewProgramme; th: Overview['threshol
         <Typography variant="caption" color="text.secondary" display="block">{p.female} F · {p.male} M</Typography>
       </TableCell>
       <TableCell align="right">
-        <Flag value={`${p.newStudents} / ${p.places ?? '—'}`} low={p.intakeRate != null && p.intakeRate < th.lowIntake} label="Intake below target" />
-        <Typography variant="caption" color="text.secondary" display="block">{pct(p.intakeRate)}</Typography>
+        {school ? p.newStudents : <>
+          <Flag value={`${p.newStudents} / ${p.places ?? '—'}`} low={p.intakeRate != null && p.intakeRate < th.lowIntake} label="Intake below target" />
+          <Typography variant="caption" color="text.secondary" display="block">{pct(p.intakeRate)}</Typography></>}
       </TableCell>
       <TableCell align="right">
         <Flag value={pct(p.collectionRate)} low={p.collectionRate != null && p.collectionRate < th.lowCollection} label="Fee collection below target" />
@@ -245,11 +248,11 @@ function ProgrammeLine({ p, th }: { p: OverviewProgramme; th: Overview['threshol
         <Flag value={pct(p.passRate)} low={p.passRate != null && p.passRate < th.lowPass} label="Pass rate below target" />
         {p.assessed > 0 && <Typography variant="caption" color="text.secondary" display="block">{p.passed} of {p.assessed}</Typography>}
       </TableCell>
-      <TableCell align="right">
+      {!school && <TableCell align="right">
         <Flag value={p.applicantsPerPlace == null ? '—' : p.applicantsPerPlace.toFixed(1)} low={p.applicantsPerPlace != null && p.applicantsPerPlace < th.lowDemand}
           label="Fewer applicants than places" />
         {p.windowPlaces > 0 && <Typography variant="caption" color="text.secondary" display="block">{p.applicants} for {p.windowPlaces}</Typography>}
-      </TableCell>
+      </TableCell>}
     </TableRow>
   );
 }

@@ -110,14 +110,24 @@ public class SchoolPromotionService {
             throw new BusinessRuleException("YEAR_ORDER", "Promote into a later school year than " + from.getCode() + ".");
         }
         if (in.moves() == null || in.moves().isEmpty()) throw new BusinessRuleException("NOTHING_TO_DO", "No class to promote.");
+        // b460: one promotion at a time per school, and each class's pupils taken before anyone moves, so that a pupil moved up into
+        // the next class is not met again when that class is moved
+        jdbc.queryForObject("select pg_advisory_xact_lock(hashtext('school-promotion-' || ?))", Object.class, String.valueOf(TenantContext.requireTenantId()));
         Set<Long> hold = new HashSet<>(in.holdBack() == null ? List.of() : in.holdBack());
         int promoted = 0, repeated = 0, left = 0, skipped = 0, billed = 0;
+        Set<Long> seenClasses = new HashSet<>();
+        Map<Long, List<Student>> before = new HashMap<>();
+        List<Student> current = students.findAll().stream()
+                .filter(x -> x.getStatus() == Student.Status.ACTIVE || x.getStatus() == Student.Status.ADMITTED).toList();
+        for (Move m : in.moves()) {
+            if (!seenClasses.add(m.classId())) throw new BusinessRuleException("CLASS_TWICE", "Each class can be moved only once.");
+            before.put(m.classId(), current.stream().filter(x -> x.getProgramme().getId().equals(m.classId())).toList());
+        }
         for (Move m : in.moves()) {
             var cls = programmes.findById(m.classId()).orElseThrow(() -> new NotFoundException("Class not found"));
             var next = m.nextClassId() == null ? null : programmes.findById(m.nextClassId()).orElseThrow(() -> new NotFoundException("Class not found"));
             if (next != null && next.getId().equals(cls.getId())) throw new BusinessRuleException("SAME_CLASS", cls.getName() + " cannot move into itself.");
-            for (Student s : students.findAll().stream().filter(x -> x.getProgramme().getId().equals(cls.getId())
-                    && (x.getStatus() == Student.Status.ACTIVE || x.getStatus() == Student.Status.ADMITTED)).toList()) {
+            for (Student s : before.get(m.classId())) {
                 Integer seen = jdbc.queryForObject("select count(*) from school_promotions where student_id = ? and from_year_id = ?", Integer.class,
                         s.getId(), from.getId());
                 if (seen != null && seen > 0) { skipped++; continue; }

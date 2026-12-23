@@ -50,6 +50,7 @@ class EnrolmentRequestIT {
         String tenant = "E" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
         inst = data.institution(tenant, BigDecimal.ZERO);
         data.staff(inst.tenant(), "head", Role.INSTITUTION_ADMIN);
+        data.staff(inst.tenant(), "enrolling", Role.ADMISSIONS_OFFICER);
         s = new AdmissionScenario(mvc, json, tenant, inst);
         yearId = in(() -> jdbc.queryForObject("select academic_year_id from admission_windows where id = ?", Long.class, inst.windowId()));
         phone = "07" + String.format("%08d", Math.abs(UUID.randomUUID().getMostSignificantBits() % 100_000_000L));
@@ -95,6 +96,10 @@ class EnrolmentRequestIT {
         // bad input is refused with a plain reason
         submit(request("Asha").replace("\"sex\":\"F\"", "\"sex\":\"\""), false).andExpect(jsonPath("$.code").value("SEX_REQUIRED"));
         submit(request("Asha").replace(phone, "12345"), false).andExpect(jsonPath("$.code").value("PHONE_INVALID"));
+        // b460: a file must be what it says: a web page sent as a PDF is refused
+        var fake = multipart("/api/public/enrolment").file(new MockMultipartFile("request", "", "application/json", request("Asha").getBytes(StandardCharsets.UTF_8)))
+                .file(new MockMultipartFile("birthCertificate", "cheti.pdf", "application/pdf", "<html><script>alert(1)</script></html>".getBytes(StandardCharsets.UTF_8)));
+        s.call(fake, null, null).andExpect(jsonPath("$.code").value("DOCUMENT_TYPE"));
 
         // the parent checks it with the reference and the phone; another phone sees nothing
         s.call(get("/api/public/enrolment/status").param("reference", ref).param("phone", phone), null, null)
@@ -119,7 +124,9 @@ class EnrolmentRequestIT {
                 String.class, "%" + phone.substring(1)))).contains("9 January 2027 at 09:00", "Bring her latest report");
 
         // enrolled: a pupil of the class, active, the parent and the other contact as guardians, the parent told by SMS
-        JsonNode e = s.body(s.call(post("/api/enrolment-requests/" + id + "/enrol"), head, "{}").andExpect(status().isOk()));
+        // b460: the Enrolment Officer enrols; a second click makes no second pupil
+        JsonNode e = s.body(s.call(post("/api/enrolment-requests/" + id + "/enrol"), s.staffToken("enrolling"), "{}").andExpect(status().isOk()));
+        s.call(post("/api/enrolment-requests/" + id + "/enrol"), head, "{}").andExpect(jsonPath("$.code").value("NOT_OFFERED"));
         assertThat(e.get("status").asString()).isEqualTo("ENROLLED");
         long student = e.get("studentId").asLong();
         assertThat(e.get("registrationNo").asString()).isNotBlank();

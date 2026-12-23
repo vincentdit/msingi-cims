@@ -207,7 +207,7 @@ public class EnrolmentRequestService {
                 String kind = e.getKey().toUpperCase(Locale.ROOT);
                 if (!KINDS.contains(kind)) throw new BusinessRuleException("DOCUMENT_KIND", "Unknown document: " + e.getKey());
                 if (f.getSize() > MAX_BYTES) throw new BusinessRuleException("DOCUMENT_TOO_BIG", f.getOriginalFilename() + " is over 5 MB.");
-                if (!TYPES.contains(f.getContentType())) {
+                if (!TYPES.contains(f.getContentType()) || !looksLike(f.getBytes(), f.getContentType())) {
                     throw new BusinessRuleException("DOCUMENT_TYPE", f.getOriginalFilename() + ": send a PDF or a photo (JPEG or PNG).");
                 }
                 docs.put(kind, f);
@@ -314,6 +314,7 @@ public class EnrolmentRequestService {
     @Transactional
     public Detail decide(Long id, DecisionInput in) {
         requireSchool();
+        lock(id);
         Detail d = get(id);
         String action = in.action() == null ? "" : in.action().toUpperCase(Locale.ROOT);
         String status = switch (action) {
@@ -362,6 +363,7 @@ public class EnrolmentRequestService {
     @Transactional
     public Detail enrol(Long id, Long intakeId) {
         requireSchool();
+        lock(id);   // b460: two clicks on Enrol make one pupil, not two
         Detail d = get(id);
         if (!"OFFERED".equals(d.status())) throw new BusinessRuleException("NOT_OFFERED", "Offer " + d.referenceNo() + " a place before enrolling.");
         Long yearId = jdbc.queryForObject("select academic_year_id from enrolment_requests where id = ?", Long.class, id);
@@ -415,6 +417,23 @@ public class EnrolmentRequestService {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    private void lock(Long id) {
+        if (jdbc.query("select id from enrolment_requests where id = ? for update", rs -> rs.next() ? rs.getLong(1) : null, id) == null) {
+            throw new NotFoundException("Enrolment request not found");
+        }
+    }
+
+    /** b460: the file is what it says it is: a PDF starts %PDF, a JPEG FF D8 FF, a PNG 89 50 4E 47 (the browser's word is not enough). */
+    static boolean looksLike(byte[] b, String type) {
+        if (b == null || b.length < 4) return false;
+        return switch (type) {
+            case "application/pdf" -> b[0] == '%' && b[1] == 'P' && b[2] == 'D' && b[3] == 'F';
+            case "image/jpeg" -> (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF;
+            case "image/png" -> (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G';
+            default -> false;
+        };
+    }
 
     private String code() {
         return jdbc.queryForObject("select code from tenants where id = ?", String.class, TenantContext.requireTenantId());

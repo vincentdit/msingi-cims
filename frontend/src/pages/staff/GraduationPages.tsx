@@ -1,3 +1,4 @@
+import { useInstitution } from '../../components/InstitutionContext';
 import AddIcon from '@mui/icons-material/Add';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import DownloadIcon from '@mui/icons-material/Download';
@@ -25,13 +26,15 @@ export const GRAD_STAGE: Record<GraduationStatus, string> = { DRAFT: 'Being prep
 const STAGE_COLOUR = { DRAFT: 'default', SUBMITTED: 'warning', APPROVED: 'success' } as const;
 
 export function GraduationsPage() {
+  const school = useInstitution().kind === 'SCHOOL';   // b460: a school sends no graduands to NACTVET
   const navigate = useNavigate();
   const can = useRoles();
   const [creating, setCreating] = useState(false);
   const q = useQuery({ queryKey: ['staff', 'graduations'], queryFn: () => api<GraduationSummary[]>('/api/graduations', staff) });
   return (
     <Container maxWidth="lg" disableGutters>
-      <PageTitle title="Graduation" subtitle="Graduand lists from finalists with their award and full clearance, Governing Board approval, NACTVET submission and certificates."
+      <PageTitle title="Graduation" subtitle={school ? "Lists of pupils finishing the school with full clearance, the school board's approval and their leaving certificates."
+        : 'Graduand lists from finalists with their award and full clearance, Governing Board approval, NACTVET submission and certificates.'}
         action={can(REGISTRY) && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)} sx={{ whiteSpace: 'nowrap' }}>New graduation</Button>} />
       <ErrorAlert error={q.error} />
       {q.isLoading && <Loading />}
@@ -40,7 +43,7 @@ export function GraduationsPage() {
           <Table size="small">
             <TableHead><TableRow>
               <TableCell>Graduation</TableCell><TableCell>Ceremony</TableCell><TableCell align="right">Graduands</TableCell>
-              <TableCell align="right">Certificates</TableCell><TableCell>Stage</TableCell><TableCell>NACTVET</TableCell>
+              <TableCell align="right">Certificates</TableCell><TableCell>Stage</TableCell>{!school && <TableCell>NACTVET</TableCell>}
             </TableRow></TableHead>
             <TableBody>
               {q.data.map((g) => (
@@ -50,7 +53,7 @@ export function GraduationsPage() {
                   <TableCell align="right">{g.graduands}</TableCell>
                   <TableCell align="right">{g.certificates}</TableCell>
                   <TableCell><Chip size="small" color={STAGE_COLOUR[g.status]} label={GRAD_STAGE[g.status]} /></TableCell>
-                  <TableCell>{g.nactvetStatus ? g.nactvetStatus.charAt(0) + g.nactvetStatus.slice(1).toLowerCase() : '—'}</TableCell>
+                  {!school && <TableCell>{g.nactvetStatus ? g.nactvetStatus.charAt(0) + g.nactvetStatus.slice(1).toLowerCase() : '—'}</TableCell>}
                 </TableRow>
               ))}
               {!q.data.length && <TableRow><TableCell colSpan={6}><Typography color="text.secondary" sx={{ py: 1 }}>No graduations yet.</Typography></TableCell></TableRow>}
@@ -90,6 +93,7 @@ function GraduationDialog({ existing, onClose, onDone }: { existing?: Graduation
 // ============================================================ one graduation
 
 export function GraduationPage() {
+  const school = useInstitution().kind === 'SCHOOL';   // b460: no NACTVET file, submission or AVNs at a school
   const { id } = useParams();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['staff', 'graduation', id], queryFn: () => api<GraduationDetail>(`/api/graduations/${id}`, staff) });
@@ -118,7 +122,7 @@ export function GraduationPage() {
     onSuccess: () => { setDialog(null); setReprintOf(null); refresh(); },
   });
   const g = q.data;
-  const steps = ['Graduand list', 'Governing Board', 'NACTVET and certificates'];
+  const steps = school ? ['Leavers list', 'School board', 'Leaving certificates'] : ['Graduand list', 'Governing Board', 'NACTVET and certificates'];
   const active = !g ? 0 : g.status === 'DRAFT' ? 0 : g.status === 'SUBMITTED' ? 1 : 2;
   const printAll = () => {
     if (g!.graduands.some((x) => x.certificateNo && x.printCount > 0)) { setReprintOf(null); setDialog('reprint'); } else print.mutate({});
@@ -158,7 +162,7 @@ export function GraduationPage() {
               <Button variant="contained" onClick={() => act.mutate('certificates')} disabled={act.isPending}>Issue certificates</Button>
               <Button startIcon={<PrintIcon />} onClick={printAll} disabled={print.isPending || !g.graduands.some((x) => x.certificateNo)}>Print all certificates</Button>
             </>}
-            {g.can.nactvet && <>
+            {g.can.nactvet && !school && <>
               <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/graduations/${g.id}/nactvet-file`, 'staff', `nactvet-graduands-${g.id}.xlsx`)}>NACTVET graduand file</Button>
               <Button onClick={() => setDialog('nactvet')}>Record NACTVET submission</Button>
               <Button onClick={() => setDialog('avn')}>Award Verification Numbers</Button>
@@ -176,7 +180,7 @@ export function GraduationPage() {
             </Alert>
           )}
 
-          {g.nactvetStatus && (
+          {g.nactvetStatus && !school && (
             <Alert severity={g.nactvetStatus === 'ACCEPTED' ? 'success' : g.nactvetStatus === 'QUERIED' ? 'warning' : 'info'} sx={{ mb: 2 }}>
               NACTVET: {g.nactvetStatus.toLowerCase()}{g.nactvetReference && ` · ${g.nactvetReference}`}{g.nactvetSubmittedAt && ` · sent ${formatDate(g.nactvetSubmittedAt)}`}{g.nactvetNote && ` · ${g.nactvetNote}`}
             </Alert>
