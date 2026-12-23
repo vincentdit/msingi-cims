@@ -195,6 +195,21 @@ class NactvetResultsPullIT {
         assertThat(after.get(0).get("modules")).hasSize(1);
     }
 
+    /** b470: an earlier NTA level's record keeps the person's one NACTVET number as its earlier number, and is asked about with it. */
+    @Test
+    void anEarlierLevelIsAskedAboutWithThePersonsNumber() throws Exception {
+        db(() -> jdbc.update("update programmes set nactvet_programme_id = ? where id = ?", PROGRAMME, inst.programmeId()));
+        long year = db(() -> jdbc.queryForObject("""
+                insert into academic_years (tenant_id, code, start_date, end_date) values (cims_current_tenant(), '2021/2022', '2021-09-01', '2022-08-31') returning id""",
+                Long.class));
+        long intake = db(() -> jdbc.queryForObject("select id from intakes where code = 'SEPTEMBER'", Long.class));
+        long miriam = student(year, intake, "SMART/NTA4/21/0001", null, "Miriam");
+        db(() -> jdbc.update("update students set earlier_nactvet_reg_no = 'NP0330/0119/2020' where id = ?", miriam));
+        JsonNode c = s.body(s.call(get("/api/registry/nactvet-results/cohort?entryYearId=" + year + "&intakeId=" + intake), registrar, null).andExpect(status().isOk()));
+        assertThat(c.get("withNumber").asInt()).isEqualTo(1);
+        assertThat(c.get("notAsked").toString()).doesNotContain("no NACTVET registration number");
+    }
+
     @Test
     void studentsAreAskedFromTheYearTheyJoinedNotTheYearAtTheEndOfTheirNactvetNumber() {
         int now = NactvetResultsPull.currentYearStart();

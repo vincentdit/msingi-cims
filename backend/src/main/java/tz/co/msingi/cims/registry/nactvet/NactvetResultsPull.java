@@ -216,12 +216,12 @@ public class NactvetResultsPull implements JobHandler {
             Map<Long, Gap> out = new LinkedHashMap<>();
             Map<Long, List<String>> missing = new LinkedHashMap<>();
             jdbc.query("""
-                    select g.student_id, s.registration_no, s.first_name || ' ' || s.surname as name, s.nactvet_reg_no, p.name as programme,
+                    select g.student_id, s.registration_no, s.first_name || ' ' || s.surname as name, coalesce(nullif(s.nactvet_reg_no, ''), s.earlier_nactvet_reg_no) as nactvet_reg_no, p.name as programme,
                       g.academic_year, g.nta_level, g.reason, g.detail, string_agg(g.semester::text, ',' order by g.semester) as sems, count(*) as n,
                       bool_or(g.semester is null) as whole
                     from nactvet_result_gaps g join students s on s.id = g.student_id join programmes p on p.id = s.programme_id
                     where g.pull_id = ?
-                    group by g.student_id, s.registration_no, s.first_name, s.surname, s.nactvet_reg_no, p.name, g.academic_year, g.nta_level, g.reason, g.detail
+                    group by g.student_id, s.registration_no, s.first_name, s.surname, s.nactvet_reg_no, s.earlier_nactvet_reg_no, p.name, g.academic_year, g.nta_level, g.reason, g.detail
                     order by s.surname, s.first_name, g.student_id, g.academic_year""", rs -> {
                 long sid = rs.getLong("student_id");
                 out.putIfAbsent(sid, new Gap(sid, rs.getString("registration_no"), rs.getString("name"), rs.getString("nactvet_reg_no"), rs.getString("programme"), null));
@@ -246,7 +246,7 @@ public class NactvetResultsPull implements JobHandler {
     public List<Kept> kept(Long id) {
         pull(id);
         return read.execute(x -> jdbc.query("""
-                select s.id, s.registration_no, s.first_name || ' ' || s.surname as name, s.nactvet_reg_no, p.name as programme,
+                select s.id, s.registration_no, s.first_name || ' ' || s.surname as name, coalesce(nullif(s.nactvet_reg_no, ''), s.earlier_nactvet_reg_no) as nactvet_reg_no, p.name as programme,
                   string_agg(l.academic_year || ' sem ' || l.semester_no, ', ' order by l.academic_year, l.semester_no) as sems
                 from nactvet_result_pulls r
                 join legacy_semester_results l on l.source = 'NACTVET' and l.fetched_at >= coalesce(r.started_at, r.requested_at)
@@ -254,7 +254,7 @@ public class NactvetResultsPull implements JobHandler {
                 join students s on s.id = l.student_id join programmes p on p.id = s.programme_id
                 where r.id = ? and s.entry_academic_year_id = r.entry_year_id and (r.intake_id is null or s.intake_id = r.intake_id)
                   and (r.programme_id is null or s.programme_id = r.programme_id)
-                group by s.id, s.registration_no, s.first_name, s.surname, s.nactvet_reg_no, p.name
+                group by s.id, s.registration_no, s.first_name, s.surname, s.nactvet_reg_no, s.earlier_nactvet_reg_no, p.name
                 order by s.surname, s.first_name""", (rs, i) -> new Kept(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
                 rs.getString(6)), id));
     }
@@ -282,7 +282,8 @@ public class NactvetResultsPull implements JobHandler {
 
     private String cohortSql() {
         return """
-                select s.id, s.nactvet_reg_no, s.programme_id, p.award_family, p.nactvet_programme_id,
+                select s.id, coalesce(nullif(s.nactvet_reg_no, ''), s.earlier_nactvet_reg_no) as nactvet_reg_no, s.programme_id, p.award_family,
+                       p.nactvet_programme_id,
                        exists (select 1 from semester_results r where r.student_id = s.id) as has_cims_results,
                        exists (select 1 from legacy_semester_results l where l.student_id = s.id and l.source = 'NACTVET') as has_nactvet_results
                 from students s join programmes p on p.id = s.programme_id
@@ -392,11 +393,13 @@ public class NactvetResultsPull implements JobHandler {
             List<Who> chunk = read.execute(x -> {
                 List<Who> out = new ArrayList<>();
                 jdbc.query("""
-                        select s.id, s.nactvet_reg_no, s.programme_id, s.year_of_study, s.status, i.start_month
+                        select s.id, coalesce(nullif(s.nactvet_reg_no, ''), s.earlier_nactvet_reg_no) as nactvet_reg_no, s.programme_id, s.year_of_study,
+                          s.status, i.start_month
                         from students s join programmes p on p.id = s.programme_id join intakes i on i.id = s.intake_id
                         where s.entry_academic_year_id = ? and (cast(? as bigint) is null or s.intake_id = ?) and (cast(? as bigint) is null or s.programme_id = ?)
                           and s.id > ?
-                          and s.nactvet_reg_no is not null and s.nactvet_reg_no <> '' and p.award_family = 'NTA'
+                          -- b470: a person keeps one NACTVET number through every NTA level; an earlier level's record keeps it as its earlier number
+                          and coalesce(nullif(s.nactvet_reg_no, ''), s.earlier_nactvet_reg_no) is not null and p.award_family = 'NTA'
                         order by s.id limit ?""", rs -> {
                     Programme pr = programmes.findById(rs.getLong("programme_id")).orElseThrow();
                     String nid = curricula.nactvetIdOf(pr).orElse(null);     // none: passed over (kept so the reading moves on)
