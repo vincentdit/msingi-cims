@@ -162,8 +162,9 @@
         <dependency>
             <groupId>org.apache.kafka</groupId>
             <artifactId>kafka-clients</artifactId>
-            <!-- b402: 3.9.2 (CVE-2026-35554 in 3.7.1); same 3.x client API, and it talks to the 3.8 broker in the compose file -->
-            <version>3.9.2</version>
+            <!-- b402: 3.9.2 (CVE-2026-35554 in 3.7.1). b474: 4.2.2 (CVE-2026-111108 and CVE-2026-111115, critical, in 3.9.2); the 4.x
+                 client keeps the producer, consumer (poll(Duration)) and Admin calls KafkaJobBus uses, and talks to the 3.8 broker -->
+            <version>4.2.2</version>
         </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>
