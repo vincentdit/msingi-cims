@@ -145,7 +145,6 @@ public class NactvetVerifiedRegistry {
         if (intakeCode == null) {
             throw new BusinessRuleException("NO_INTAKE", "Add the " + (month == 3 ? "March" : "September") + " intake on the academic calendar first");
         }
-        int entryStart = Integer.parseInt(entry.substring(0, 4));
         LocalDate today = LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam"));
         List<Map<String, String>> rows = new ArrayList<>();
         List<String> left = new ArrayList<>();
@@ -167,8 +166,9 @@ public class NactvetVerifiedRegistry {
                 return;
             }
             int years = Math.max(1, (rs.getInt("duration_semesters") + 1) / 2);
-            // b479: counted from the intake itself (a March intake of 2024/2025 begins in March 2025), as the NACTVET numbers scan does
-            int[] now = tz.co.msingi.cims.registry.nactvet.NactvetNumberService.yearNow(1, years, entryStart, month, today);
+            // b480: counted from the intake itself: the application year is the calendar year it begins in (March 2026 is 2026), and its
+            // years turn in the intake's month, as the NACTVET numbers scan counts
+            int[] now = tz.co.msingi.cims.registry.nactvet.NactvetNumberService.yearNow(1, years, Integer.parseInt(year.trim()), month, today);
             boolean done = now[1] == 1;
             Map<String, String> r = new LinkedHashMap<>();
             r.put("registration_no", null);   // b222: CIMS gives the college number at sign-off; NACTVET's number stays the NACTVET number

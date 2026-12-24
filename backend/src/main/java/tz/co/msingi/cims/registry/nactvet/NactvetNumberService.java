@@ -575,13 +575,14 @@ public class NactvetNumberService {
 
     /**
      * b426: the year of study a student on NACTVET's list of {@code listStart}/.. (in year {@code yos} then) is in today, and 1 when they are
-     * past the end of a programme of {@code years} years (so finished), 0 when not. b479: a March intake of the academic year
-     * {@code listStart}/.. begins in March of the next calendar year (2024/2025 March is March 2025), so its years turn from then.
+     * past the end of a programme of {@code years} years (so finished), 0 when not. NACTVET's year of a March intake runs from March to
+     * February: its 2026/2027 March list is the year March 2026 to February 2027 (b480: TEAPC's March students of 2024/2025 are enrolled
+     * at NACTVET under 2024/2025, 2025/2026 and 2026/2027 as they go up, and 115 are on the 2026/2027 March list in December 2026).
+     * So {@code listStart} is the calendar year the list's year began in, for either intake.
      */
     public static int[] yearNow(int yos, int years, int listStart, int intakeMonth, LocalDate today) {
-        int began = intakeMonth < 9 ? listStart + 1 : listStart;
         int currentStart = today.getMonthValue() >= intakeMonth ? today.getYear() : today.getYear() - 1;
-        int y = yos + Math.max(0, currentStart - began);
+        int y = yos + Math.max(0, currentStart - listStart);
         return new int[] {Math.min(y, years), y > years ? 1 : 0};
     }
 
