@@ -94,6 +94,7 @@ const WindowDetailPage = page(() => import('../pages/staff/StaffPages'), 'Window
 const WindowsPage = page(() => import('../pages/staff/StaffPages'), 'WindowsPage');
 const EnrolmentRequestsPage = page(() => import('../pages/staff/EnrolmentRequestsPage'));
 const SchoolReportsPage = page(() => import('../pages/staff/SchoolReportsPage'));
+const ClassRegisterPage = page(() => import('../pages/staff/ClassRegisterPage'));
 const LeavingCertificatesPage = page(() => import('../pages/staff/LeavingCertificatesPage'));
 const MaterialsPage = page(() => import('../pages/staff/MaterialsPage'));
 const LibraryPage = page(() => import('../pages/staff/LibraryPage'));
@@ -124,6 +125,7 @@ export default function StaffApp() {
         <Route path="applications" element={<ApplicationsPage />} />
         <Route path="enrolment-requests" element={<EnrolmentRequestsPage />} />
         <Route path="term-reports" element={<SchoolReportsPage />} />
+        <Route path="class-register" element={<ClassRegisterPage />} />
         <Route path="leaving-certificates" element={<LeavingCertificatesPage />} />
         <Route path="windows" element={<WindowsPage />} />
         <Route path="windows/:id" element={<WindowDetailPage />} />

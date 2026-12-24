@@ -159,6 +159,7 @@ const GROUPS: { title?: string; items: Item[] }[] = [
     { page: 'curricula', to: '/staff/curricula', label: 'Curricula', icon: <CurriculumIcon /> },
     { page: 'timetable', to: '/staff/timetable', label: 'Timetable', icon: <TimetableIcon /> },
     { page: 'teaching', to: '/staff/teaching', label: 'Teaching & attendance', icon: <TeachingIcon /> },
+    { page: 'classRegister', to: '/staff/class-register', label: 'Class register', icon: <HowToRegIcon /> },
     { page: 'biometric', to: '/staff/biometric', label: 'Biometric attendance', icon: <FingerprintIcon /> },
     { page: 'marks', to: '/staff/marks', label: 'Marks', icon: <MarksIcon /> },
     { page: 'competence', to: '/staff/competence', label: 'Competence (NVA)', icon: <CompetenceIcon /> },
@@ -226,7 +227,7 @@ const GROUPS: { title?: string; items: Item[] }[] = [
 /** b440: pages a school never uses (NACTVET's, competence-based NVA, industrial training, other bodies' selections). */
 const COLLEGE_ONLY = new Set<PageKey>(['nactvetVerified', 'nactvetReturns', 'nactvetMarks', 'standards', 'competence', 'externalSelections', 'ipt']);
 /** b447: a school takes parents' requests for places, not NACTVET applications in admission windows. */
-const SCHOOL_ONLY = new Set<PageKey>(['enrolmentRequests', 'schoolReports', 'leavingCertificates']);
+const SCHOOL_ONLY = new Set<PageKey>(['enrolmentRequests', 'schoolReports', 'leavingCertificates', 'classRegister']);
 /** b444: pages a school does not use beyond the NACTVET ones: curricula are NACTVET's module plans. */
 const NOT_AT_SCHOOL = new Set<PageKey>(['curricula', 'windows', 'applications']);
 /** b444: a school's names for the menu's groups. */

@@ -226,6 +226,14 @@ public class ReadinessService {
             return ok(("ALL_STAFF".equals(policy) ? "Required for all staff" : "Required for administrators and key offices") + " (" + on + " of " + staff + " set up)");
         });
         // NACTVET
+        // b477: every class of a school has a class teacher for the current year, who takes the morning register
+        if (school) check.add(c, "Academic", "classTeachers", "Class teachers", () -> {
+            List<String> none = jdbc.queryForList("""
+                    select p.name from programmes p where p.active and not exists (select 1 from school_class_teachers t join academic_years y
+                      on y.id = t.academic_year_id where t.class_id = p.id and y.is_current) order by p.name""", String.class);
+            return none.isEmpty() ? ok("Every class has a class teacher")
+                    : warn("No class teacher yet: " + list(none) + " (the class teacher takes the morning register)", "Teaching › Class register › Class teachers");
+        });
         if (school) check.add(c, "Schools register", "register", "Schools register", () -> {
             List<Map<String, Object>> r = jdbc.queryForList(
                     "select coalesce(centre_number, '-') as centre, coalesce(registration_no, '-') as reg from schools where tenant_id = cims_current_tenant()");

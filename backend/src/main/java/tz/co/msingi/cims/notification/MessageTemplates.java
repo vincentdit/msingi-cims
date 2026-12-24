@@ -35,6 +35,7 @@ public final class MessageTemplates {
                 Map.entry("semester", "Semester 1 2027/2028"), Map.entry("modules", "6"), Map.entry("gpa", "3.4"),
                 Map.entry("decision", "Pass"), Map.entry("module", "ITU 05102"), Map.entry("grade", "C"),
                 Map.entry("percent", "62%"), Map.entry("threshold", "75%"),
+                Map.entry("pupil", "Asha Juma"), Map.entry("className", "Standard III"),
                 Map.entry("office", "Library"), Map.entry("award", "Ordinary Diploma (NTA Level 6)"), Map.entry("graduation", "27th Graduation 2029"),
                 Map.entry("date", "23 November 2029"), Map.entry("place", "Kilimanjaro Hostel, A · Room 12, bed B"),
                 Map.entry("window", "Hostel applications 2027/2028"), Map.entry("organisation", "Tanzania Ports Authority"),
@@ -353,6 +354,10 @@ public final class MessageTemplates {
                 List.of("module", "percent", "threshold", "institution"), Set.of(),
                 "Your attendance in {module} is {percent}. You need at least {threshold} to sit the examination. Please attend all classes.",
                 "Mahudhurio yako katika {module} ni {percent}. Unahitaji angalau {threshold} ili kufanya mtihani. Tafadhali hudhuria vipindi vyote.", s);
+        add("PUPIL_ABSENT", "Pupil absent", "A school's class teacher marks a pupil absent in the morning register (sent once, on the day)", "Teaching",
+                List.of("pupil", "className", "date", "institution"), Set.of("pupil"),
+                "{institution}: {pupil} was marked absent from {className} today, {date}. If you did not expect this, please call the school.",
+                "{institution}: {pupil} amewekwa kuwa hayupo darasani ({className}) leo, {date}. Kama hukutarajia hili, tafadhali piga simu shuleni.", s);
         add("TIMETABLE_PUBLISHED", "Class timetable published", "Academic management publishes the class timetable of a semester", "Teaching",
                 List.of("semester", "institution"), Set.of(),
                 "{institution}: the class timetable for {semester} is out. See your classes and venues under Timetable on the student portal.",

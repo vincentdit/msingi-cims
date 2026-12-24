@@ -39,7 +39,7 @@ export type PageKey =
   | 'calendar' | 'curricula' | 'myTeaching' | 'timetable' | 'examTimetable' | 'teaching' | 'competence' | 'marks' | 'eligibility' | 'results' | 'amendments' | 'regulations'
   | 'examsOffice' | 'nactvetMarks' | 'appeals' | 'clearance' | 'hostels' | 'ipt' | 'financeOverview' | 'sponsors' | 'waivers' | 'finance' | 'notices' | 'messages' | 'users' | 'audit' | 'institution' | 'security' | 'letters' | 'imports' | 'alumni' | 'integrations' | 'helpdesk' | 'help' | 'subscription'
   | 'almanac' | 'organisation' | 'nactvetReturns' | 'nactvetVerified' | 'externalSelections' | 'verifications' | 'library' | 'hr' | 'leave' | 'assets'
-  | 'payroll' | 'payslips' | 'quality' | 'standards' | 'welfare' | 'procurement' | 'biometric' | 'staffAttendance' | 'executive' | 'suggestions' | 'group' | 'enrolmentRequests' | 'schoolReports' | 'leavingCertificates';
+  | 'payroll' | 'payslips' | 'quality' | 'standards' | 'welfare' | 'procurement' | 'biometric' | 'staffAttendance' | 'executive' | 'suggestions' | 'group' | 'enrolmentRequests' | 'schoolReports' | 'leavingCertificates' | 'classRegister';
 
 export const PAGE_ROLES: Record<PageKey, readonly string[]> = {
   // the roles the dashboard has figures for (admissions, registry or finance); others start from their own board
@@ -55,6 +55,8 @@ export const PAGE_ROLES: Record<PageKey, readonly string[]> = {
   // b461: a school's term reports and leaving certificates
   schoolReports: [R.ADMIN, R.PRINCIPAL, R.ACADEMIC, R.EXAMS, R.REGISTRAR, R.COORDINATOR, R.HOD, R.MANAGEMENT],
   leavingCertificates: [R.ADMIN, R.PRINCIPAL, R.REGISTRAR],
+  // b477: the class register, taken by class teachers; heads assign them
+  classRegister: [R.ADMIN, R.PRINCIPAL, R.ACADEMIC, R.REGISTRAR, R.HOD, R.COORDINATOR, R.LECTURER, R.EXAMS, R.MANAGEMENT],
   nactvetVerified: [R.ADMIN, R.ADMISSIONS, R.ACADEMIC, R.REGISTRAR, R.MANAGEMENT],
   externalSelections: [R.ADMIN, R.ADMISSIONS, R.ACADEMIC, R.REGISTRAR, R.MANAGEMENT, R.AUDITOR],
   programmes: [R.ADMIN, R.ACADEMIC, R.ADMISSIONS, R.REGISTRAR, R.HOD, R.EXAMS, R.MANAGEMENT, R.AUDITOR],

@@ -9153,5 +9153,21 @@
 "Forget this device's address? The next address it connects from becomes its own.": "Sahau anwani ya kifaa hiki? Anwani inayofuata kitakayounganishwa nayo itakuwa yake.",
 "Protect your account with two-step sign-in: with an authenticator app on your phone, a stolen password alone cannot open CIMS. It takes about two minutes.": "Linda akaunti yako kwa kuingia kwa hatua mbili: ukiwa na programu ya uthibitishaji kwenye simu yako, nenosiri lililoibiwa peke yake haliwezi kufungua CIMS. Inachukua kama dakika mbili.",
 "Set it up": "Iweke sasa",
-"Later": "Baadaye"
+"Later": "Baadaye",
+"Class register": "Daftari la mahudhurio la darasa",
+"The morning register for each class, taken by its class teacher. When a pupil is marked absent today, the parent gets an SMS once. The term report's attendance comes from this register.": "Daftari la mahudhurio la asubuhi la kila darasa, huchukuliwa na mwalimu wa darasa. Mwanafunzi akiwekwa hayupo leo, mzazi hupata SMS mara moja. Mahudhurio ya ripoti ya muhula hutoka kwenye daftari hili.",
+"Class teachers": "Walimu wa darasa",
+"There are no classes in the current school year yet.": "Bado hakuna madarasa katika mwaka huu wa shule.",
+"You are not the class teacher of any class this year. The Head Teacher assigns class teachers.": "Wewe si mwalimu wa darasa la darasa lolote mwaka huu. Mwalimu Mkuu ndiye huwapanga walimu wa darasa.",
+"Not taken yet": "Bado halijachukuliwa",
+"Present {0}": "Wapo {0}",
+"Absent {0}": "Hawapo {0}",
+"Late {0}": "Wamechelewa {0}",
+"Excused {0}": "Wenye ruhusa {0}",
+"No pupils are registered in this class.": "Hakuna wanafunzi waliosajiliwa katika darasa hili.",
+"Save register": "Hifadhi daftari",
+"Register saved.": "Daftari limehifadhiwa.",
+"Parents of pupils marked absent get an SMS when you save.": "Wazazi wa wanafunzi walioandikwa hawapo hupata SMS unapohifadhi.",
+"Class teacher": "Mwalimu wa darasa",
+"— None —": "— Hakuna —"
 }

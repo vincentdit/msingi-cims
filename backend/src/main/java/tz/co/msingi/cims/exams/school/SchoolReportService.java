@@ -43,6 +43,7 @@ public class SchoolReportService {
     private final JdbcTemplate jdbc;
     private final PrincipalService principal;
     private final AuditService audit;
+    private final tz.co.msingi.cims.academic.school.ClassRegisterService registers;   // b477
 
     public record Subject(String code, String title, BigDecimal ca, BigDecimal exam, BigDecimal total, String grade, String remark) {
     }
@@ -137,6 +138,12 @@ public class SchoolReportService {
                 where o.semester_id = ? group by a.student_id""", rs -> {
             if (rs.getBigDecimal(2) != null) attendance.put(rs.getLong(1), rs.getBigDecimal(2).setScale(0, RoundingMode.HALF_UP));
         }, semesterId);
+        // b477: a school's daily class register, where it was kept, over the term's days
+        Map<String, Object> termDays = jdbc.queryForMap("select start_date, end_date from semesters where id = ?", semesterId);
+        if (termDays.get("start_date") != null && termDays.get("end_date") != null) {
+            attendance.putAll(registers.attendance(classId, ((java.sql.Date) termDays.get("start_date")).toLocalDate(),
+                    ((java.sql.Date) termDays.get("end_date")).toLocalDate()));
+        }
         Map<Long, Map<String, Object>> remarks = new HashMap<>();
         for (Map<String, Object> r : jdbc.queryForList("select * from school_report_remarks where semester_id = ?", semesterId)) {
             remarks.put(((Number) r.get("student_id")).longValue(), r);

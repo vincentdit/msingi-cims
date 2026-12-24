@@ -35,6 +35,7 @@ class SchoolSetupIT {
     @Autowired tz.co.msingi.cims.console.readiness.ReadinessService readiness;
     @Autowired org.springframework.transaction.support.TransactionTemplate tx;
     AdmissionScenario s;
+    @Autowired ClassRegisterService registers;
     TestData.Institution inst;
 
     @BeforeEach
@@ -233,5 +234,66 @@ class SchoolSetupIT {
         assertThat(readiness.forCollege(inst.tenant().getId()).checks()).anyMatch(c -> c.key().equals("curricula") && c.fix() != null && c.fix().contains("Classes › Subjects")
                 && !c.detail().contains("Standard I,") && !c.detail().contains("Standard II"));
         jdbc.update("update tenants set institution_type = 'COLLEGE' where id = ?", inst.tenant().getId());
+    }
+
+    /** b477: class teachers and the morning register; a parent hears of an absence by SMS, once; the term report counts the register. */
+    @Test
+    void theClassTeacherTakesTheMorningRegister() throws Exception {
+        String head = s.staffToken("head");
+        data.staff(inst.tenant(), "teacher", Role.LECTURER);
+        data.staff(inst.tenant(), "other", Role.LECTURER);
+        jdbc.update("update tenants set institution_type = 'SCHOOL' where id = ?", inst.tenant().getId());
+        s.call(post("/api/school/classes/standards"), head, "{\"codes\":[\"STD4\"]}").andExpect(status().isOk());
+        long std4 = idOf(head, "STD4");
+        long year = in(() -> jdbc.queryForObject("""
+                insert into academic_years (tenant_id, code, start_date, end_date, is_current)
+                values (cims_current_tenant(), 'R2026', current_date - 200, current_date + 160, true) returning id""", Long.class));
+        long amani = pupil(std4, year, "Amani"), baraka = pupil(std4, year, "Baraka");
+        in(() -> jdbc.update("update students set phone = '0712000555' where id = ?", amani));
+        long teacherId = in(() -> jdbc.queryForObject("select id from user_accounts where username = 'teacher'", Long.class));
+
+        // no class teacher yet: the go-live check says so, and the teacher may not take the register
+        assertThat(readiness.forCollege(inst.tenant().getId()).checks()).anyMatch(c -> c.key().equals("classTeachers")
+                && c.status() == tz.co.msingi.cims.console.readiness.ReadinessService.Status.WARNING);
+        String teacher = s.staffToken("teacher");
+        String today = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam")).toString();
+        String marks = "[{\"studentId\":%d,\"status\":\"ABSENT\",\"note\":\"sick?\"},{\"studentId\":%d,\"status\":\"PRESENT\"}]".formatted(amani, baraka);
+        s.call(put("/api/school/register?classId=" + std4 + "&day=" + today), teacher, marks).andExpect(jsonPath("$.code").value("NOT_YOUR_CLASS"));
+        s.call(put("/api/school/class-teachers/" + std4), teacher, "{\"userId\":" + teacherId + "}").andExpect(status().isForbidden());
+        JsonNode t = s.body(s.call(put("/api/school/class-teachers/" + std4), head, "{\"userId\":" + teacherId + "}").andExpect(status().isOk()));
+        assertThat(t.get("staff").size()).isGreaterThan(1);
+
+        JsonNode classes = s.body(s.call(get("/api/school/register/classes"), teacher, null).andExpect(status().isOk()));
+        JsonNode mine = null;
+        for (JsonNode c : classes) if (c.get("classId").asLong() == std4) mine = c;
+        assertThat(mine.get("mine").asBoolean()).isTrue();
+        assertThat(mine.get("takenToday").asBoolean()).isFalse();
+        JsonNode blank = s.body(s.call(get("/api/school/register?classId=" + std4 + "&day=" + today), teacher, null).andExpect(status().isOk()));
+        assertThat(blank.get("taken").asBoolean()).isFalse();
+        assertThat(blank.get("pupils").size()).isEqualTo(2);
+
+        JsonNode taken = s.body(s.call(put("/api/school/register?classId=" + std4 + "&day=" + today), teacher, marks).andExpect(status().isOk()));
+        assertThat(taken.get("absent").asInt()).isEqualTo(1);
+        assertThat(taken.get("present").asInt()).isEqualTo(1);
+        // saved again: the parent is not told twice
+        s.call(put("/api/school/register?classId=" + std4 + "&day=" + today), teacher, marks).andExpect(status().isOk());
+        assertThat(in(() -> jdbc.queryForObject("select count(*) from messages where template_code = 'PUPIL_ABSENT'", Integer.class))).isEqualTo(1);
+        assertThat(in(() -> jdbc.queryForObject("select body from messages where template_code = 'PUPIL_ABSENT'", String.class))).contains("Amani");
+
+        // another teacher, a day to come, a day too far back
+        s.call(put("/api/school/register?classId=" + std4 + "&day=" + today), s.staffToken("other"), marks).andExpect(jsonPath("$.code").value("NOT_YOUR_CLASS"));
+        String tomorrow = java.time.LocalDate.parse(today).plusDays(1).toString(), longAgo = java.time.LocalDate.parse(today).minusDays(20).toString();
+        s.call(put("/api/school/register?classId=" + std4 + "&day=" + tomorrow), head, marks).andExpect(jsonPath("$.code").value("FUTURE_DAY"));
+        s.call(put("/api/school/register?classId=" + std4 + "&day=" + longAgo), teacher, marks).andExpect(jsonPath("$.code").value("TOO_FAR_BACK"));
+        s.call(put("/api/school/register?classId=" + std4 + "&day=" + longAgo), head,
+                "[{\"studentId\":%d,\"status\":\"PRESENT\"},{\"studentId\":%d,\"status\":\"LATE\"}]".formatted(amani, baraka)).andExpect(status().isOk());
+        s.call(put("/api/school/register?classId=" + std4 + "&day=" + longAgo), head, "[{\"studentId\":%d,\"status\":\"GONE\"}]".formatted(amani))
+                .andExpect(jsonPath("$.code").value("STATUS_INVALID"));
+        assertThat(in(() -> jdbc.queryForObject("select count(*) from messages where template_code = 'PUPIL_ABSENT'", Integer.class))).isEqualTo(1);   // not today
+
+        // the register gives the attendance: Amani 1 of 2 days, Baraka 2 of 2
+        var att = in(() -> registers.attendance(std4, java.time.LocalDate.parse(longAgo), java.time.LocalDate.parse(today)));
+        assertThat(att.get(amani).intValue()).isEqualTo(50);
+        assertThat(att.get(baraka).intValue()).isEqualTo(100);
     }
 }
