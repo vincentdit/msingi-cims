@@ -98,6 +98,14 @@ services:
     volumes:
       - clamav-db:/var/lib/clamav
       - ./clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+    # b478: the image's own check asks "localhost", which inside the container answers on IPv6 where clamd does not listen; this asks
+    # 127.0.0.1. The first signature load takes a few minutes, hence the start period.
+    healthcheck:
+      test: ["CMD-SHELL", "echo PING | nc 127.0.0.1 3310 | grep -q PONG"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 300s
 
   # background jobs handed to whichever backend instance is free (b104); one broker in KRaft mode
   kafka:

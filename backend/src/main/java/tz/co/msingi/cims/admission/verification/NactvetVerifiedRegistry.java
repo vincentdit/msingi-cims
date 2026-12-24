@@ -117,13 +117,24 @@ public class NactvetVerifiedRegistry {
         return new Brought(b.id(), b.batchNo(), b.totalRows(), b.errorRows(), linked, out.lines(), out.isEmpty() ? null : out.report());
     }
 
-    /** Rows of applicants NACTVET registered that are already CIMS students by NACTVET's number get linked to them. */
+    /**
+     * Rows of applicants NACTVET registered that are already CIMS students by NACTVET's number get linked to them. b478: NACTVET keeps
+     * one number for a person across levels, so an earlier-level record (b464) holds it as its earlier number; and where the person
+     * has several records, the one in the row's programme is taken, else the latest. Each record is linked to one row at most.
+     */
     private int link(String year, String intake) {
         Integer n = write.execute(x -> jdbc.update("""
-                update nactvet_verified_applicants v set student_id = s.id from students s
-                where v.student_id is null and v.academic_year = ? and v.intake = ? and v.nactvet_reg_no is not null
-                  and (upper(s.nactvet_reg_no) = upper(v.nactvet_reg_no) or upper(s.registration_no) = upper(v.nactvet_reg_no))
-                  and not exists (select 1 from nactvet_verified_applicants o where o.student_id = s.id)""", year, intake));
+                with pick as (
+                  select distinct on (sid) vid, sid from (
+                    select v.id as vid, (select s.id from students s
+                        where (upper(s.nactvet_reg_no) = upper(v.nactvet_reg_no) or upper(s.registration_no) = upper(v.nactvet_reg_no)
+                               or upper(s.earlier_nactvet_reg_no) = upper(v.nactvet_reg_no))
+                          and not exists (select 1 from nactvet_verified_applicants o where o.student_id = s.id)
+                        order by (s.programme_id is not distinct from v.programme_id) desc, s.id desc limit 1) as sid
+                    from nactvet_verified_applicants v
+                    where v.student_id is null and v.academic_year = ? and v.intake = ? and v.nactvet_reg_no is not null) c
+                  where sid is not null order by sid, vid)
+                update nactvet_verified_applicants v set student_id = pick.sid from pick where v.id = pick.vid""", year, intake));
         return n == null ? 0 : n;
     }
 
