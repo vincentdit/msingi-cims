@@ -146,10 +146,7 @@ public class NactvetVerifiedRegistry {
             throw new BusinessRuleException("NO_INTAKE", "Add the " + (month == 3 ? "March" : "September") + " intake on the academic calendar first");
         }
         int entryStart = Integer.parseInt(entry.substring(0, 4));
-        LocalDate today = LocalDate.now();
-        // academic years run from September: September 2025 and March 2026 are both 2025/2026
-        int currentStart = today.getMonthValue() >= 9 ? today.getYear() : today.getYear() - 1;
-        int yearsIn = Math.max(1, currentStart - entryStart + 1);
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam"));
         List<Map<String, String>> rows = new ArrayList<>();
         List<String> left = new ArrayList<>();
         Map<String, Integer> noProgramme = new TreeMap<>();
@@ -170,7 +167,9 @@ public class NactvetVerifiedRegistry {
                 return;
             }
             int years = Math.max(1, (rs.getInt("duration_semesters") + 1) / 2);
-            boolean done = yearsIn > years;
+            // b479: counted from the intake itself (a March intake of 2024/2025 begins in March 2025), as the NACTVET numbers scan does
+            int[] now = tz.co.msingi.cims.registry.nactvet.NactvetNumberService.yearNow(1, years, entryStart, month, today);
+            boolean done = now[1] == 1;
             Map<String, String> r = new LinkedHashMap<>();
             r.put("registration_no", null);   // b222: CIMS gives the college number at sign-off; NACTVET's number stays the NACTVET number
             r.put("first_name", rs.getString("first_name"));
@@ -186,7 +185,7 @@ public class NactvetVerifiedRegistry {
             r.put("programme_code", rs.getString("programme_code"));
             r.put("entry_year", entry);
             r.put("intake_code", intakeCode);
-            r.put("year_of_study", String.valueOf(Math.min(yearsIn, years)));
+            r.put("year_of_study", String.valueOf(now[0]));
             r.put("status", done ? "COMPLETED" : "ACTIVE");
             r.put("nactvet_reg_no", rs.getString("nactvet_reg_no"));
             // the Form Four index number NACTVET keys the applicant by, kept on an applicant record (which needs a phone); an applicant
