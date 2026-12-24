@@ -93,7 +93,7 @@ elif ! bash deploy/scripts/rehearse-migrations.sh; then
   echo "STOP: the migrations failed on the copy - the running system and the live database are unchanged. Send this output to Claude."; exit 1
 fi
 T0=$(date -u +%Y-%m-%dT%H:%M:%SZ)   # b412: the backend's start is looked for only after this moment
-cims up -d backend frontend backup
+cims up -d clamav backend frontend backup   # b475: clamav scans uploads (L-4)
 # b420: compose may leave a container on its old image when the tag now names an image downloaded from GitHub (seen for backup
 # after b419); any service whose container is not on its tagged image is restarted on it
 for svc in backend frontend backup; do
@@ -124,6 +124,10 @@ fi
 cims logs --tail=400 backend | grep -m1 "Migrating schema" ; cims logs --tail=400 backend | grep -m1 "Spring Boot ::"
 echo "BACKEND STARTED"
 echo "libraries in the new backend (want commons-compress-1.28.0 commons-io-2.20.0 fontbox-3.0.8 kafka-clients-4.2.2 lz4-java-1.11.4 pdfbox-3.0.8 snappy-java-1.1.10.9 xmpbox-3.0.8): $(cims exec -T backend sh -c "grep -aoE 'BOOT-INF/lib/(commons-compress|commons-io|kafka-clients|lz4-java|snappy-java|pdfbox|fontbox|xmpbox)-[0-9.]+[0-9]' /app/app.jar | sed 's#BOOT-INF/lib/##' | sort -u | tr '\n' ' '" </dev/null)"
+# b475 (L-4): the scanner as the backend reaches it (it needs a few minutes after its first start to fetch the signatures)
+cv=$(cims exec -T backend bash -c 'exec 3<>/dev/tcp/clamav/3310 && printf "zVERSION\0" >&3 && timeout 5 head -c 120 <&3' </dev/null 2>/dev/null | tr -d '\0')
+if [ -n "$cv" ]; then echo "malware scanning of uploads (L-4): $cv"
+else echo "malware scanning of uploads (L-4): the scanner does not answer yet (first start: signatures loading for a few minutes); uploads are accepted and logged unscanned meanwhile"; fi
 echo "R-9 alerts go to (CIMS_ALERT_EMAIL): $(grep '^CIMS_ALERT_EMAIL=' deploy/.env | cut -d= -f2-)  - outside systems each morning at 07:20 when any failed over 10% of calls"
 echo "the backend signs in as: $(cims exec -T db psql -U postgres -d cims -At -c "select string_agg(distinct usename, ', ') from pg_stat_activity where datname = 'cims' and application_name like 'PostgreSQL JDBC%'" </dev/null)  (want cims_app)"
 echo "cims_app owns $(cims exec -T db psql -U postgres -d cims -At -c "select count(*) from pg_tables where schemaname = 'public' and tableowner = 'cims_app'" </dev/null) tables (want 0) and may change data in $(cims exec -T db psql -U postgres -d cims -At -c "select count(*) from pg_tables where schemaname = 'public' and has_table_privilege('cims_app', schemaname || '.' || tablename, 'delete')" </dev/null) of $(cims exec -T db psql -U postgres -d cims -At -c "select count(*) from pg_tables where schemaname = 'public'" </dev/null) (want all but flyway_schema_history)"

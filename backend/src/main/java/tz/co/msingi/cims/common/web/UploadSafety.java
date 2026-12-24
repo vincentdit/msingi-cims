@@ -37,11 +37,13 @@ public final class UploadSafety {
 
     /** Refuses a file that carries active content; does nothing for pictures and plain text. */
     public static void check(byte[] data, String contentType, String name) {
-        if (data == null || contentType == null) return;
+        if (data == null) return;
         String shown = name == null || name.isBlank() ? "The file" : name;
+        if (contentType == null) { VirusScan.check(data, shown); return; }
         if ("application/pdf".equals(contentType)) checkPdf(data, shown);
         else if (contentType.startsWith("application/vnd.openxmlformats-officedocument")) checkOoxml(data, shown);
         else if (contentType.startsWith("application/msword") || contentType.startsWith("application/vnd.ms-")) checkOle(data, shown);
+        VirusScan.check(data, shown);   // b475 (L-4): and ClamAV, pictures and text too
     }
 
     // ------------------------------------------------------------------ PDF

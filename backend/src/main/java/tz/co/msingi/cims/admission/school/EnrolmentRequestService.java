@@ -210,6 +210,8 @@ public class EnrolmentRequestService {
                 if (!TYPES.contains(f.getContentType()) || !looksLike(f.getBytes(), f.getContentType())) {
                     throw new BusinessRuleException("DOCUMENT_TYPE", f.getOriginalFilename() + ": send a PDF or a photo (JPEG or PNG).");
                 }
+                // b475 (L-4): no active content in a PDF, and ClamAV, as for every other upload
+                tz.co.msingi.cims.common.web.UploadSafety.check(f.getBytes(), f.getContentType(), f.getOriginalFilename());
                 docs.put(kind, f);
             }
         }

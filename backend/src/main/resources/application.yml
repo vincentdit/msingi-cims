@@ -251,6 +251,11 @@ cims:
     bucket: ${CIMS_MINIO_BUCKET:cims}
     access-key: ${CIMS_MINIO_ACCESS_KEY:}
     secret-key: ${CIMS_MINIO_SECRET_KEY:}
+  # b475 (L-4): ClamAV scans every upload (the clamav service); empty: no scanning (development, tests)
+  clamav:
+    host: ${CIMS_CLAMAV_HOST:}
+    port: ${CIMS_CLAMAV_PORT:3310}
+    timeout-ms: ${CIMS_CLAMAV_TIMEOUT_MS:30000}
   kafka:
     enabled: ${CIMS_KAFKA_ENABLED:false}
     bootstrap-servers: ${CIMS_KAFKA_BOOTSTRAP:kafka:9092}

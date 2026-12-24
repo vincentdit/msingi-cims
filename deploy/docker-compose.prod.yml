@@ -59,6 +59,7 @@ services:
       CIMS_DB_USER: cims
       CIMS_REDIS_HOST: redis
       CIMS_KAFKA_BOOTSTRAP: kafka:9092
+      CIMS_CLAMAV_HOST: ${CIMS_CLAMAV_HOST-clamav}   # b475 (L-4); CIMS_CLAMAV_HOST= (empty) in .env stops scanning
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75 -Duser.timezone=Africa/Dar_es_Salaam"
     volumes:
       - ./secrets:/run/secrets/cims:ro          # GePG keystore and certificate, JWT keys (see README)
@@ -86,6 +87,17 @@ services:
       test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
       interval: 15s
       retries: 5
+
+  # b475 (security assessment L-4): ClamAV scans every upload before CIMS keeps it. freshclam updates the signatures several times a
+  # day; clamd answers the backend on port 3310 inside the compose network only. It holds about 1 GB of memory once loaded.
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 1800m
+    volumes:
+      - clamav-db:/var/lib/clamav
+      - ./clamav/clamd.conf:/etc/clamav/clamd.conf:ro
 
   # background jobs handed to whichever backend instance is free (b104); one broker in KRaft mode
   kafka:
@@ -169,6 +181,7 @@ services:
       - ./secrets:/run/secrets/cims:ro
 
 volumes:
+  clamav-db:
   db-data:
   wal-archive:
   backups:
