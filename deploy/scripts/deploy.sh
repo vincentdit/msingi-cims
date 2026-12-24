@@ -18,6 +18,7 @@ exec 9>/var/lock/cims-deploy.lock
 flock -n 9 || { echo "STOP: another deployment is still running (see: ps -eo etime,args | grep -E '[d]ocker compose|cims-run')"; exit 1; }
 cd /opt/msingi-cims || exit 1
 source deploy/scripts/cims-env.sh
+mkdir -p deploy/nginx/local   # b473: mounted into the proxy (console-allow.conf)
 [ -f /root/cims-update.tar.gz ] || { echo "STOP: /root/cims-update.tar.gz is missing - send it from the PC first"; exit 1; }
 echo "== CI on GitHub (R-8): checked before anything here changes"
 tar -xzOf /root/cims-update.tar.gz deploy/scripts/ci-gate.sh > /tmp/ci-gate.sh 2>/dev/null || { echo "STOP: the package has no deploy/scripts/ci-gate.sh"; exit 1; }
@@ -149,6 +150,9 @@ chmod 750 deploy/scripts/ssh-keys-only.sh
 pa=$(sshd -T 2>/dev/null | awk '$1=="passwordauthentication"{print $2}')   # b411: says plainly whether passwords are still accepted
 if [ "$pa" = "no" ]; then echo "keys-only SSH (M-2, R-6): passwords refused, keys only (want keys only)"
 else echo "keys-only SSH (M-2, R-6): WARNING - passwordauthentication is '${pa:-?}'; run deploy/scripts/ssh-keys-only.sh once your key works"; fi
+# b473 (H-2): the console's address list
+if [ -s deploy/nginx/local/console-allow.conf ]; then echo "platform console (H-2): only $(grep -c '^allow ' deploy/nginx/local/console-allow.conf) address(es) may open it"
+else echo "platform console (H-2): open to every address (password and authenticator code still needed); limit it with deploy/scripts/console-allow.sh set <Msingi's addresses>"; fi
 echo "== proxy (b376, again in case b376.sh was not run): forwarding headers and X-Tenant set by the proxy only"
 # b428: the proxy image is built here; rebuilt on a fresh base once it is a week old, so Alpine's fixes reach it without waiting for
 # someone to notice. b434: the same for Redis (its official image lagged behind busybox fixes). A failed build keeps the old image.

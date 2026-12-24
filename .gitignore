@@ -39,3 +39,6 @@ deploy/acme/*
 
 __pycache__/
 *.pyc
+
+# b473: each server's own console address list
+deploy/nginx/local/*.conf

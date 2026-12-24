@@ -21,6 +21,12 @@ echo
 echo "== 1. Known vulnerabilities in the running images (HIGH and CRITICAL with a fix available)"
 accepted=$(grep -cE '^CVE-' "$CIMS_HOME/deploy/security/accepted-risks.trivyignore" 2>/dev/null || echo 0)
 echo "   (set aside as reviewed: $accepted, with reasons in deploy/security/accepted-risks.trivyignore)"
+# b473 (N-3): acceptances past their review date
+today=$(date +%F)
+overdue=$(grep -oE '^CVE-[0-9-]+ exp:[0-9-]+' "$CIMS_HOME/deploy/security/accepted-risks.trivyignore" 2>/dev/null | awk -v t="$today" '{split($2,a,":"); if (a[2] < t) print $1" (review was due "a[2]")"}')
+undated=$(grep -E '^CVE-' "$CIMS_HOME/deploy/security/accepted-risks.trivyignore" 2>/dev/null | grep -vc ' exp:' || true)
+if [ -n "$overdue" ]; then echo "   REVIEW OVERDUE (Trivy reports these again until each is renewed with a reason or removed):"; printf '%s\n' "$overdue" | sed 's/^/     /'; high=$((high + 1)); fi
+[ "${undated:-0}" -gt 0 ] && { echo "   $undated accepted finding(s) without a review date (add exp:YYYY-MM-DD)"; high=$((high + 1)); }
 images=$(cims ps --format '{{.Image}}' 2>/dev/null | sort -u)
 [ -n "$images" ] || echo "   no running containers found"
 for img in $images; do

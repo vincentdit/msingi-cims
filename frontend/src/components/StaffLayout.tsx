@@ -1,4 +1,5 @@
 import ExecutiveIcon from '@mui/icons-material/InsightsOutlined';
+import TwoStepNudge from './TwoStepNudge';
 import SuggestionIcon from '@mui/icons-material/LightbulbOutlined';
 import GroupIcon from '@mui/icons-material/AccountTreeOutlined';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
@@ -469,7 +470,7 @@ export default function StaffLayout() {
             <strong>{turnedOff.label}</strong> is turned off for the college: {turnedOff.reasonText.toLowerCase()}{turnedOff.note ? ` (${turnedOff.note})` : ''}.
             {' '}Ask the institution administrator, who can contact Msingi through Ask for help.
           </Alert>
-        ) : allowed ? (codesReady ? <Box key={lang}><Suspense fallback={<LinearProgress />}><Outlet /></Suspense></Box> : <LinearProgress />) : (
+        ) : allowed ? (codesReady ? <Box key={lang}>{!onPassword && <TwoStepNudge roles={roles} />}<Suspense fallback={<LinearProgress />}><Outlet /></Suspense></Box> : <LinearProgress />) : (
           <Alert severity="info" sx={{ maxWidth: 640 }} action={<Button color="inherit" onClick={() => navigate(homeFor(roles))}>Go to my pages</Button>}>
             This page is not part of your role. Ask the institution administrator if you need it.
           </Alert>

@@ -1,16 +1,17 @@
 # Reviewed and accepted findings (security-scan.sh passes this file to Trivy). Remove a line as soon as a fix is available.
+# b473 (security assessment N-3): every line carries a review date (exp:YYYY-MM-DD). After that date Trivy reports the finding
+# again and security-scan.sh lists it as overdue, so each acceptance is looked at again or removed; renew it only with a reason.
 # postgres:16-alpine: Go standard library inside gosu, which only drops root at container start (no network, no outside input).
-# Reviewed 2026-11-08 by Eng. Vincent J. Maro; look again 2026-12-08.
+# Reviewed 2026-11-08 by Eng. Vincent J. Maro; review date added 2026-12-24 (b473): next review by 2027-01-31.
 # Since 2026-11-09 security-scan.sh skips the gosu file itself (--skip-files), so new Go findings in it no longer need a line each;
 # the IDs below stay as a record. Check monthly that postgres:16-alpine has a rebuilt gosu, then remove the skip.
-CVE-2025-68121
-CVE-2025-61726
-CVE-2025-61729
-CVE-2026-111943
-CVE-2026-25679
-
+CVE-2025-68121 exp:2027-01-31
+CVE-2025-61726 exp:2027-01-31
+CVE-2025-61729 exp:2027-01-31
+CVE-2026-111943 exp:2027-01-31
+CVE-2026-25679 exp:2027-01-31
 # b429: busybox in postgres:16-alpine and redis:7.4-alpine (heap overflow in wget resuming an FTP download). Nothing in either
 # container runs wget or reaches FTP: they take no outside input and are not published (only the proxy is, and its busybox is fixed).
 # The newest official images of 20 Dec 2026 still carry the old busybox. Reviewed 2026-12-20; at each monthly scan pull
 # both images (cims pull db redis) and remove this line once Trivy no longer reports it without it.
-CVE-2026-124747
+CVE-2026-124747 exp:2027-01-31

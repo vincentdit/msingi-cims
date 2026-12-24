@@ -1,0 +1,2 @@
+# b473 (H-2): this server's console address list (console-allow.conf) is written here by deploy/scripts/console-allow.sh;
+# it is not kept in git.
