@@ -23,7 +23,7 @@ final class PlatformExecutiveWorkbook {
             bold.setFont(f);
 
             Sheet k = wb.createSheet("Key figures");
-            row(k, 0, bold, "Msingi Technologies Ltd - CIMS key figures " + d.year());
+            row(k, 0, bold, "Msingi Technologies - CIMS key figures " + d.year());
             row(k, 2, bold, "Figure", "Unit", "Now", "Target", "Status", "Note", "What it is");
             int r = 3;
             for (var x : d.kpis()) {

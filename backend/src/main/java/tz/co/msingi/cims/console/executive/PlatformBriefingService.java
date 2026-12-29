@@ -202,7 +202,7 @@ public class PlatformBriefingService {
         if (d.attention().isEmpty()) b.append("- Nothing needs attention.\n");
         for (var a : d.attention()) b.append("- ").append(a.title()).append(": ").append(a.count()).append(". ").append(a.detail()).append("\n");
         b.append("\nThe executive report is attached. Open Executive in the Msingi console for the detail; the briefing is changed or stopped there.\n\n")
-                .append("CIMS - Msingi Technologies Ltd\n(Sent by CIMS; please do not reply.)");
+                .append("CIMS - Msingi Technologies\n(Sent by CIMS; please do not reply.)");
         return b.toString();
     }
 

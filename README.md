@@ -1,6 +1,6 @@
 # CIMS — Comprehensive Institution Management System
 
-**Msingi Technologies Ltd** · One platform for NACTVET-registered colleges (from application to graduation) and for schools under the Ministry of Education and NECTA (from a parent's request for a place to leaving school).
+**Msingi Technologies** · One platform for NACTVET-registered colleges (from application to graduation) and for schools under the Ministry of Education and NECTA (from a parent's request for a place to leaving school).
 
 This repository holds Release 1 build slices (**Foundation, Online Admission, Selection, NACTVET verification and offers, Admission letters, Registration hand-over, Fees, GePG reconciliation, Student portal, Messaging, Reports and dashboards, Curricula and semester registration, Examinations and results, Resits, amendments and transcripts, Teaching, attendance and examination eligibility, Lecturer's My teaching and self check-in, Clearance and graduation, Hostels, Industrial practical training**), as specified in `docs/` (Documents 01–07).
 
@@ -402,4 +402,4 @@ Production notes: connect the application with a role that is **not** a superuse
 
 ---
 
-© 2026 Msingi Technologies Ltd. All rights reserved.
+© 2026 Msingi Technologies. All rights reserved.

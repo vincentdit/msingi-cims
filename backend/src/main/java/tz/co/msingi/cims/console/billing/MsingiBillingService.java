@@ -726,7 +726,7 @@ public class MsingiBillingService {
         if (ref.isPresent() && ref.get().provider() == tz.co.msingi.cims.finance.aggregator.AggregatorProvider.SELCOM) {
             out.add(new Channel(SELCOM_PAY, ref.get().number(), reference, SELCOM_HOW));
         } else if (ref.isPresent()) {
-            out.add(new Channel(BILLPAY, "Msingi Technologies Ltd", ref.get().number() + reference, BILLPAY_HOW));
+            out.add(new Channel(BILLPAY, "Msingi Technologies", ref.get().number() + reference, BILLPAY_HOW));
         }
         out.addAll(channelsFor(kind));
         return out;
@@ -1083,7 +1083,7 @@ public class MsingiBillingService {
         if (to == null || to.isBlank()) return null;
         String name = c != null && c.billingContactName() != null ? c.billingContactName() : t.getName();
         asInstitution(tenantId, () -> email.queue(to, name, EmailMessage.Kind.EVENT, "MSINGI_BILLING", subject,
-                body + "\n\nMsingi Technologies Ltd", pdf == null ? null : new EmailService.Attachment(pdf.fileName(), "application/pdf", pdf.content())));
+                body + "\n\nMsingi Technologies", pdf == null ? null : new EmailService.Attachment(pdf.fileName(), "application/pdf", pdf.content())));
         return to;
     }
 

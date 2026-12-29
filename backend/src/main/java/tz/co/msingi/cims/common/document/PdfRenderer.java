@@ -26,7 +26,7 @@ public final class PdfRenderer {
             b.useFastMode();
             b.withHtmlContent(withDefaults(tz.co.msingi.cims.common.ProgrammeCodes.scrub(xhtml)), null);
             b.toStream(out);
-            b.withProducer("CIMS - Msingi Technologies Ltd");
+            b.withProducer("CIMS - Msingi Technologies");
             b.run();
             return out.toByteArray();
         } catch (IOException e) {

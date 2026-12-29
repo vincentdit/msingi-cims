@@ -143,7 +143,7 @@ public class MsingiCrdbService implements CrdbProtocol.Biller {
             case "SMS" -> "SMS bundle";
             default -> "Msingi invoice";
         };
-        return new CrdbProtocol.Bill(status, ref, (String) i.get("name"), i.get("invoice_no") + " · " + what, "Msingi Technologies Ltd",
+        return new CrdbProtocol.Bill(status, ref, (String) i.get("name"), i.get("invoice_no") + " · " + what, "Msingi Technologies",
                 ((String) i.get("currency")).trim(), total, paid, total.subtract(paid).max(BigDecimal.ZERO), true, null);
     }
 

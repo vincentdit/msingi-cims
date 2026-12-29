@@ -591,8 +591,8 @@ const en = {
   privacyNotice: {
     paymentsGepg: 'GePG and payment providers', paymentsOwn: 'the mobile money and bank services we use',
     title: 'Privacy notice for applicants', version: 'Version {{version}}', close: 'Close', agree: 'I have read it and agree',
-    intro: '{{institution}} uses this admission portal (CIMS, which Msingi Technologies Ltd runs for the institution) to receive and process applications. This notice explains what personal data we collect about you, why we use it, who we share it with, how long we keep it and your rights under the Personal Data Protection Act, 2022.',
-    who: { title: 'Who is responsible', text: '{{institution}} is responsible for your personal data. Msingi Technologies Ltd runs the system on the institution\'s behalf and may use your data only as the institution instructs. To ask anything about your data, contact the institution: {{contact}}.' },
+    intro: '{{institution}} uses this admission portal (CIMS, which Msingi Technologies runs for the institution) to receive and process applications. This notice explains what personal data we collect about you, why we use it, who we share it with, how long we keep it and your rights under the Personal Data Protection Act, 2022.',
+    who: { title: 'Who is responsible', text: '{{institution}} is responsible for your personal data. Msingi Technologies runs the system on the institution\'s behalf and may use your data only as the institution instructs. To ask anything about your data, contact the institution: {{contact}}.' },
     collect: { title: 'What we collect', text: 'From NECTA, using your index number: your names, sex, school, Form Four (and Form Six) results and PREM number.\nFrom you: mobile number, email, date of birth, nationality, address, disability (only if you choose to tell us), schools, next of kin, other qualifications, programme choices and the documents you upload.\nFrom NACTVET: the NTA awards you ask us to fetch.\nFrom payment systems (GePG, banks, mobile money): the payments of your fees.' },
     why: { title: 'Why we use it', text: 'To confirm who you are and your results, check whether you qualify, run selection, send selected applicants to NACTVET for verification, make offers and issue admission letters, collect fees, tell you about your application by SMS and email, prevent fraud, and prepare the statistics NACTVET and the Government ask for. Information about a disability is used only to support you and for statistics.' },
     basis: { title: 'Why we may use it', text: 'We use your data to do what you ask before admission (process your application), to meet our legal duties to NACTVET and other public bodies, and with your consent, which you give by ticking the box. You may withdraw your consent, but we cannot then continue with your application.' },
@@ -691,7 +691,7 @@ const en = {
   },
   idle: { title: 'Still there?', body: 'You will be signed out in {{seconds}} seconds because nothing happened for a while.', stay: 'Stay signed in', out: 'Sign out', signedOut: 'You were signed out after a time with no activity.' },
   common: { loading: 'Loading…', fetching: 'Fetching…', stillWorking: 'Still working ({{s}} s). The other system is answering slowly; please wait.', uploading_one: 'Uploading the file', uploading_other: 'Uploading {{count}} files', uploadSaving: 'Sent; saving…', waitUpTo: 'Usually done within {{s}} s',
-    error: 'Something went wrong', retry: 'Try again', yes: 'Yes', no: 'No', poweredBy: 'Powered by Msingi Technologies Ltd' },
+    error: 'Something went wrong', retry: 'Try again', yes: 'Yes', no: 'No', poweredBy: 'Powered by Msingi Technologies' },
 };
 
 const sw: typeof en = {
@@ -1282,8 +1282,8 @@ const sw: typeof en = {
   privacyNotice: {
     paymentsGepg: 'GePG na watoa huduma za malipo', paymentsOwn: 'watoa huduma za pesa kwa simu na benki tunazotumia',
     title: 'Taarifa ya faragha kwa waombaji', version: 'Toleo {{version}}', close: 'Funga', agree: 'Nimeisoma na nakubali',
-    intro: '{{institution}} kinatumia mfumo huu wa udahili (CIMS, unaoendeshwa kwa niaba ya chuo na Msingi Technologies Ltd) kupokea na kushughulikia maombi. Taarifa hii inaeleza taarifa binafsi tunazokusanya kukuhusu, kwa nini tunazitumia, tunazishiriki na nani, tunazihifadhi kwa muda gani na haki zako chini ya Sheria ya Ulinzi wa Taarifa Binafsi, 2022.',
-    who: { title: 'Nani anawajibika', text: '{{institution}} kinawajibika kwa taarifa zako binafsi. Msingi Technologies Ltd huendesha mfumo kwa niaba ya chuo na inaweza kutumia taarifa zako kwa maelekezo ya chuo pekee. Kwa swali lolote kuhusu taarifa zako, wasiliana na chuo: {{contact}}.' },
+    intro: '{{institution}} kinatumia mfumo huu wa udahili (CIMS, unaoendeshwa kwa niaba ya chuo na Msingi Technologies) kupokea na kushughulikia maombi. Taarifa hii inaeleza taarifa binafsi tunazokusanya kukuhusu, kwa nini tunazitumia, tunazishiriki na nani, tunazihifadhi kwa muda gani na haki zako chini ya Sheria ya Ulinzi wa Taarifa Binafsi, 2022.',
+    who: { title: 'Nani anawajibika', text: '{{institution}} kinawajibika kwa taarifa zako binafsi. Msingi Technologies huendesha mfumo kwa niaba ya chuo na inaweza kutumia taarifa zako kwa maelekezo ya chuo pekee. Kwa swali lolote kuhusu taarifa zako, wasiliana na chuo: {{contact}}.' },
     collect: { title: 'Tunakusanya nini', text: 'Kutoka NECTA, kwa namba yako ya mtihani: majina yako, jinsia, shule, matokeo ya kidato cha nne (na cha sita) na namba ya PREM.\nKutoka kwako: namba ya simu, barua pepe, tarehe ya kuzaliwa, uraia, anwani, ulemavu (kama tu utachagua kutueleza), shule, ndugu wa karibu, sifa nyingine, machaguo ya programu na nyaraka unazopakia.\nKutoka NACTVET: tuzo za NTA unazotuomba tuzichukue.\nKutoka mifumo ya malipo (GePG, benki, pesa kwa simu): malipo ya ada zako.' },
     why: { title: 'Kwa nini tunazitumia', text: 'Kuthibitisha wewe ni nani na matokeo yako, kuangalia kama unastahili, kufanya uchaguzi, kuwatuma waliochaguliwa NACTVET kwa uhakiki, kutoa nafasi na barua za udahili, kukusanya ada, kukujulisha kuhusu maombi yako kwa SMS na barua pepe, kuzuia udanganyifu, na kuandaa takwimu zinazohitajika na NACTVET na Serikali. Taarifa za ulemavu hutumika kukusaidia na kwa takwimu tu.' },
     basis: { title: 'Kwa nini tunaruhusiwa kuzitumia', text: 'Tunatumia taarifa zako kufanya unachotuomba kabla ya udahili (kushughulikia maombi yako), kutimiza wajibu wetu wa kisheria kwa NACTVET na taasisi nyingine za umma, na kwa ridhaa yako, unayoitoa kwa kuweka alama kwenye kisanduku. Unaweza kuondoa ridhaa yako, lakini hatutaweza kuendelea na maombi yako.' },
@@ -1383,7 +1383,7 @@ const sw: typeof en = {
   },
   idle: { title: 'Bado upo?', body: 'Utatolewa baada ya sekunde {{seconds}} kwa sababu hakuna kilichofanyika kwa muda.', stay: 'Endelea', out: 'Toka', signedOut: 'Ulitolewa baada ya muda bila shughuli yoyote.' },
   common: { loading: 'Inapakia…', fetching: 'Inatafuta…', stillWorking: 'Bado inaendelea (sekunde {{s}}). Mfumo mwingine unajibu polepole; tafadhali subiri.', uploading_one: 'Inapakia faili', uploading_other: 'Inapakia faili {{count}}', uploadSaving: 'Imetumwa; inahifadhi…', waitUpTo: 'Kwa kawaida hukamilika ndani ya sekunde {{s}}',
-    error: 'Hitilafu imetokea', retry: 'Jaribu tena', yes: 'Ndiyo', no: 'Hapana', poweredBy: 'Imewezeshwa na Msingi Technologies Ltd' },
+    error: 'Hitilafu imetokea', retry: 'Jaribu tena', yes: 'Ndiyo', no: 'Hapana', poweredBy: 'Imewezeshwa na Msingi Technologies' },
 };
 
 const saved = (() => {

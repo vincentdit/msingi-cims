@@ -95,8 +95,8 @@ class SmsBundlePurchaseIT {
         p(put("/api/platform/billing/sms-pricing"), "{\"pricePerSms\":20,\"minUnits\":500,\"vatPercent\":18}").andExpect(status().isOk())
                 .andExpect(jsonPath("$.pricePerSms").value(20));
         p(put("/api/platform/billing/settings"), """
-                {"companyName":"Msingi Technologies Ltd","email":"billing@msingi.co.tz",
-                 "channels":[{"provider":"CRDB","accountName":"Msingi Technologies Ltd","accountNumber":"0150123456700","branch":"Dodoma"}]}""")
+                {"companyName":"Msingi Technologies","email":"billing@msingi.co.tz",
+                 "channels":[{"provider":"CRDB","accountName":"Msingi Technologies","accountNumber":"0150123456700","branch":"Dodoma"}]}""")
                 .andExpect(status().isOk());
 
         JsonNode offer = s.body(s.call(get("/api/msingi-billing/sms-offer"), bursar, null).andExpect(status().isOk()));
@@ -185,14 +185,14 @@ class SmsBundlePurchaseIT {
     @Test
     void msingiChoosesHowEachKindOfInvoiceIsPaid() throws Exception {
         p(put("/api/platform/billing/settings"), """
-                {"companyName":"Msingi Technologies Ltd","email":"billing@msingi.co.tz",
-                 "channels":[{"provider":"CRDB","accountName":"Msingi Technologies Ltd","accountNumber":"0150123456700","branch":"Dodoma"}]}""")
+                {"companyName":"Msingi Technologies","email":"billing@msingi.co.tz",
+                 "channels":[{"provider":"CRDB","accountName":"Msingi Technologies","accountNumber":"0150123456700","branch":"Dodoma"}]}""")
                 .andExpect(status().isOk());
         // mobile money only is refused while Msingi lists no mobile money number
         p(put("/api/platform/billing/pay-methods"), "{\"SMS\":\"MOBILE\"}").andExpect(jsonPath("$.code").value("NO_MOBILE_ACCOUNT"));
         p(put("/api/platform/billing/settings"), """
-                {"companyName":"Msingi Technologies Ltd","email":"billing@msingi.co.tz",
-                 "channels":[{"provider":"CRDB","accountName":"Msingi Technologies Ltd","accountNumber":"0150123456700","branch":"Dodoma"},
+                {"companyName":"Msingi Technologies","email":"billing@msingi.co.tz",
+                 "channels":[{"provider":"CRDB","accountName":"Msingi Technologies","accountNumber":"0150123456700","branch":"Dodoma"},
                  {"provider":"MPESA","accountName":"MSINGI","accountNumber":"555111"}]}""").andExpect(status().isOk());
         p(put("/api/platform/billing/pay-methods"), "{\"SMS\":\"BANK\"}").andExpect(status().isOk())
                 .andExpect(jsonPath("$.SMS").value("BANK")).andExpect(jsonPath("$.LICENCE").value("BOTH"));
@@ -221,8 +221,8 @@ class SmsBundlePurchaseIT {
     void billPayAndBankStatementsRecordPaymentsWithoutAnyone() throws Exception {
         p(put("/api/platform/billing/sms-pricing"), "{\"pricePerSms\":20,\"minUnits\":500,\"vatPercent\":18}").andExpect(status().isOk());
         p(put("/api/platform/billing/settings"), """
-                {"companyName":"Msingi Technologies Ltd","email":"billing@msingi.co.tz",
-                 "channels":[{"provider":"CRDB","accountName":"Msingi Technologies Ltd","accountNumber":"0150123456700","branch":"Dodoma"}]}""")
+                {"companyName":"Msingi Technologies","email":"billing@msingi.co.tz",
+                 "channels":[{"provider":"CRDB","accountName":"Msingi Technologies","accountNumber":"0150123456700","branch":"Dodoma"}]}""")
                 .andExpect(status().isOk());
         // a BillPay-Namba only with ClickPesa (or the rehearsal), 4 digits
         p(put("/api/platform/billing/collection"), "{\"provider\":\"SIMULATED\",\"environment\":\"SANDBOX\",\"active\":true,\"billPayNamba\":\"11a2\"}")
@@ -270,8 +270,8 @@ class SmsBundlePurchaseIT {
     @Test
     void servicesAreRequestedInvoicedAndDeliveredOnPayment() throws Exception {
         p(put("/api/platform/billing/settings"), """
-                {"companyName":"Msingi Technologies Ltd","email":"billing@msingi.co.tz",
-                 "channels":[{"provider":"CRDB","accountName":"Msingi Technologies Ltd","accountNumber":"0150123456700","branch":"Dodoma"},
+                {"companyName":"Msingi Technologies","email":"billing@msingi.co.tz",
+                 "channels":[{"provider":"CRDB","accountName":"Msingi Technologies","accountNumber":"0150123456700","branch":"Dodoma"},
                  {"provider":"MPESA","accountName":"MSINGI","accountNumber":"555111"}]}""").andExpect(status().isOk());
         String code = "PACK" + suffix.toUpperCase();
         p(post("/api/platform/billing/services"), "{\"code\":\"" + code + "\",\"name\":\"SMS pack 10,000\",\"unitLabel\":\"pack\",\"unitPrice\":180000,"

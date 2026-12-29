@@ -25,7 +25,7 @@ final class PlatformExecutiveReport {
                 .append(".GREEN{color:#13705A;font-weight:bold}.AMBER{color:#B7791F;font-weight:bold}.RED{color:#B5432F;font-weight:bold}.NONE{color:#5b6575}")
                 .append(".error{color:#B5432F;font-weight:bold}.warning{color:#B7791F;font-weight:bold}.info{color:#1F4E8C;font-weight:bold}")
                 .append("</style></head><body>");
-        h.append("<h1>Msingi Technologies Ltd - CIMS executive report ").append(d.year()).append("</h1>")
+        h.append("<h1>Msingi Technologies - CIMS executive report ").append(d.year()).append("</h1>")
                 .append("<p class=\"sub\">").append(esc(WHEN.format(ZonedDateTime.now(PlatformExecutiveService.EAT)))).append("  |  prepared by ").append(esc(by))
                 .append("  |  ").append(d.colleges().size()).append(d.colleges().size() == 1 ? " college  |  " : " colleges  |  ").append(d.targetsSet()).append(" of ").append(d.kpis().size()).append(" figures with a target</p>");
 
@@ -69,7 +69,7 @@ final class PlatformExecutiveReport {
         }
         h.append("<tr><td><b>All colleges</b></td><td class=\"r\"><b>").append(n(students)).append("</b></td><td class=\"r\"><b>").append(n(apps))
                 .append("</b></td><td></td><td></td><td></td><td></td><td class=\"r\"><b>").append(fig(owed, "TZS")).append("</b></td><td></td><td></td><td></td></tr></table>");
-        h.append("<p class=\"sub\" style=\"margin-top:12px\">CIMS - Msingi Technologies Ltd. Figures read from every college's own records and from Msingi's billing and support.</p>");
+        h.append("<p class=\"sub\" style=\"margin-top:12px\">CIMS - Msingi Technologies. Figures read from every college's own records and from Msingi's billing and support.</p>");
         h.append("</body></html>");
         return PdfRenderer.render(h.toString(), "the executive report");
     }

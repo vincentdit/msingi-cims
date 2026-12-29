@@ -115,7 +115,7 @@ public class DemoDataSeeder implements ApplicationRunner {
                 update platform_billing_settings set tin = coalesce(tin, '100-200-300'), address = coalesce(address, 'Plot 12, Area D, Dodoma'),
                   phone = coalesce(phone, '+255 700 000 111'), email = coalesce(email, 'billing@msingi.co.tz'), website = coalesce(website, 'msingi.co.tz'),
                   channels = case when channels = '[]'::jsonb then cast(? as jsonb) else channels end where id = 1""",
-                "[{\"provider\":\"CRDB\",\"accountName\":\"Msingi Technologies Ltd\",\"accountNumber\":\"0150999888700\",\"branch\":\"Dodoma\"},"
+                "[{\"provider\":\"CRDB\",\"accountName\":\"Msingi Technologies\",\"accountNumber\":\"0150999888700\",\"branch\":\"Dodoma\"},"
                         + "{\"provider\":\"MPESA\",\"accountName\":\"MSINGI TECHNOLOGIES\",\"accountNumber\":\"888777\"}]");
         java.time.LocalDate start = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam")).minusMonths(4).withDayOfMonth(1);
         jdbc.update("""

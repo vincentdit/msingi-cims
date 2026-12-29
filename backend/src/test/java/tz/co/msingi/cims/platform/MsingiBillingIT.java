@@ -129,8 +129,8 @@ class MsingiBillingIT {
     void contractToInvoicesToPaymentsStatementRemindersAndSuspension() throws Exception {
         // Msingi's details and the accounts institutions pay into
         p(put("/api/platform/billing/settings"), """
-                {"companyName":"Msingi Technologies Ltd","tin":"123-456-789","vrn":"40-012345-A","address":"Dodoma","phone":"0754 000 111",
-                 "email":"billing@msingi.co.tz","channels":[{"provider":"CRDB","accountName":"Msingi Technologies Ltd","accountNumber":"0150123456700","branch":"Dodoma"},
+                {"companyName":"Msingi Technologies","tin":"123-456-789","vrn":"40-012345-A","address":"Dodoma","phone":"0754 000 111",
+                 "email":"billing@msingi.co.tz","channels":[{"provider":"CRDB","accountName":"Msingi Technologies","accountNumber":"0150123456700","branch":"Dodoma"},
                  {"provider":"MPESA","accountName":"MSINGI","accountNumber":"555111"}]}""").andExpect(status().isOk())
                 .andExpect(jsonPath("$.channels.length()").value(2));
 
@@ -386,10 +386,10 @@ class MsingiBillingIT {
         p(bad, null).andExpect(jsonPath("$.code").value("QR_NOT_FOUND"));
 
         // the Lipa namba and name come from the QR; a broken QR is refused
-        p(put("/api/platform/billing/settings"), "{\"companyName\":\"Msingi Technologies Ltd\",\"channels\":[{\"provider\":\"LIPA_TIPS\",\"accountNumber\":\"\",\"qr\":\"" + qr.replace("123456789", "123456780") + "\"}]}")
+        p(put("/api/platform/billing/settings"), "{\"companyName\":\"Msingi Technologies\",\"channels\":[{\"provider\":\"LIPA_TIPS\",\"accountNumber\":\"\",\"qr\":\"" + qr.replace("123456789", "123456780") + "\"}]}")
                 .andExpect(jsonPath("$.code").value("QR_INVALID"));
-        JsonNode saved = body(p(put("/api/platform/billing/settings"), "{\"companyName\":\"Msingi Technologies Ltd\",\"channels\":[{\"provider\":\"LIPA_TIPS\",\"accountNumber\":\"\",\"qr\":\"" + qr + "\"},"
-                + "{\"provider\":\"CRDB\",\"accountName\":\"Msingi Technologies Ltd\",\"accountNumber\":\"0150123456700\"}]}").andExpect(status().isOk()));
+        JsonNode saved = body(p(put("/api/platform/billing/settings"), "{\"companyName\":\"Msingi Technologies\",\"channels\":[{\"provider\":\"LIPA_TIPS\",\"accountNumber\":\"\",\"qr\":\"" + qr + "\"},"
+                + "{\"provider\":\"CRDB\",\"accountName\":\"Msingi Technologies\",\"accountNumber\":\"0150123456700\"}]}").andExpect(status().isOk()));
         assertThat(saved.at("/channels/0/accountNumber").asString()).isEqualTo("123456789");
         assertThat(saved.at("/channels/0/accountName").asString()).isEqualTo("MSINGI TECHNOLOGIES");
         assertThat(saved.at("/channels/0/qrImage").asString()).startsWith("data:image/png;base64,");
