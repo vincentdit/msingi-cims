@@ -142,21 +142,21 @@ function EntryDialog({ kind, accounts, onClose }: { kind: string; accounts: Acco
 
   const built = useMemo(() => {
     const a = n(amount), f = n(fee);
-    const L = (accountId: number, debit: number, credit: number, memo?: string) => ({ accountId, debit: debit || undefined, credit: credit || undefined, memo });
+    const L = (accountId: number, debit: number, credit: number, memo?: string, side?: 'D' | 'C') => ({ accountId, debit: debit || undefined, credit: credit || undefined, memo, side: side ?? (debit > 0 ? 'D' : 'C') });
     switch (kind) {
-      case 'CAPITAL': return [L(cashId, a, 0), ...(f > 0 ? [L(byCode('5000'), f, 0, 'Fee')] : []), L(byCode('3000'), 0, a + f)];
-      case 'EXPENSE': return [L(otherId, a, 0), L(ownerPaid ? byCode('3000') : cashId, 0, a, ownerPaid ? 'Paid by the owner personally' : undefined)];
-      case 'DRAWINGS': return [L(byCode('3100'), a, 0), L(cashId, 0, a)];
-      case 'RECEIPT': return [L(cashId, a, 0), ...(f > 0 ? [L(byCode('5000'), f, 0, 'Charges'), L(cashId, 0, f, 'Charges')] : []), L(otherId, 0, a)];
-      case 'TRANSFER': return [L(otherId, a, 0), ...(f > 0 ? [L(byCode('5000'), f, 0, 'Transfer fee')] : []), L(cashId, 0, a + f)];
-      default: return lines.map((l) => L(l.accountId, n(l.debit), n(l.credit), l.memo || undefined));
+      case 'CAPITAL': return [L(cashId, a, 0, undefined, 'D'), ...(f > 0 ? [L(byCode('5000'), f, 0, 'Fee')] : []), L(byCode('3000'), 0, a + f)];
+      case 'EXPENSE': return [L(otherId, a, 0, undefined, 'D'), L(ownerPaid ? byCode('3000') : cashId, 0, a, ownerPaid ? 'Paid by the owner personally' : undefined)];
+      case 'DRAWINGS': return [L(byCode('3100'), a, 0, undefined, 'D'), L(cashId, 0, a)];
+      case 'RECEIPT': return [L(cashId, a, 0, undefined, 'D'), ...(f > 0 ? [L(byCode('5000'), f, 0, 'Charges'), L(cashId, 0, f, 'Charges')] : []), L(otherId, 0, a)];
+      case 'TRANSFER': return [L(otherId, a, 0, undefined, 'D'), ...(f > 0 ? [L(byCode('5000'), f, 0, 'Transfer fee')] : []), L(cashId, 0, a + f)];
+      default: return lines.map((l) => L(l.accountId, n(l.debit), n(l.credit), l.memo || undefined, l.debit.trim() !== '' ? 'D' : 'C'));
     }
   }, [kind, amount, fee, cashId, otherId, ownerPaid, lines]);
   const dr = built.reduce((s, l) => s + (l.debit ?? 0), 0), cr = built.reduce((s, l) => s + (l.credit ?? 0), 0);
 
   const post = useMutation({
     mutationFn: async () => {
-      const e = await api<Entry>('/api/platform/books/entries', { ...platform, method: 'POST', body: { date, description, reference: reference || undefined, kind, lines: built } });
+      const e = await api<Entry>('/api/platform/books/entries', { ...platform, method: 'POST', body: { date, description, reference: reference || undefined, kind, lines: built.map(({ side: _side, ...l }) => l) } });
       if (file) { const fd = new FormData(); fd.append('file', file); await uploadForm<Entry>(`/api/platform/books/entries/${e.id}/attachment`, 'platform', fd, 'POST'); }
       return e;
     },
@@ -173,6 +173,7 @@ function EntryDialog({ kind, accounts, onClose }: { kind: string; accounts: Acco
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
           {kind === 'CAPITAL' && <Alert severity="info">Money the owner puts into the business is capital, not sales. A fee the business bears on the deposit goes to bank and mobile money charges.</Alert>}
+          {kind === 'RECEIPT' && <Alert severity="warning">For money from customers or other income only. Money the owner puts in is not income: use Owner put in. Institutions' payments recorded in Billing come in from the From billing tab.</Alert>}
           {kind === 'DRAWINGS' && <Alert severity="info">Money the owner takes out for personal use is drawings: not a salary and not an expense.</Alert>}
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField type="date" size="small" label="Date" value={date} onChange={(e) => setDate(e.target.value)} slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today() } }} />
@@ -214,7 +215,7 @@ function EntryDialog({ kind, accounts, onClose }: { kind: string; accounts: Acco
             <Typography variant="caption" color="text.secondary">What will be posted</Typography>
             {built.filter((l) => l.accountId).map((l, i) => {
               const a = accounts.find((x) => x.id === l.accountId);
-              return <Typography key={i} variant="body2">{l.debit ? 'Debit' : 'Credit'} {a?.code} {a?.name}: {formatTzs(l.debit ?? l.credit ?? 0)}{l.memo ? ` (${l.memo})` : ''}</Typography>;
+              return <Typography key={i} variant="body2">{l.side === 'D' ? 'Debit' : 'Credit'} {a?.code} {a?.name}: {formatTzs(l.debit ?? l.credit ?? 0)}{l.memo ? ` (${l.memo})` : ''}</Typography>;
             })}
             <Typography variant="body2" color={dr === cr && dr > 0 ? 'success.main' : 'error'}>Debits {formatTzs(dr)} · Credits {formatTzs(cr)}</Typography>
           </CardContent></Card>
@@ -307,7 +308,7 @@ function CashTab({ accounts }: { accounts: Account[] }) {
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField type="month" size="small" label="Month" value={month} onChange={(e) => setMonth(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
               <TextField type="number" size="small" label="Statement closing balance" value={statement} onChange={(e) => setStatement(e.target.value)} />
-              <TextField size="small" label="Note (what explains a difference)" value={note} onChange={(e) => setNote(e.target.value)} sx={{ flex: 1 }} />
+              <TextField size="small" label="Note (what explains a difference)" value={note} onChange={(e) => setNote(e.target.value)} sx={{ flex: 1, minWidth: 260 }} />
               <Button variant="contained" disabled={!month || statement === '' || rec.isPending} onClick={() => rec.mutate()}>Reconcile</Button>
             </Stack>
             <ErrorAlert error={rec.error} />
