@@ -168,7 +168,10 @@ public class ClearanceService {
     @Transactional(readOnly = true)
     public List<Finalist> finalists() {
         access.require("list finalists", VIEWERS);
-        List<Student> current = students.findAll().stream().filter(s -> CURRENT.contains(s.getStatus()) || s.getStatus() == Student.Status.GRADUATED).toList();
+        // b484: only students with published results can be finalists
+        java.util.EnumSet<Student.Status> wanted = java.util.EnumSet.copyOf(CURRENT);
+        wanted.add(Student.Status.GRADUATED);
+        List<Student> current = students.withIdsAndStatus(awards.withPublishedResults(), wanted);
         Map<Long, Clearance> byStudent = clearances.findByStudentIdIn(current.stream().map(Student::getId).toList()).stream()
                 .collect(Collectors.toMap(Clearance::getStudentId, Function.identity()));
         Map<Long, String> gradNames = graduations.findAll().stream().collect(Collectors.toMap(g -> g.getId(), Graduation::getName));

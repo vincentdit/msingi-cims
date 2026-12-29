@@ -148,8 +148,7 @@ public class GraduationService {
         int added = 0, removed = 0;
         List<NotReady> notReady = new ArrayList<>();
         Set<Long> keep = new java.util.HashSet<>();
-        for (Student s : students.findAll()) {
-            if (!CURRENT.contains(s.getStatus())) continue;
+        for (Student s : students.withIdsAndStatus(awards.withPublishedResults(), CURRENT)) {   // b484: only those with results
             Awards.Outcome o = awards.of(s);
             if (!o.finalist()) continue;
             Optional<Graduand> elsewhere = graduands.findByStudentId(s.getId()).filter(x -> !x.getGraduationId().equals(g.getId()));

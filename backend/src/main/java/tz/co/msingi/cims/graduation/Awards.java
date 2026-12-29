@@ -31,6 +31,7 @@ public class Awards {
             SemesterResult.Decision.REPEAT, SemesterResult.Decision.DISCONTINUE);
 
     private final SemesterResultRepository results;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     public record Outcome(boolean finalist, boolean qualified, String reason, String awardName, String classification, BigDecimal cgpa,
                           BigDecimal creditsEarned, String completedSemester, int semestersCompleted, int semestersRequired) {
@@ -74,5 +75,15 @@ public class Awards {
     private static String label(SemesterResult.Decision d) {
         String n = d.name().replace('_', ' ').toLowerCase();
         return Character.toUpperCase(n.charAt(0)) + n.substring(1);
+    }
+
+    /**
+     * b484: the students with at least one published semester result in CIMS: no one else can be a finalist. Asked once, so the
+     * finalists and graduand lists read results only for them, not for every student (thousands once earlier cohorts are brought in).
+     */
+    public Set<Long> withPublishedResults() {
+        return new java.util.HashSet<>(jdbc.queryForList("""
+                select distinct r.student_id from semester_results r join result_sheets sh on sh.id = r.result_sheet_id
+                where sh.status = 'PUBLISHED'""", Long.class));
     }
 }

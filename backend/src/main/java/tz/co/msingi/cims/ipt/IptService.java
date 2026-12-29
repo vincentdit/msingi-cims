@@ -608,7 +608,7 @@ public class IptService {
     }
 
     private List<Student> eligibleStudents(IptPeriod p) {
-        if (p.getModule() == null) return students.findAll().stream().filter(s -> s.getStatus() == Student.Status.ACTIVE).toList();
+        if (p.getModule() == null) return students.findByStatusIn(java.util.EnumSet.of(Student.Status.ACTIVE));   // b484
         return registrations.students(p.getSemester().getId(), p.getModule().getId(), SemesterRegistration.Status.APPROVED).stream()
                 .map(m -> m.getRegistration().getStudent()).toList();
     }

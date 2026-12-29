@@ -117,8 +117,7 @@ public class SchoolPromotionService {
         int promoted = 0, repeated = 0, left = 0, skipped = 0, billed = 0;
         Set<Long> seenClasses = new HashSet<>();
         Map<Long, List<Student>> before = new HashMap<>();
-        List<Student> current = students.findAll().stream()
-                .filter(x -> x.getStatus() == Student.Status.ACTIVE || x.getStatus() == Student.Status.ADMITTED).toList();
+        List<Student> current = students.findByStatusIn(java.util.EnumSet.of(Student.Status.ACTIVE, Student.Status.ADMITTED));   // b484
         for (Move m : in.moves()) {
             if (!seenClasses.add(m.classId())) throw new BusinessRuleException("CLASS_TWICE", "Each class can be moved only once.");
             before.put(m.classId(), current.stream().filter(x -> x.getProgramme().getId().equals(m.classId())).toList());

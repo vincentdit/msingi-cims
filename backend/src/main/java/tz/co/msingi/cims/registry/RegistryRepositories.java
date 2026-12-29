@@ -33,6 +33,15 @@ public final class RegistryRepositories {
 
         List<Student> findByApplicationIdIn(Collection<Long> applicationIds);
 
+        /** b484: these students, with their programme. */
+        @EntityGraph(attributePaths = {"programme"})
+        List<Student> findByIdInAndStatusIn(Collection<Long> ids, Collection<Student.Status> statuses);
+
+        /** b484: as above, and nothing for no ids. */
+        default List<Student> withIdsAndStatus(Collection<Long> ids, Collection<Student.Status> statuses) {
+            return ids.isEmpty() ? List.of() : findByIdInAndStatusIn(ids, statuses);
+        }
+
         @EntityGraph(attributePaths = {"programme", "entryAcademicYear", "intake"})
         @Query("""
                 select s from Student s
