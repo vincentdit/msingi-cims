@@ -1068,7 +1068,7 @@ public class MsingiBillingService {
     /** Emails Msingi's administrators and Finance staff (from the institution's outbox, where email lives); b430: not Support or viewers. */
     void toMsingi(Long tenantId, String subject, String body) {
         List<Map<String, Object>> to = jdbc.queryForList("select email, full_name from platform_users where status = 'ACTIVE' and email is not null"
-                + " and platform_role in ('ADMINISTRATOR', 'FINANCE')");
+                + " and (platform_role in ('ADMINISTRATOR', 'FINANCE') or extra_roles like '%FINANCE%')");
         if (to.isEmpty()) return;
         asInstitution(tenantId, () -> to.forEach(r -> email.queue((String) r.get("email"), (String) r.get("full_name"), EmailMessage.Kind.EVENT, "MSINGI_BILLING",
                 subject, body + "\n\n— CIMS billing", null)));

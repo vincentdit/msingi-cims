@@ -61,9 +61,9 @@ public final class PlatformAuthDtos {
                                       @NotBlank @Size(max = 150) String fullName,
                                       @Email @Size(max = 120) String email,
                                       @Size(max = 20) String phone,
-                                      String role, Boolean receivesBriefing, Boolean receivesAlerts) {
+                                      String role, Boolean receivesBriefing, Boolean receivesAlerts, java.util.List<String> roles) {
         public PlatformUserRequest(String username, String fullName, String email, String phone) {
-            this(username, fullName, email, phone, null, null, null);
+            this(username, fullName, email, phone, null, null, null, null);
         }
     }
 
@@ -71,7 +71,7 @@ public final class PlatformAuthDtos {
     public record PlatformUserUpdate(@NotBlank @Size(max = 150) String fullName,
                                      @Email @Size(max = 120) String email,
                                      @Size(max = 20) String phone,
-                                     @NotBlank String role, boolean receivesBriefing, boolean receivesAlerts) {
+                                     String role, boolean receivesBriefing, boolean receivesAlerts, java.util.List<String> roles) {
     }
 
     /** b430: a person's own details and mails (not their role). */
@@ -87,7 +87,7 @@ public final class PlatformAuthDtos {
     public record PlatformUserView(Long id, String username, String fullName, String email, String phone, String status,
                                    boolean mustChangePassword, OffsetDateTime lastLoginAt, String createdByName, OffsetDateTime createdAt,
                                    boolean self, boolean mfaEnabled, String role, String roleLabel, boolean receivesBriefing,
-                                   boolean receivesAlerts, int failedLogins, OffsetDateTime updatedAt) {
+                                   boolean receivesAlerts, int failedLogins, OffsetDateTime updatedAt, java.util.List<String> roles) {
     }
 
     public record IssuedPassword(PlatformUserView user, String temporaryPassword) {

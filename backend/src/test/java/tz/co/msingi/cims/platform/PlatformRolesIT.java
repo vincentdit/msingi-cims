@@ -202,4 +202,39 @@ class PlatformRolesIT {
     JsonNode body(ResultActions r) throws Exception {
         return json.readTree(r.andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
     }
+
+    /** b483: one person can hold several roles; an administrator holds that role alone, and Viewer goes when another role covers it. */
+    @Test
+    void anAccountCanHoldMoreThanOneRole() throws Exception {
+        JsonNode created = body(call(post("/api/platform/users"), admin,
+                "{\"username\":\"two" + s + "\",\"fullName\":\"Neema Two\",\"roles\":[\"FINANCE\",\"SUPPORT\",\"VIEWER\"]}").andExpect(status().isOk()));
+        long id = created.at("/user/id").asLong();
+        assertThat(created.at("/user/role").asString()).isEqualTo("SUPPORT");
+        assertThat(created.at("/user/roles").toString()).isEqualTo("[\"SUPPORT\",\"FINANCE\"]");
+        assertThat(created.at("/user/roleLabel").asString()).isEqualTo("Support + Finance");
+        tx.executeWithoutResult(t -> {
+            PlatformUser u = platformUsers.findByUsernameIgnoreCase("two" + s).orElseThrow();
+            u.setPasswordHash(encoder.encode("Ops@2026x"));
+            u.setMustChangePassword(false);
+            platformUsers.save(u);
+        });
+        String both = token("two" + s);
+        call(get("/api/platform/billing/overview"), both, null).andExpect(status().isOk());
+        call(get("/api/platform/support/tickets"), both, null).andExpect(status().isOk());
+        call(get("/api/platform/users"), both, null).andExpect(status().isForbidden());
+        JsonNode me = body(call(get("/api/platform/auth/me"), both, null));
+        assertThat(me.get("authorities").toString()).contains("PLATFORM_FINANCE", "PLATFORM_SUPPORT").doesNotContain("PLATFORM_ADMIN");
+        assertThat(jdbc.queryForObject("select count(*) from platform_users where id = ? and (platform_role in ('ADMINISTRATOR', 'FINANCE') or extra_roles like '%FINANCE%')",
+                Integer.class, id)).isEqualTo(1);
+
+        // an update without roles keeps them; with Administrator, that role alone
+        JsonNode kept = body(call(put("/api/platform/users/" + id), admin,
+                "{\"fullName\":\"Neema Two\",\"receivesBriefing\":true,\"receivesAlerts\":true}").andExpect(status().isOk()));
+        assertThat(kept.get("roles").toString()).isEqualTo("[\"SUPPORT\",\"FINANCE\"]");
+        JsonNode adm = body(call(put("/api/platform/users/" + id), admin,
+                "{\"fullName\":\"Neema Two\",\"roles\":[\"ADMINISTRATOR\",\"FINANCE\"],\"receivesBriefing\":true,\"receivesAlerts\":true}").andExpect(status().isOk()));
+        assertThat(adm.get("roles").toString()).isEqualTo("[\"ADMINISTRATOR\"]");
+        assertThat(jdbc.queryForObject("select details->>'role' from platform_audit_logs where action = 'PLATFORM_USER_UPDATED' and entity_id = ? order by id desc limit 1",
+                String.class, id)).isEqualTo("SUPPORT,FINANCE → ADMINISTRATOR");
+    }
 }

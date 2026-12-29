@@ -4,7 +4,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import MailIcon from '@mui/icons-material/MailOutline';
 import AlertIcon from '@mui/icons-material/NotificationsActiveOutlined';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Drawer, FormControlLabel,
+  Alert, Box, Button, Card, CardContent, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Drawer, FormControlLabel,
   IconButton, InputAdornment, ListItemText, Menu, MenuItem, Stack, Switch, Table, TableCell, TableContainer, TableHead, TablePagination,
   TableRow, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
@@ -27,7 +27,10 @@ export interface PlatformUserView {
   mustChangePassword: boolean; lastLoginAt?: string; createdByName?: string; createdAt: string; updatedAt?: string; self: boolean;
   /** b376: an authenticator app is set up */
   mfaEnabled: boolean;
-  role: PlatformRoleCode; roleLabel: string; receivesBriefing: boolean; receivesAlerts: boolean; failedLogins: number;
+  role: PlatformRoleCode; roleLabel: string;
+  /** b483: every role the person holds, widest first */
+  roles?: PlatformRoleCode[];
+  receivesBriefing: boolean; receivesAlerts: boolean; failedLogins: number;
 }
 interface IssuedPlatform { user: PlatformUserView; temporaryPassword: string }
 interface RoleView { code: PlatformRoleCode; label: string; description: string }
@@ -52,6 +55,20 @@ export function RoleChip({ role }: { role: PlatformRoleCode }) {
   return <Chip size="small" color={ROLE_COLOUR[role]} variant={role === 'VIEWER' ? 'outlined' : 'filled'} label={PLATFORM_ROLE_LABEL[role]} />;
 }
 
+/** b483: the roles a person holds (one chip each). */
+const rolesOf = (u: PlatformUserView): PlatformRoleCode[] => (u.roles && u.roles.length ? u.roles : [u.role]);
+export function RoleChips({ user }: { user: PlatformUserView }) {
+  return <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>{rolesOf(user).map((r) => <RoleChip key={r} role={r} />)}</Stack>;
+}
+
+/** b483: an administrator holds that role alone; Viewer goes when another role covers it. */
+function tidyRoles(picked: PlatformRoleCode[]): PlatformRoleCode[] {
+  const order: PlatformRoleCode[] = ['ADMINISTRATOR', 'SUPPORT', 'FINANCE', 'VIEWER'];
+  if (picked.includes('ADMINISTRATOR')) return ['ADMINISTRATOR'];
+  const rest = order.filter((r) => picked.includes(r) && r !== 'VIEWER');
+  return rest.length ? rest : ['VIEWER'];
+}
+
 export function PlatformUsersPage() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['platform', 'users'], queryFn: () => api<PlatformUserView[]>('/api/platform/users', platform) });
@@ -73,10 +90,10 @@ export function PlatformUsersPage() {
 
   const all = q.data ?? [];
   const word = search.trim().toLowerCase();
-  const rows = all.filter((u) => (role === 'ALL' || u.role === role)
+  const rows = all.filter((u) => (role === 'ALL' || rolesOf(u).includes(role))
     && (!word || [u.fullName, u.username, u.email, u.phone].some((v) => v?.toLowerCase().includes(word))));
   const active = all.filter((u) => u.status === 'ACTIVE');
-  const count = (r: PlatformRoleCode) => all.filter((u) => u.role === r).length;
+  const count = (r: PlatformRoleCode) => all.filter((u) => rolesOf(u).includes(r)).length;
   const noMail = active.filter((u) => !u.email).length;
   const noApp = active.filter((u) => !u.mfaEnabled).length;
 
@@ -108,7 +125,7 @@ export function PlatformUsersPage() {
         <TableContainer>
           <Table size="small">
             <TableHead><TableRow>
-              <TableCell>Name</TableCell><TableCell>Role</TableCell><TableCell>Contact</TableCell><TableCell>Mails</TableCell>
+              <TableCell>Name</TableCell><TableCell>Roles</TableCell><TableCell>Contact</TableCell><TableCell>Mails</TableCell>
               <TableCell>Last sign-in</TableCell><TableCell>Status</TableCell><TableCell align="right" />
             </TableRow></TableHead>
             <TableBody>
@@ -118,7 +135,7 @@ export function PlatformUsersPage() {
                     <Typography fontWeight={600}>{u.fullName}{u.self ? ' (you)' : ''}</Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace' }}>{u.username}</Typography>
                   </TableCell>
-                  <TableCell><RoleChip role={u.role} /></TableCell>
+                  <TableCell><RoleChips user={u} /></TableCell>
                   <TableCell>
                     {u.email ? <Typography variant="body2">{u.email}</Typography> : <Typography variant="body2" color="warning.main">No e-mail</Typography>}
                     {u.phone && <Typography variant="body2" color="text.secondary">{u.phone}</Typography>}
@@ -199,25 +216,25 @@ function Figure({ label, value, sub, warn }: { label: string; value: number; sub
   );
 }
 
-/** Add a platform user, or change one: details, role, mails. */
+/** Add a platform user, or change one: details, roles, mails. */
 function UserDialog({ user, roles, onClose, onSaved }: {
   user: PlatformUserView | null; roles: RoleView[]; onClose: () => void; onSaved: (r: PlatformUserView | IssuedPlatform) => void;
 }) {
   const [f, setF] = useState({
     username: '', fullName: user?.fullName ?? '', email: user?.email ?? '', phone: user?.phone ?? '',
-    role: (user?.role ?? 'VIEWER') as PlatformRoleCode, receivesBriefing: user?.receivesBriefing ?? true, receivesAlerts: user?.receivesAlerts ?? true,
+    roles: (user ? rolesOf(user) : ['VIEWER']) as PlatformRoleCode[], receivesBriefing: user?.receivesBriefing ?? true, receivesAlerts: user?.receivesAlerts ?? true,
   });
   const set = (k: 'username' | 'fullName' | 'email' | 'phone') => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const m = useMutation({
     mutationFn: () => user
       ? api<PlatformUserView>(`/api/platform/users/${user.id}`, { ...platform, method: 'PUT',
-        body: { fullName: f.fullName, email: f.email || null, phone: f.phone || null, role: f.role, receivesBriefing: f.receivesBriefing, receivesAlerts: f.receivesAlerts } })
+        body: { fullName: f.fullName, email: f.email || null, phone: f.phone || null, roles: f.roles, receivesBriefing: f.receivesBriefing, receivesAlerts: f.receivesAlerts } })
       : api<IssuedPlatform>('/api/platform/users', { ...platform, method: 'POST',
-        body: { username: f.username.trim(), fullName: f.fullName, email: f.email || null, phone: f.phone || null, role: f.role,
+        body: { username: f.username.trim(), fullName: f.fullName, email: f.email || null, phone: f.phone || null, roles: f.roles,
           receivesBriefing: f.receivesBriefing, receivesAlerts: f.receivesAlerts } }),
     onSuccess: onSaved,
   });
-  const roleChanged = !!user && user.role !== f.role;
+  const roleChanged = !!user && rolesOf(user).join() !== f.roles.join();
   const ok = f.fullName.trim() && (user || f.username.trim().length >= 3);
   return (
     <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
@@ -230,13 +247,18 @@ function UserDialog({ user, roles, onClose, onSaved }: {
             <TextField fullWidth label="E-mail" value={f.email} onChange={set('email')} helperText="Needed for the briefing and alerts" />
             <TextField fullWidth label="Phone" value={f.phone} onChange={set('phone')} />
           </Stack>
-          <TextField select label="Role" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as PlatformRoleCode })} disabled={user?.self}
-            helperText={user?.self ? 'Another administrator must change your role.' : undefined}>
+          <TextField select label="Roles" value={f.roles} disabled={user?.self}
+            slotProps={{ select: { multiple: true, renderValue: (v) => (v as PlatformRoleCode[]).map((r) => PLATFORM_ROLE_LABEL[r]).join(' + ') } }}
+            onChange={(e) => { const v = e.target.value as unknown as PlatformRoleCode[] | string; setF({ ...f, roles: tidyRoles(typeof v === 'string' ? v.split(',') as PlatformRoleCode[] : v) }); }}
+            helperText={user?.self ? 'Another administrator must change your roles.' : 'Choose one or more. An administrator can do everything, so needs no other role.'}>
             {roles.map((r) => (
-              <MenuItem key={r.code} value={r.code}><ListItemText primary={r.label} secondary={r.description} /></MenuItem>
+              <MenuItem key={r.code} value={r.code}>
+                <Checkbox size="small" checked={f.roles.includes(r.code)} sx={{ mr: 1 }} />
+                <ListItemText primary={r.label} secondary={r.description} />
+              </MenuItem>
             ))}
           </TextField>
-          {roleChanged && <Alert severity="info">A new role ends {user?.fullName}'s sessions now; it applies when they sign in again.</Alert>}
+          {roleChanged && <Alert severity="info">New roles end {user?.fullName}'s sessions now; they apply when they sign in again.</Alert>}
           <Box>
             <FormControlLabel control={<Switch checked={f.receivesBriefing} onChange={(e) => setF({ ...f, receivesBriefing: e.target.checked })} />}
               label="Weekly executive briefing" />
@@ -312,7 +334,7 @@ export function MyAccountPage() {
     onSuccess: (r) => { qc.setQueryData(['platform', 'profile'], r); setF(null); setSaved(true); },
   });
   if (q.isLoading || !form || !u) return <><PageTitle title="My account" /><ErrorAlert error={q.error} /><Loading /></>;
-  const role = roles.data?.find((r) => r.code === u.role);
+  const held = roles.data?.filter((r) => rolesOf(u).includes(r.code)) ?? [];
   const set = (k: 'fullName' | 'email' | 'phone') => (e: React.ChangeEvent<HTMLInputElement>) => { setSaved(false); setF({ ...form, [k]: e.target.value }); };
   return (
     <>
@@ -322,9 +344,9 @@ export function MyAccountPage() {
           <Card sx={{ height: '100%' }}>
             <CardContent>
               <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
-                <Typography variant="h6">{u.username}</Typography><RoleChip role={u.role} />
+                <Typography variant="h6">{u.username}</Typography><RoleChips user={u} />
               </Stack>
-              {role && <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{role.description}. A platform administrator changes roles.</Typography>}
+              {held.length > 0 && <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{held.map((r) => r.description).join('; ')}. A platform administrator changes roles.</Typography>}
               <Stack spacing={2}>
                 <TextField label="Full name" required value={form.fullName} onChange={set('fullName')} />
                 <TextField label="E-mail" value={form.email} onChange={set('email')} helperText={form.email ? undefined : 'Without an e-mail you receive neither the briefing nor the alerts'} />

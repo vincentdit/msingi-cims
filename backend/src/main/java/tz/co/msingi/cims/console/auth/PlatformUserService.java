@@ -62,7 +62,7 @@ public class PlatformUserService {
         u.setEmail(blank(req.email()));
         u.setPhone(blank(req.phone()));
         // b430: a new account gets the least it needs unless the administrator chooses otherwise
-        u.setPlatformRole(req.role() == null || req.role().isBlank() ? PlatformRole.VIEWER : role(req.role()));
+        u.setRoles(wanted(req.roles(), req.role()));
         u.setReceivesBriefing(req.receivesBriefing() == null || req.receivesBriefing());
         u.setReceivesAlerts(req.receivesAlerts() == null || req.receivesAlerts());
         u.setCreatedByName(CurrentUser.platformName());
@@ -70,7 +70,7 @@ public class PlatformUserService {
         u.setPasswordHash(encoder.encode(temporary));
         u.setMustChangePassword(true);
         users.saveAndFlush(u);
-        audit.record("PLATFORM_USER_CREATED", null, "PlatformUser", u.getId(), Map.of("username", username, "role", u.getPlatformRole().name()));
+        audit.record("PLATFORM_USER_CREATED", null, "PlatformUser", u.getId(), Map.of("username", username, "role", String.join(",", u.roles().stream().map(Enum::name).toList())));
         return new IssuedPassword(view(u), temporary);
     }
 
@@ -78,15 +78,20 @@ public class PlatformUserService {
     @Transactional
     public PlatformUserView update(Long id, PlatformUserUpdate req) {
         PlatformUser u = user(id);
-        PlatformRole next = role(req.role());
+        List<PlatformRole> before = u.roles();
+        List<PlatformRole> asked = wanted(req.roles(), req.role());
+        PlatformUser probe = new PlatformUser();
+        probe.setRoles(asked.isEmpty() ? before : asked);     // no role sent: the roles stay as they are
+        List<PlatformRole> next = probe.roles();
         Map<String, Object> changed = new LinkedHashMap<>();
-        if (next != u.getPlatformRole()) {
-            if (isSelf(u)) throw new BusinessRuleException("OWN_ROLE", "Another platform administrator must change your role.");
-            if (u.getPlatformRole() == PlatformRole.ADMINISTRATOR && u.getStatus() == PlatformUser.Status.ACTIVE && otherAdministrators(u) == 0) {
+        if (!next.equals(before)) {
+            if (isSelf(u)) throw new BusinessRuleException("OWN_ROLE", "Another platform administrator must change your roles.");
+            if (before.contains(PlatformRole.ADMINISTRATOR) && !next.contains(PlatformRole.ADMINISTRATOR)
+                    && u.getStatus() == PlatformUser.Status.ACTIVE && otherAdministrators(u) == 0) {
                 throw new BusinessRuleException("LAST_ADMIN", "This is the only active platform administrator. Make someone else an administrator first.");
             }
-            changed.put("role", u.getPlatformRole().name() + " → " + next.name());
-            u.setPlatformRole(next);
+            changed.put("role", names(before) + " → " + names(next));
+            u.setRoles(next);
         }
         details(u, req.fullName(), req.email(), req.phone(), req.receivesBriefing(), req.receivesAlerts(), changed);
         if (changed.isEmpty()) return view(u);
@@ -231,6 +236,16 @@ public class PlatformUserService {
         return user(CurrentUser.platformId().orElseThrow(() -> new NotFoundException("Platform account not found")));
     }
 
+    /** b483: the roles asked for: the list when given, else the single role (older callers), else Viewer. */
+    private static List<PlatformRole> wanted(List<String> roles, String role) {
+        List<String> codes = roles != null && !roles.isEmpty() ? roles : role == null || role.isBlank() ? List.of() : List.of(role);
+        return codes.stream().map(PlatformUserService::role).distinct().toList();
+    }
+
+    private static String names(List<PlatformRole> roles) {
+        return String.join(",", roles.stream().map(Enum::name).toList());
+    }
+
     private static PlatformRole role(String code) {
         try {
             return PlatformRole.valueOf(code.trim().toUpperCase(Locale.ROOT));
@@ -246,8 +261,8 @@ public class PlatformUserService {
     static PlatformUserView view(PlatformUser u) {
         return new PlatformUserView(u.getId(), u.getUsername(), u.getFullName(), u.getEmail(), u.getPhone(), u.getStatus().name(),
                 u.isMustChangePassword(), u.getLastLoginAt(), u.getCreatedByName(), u.getCreatedAt(), isSelf(u),
-                u.getMfaEnabledAt() != null && u.getMfaSecret() != null, u.getPlatformRole().name(), u.getPlatformRole().label(),
-                u.isReceivesBriefing(), u.isReceivesAlerts(), u.getFailedLogins(), u.getUpdatedAt());
+                u.getMfaEnabledAt() != null && u.getMfaSecret() != null, u.getPlatformRole().name(), u.rolesLabel(),
+                u.isReceivesBriefing(), u.isReceivesAlerts(), u.getFailedLogins(), u.getUpdatedAt(), u.roles().stream().map(Enum::name).toList());
     }
 
     private static String blank(String s) {
