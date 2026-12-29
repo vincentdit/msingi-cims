@@ -11,6 +11,7 @@ import PeopleIcon from '@mui/icons-material/SupervisorAccount';
 import SupportAgentIcon from '@mui/icons-material/SupportAgent';
 import SuggestionIcon from '@mui/icons-material/LightbulbOutlined';
 import GroupIcon from '@mui/icons-material/AccountTreeOutlined';
+import MenuBookIcon from '@mui/icons-material/MenuBook';
 import ReceiptIcon from '@mui/icons-material/ReceiptLongOutlined';
 import SmsIcon from '@mui/icons-material/SmsOutlined';
 import InsightsIcon from '@mui/icons-material/InsightsOutlined';
@@ -40,6 +41,7 @@ const NAV: { to: string; label: string; icon: ReactElement; end?: boolean; need:
   { to: '/platform/nactvet', label: 'NACTVET catalogue', icon: <AccountBalanceIcon />, need: 'support' },
   { to: '/platform/schools', label: 'Schools register', icon: <SchoolIcon />, need: 'staff' },
   { to: '/platform/billing', label: 'Billing', icon: <ReceiptIcon />, need: 'finance' },
+  { to: '/platform/books', label: 'Cash book', icon: <MenuBookIcon />, need: 'finance' },
   { to: '/platform/usage', label: 'Usage', icon: <InsightsIcon />, need: 'staff' },
   { to: '/platform/standards', label: 'NACTVET standards', icon: <RuleIcon />, need: 'support' },
   { to: '/platform/sms', label: 'SMS', icon: <SmsIcon />, need: 'support' },

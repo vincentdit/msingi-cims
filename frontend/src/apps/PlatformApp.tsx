@@ -13,6 +13,7 @@ import { CataloguePage } from '../pages/platform/CataloguePages';
 import { SupportPage, SupportTicketPage } from '../pages/platform/SupportPages';
 import { BillingInvoicePage, BillingPage } from '../pages/platform/BillingPages';
 import { SmsPage } from '../pages/platform/SmsPages';
+import { CashBookPage } from '../pages/platform/CashBookPage';
 import { UsagePage } from '../pages/platform/UsagePage';
 import { PlatformExecutivePage } from '../pages/platform/ExecutivePage';
 import StandardsOverviewPage from '../pages/platform/StandardsOverviewPage';
@@ -29,6 +30,7 @@ export default function PlatformApp() {
         <Route path="nactvet" element={<CataloguePage />} />
         <Route path="integrations" element={<IntegrationsPage />} />
         <Route path="billing" element={<BillingPage />} />
+        <Route path="books" element={<CashBookPage />} />
         <Route path="usage" element={<UsagePage />} />
         <Route path="executive" element={<PlatformExecutivePage />} />
         <Route path="standards" element={<StandardsOverviewPage />} />
