@@ -87,6 +87,13 @@ public class MsingiStatementService {
             if (tx == null) tx = "STMT-" + (date == null ? "nodate" : date) + "-" + amount.toPlainString() + "-" + Integer.toHexString(text.toString().hashCode());
             String d = date == null ? null : date.toString();
             if (ref == null) {
+                // b487: a line matched by hand on an earlier import of the same statement is already recorded
+                List<Map<String, Object>> done = jdbc.queryForList("select receipt_no from billing_payments where transaction_key = ?", bank.name() + ":" + tx.trim());
+                if (!done.isEmpty()) {
+                    out.add(new Line(row, d, amount, text.toString(), tx, "ALREADY_RECORDED", null, (String) done.get(0).get("receipt_no"), null));
+                    already++;
+                    continue;
+                }
                 out.add(new Line(row, d, amount, text.toString(), tx, "UNMATCHED", null, null, null));
                 unmatched++;
                 continue;

@@ -567,6 +567,25 @@ public class MsingiBillingService {
         return online((String) inv.get("payment_reference"), "MPESA", "SIM" + System.currentTimeMillis() + RANDOM.nextInt(1000), balance, OffsetDateTime.now());
     }
 
+    /**
+     * b487: a bank or mobile money credit that came without the invoice's reference, matched by hand to an invoice: recorded once (the
+     * credit's transaction id is its key), against that invoice, with any amount over what it owes held as the institution's credit.
+     */
+    @Transactional
+    public PaymentRow recordMatched(Long invoiceId, BigDecimal amount, OffsetDateTime at, String method, String provider, String transactionId, String note) {
+        Map<String, Object> inv = invoice(invoiceId);
+        String st = (String) inv.get("status");
+        if (!"ISSUED".equals(st) && !"PARTLY_PAID".equals(st)) throw new BusinessRuleException("NOT_OPEN", "That invoice is not waiting for payment.");
+        if (amount == null || amount.signum() <= 0) throw new BusinessRuleException("AMOUNT_REQUIRED", "The credit has no amount.");
+        String key = provider + ":" + transactionId.trim();
+        if (!jdbc.queryForList("select id from billing_payments where transaction_key = ?", Long.class, key).isEmpty()) {
+            throw new BusinessRuleException("ALREADY_RECORDED", "This credit is already recorded as a payment.");
+        }
+        Long id = receive(((Number) inv.get("tenant_id")).longValue(), money(amount), at, METHODS.contains(method) ? method : "BANK", provider,
+                trim(transactionId), key, "MANUAL", trim(note), invoiceId, CurrentUser.platformName());
+        return payment(id);
+    }
+
     private Long receive(Long tenantId, BigDecimal amount, OffsetDateTime at, String method, String provider, String reference, String key,
                          String source, String note, Long invoiceId, String by) {
         String no = "MSG-RCT-" + today().getYear() + "-" + String.format("%05d", jdbc.queryForObject("select nextval('msingi_receipt_seq')", Long.class));

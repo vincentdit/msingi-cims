@@ -33,6 +33,7 @@ export function SmsBundlesTab() {
       <CollectionCard />
       <NmbTab canEdit base="/api/platform/billing/nmb" realm="platform" msingi />
       <MsingiNmbCredits />
+      <StatementLinesToMatch />
       <CrdbTab canEdit base="/api/platform/billing/crdb" realm="platform" msingi />
     </Stack>
   );
@@ -48,6 +49,7 @@ const NMB_STATUS: Record<MsingiNmbLine['status'], { label: string; colour: 'succ
 /** b254: what was read from Msingi's NMB account: recorded against invoices, or to look at (and set aside with a reason). */
 function MsingiNmbCredits() {
   const qc = useQueryClient();
+  const [matching, setMatching] = useState<MsingiNmbLine | null>(null);
   const q = useQuery({ queryKey: ['platform', 'nmb-credits'], queryFn: () => api<MsingiNmbLine[]>('/api/platform/billing/nmb/credits', platform) });
   const aside = useMutation({
     mutationFn: (l: MsingiNmbLine) => {
@@ -75,15 +77,124 @@ function MsingiNmbCredits() {
               <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>TZS {Number(l.amount).toLocaleString()}</TableCell>
               <TableCell><Chip size="small" color={NMB_STATUS[l.status].colour} label={NMB_STATUS[l.status].label} />
                 {(l.receiptNo || l.note) && <Typography variant="caption" display="block" color="text.secondary">{[l.receiptNo, l.note].filter(Boolean).join(' · ')}</Typography>}</TableCell>
-              <TableCell align="right">{(l.status === 'NO_REFERENCE' || l.status === 'UNKNOWN_REFERENCE')
-                && <Button size="small" color="inherit" onClick={() => aside.mutate(l)}>Set aside</Button>}</TableCell>
+              <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{(l.status === 'NO_REFERENCE' || l.status === 'UNKNOWN_REFERENCE') && (
+                <>
+                  <Button size="small" variant="outlined" onClick={() => setMatching(l)}>Match to an invoice</Button>
+                  <Button size="small" color="inherit" onClick={() => aside.mutate(l)}>Set aside</Button>
+                </>
+              )}</TableCell>
             </TableRow>
           ))}
         </TableBody>
       </Table>
+      {matching && (
+        <MatchDialog title={`TZS ${Number(matching.amount).toLocaleString()} · ${matching.postedAt ? formatDateTime(matching.postedAt) : ''}`}
+          text={[matching.description, matching.counterparty, matching.transactionId].filter(Boolean).join(' · ')}
+          base={`/api/platform/billing/nmb/credits/${matching.id}`} onClose={() => setMatching(null)}
+          onDone={() => { setMatching(null); qc.invalidateQueries({ queryKey: ['platform', 'nmb-credits'] }); qc.invalidateQueries({ queryKey: ['platform', 'billing'] }); }} />
+      )}
     </Card>
   );
 }
+
+interface Suggestion { invoiceId: number; invoiceNo: string; institutionCode: string; institution: string; kind: string; balance: number; dueDate?: string; score: number; reasons: string[] }
+
+/**
+ * b487: a credit that came without an invoice's reference (an M-Pesa Pay Bill or Lipa Namba payment, a transfer with no reference)
+ * matched by hand: CIMS suggests the open invoices it most likely paid; one click records the payment against the chosen one, once.
+ */
+export function MatchDialog({ title, text, base, onClose, onDone }: { title: string; text: string; base: string; onClose: () => void; onDone: () => void }) {
+  const sug = useQuery({ queryKey: ['platform', 'match', base], queryFn: () => api<Suggestion[]>(`${base}/suggestions`, platform) });
+  const open = useQuery({ queryKey: ['platform', 'open-invoices'], queryFn: () => api<Suggestion[]>('/api/platform/billing/open-invoices', platform) });
+  const [invoiceId, setInvoiceId] = useState<number | null>(null);
+  const [note, setNote] = useState('');
+  const go = useMutation({ mutationFn: () => api(`${base}/match`, { ...platform, method: 'POST', body: { invoiceId, note: note || undefined } }), onSuccess: onDone });
+  const others = (open.data ?? []).filter((o) => !(sug.data ?? []).some((x) => x.invoiceId === o.invoiceId));
+  return (
+    <Dialog open onClose={onClose} maxWidth="md" fullWidth>
+      <DialogTitle>Match to an invoice</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} sx={{ mt: 1 }}>
+          <Box>
+            <Typography variant="subtitle2">{title}</Typography>
+            <Typography variant="body2" color="text.secondary">{text}</Typography>
+          </Box>
+          <ErrorAlert error={sug.error ?? open.error ?? go.error} />
+          {sug.isLoading ? <Loading /> : (sug.data ?? []).length === 0
+            ? <Alert severity="info" icon={false}>No open invoice matches by amount, phone or name. Choose it from the list below if you know which it paid.</Alert>
+            : (
+              <Stack spacing={1}>
+                <Typography variant="caption" color="text.secondary">Likely invoices</Typography>
+                {(sug.data ?? []).map((x) => (
+                  <Card key={x.invoiceId} variant="outlined" sx={{ cursor: 'pointer', borderColor: invoiceId === x.invoiceId ? 'primary.main' : undefined, borderWidth: invoiceId === x.invoiceId ? 2 : 1 }}
+                    onClick={() => setInvoiceId(x.invoiceId)}>
+                    <CardContent sx={{ py: 1, '&:last-child': { pb: 1 } }}>
+                      <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+                        <Typography variant="body2" fontWeight={700}>{x.invoiceNo}</Typography>
+                        <Typography variant="body2">{x.institutionCode} · {x.institution}</Typography>
+                        <Chip size="small" label={x.kind} />
+                        <Box sx={{ flex: 1 }} />
+                        <Typography variant="body2">owes TZS {Number(x.balance).toLocaleString()}</Typography>
+                      </Stack>
+                      <Typography variant="caption" color="text.secondary">{x.reasons.join(' · ')}</Typography>
+                    </CardContent>
+                  </Card>
+                ))}
+              </Stack>
+            )}
+          <TextField select size="small" label="Or choose any open invoice" value={others.some((o) => o.invoiceId === invoiceId) ? invoiceId : ''}
+            onChange={(e) => setInvoiceId(Number(e.target.value))}>
+            {others.map((o) => <MenuItem key={o.invoiceId} value={o.invoiceId}>{o.invoiceNo} · {o.institutionCode} · owes TZS {Number(o.balance).toLocaleString()}</MenuItem>)}
+          </TextField>
+          <TextField size="small" label="Note (optional), for example who confirmed it" value={note} onChange={(e) => setNote(e.target.value)} />
+          <Typography variant="caption" color="text.secondary">The payment is recorded against the invoice with the credit's transaction id and receipted, and what it pays for follows; anything over what the invoice owes is held as the institution's credit. A credit is recorded once.</Typography>
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="contained" disabled={!invoiceId || go.isPending} onClick={() => go.mutate()}>Record the payment</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/** b487: lines of imported statements that came without a reference, to match by hand. */
+function StatementLinesToMatch() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['platform', 'billing', 'statements'], queryFn: () => api<StatementImport[]>('/api/platform/billing/statements', platform) });
+  const [matching, setMatching] = useState<{ imp: StatementImport; line: StatementLine } | null>(null);
+  const waiting = (q.data ?? []).flatMap((imp) => imp.lines.filter((l) => l.outcome === 'UNMATCHED' || l.outcome === 'UNKNOWN_REFERENCE').map((line) => ({ imp, line })));
+  if (!waiting.length) return null;
+  return (
+    <Card>
+      <CardContent sx={{ pb: 0 }}>
+        <Typography variant="subtitle1" fontWeight={700}>Statement lines to match</Typography>
+        <Typography variant="body2" color="text.secondary">Credits on imported bank statements that quoted no invoice reference.</Typography>
+        <ErrorAlert error={q.error} />
+      </CardContent>
+      <Table size="small">
+        <TableHead><TableRow><TableCell>Statement</TableCell><TableCell>Date</TableCell><TableCell>Narration</TableCell><TableCell align="right">Amount</TableCell><TableCell /></TableRow></TableHead>
+        <TableBody>
+          {waiting.map(({ imp, line }) => (
+            <TableRow key={`${imp.id}-${line.row}`}>
+              <TableCell><Typography variant="body2">{imp.provider} · {imp.fileName}</Typography><Typography variant="caption" color="text.secondary">line {line.row}</Typography></TableCell>
+              <TableCell sx={{ whiteSpace: 'nowrap' }}>{line.date ?? '—'}</TableCell>
+              <TableCell sx={{ maxWidth: 380 }}><Clamp text={line.text} /></TableCell>
+              <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>TZS {Number(line.amount).toLocaleString()}</TableCell>
+              <TableCell align="right"><Button size="small" variant="outlined" onClick={() => setMatching({ imp, line })}>Match to an invoice</Button></TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      {matching && (
+        <MatchDialog title={`TZS ${Number(matching.line.amount).toLocaleString()} · ${matching.line.date ?? ''}`} text={matching.line.text}
+          base={`/api/platform/billing/statements/${matching.imp.id}/lines/${matching.line.row}`} onClose={() => setMatching(null)}
+          onDone={() => { setMatching(null); qc.invalidateQueries({ queryKey: ['platform', 'billing'] }); }} />
+      )}
+    </Card>
+  );
+}
+
 
 function PricingCard() {
   const qc = useQueryClient();
@@ -298,7 +409,7 @@ export function PayMethodsCard() {
 interface StatementLine { row: number; date?: string; amount: number; text: string; transactionId: string; outcome: string; reference?: string; receiptNo?: string; invoices?: string }
 interface StatementImport { id: number; fileName: string; provider: string; total: number; recorded: number; already: number; unmatched: number; lines: StatementLine[]; importedByName?: string; importedAt: string }
 const OUTCOME: Record<string, [string, 'success' | 'default' | 'warning' | 'error']> = {
-  RECORDED: ['Recorded', 'success'], ALREADY_RECORDED: ['Already recorded', 'default'], UNMATCHED: ['No reference', 'warning'], UNKNOWN_REFERENCE: ['Unknown reference', 'error'],
+  RECORDED: ['Recorded', 'success'], ALREADY_RECORDED: ['Already recorded', 'default'], UNMATCHED: ['No reference', 'warning'], UNKNOWN_REFERENCE: ['Unknown reference', 'error'], MATCHED: ['Matched by hand', 'success'],
 };
 const BANKS = ['CRDB', 'NMB', 'NBC', 'STANBIC', 'EXIM', 'ABSA', 'AZANIA', 'DTB', 'EQUITY', 'KCB', 'TCB', 'PBZ', 'AMANA', 'MKOMBOZI'];
 
@@ -361,7 +472,7 @@ export function StatementImportDialog({ onClose, onDone }: { onClose: () => void
                 </TableBody>
               </Table>
             </Box>
-            {r.unmatched > 0 && <Alert severity="info" icon={false}>Lines without a valid reference are not Msingi invoice payments, or the payer did not quote the reference: record those by hand with Record payment if they are.</Alert>}
+            {r.unmatched > 0 && <Alert severity="info" icon={false}>Lines without a valid reference are not Msingi invoice payments, or the payer did not quote the reference: match those to their invoice under Billing › SMS bundles › Statement lines to match.</Alert>}
           </Stack>
         )}
       </DialogContent>
