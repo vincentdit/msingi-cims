@@ -114,7 +114,8 @@ class MsingiCashBookIT {
         for (JsonNode a : accounts) if (a.get("code").asString().equals("3000")) assertThat(a.get("balance").decimalValue()).isEqualByComparingTo("103500");
 
         // reconciling: only a month that has ended; a difference needs a note; with none the month is closed to entries on the account
-        call(post("/api/platform/books/reconcile"), finance, "{\"accountId\":%d,\"month\":\"%s\",\"statementBalance\":60000}".formatted(nmb, today.withDayOfMonth(1)))
+        // (next month: on the last day of a month, that month counts as ended)
+        call(post("/api/platform/books/reconcile"), finance, "{\"accountId\":%d,\"month\":\"%s\",\"statementBalance\":60000}".formatted(nmb, today.withDayOfMonth(1).plusMonths(1)))
                 .andExpect(jsonPath("$.code").value("MONTH_NOT_OVER"));
         LocalDate last = today.withDayOfMonth(1).minusMonths(1);
         call(post("/api/platform/books/entries"), finance, """
